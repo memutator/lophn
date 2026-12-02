@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { SlotName } from "../../../protocol/plugins/mod.ts";
+import type {
+  SlotName,
+  SlotRegistration,
+} from "../../../protocol/plugins/mod.ts";
 import { checkProps } from "../plugins/call.ts";
-import { slotSessionOf, slotWorkspaceOfKey } from "./slot-session.ts";
+import {
+  pickAgentOrHarnessRegistration,
+  slotSessionOf,
+  slotWorkspaceOfKey,
+} from "./slot-session.ts";
 
 const FRAME_SLOTS: readonly SlotName[] = [
   "conversation.header_button",
@@ -49,5 +56,90 @@ test("대화 화면이 plugin에 주는 session 값은 틀 slot 넷의 받는 �
       machine: null,
     }),
     null,
+  );
+});
+
+test("conversation.background는 새 대화(session null)와 열린 세션 모두 props schema를 지나고 agent > harness > 기본 순으로 고른다", () => {
+  for (const harness of [null, "claude"]) {
+    for (const sessionId of [null, "ses_01h455vb4pex5v6nkc6gd5f016"]) {
+      const workspace = slotWorkspaceOfKey("prj_01h455vb4pex5v6nkc6gd5f016");
+      const session = slotSessionOf({
+        session: sessionId,
+        harness,
+        workspace,
+        machine: null,
+      });
+      assert.equal(
+        checkProps("conversation.background", {
+          session,
+          harness,
+          agent: { id: "coding_claude", name: "Claude" },
+          workspace,
+          machine: null,
+          settings: {},
+        }),
+        null,
+        `${harness} ${sessionId}`,
+      );
+    }
+  }
+
+  const reg = (id: string, key?: string): SlotRegistration => ({
+    slot: "conversation.background",
+    owner: { kind: "plugin", plugin: "demo", sha256: "a".repeat(64) },
+    contribution: id,
+    priority: 100,
+    ...(key === undefined ? {} : { key }),
+    render: () => null,
+  });
+
+  const claudeOnly = [reg("claude", "harness:claude")];
+  assert.equal(
+    pickAgentOrHarnessRegistration(claudeOnly, {
+      agent: "coding_claude",
+      harness: "claude",
+    })?.contribution,
+    "claude",
+  );
+  assert.equal(
+    pickAgentOrHarnessRegistration(claudeOnly, {
+      agent: "coding_codex",
+      harness: "codex",
+    }),
+    undefined,
+  );
+  assert.equal(
+    pickAgentOrHarnessRegistration(claudeOnly, {
+      agent: "lophn",
+      harness: null,
+    }),
+    undefined,
+  );
+
+  const tiered = [
+    reg("fallback"),
+    reg("claude", "harness:claude"),
+    reg("agent", "agent:coding_claude"),
+  ];
+  assert.equal(
+    pickAgentOrHarnessRegistration(tiered, {
+      agent: "coding_claude",
+      harness: "claude",
+    })?.contribution,
+    "agent",
+  );
+  assert.equal(
+    pickAgentOrHarnessRegistration(tiered, {
+      agent: "other",
+      harness: "claude",
+    })?.contribution,
+    "claude",
+  );
+  assert.equal(
+    pickAgentOrHarnessRegistration(tiered, {
+      agent: "lophn",
+      harness: null,
+    })?.contribution,
+    "fallback",
   );
 });

@@ -1,6 +1,8 @@
 /* Agent 화면 하나. 탭 본문(또는 앱 공간의 agent 칸)의 폭과 높이를 채우고, 머리·대화·composer를 위에서 아래로 쌓는다.
    바탕은 칠하지 않는다. host card(content card, float, detached 창)가 한 번만 칠해야 theme의 반투명·blur·질감이 비친다. */
 .view {
+  position: relative;
+  isolation: isolate;
   box-sizing: border-box;
   outline: none;
   display: flex;
@@ -10,6 +12,25 @@
   min-height: var(--space-0);
   color: var(--color-text-primary);
   font-family: var(--font-sans);
+}
+
+/* 대화 화면 전체 뒤쪽에 깔리는 plugin 배경 층. 입력·스크롤을 가로막지 않는다. */
+.background {
+  position: absolute;
+  inset: var(--space-0);
+  z-index: var(--z-base);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* 머리·대화·composer 본문 층. 같은 --z-base에서 DOM 순서로 배경 위에 선다. */
+.foreground {
+  position: relative;
+  z-index: var(--z-base);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: var(--space-0);
 }
 
 .stale,

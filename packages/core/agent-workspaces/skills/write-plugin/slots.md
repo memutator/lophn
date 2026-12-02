@@ -50,6 +50,7 @@ lophn plugin slots
 | `conversation.message_body` | wrap | `{ item, session, children, settings }`; wraps a message's body |
 | `conversation.tool_row` | keyed | `{ item, session, next, settings }`; `key` is the tool's name (`*` for all) |
 | `conversation.surface_row` | keyed | `{ item, session, next, settings }`; `key` is `ui_surface` or `harness_widget` |
+| `conversation.background` | keyed | `{ session, harness, agent: { id, name }, workspace, machine, settings }`; keys `agent:<id>`, `harness:<id>` or `*` (optional); draws a non-interactive background layer behind the conversation (also on a new conversation where `session` is null) |
 | `conversation.agent_profile` | keyed | `{ agent: { id, name }, session, settings }`; keys `agent:<id>`, `harness:<id>` or `*`; replaces the avatar and name above an assistant reply |
 | `conversation.gutter_card` | list | `{ session, settings }`; use `title` on the contribution to label the card picker |
 | `conversation.mention_chip` | keyed | `{ item, surface, next, settings }`; key is the attachment source ID, and surface is `composer` or `transcript` |

@@ -3,7 +3,10 @@
 // session이 없는 것으로 보아 내장 항목만 선다.
 import { createContext, useContext } from "react";
 
-import type { SlotSession } from "../../../protocol/plugins/mod.ts";
+import type {
+  SlotRegistration,
+  SlotSession,
+} from "../../../protocol/plugins/mod.ts";
 import { sourceWorkspaceOf } from "../workspace/agent/tab-fields.ts";
 
 /** 탭이 놓인 자리 key(`workspaceOf`: project id, app id, Home은 `home`)를 plugin이 받는 꼴로 옮긴다. Home은 `{home, home}`이다: `sourceWorkspaceOf`의 `global`은 schema가 거절한다. */
@@ -53,4 +56,18 @@ export function useSlotSession(): SlotSession | null {
 
 export function useSlotOpenUrl(): (url: string) => void {
   return useContext(ConversationSlotsContext).openUrl;
+}
+
+/** `agent:<id>` → `harness:<id>` → `*`(또는 key 없음) 순으로 첫 등록을 고른다. */
+export function pickAgentOrHarnessRegistration(
+  registrations: readonly SlotRegistration[],
+  target: { agent: string; harness: string | null },
+): SlotRegistration | undefined {
+  return (
+    registrations.find((one) => one.key === `agent:${target.agent}`) ??
+    (target.harness === null
+      ? undefined
+      : registrations.find((one) => one.key === `harness:${target.harness}`)) ??
+    registrations.find((one) => one.key === "*" || one.key === undefined)
+  );
 }

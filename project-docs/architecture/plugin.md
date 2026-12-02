@@ -41,7 +41,7 @@ plugin은 lophn 자체를 사람이 자기에게 맞게 넓히는 단위다. lop
 - 선언은 JSON이다. shell과 설정 화면은 믿기 전에도 code를 돌리지 않고 선언만 읽어 무엇이 꽂히는지 안다.
 - 기여는 모두 `contributes` 한 목록에 `kind`로 둔다: `sidebar_panel`, `tab_kind`, `command`, `file_viewer`, `sidebar_view`, `value`, `component`, `subscription`, `hook`, `harness`, `attachment_source`, `setting`(앱은 `tray`가 더 있다). 실패 한 줄이 기여 id 하나로 가리킨다. 탭 kind·command·harness·첨부 source의 id는 `plugin.<plugin>.<기여 id>`라 내장 id와 겹치지 않는다.
 - 선언 검사는 schema, id 겹침, 주인에 맞지 않는 종류, `backend`나 `ui` 없이 오는 기여(값·구독·hook·첨부 source·adapter를 가진 harness는 backend, component·sidebar 보기·ui command는 ui), 빈 file match, slot 꼴에 맞지 않는 칸을 모두 모아 낸다. 폴더 안 경로는 상대 경로이고 `..`가 없다.
-- 계약 판은 하나(`PLUGIN_CONTRACT_VERSION`, 지금 4.5.0)다. plugin은 자기가 쓴 판을 `contract`에 적는다. MAJOR가 3 이상이고 지금 판보다 높지 않을 때(4.0.0의 harness `terminal.skills` 변경 외에는 하위 호환) 싣고, 깨진 선언은 schema 검사에서 거른다. 안 맞으면 그 plugin은 `invalid`이고 `contract`/`contract_version` 또는 `declaration_invalid` 실패다.
+- 계약 판은 하나(`PLUGIN_CONTRACT_VERSION`, 지금 4.6.0)다. plugin은 자기가 쓴 판을 `contract`에 적는다. MAJOR가 3 이상이고 지금 판보다 높지 않을 때(4.0.0의 harness `terminal.skills` 변경 외에는 하위 호환) 싣고, 깨진 선언은 schema 검사에서 거른다. 안 맞으면 그 plugin은 `invalid`이고 `contract`/`contract_version` 또는 `declaration_invalid` 실패다.
 
 ### 믿음과 켜고 끄기
 
@@ -100,6 +100,7 @@ session 줄 배지와 대화 화면의 머리 단추, dock card, composer pill, 
 
 lophn agent의 대화와 harness GUI는 한 화면을 쓰고, 그 화면은 slot으로 조립되어 있다. 틀의 넷(머리 단추, dock card, composer pill, 상태 줄)은 내장 항목도 등록이고 내장 priority가 plugin이 설 자리를 정한다(가로 줄은 plugin 기본값이 내장 조작 앞에, dock은 Waiting과 Queue 사이). 줄의 넷(메시지, 본문, tool, surface)은 내장 줄 그림이 내장 등록으로 서고 plugin이 `next`를 그리면 그 줄의 내장 그림이 선다. 이어진 tool call 묶음은 그 tool 이름에 plugin 등록이 앞서면 그 call만 묶음에서 빠져 혼자 slot 줄이 된다. 아직 session이 없는 새 대화에는 내장 항목만 선다. 폰의 대화 화면은 내장 그대로다.
 
+- `conversation.background`: 현재 agent(`agent:<id>`), harness(`harness:<id>`), 기본(`*` 또는 생략) 순으로 등록을 골라 대화 화면 뒤쪽의 비대화형 배경 층을 그린다. 아직 session이 없는 새 대화에서도 `session: null`과 현재 `harness`·`agent`를 넘겨 바로 선다.
 - `conversation.gutter_card`: 사람이 머리의 카드 메뉴에서 하나를 고른다. 대화 칼럼 옆에 카드를 넣을 공간이 있으면 오른쪽 여백에 두고, 좁으면 그 메뉴의 popover에서 연다. 카드 때문에 대화 칼럼 폭이 바뀌지 않는다.
 - `conversation.agent_profile`: 현재 agent, harness, 기본 key 순으로 등록을 골라 답변 위 프로필 줄을 그린다. 등록이 없거나 실패하면 기본 아바타와 이름을 그린다.
 - `conversation.mention_chip`: 첨부 source ID를 key로 composer와 transcript의 칩 안쪽을 그린다. 내용 열기와 제거는 공용 칩이 처리한다.

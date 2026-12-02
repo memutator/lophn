@@ -37,6 +37,7 @@ import { useSessions } from "../desktop/connection/events/hooks.tsx";
 import { useScopeMachine } from "../desktop/machines/scope.tsx";
 import { useShellPrefs } from "../desktop/settings/shell/store.tsx";
 import { actionIcons } from "../icons/mod.ts";
+import { itemKey, SlotItem, useSlot } from "../plugins/slot.tsx";
 import { newId } from "../prefixed-id.ts";
 import type { SurfaceAction } from "../surface/surface-view.tsx";
 import { ToolDetailsContext } from "./activity/tool-line.tsx";
@@ -47,6 +48,7 @@ import {
   useAgentTabList,
 } from "./agent-tab-data.ts";
 import type {
+  AgentFace,
   AgentTabSource,
   EvidenceRef,
   PermissionsView as PermissionsData,
@@ -126,7 +128,11 @@ import {
 } from "./side-chat.ts";
 import type { SlashEntryView } from "./slash-menu/types.ts";
 import { slashScreenOf } from "./slash-rule.ts";
-import { ConversationSlotsProvider, slotSessionOf } from "./slot-session.ts";
+import {
+  ConversationSlotsProvider,
+  pickAgentOrHarnessRegistration,
+  slotSessionOf,
+} from "./slot-session.ts";
 import { StatusFooter } from "./status-view/status-footer.tsx";
 import type { StatusData } from "./status-view/status-summary.ts";
 import {
@@ -1859,547 +1865,556 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
       tabIndex={-1}
       onFocus={claimFocus}
     >
-      <AgentHeader
+      <ConversationBackground
         agent={agent}
-        session={shown}
-        sessions={data.sessions}
-        now={new Date(now())}
-        source={source}
-        onArchive={(id) => void archive(id)}
-        host={{
-          switchSession: onSessionChange,
-          newSession: startNew,
-          openForked: host.openForked,
-          openMatch: props.openMatch,
-        }}
-        onChanged={() => void refresh()}
-        trailing={
-          <>
-            {gutter.trigger}
-            {props.trailing}
-          </>
-        }
-        capabilities={caps}
-        title={displayTitle}
-        child={childId === null ? null : { info: childInfo, now }}
-        nav={
-          childId === null && forwardStack.length === 0
-            ? null
-            : {
-                canBack: childId !== null,
-                canForward: forwardStack.length > 0,
-                onBack: childBack,
-                onForward: childForward,
-              }
-        }
-        resume={
-          harnessMenu
-            ? {
-                current:
-                  meta?.cli_session == null
-                    ? null
-                    : { id: meta.cli_session, title: displayTitle },
-                open: menuOpen,
-                onOpenChange: (next) => {
-                  setMenuOpen(next);
-                  if (next) void refresh();
-                },
-                busy: switching,
-                onSwitch: (cli) => void openCliSession(cli),
-                onNew:
-                  newCliSession === null ? null : () => void newCliSession(),
-              }
-            : null
-        }
-        extraMenu={props.extraMenu}
+        harness={slotHarness}
+        session={slotSession}
+        workspace={slotWorkspace}
+        machine={scopeMachine}
       />
-      {offline || data.failed ? (
-        <p className={styles.stale} data-stale="">
-          <StatusMark
-            tone="warning"
-            label={
-              data.checkedAt === null
-                ? t("conversation.notice.stale-never")
-                : t("conversation.notice.stale", {
-                    age: formatRelativeTime(
-                      new Date(data.checkedAt),
-                      new Date(now()),
-                    ),
-                  })
-            }
-          />
-        </p>
-      ) : null}
-      {problem === null ? null : (
-        <p className={styles.problem} data-problem={problem}>
-          {t(PROBLEM_TEXT[problem])}
-        </p>
-      )}
-      <div className={styles.stage} ref={stage}>
-        {/* 층이 대화를 덮으면 숨기고 inert로 focus·누름을 막는다. unmount하지 않아 scroll·찾기·펼친 것이 그대로다. */}
-        <div
-          className={styles.transcript}
-          data-covered={covered || undefined}
-          inert={covered}
-        >
-          {find.open ? (
-            <ConversationFindBar
-              query={find.query}
-              onQuery={find.setQuery}
-              current={find.current}
-              total={find.total}
-              onNext={() => find.step(1)}
-              onPrevious={() => find.step(-1)}
-              onClose={find.close}
+      <div className={styles.foreground}>
+        <AgentHeader
+          agent={agent}
+          session={shown}
+          sessions={data.sessions}
+          now={new Date(now())}
+          source={source}
+          onArchive={(id) => void archive(id)}
+          host={{
+            switchSession: onSessionChange,
+            newSession: startNew,
+            openForked: host.openForked,
+            openMatch: props.openMatch,
+          }}
+          onChanged={() => void refresh()}
+          trailing={
+            <>
+              {gutter.trigger}
+              {props.trailing}
+            </>
+          }
+          capabilities={caps}
+          title={displayTitle}
+          child={childId === null ? null : { info: childInfo, now }}
+          nav={
+            childId === null && forwardStack.length === 0
+              ? null
+              : {
+                  canBack: childId !== null,
+                  canForward: forwardStack.length > 0,
+                  onBack: childBack,
+                  onForward: childForward,
+                }
+          }
+          resume={
+            harnessMenu
+              ? {
+                  current:
+                    meta?.cli_session == null
+                      ? null
+                      : { id: meta.cli_session, title: displayTitle },
+                  open: menuOpen,
+                  onOpenChange: (next) => {
+                    setMenuOpen(next);
+                    if (next) void refresh();
+                  },
+                  busy: switching,
+                  onSwitch: (cli) => void openCliSession(cli),
+                  onNew:
+                    newCliSession === null ? null : () => void newCliSession(),
+                }
+              : null
+          }
+          extraMenu={props.extraMenu}
+        />
+        {offline || data.failed ? (
+          <p className={styles.stale} data-stale="">
+            <StatusMark
+              tone="warning"
+              label={
+                data.checkedAt === null
+                  ? t("conversation.notice.stale-never")
+                  : t("conversation.notice.stale", {
+                      age: formatRelativeTime(
+                        new Date(data.checkedAt),
+                        new Date(now()),
+                      ),
+                    })
+              }
             />
-          ) : null}
-          <RunCodeProvider value={host.runCommand ?? null}>
-            <FillShellProvider value={fillShell}>
-              <ThreadIndexContext.Provider value={threadIndex}>
-                <SurfaceRowsProvider value={surfaceRows}>
-                  <HarnessWidgetSessionProvider value={session}>
-                    <AgentThread
-                      key={key}
-                      agent={agent}
-                      entries={thread?.entries ?? NO_ENTRIES}
-                      detail={shellPrefs.chatDetail}
-                      live={thread?.live ?? null}
-                      outgoing={draft.outgoing}
-                      scroll={scroller}
-                      pendingShell={shells.filter(
-                        (item) => item.session === session,
-                      )}
-                      working={working}
-                      now={now}
-                      imageUrl={imageUrl}
-                      readOnly={readOnly}
-                      can={{
-                        rewind: caps.rewind,
-                        fork: caps.fork,
-                        retry: caps.retry,
-                      }}
-                      source={source}
-                      providerKey={providerKey}
-                      initialScroll={draft.scroll}
-                      renderAll={find.open}
-                      rewindOpen={
-                        layer?.kind === "rewind" ? layer.message : null
-                      }
-                      {...threadHandlers}
-                      onStopShell={
-                        caps.shell && !caps.sessions
-                          ? threadHandlers.onStopShell
-                          : undefined
-                      }
-                      onOpenFile={host.openFile}
-                      onOpenSession={host.openSession}
-                      memberOpened={memberOpened}
-                      artifacts={host.artifacts}
-                    />
-                  </HarnessWidgetSessionProvider>
-                </SurfaceRowsProvider>
-              </ThreadIndexContext.Provider>
-            </FillShellProvider>
-          </RunCodeProvider>
-          {gutter.card}
-        </div>
-        {layer === null ||
-        layer.kind === "status" ||
-        layer.kind === "rewind" ? null : (
+          </p>
+        ) : null}
+        {problem === null ? null : (
+          <p className={styles.problem} data-problem={problem}>
+            {t(PROBLEM_TEXT[problem])}
+          </p>
+        )}
+        <div className={styles.stage} ref={stage}>
+          {/* 층이 대화를 덮으면 숨기고 inert로 focus·누름을 막는다. unmount하지 않아 scroll·찾기·펼친 것이 그대로다. */}
           <div
-            className={styles.layer}
-            data-panel-layer={layer.kind}
-            data-key-context="modal"
+            className={styles.transcript}
+            data-covered={covered || undefined}
+            inert={covered}
           >
-            {layer.kind === "child" &&
-            thread !== null &&
-            childId !== null &&
-            childThread !== null ? (
-              <ChildView
-                info={childInfo}
-                canSteer={caps.steer_child}
-                canStop={caps.stop_child}
-                onSteer={(text) => steerChild(childId, text)}
-                onStop={() => stopChild(childId)}
-              >
-                <AgentThread
-                  key={childId}
-                  agent={agent}
-                  entries={childThread.entries}
-                  detail={shellPrefs.chatDetail}
-                  live={childThread.live}
-                  outgoing={null}
-                  working={
-                    childThread.turn !== null &&
-                    childThread.turn.phase !== "ended"
-                      ? { clock: clockOf(childThread.turn) }
-                      : null
-                  }
-                  now={now}
-                  imageUrl={imageUrl}
-                  readOnly
-                  can={{ rewind: false, fork: false, retry: false }}
-                  source={source}
-                  initialScroll={null}
-                  onScroll={() => undefined}
-                  rewindOpen={null}
-                  onRewind={() => undefined}
-                  onFork={() => undefined}
-                  onOpenChild={openChild}
-                  onCheck={() => undefined}
-                  onResend={() => undefined}
-                  onOpenFile={host.openFile}
-                  onOpenRef={(ref: EvidenceRef) => {
-                    if (ref.kind === "file") host.openFile?.(ref.target);
-                  }}
-                  onOpenSession={host.openSession}
-                  artifacts={host.artifacts}
-                />
-              </ChildView>
-            ) : null}
-            {layer.kind === "permissions" && permissions !== null ? (
-              <PermissionsView
-                agent={agent.name}
-                permissions={permissions}
-                onClose={() => setLayer(null)}
-                onEdit={host.openPermissions}
-                onOpenRules={
-                  host.openAgentSettings === undefined
-                    ? undefined
-                    : () => host.openAgentSettings?.("rules")
-                }
-                onChangeMode={modeReady ? changePermissionMode : undefined}
-                onRevokeGrant={
-                  source.revokeSessionGrant === undefined
-                    ? undefined
-                    : revokeSessionGrant
-                }
-                onTrustLocalTool={
-                  source.trustLocalTool === undefined
-                    ? undefined
-                    : trustLocalTool
-                }
-                onUntrustLocalTool={
-                  source.untrustLocalTool === undefined
-                    ? undefined
-                    : untrustLocalTool
-                }
-                onRecoverDenial={recoverDenial}
+            {find.open ? (
+              <ConversationFindBar
+                query={find.query}
+                onQuery={find.setQuery}
+                current={find.current}
+                total={find.total}
+                onNext={() => find.step(1)}
+                onPrevious={() => find.step(-1)}
+                onClose={find.close}
               />
             ) : null}
+            <RunCodeProvider value={host.runCommand ?? null}>
+              <FillShellProvider value={fillShell}>
+                <ThreadIndexContext.Provider value={threadIndex}>
+                  <SurfaceRowsProvider value={surfaceRows}>
+                    <HarnessWidgetSessionProvider value={session}>
+                      <AgentThread
+                        key={key}
+                        agent={agent}
+                        entries={thread?.entries ?? NO_ENTRIES}
+                        detail={shellPrefs.chatDetail}
+                        live={thread?.live ?? null}
+                        outgoing={draft.outgoing}
+                        scroll={scroller}
+                        pendingShell={shells.filter(
+                          (item) => item.session === session,
+                        )}
+                        working={working}
+                        now={now}
+                        imageUrl={imageUrl}
+                        readOnly={readOnly}
+                        can={{
+                          rewind: caps.rewind,
+                          fork: caps.fork,
+                          retry: caps.retry,
+                        }}
+                        source={source}
+                        providerKey={providerKey}
+                        initialScroll={draft.scroll}
+                        renderAll={find.open}
+                        rewindOpen={
+                          layer?.kind === "rewind" ? layer.message : null
+                        }
+                        {...threadHandlers}
+                        onStopShell={
+                          caps.shell && !caps.sessions
+                            ? threadHandlers.onStopShell
+                            : undefined
+                        }
+                        onOpenFile={host.openFile}
+                        onOpenSession={host.openSession}
+                        memberOpened={memberOpened}
+                        artifacts={host.artifacts}
+                      />
+                    </HarnessWidgetSessionProvider>
+                  </SurfaceRowsProvider>
+                </ThreadIndexContext.Provider>
+              </FillShellProvider>
+            </RunCodeProvider>
+            {gutter.card}
           </div>
-        )}
-        {/* rewind는 대화를 덮지 않는 modal dialog다. 뒤의 대화가 보인다. */}
-        {layer?.kind === "rewind" && session !== null ? (
-          <RewindPanel
-            source={source}
-            withFiles={caps.rewind_files}
-            rewind={(choice: RewindChoice) =>
-              act(session, {
-                type: "rewind",
-                key: actKey("rewind"),
-                message: layer.message,
-                files: choice.files,
-                apps: [...choice.apps],
-              })
-            }
-            session={session}
-            message={layer.message}
-            excerpt={excerptOf(
-              messages.find((item) => item.id === layer.message)?.parts,
-            )}
-            onClose={() => setLayer(null)}
-            onRewound={() => rewound(layer.message)}
-          />
-        ) : null}
-      </div>
-      <div className={styles.bottom}>
-        {approval === null || session === null ? null : approval.subject
-            .kind === "plan" ? (
-          <PlanCard
-            key={approval.id}
-            agent={agent.name}
-            id={approval.id}
-            subject={approval.subject}
-            artifacts={host.artifacts}
-            onDecide={(choice, reason) =>
-              decideApproval(approval.id, choice, reason)
-            }
-          />
-        ) : (
-          <ApprovalCard
-            key={approval.id}
-            agent={agent.name}
-            request={approval}
-            focusOnMount={draft.text === "" && draft.attachments.length === 0}
-            onDecide={(choice, reason) =>
-              decideApproval(approval.id, choice, reason)
-            }
-          />
-        )}
-        {asked !== null &&
-        asked.questions === null &&
-        session !== null &&
-        source.readInputRequest !== undefined ? (
-          // 질문 내용이 없는 대기 항목이다. agent의 입력 요청이면 card가 읽어 보이고, 아니면 아무것도 그리지 않는다.
-          <InputRequestCard
-            key={asked.group}
-            agent={agent.name}
-            session={session}
-            toolCall={asked.toolCall}
-            source={source}
-            onEnter={(machine) =>
-              openInputRequestWindow(
-                { session, tool_call: asked.toolCall },
-                machine,
-              )
-            }
-          />
-        ) : null}
-        {asked === null ||
-        asked.questions === null ||
-        session === null ? null : (
-          <QuestionCard
-            key={asked.group}
-            agent={agent.name}
-            questions={asked.questions}
-            focusOnMount={draft.text === "" && draft.attachments.length === 0}
-            collapsed={questionCollapsed}
-            onCollapsedChange={(next) =>
-              setCollapsedQuestionGroup(next ? asked.group : null)
-            }
-            onSubmit={(answers) =>
-              accepted(
-                source.answerQuestions({
-                  session,
-                  toolCall: asked.toolCall,
-                  answers,
-                }),
-              )
-            }
-            onCancel={() =>
-              accepted(
-                source.answerQuestions({
-                  session,
-                  toolCall: asked.toolCall,
-                  answers: cancelledAnswersOf(asked.questions!),
-                }),
-              )
-            }
-          />
-        )}
-        <ComposerDock
-          open={dock}
-          onOpenChange={setDock}
-          goal={meta?.goal ?? null}
-          canSetGoal={caps.goal}
-          onSetGoal={({ objective, paused }) => setGoal(objective, paused)}
-          plan={thread?.plan ?? null}
-          subagents={runningSubagents}
-          tasks={runningTasks}
-          canStopChild={caps.stop_child}
-          canStopTask={caps.tasks}
-          onOpenChild={openChild}
-          onStopChild={stopChild}
-          onStopTask={stopTask}
-          now={now}
-          waits={sessionWaits.waits}
-          onCancelWait={sessionWaits.cancel}
-          queue={{
-            items: thread?.queued ?? [],
-            pending: waitsInQueue(draft.outgoing)
-              ? {
-                  id: draft.outgoing!.id,
-                  summary: blocksSummary(draft.outgoing!.content),
-                }
-              : null,
-            disabled: offline,
-            canSteer: caps.steer,
-            canEdit: caps.queue_edit,
-            highlightFirst:
-              trackMods && mods.mod && mods.shift && queued.length > 0,
-            steerShortcut: keyLabel("agent.steer-queued"),
-            held: thread?.held ?? false,
-            onResume: () =>
-              void perform(async () => {
-                if (session === null) return { ok: true, value: undefined };
-                const result = await source.resume(session);
-                if (result.ok) await data.reload();
-                return result;
-              }),
-            onSendNow: (id) =>
-              void perform(async () => {
-                const result = await source.sendQueuedNow(id);
-                // 옮기는 event를 놓쳐도 줄이 남지 않게 기록을 다시 읽는다.
-                if (result.ok) await data.reload();
-                return result;
-              }),
-            onRemove: (id) =>
-              void perform(async () => {
-                const result = await source.removeQueued(id);
-                if (result.ok) await data.reload();
-                return result;
-              }),
-            onEdit: (id, text, mentions) =>
-              void perform(async () => {
-                const result = await source.editQueued(id, text, mentions);
-                if (result.ok) await data.reload();
-                return result;
-              }),
-            onMove: (id, direction) =>
-              void perform(async () => {
-                const result = await source.moveQueued(id, direction);
-                if (result.ok) await data.reload();
-                return result;
-              }),
-          }}
-        />
-        <div className={styles.composerAnchor} hidden={questionExpanded}>
-          {layer?.kind === "status" &&
-          (status !== null || (session !== null && caps.usage)) ? (
+          {layer === null ||
+          layer.kind === "status" ||
+          layer.kind === "rewind" ? null : (
             <div
-              className={styles.statusOverlay}
-              data-panel-layer="status"
+              className={styles.layer}
+              data-panel-layer={layer.kind}
               data-key-context="modal"
             >
-              <StatusView
-                status={{
-                  ...(status ?? {
-                    session: meta?.cli_session ?? session!,
-                    model: meta?.model ?? null,
-                    usage: EMPTY_USAGE,
-                  }),
-                  ...(statusHarness === undefined
-                    ? {}
-                    : { harness: statusHarness }),
-                }}
-                now={now()}
-                kind={layer.view}
-                refreshing={usageRefreshing}
-                showEmptyLimits={harness !== null}
-                onClose={() => setLayer(null)}
-              />
-            </div>
-          ) : null}
-          <AgentComposer
-            keys={keys}
-            focusSignal={focusSignal}
-            source={source}
-            meta={withoutCommands(meta, host.openAgentSettings === undefined)}
-            capabilities={caps}
-            history={history}
-            onChooseModel={async (model, options) => {
-              if (session === null) {
-                setPendingModel({ model, options });
-                if (
-                  pendingAccount !== null &&
-                  model.split("/", 1)[0] !== pendingAccount.provider
-                ) {
-                  setPendingAccount(null);
-                }
-                return true;
-              }
-              const result = await source.act(session, {
-                type: "set_model",
-                key: actKey("model"),
-                model,
-                options,
-              });
-              return result.ok;
-            }}
-            session={session}
-            agentName={agent.name}
-            draft={draft}
-            pathOf={windowPathOf()}
-            readImage={windowReadImage()}
-            working={active !== null}
-            runningSend={shellPrefs.chatRunningSend}
-            modPreview={trackMods && mods.mod && !mods.shift}
-            sendShortcut={keyLabel("agent.send")}
-            alternateShortcut={keyLabel("agent.send-now")}
-            locked={locked}
-            tooLong={!fitsMessage(blocksOfDraft(draft.text, draft.mentions))}
-            offline={offline}
-            readOnly={readOnly}
-            hint={hint}
-            workspace={agent.workspace}
-            machine={props.machine}
-            mode={
-              !modeReady || session === null || meta === null
-                ? undefined
-                : {
-                    current: meta.mode,
-                    choices: meta.modes,
-                    onChange: (mode) =>
-                      void act(session, {
-                        type: "set_mode",
-                        key: actKey("mode"),
-                        mode,
-                      }),
+              {layer.kind === "child" &&
+              thread !== null &&
+              childId !== null &&
+              childThread !== null ? (
+                <ChildView
+                  info={childInfo}
+                  canSteer={caps.steer_child}
+                  canStop={caps.stop_child}
+                  onSteer={(text) => steerChild(childId, text)}
+                  onStop={() => stopChild(childId)}
+                >
+                  <AgentThread
+                    key={childId}
+                    agent={agent}
+                    entries={childThread.entries}
+                    detail={shellPrefs.chatDetail}
+                    live={childThread.live}
+                    outgoing={null}
+                    working={
+                      childThread.turn !== null &&
+                      childThread.turn.phase !== "ended"
+                        ? { clock: clockOf(childThread.turn) }
+                        : null
+                    }
+                    now={now}
+                    imageUrl={imageUrl}
+                    readOnly
+                    can={{ rewind: false, fork: false, retry: false }}
+                    source={source}
+                    initialScroll={null}
+                    onScroll={() => undefined}
+                    rewindOpen={null}
+                    onRewind={() => undefined}
+                    onFork={() => undefined}
+                    onOpenChild={openChild}
+                    onCheck={() => undefined}
+                    onResend={() => undefined}
+                    onOpenFile={host.openFile}
+                    onOpenRef={(ref: EvidenceRef) => {
+                      if (ref.kind === "file") host.openFile?.(ref.target);
+                    }}
+                    onOpenSession={host.openSession}
+                    artifacts={host.artifacts}
+                  />
+                </ChildView>
+              ) : null}
+              {layer.kind === "permissions" && permissions !== null ? (
+                <PermissionsView
+                  agent={agent.name}
+                  permissions={permissions}
+                  onClose={() => setLayer(null)}
+                  onEdit={host.openPermissions}
+                  onOpenRules={
+                    host.openAgentSettings === undefined
+                      ? undefined
+                      : () => host.openAgentSettings?.("rules")
                   }
-            }
-            toggles={
-              session === null ||
-              readOnly ||
-              !caps.toggles ||
-              meta === null ||
-              meta.toggles.length === 0
-                ? undefined
-                : {
-                    items: meta.toggles,
-                    onToggle: (id, on) =>
-                      actHere((target) => ({
-                        type: "set_toggle",
-                        session: target,
-                        key: actKey("toggle"),
-                        id,
-                        on,
-                      })),
+                  onChangeMode={modeReady ? changePermissionMode : undefined}
+                  onRevokeGrant={
+                    source.revokeSessionGrant === undefined
+                      ? undefined
+                      : revokeSessionGrant
                   }
-            }
-            onUseRole={async (role) => {
-              if (session === null) return false;
-              const result = await source.act(session, {
-                type: "use_role",
-                key: actKey("role"),
-                role,
-              });
-              return result.ok;
-            }}
-            onDraft={(patch) => drafts.save(key, patch)}
-            onSend={(delivery) => void send(delivery)}
-            onShell={(command) => void runShell(command)}
-            onStop={() => void stop()}
-            onCommand={runSlash}
-            localCommands={
-              meta?.capabilities.side_chat === true &&
-              host.sideChat !== undefined
-                ? sideChatCommands()
-                : undefined
-            }
-            onProblem={fail}
-            account={
-              source.accounts === undefined
-                ? undefined
-                : {
-                    source: source.accounts,
-                    pending: pendingAccount,
-                    onPending: setPendingAccount,
+                  onTrustLocalTool={
+                    source.trustLocalTool === undefined
+                      ? undefined
+                      : trustLocalTool
                   }
-            }
-            usage={
-              status === null ? null : (
-                <StatusFooter
-                  status={status}
-                  onOpen={() =>
-                    layer?.kind === "status" && layer.view === "status"
-                      ? setLayer(null)
-                      : showStatus("status")
+                  onUntrustLocalTool={
+                    source.untrustLocalTool === undefined
+                      ? undefined
+                      : untrustLocalTool
                   }
+                  onRecoverDenial={recoverDenial}
                 />
-              )
-            }
+              ) : null}
+            </div>
+          )}
+          {/* rewind는 대화를 덮지 않는 modal dialog다. 뒤의 대화가 보인다. */}
+          {layer?.kind === "rewind" && session !== null ? (
+            <RewindPanel
+              source={source}
+              withFiles={caps.rewind_files}
+              rewind={(choice: RewindChoice) =>
+                act(session, {
+                  type: "rewind",
+                  key: actKey("rewind"),
+                  message: layer.message,
+                  files: choice.files,
+                  apps: [...choice.apps],
+                })
+              }
+              session={session}
+              message={layer.message}
+              excerpt={excerptOf(
+                messages.find((item) => item.id === layer.message)?.parts,
+              )}
+              onClose={() => setLayer(null)}
+              onRewound={() => rewound(layer.message)}
+            />
+          ) : null}
+        </div>
+        <div className={styles.bottom}>
+          {approval === null || session === null ? null : approval.subject
+              .kind === "plan" ? (
+            <PlanCard
+              key={approval.id}
+              agent={agent.name}
+              id={approval.id}
+              subject={approval.subject}
+              artifacts={host.artifacts}
+              onDecide={(choice, reason) =>
+                decideApproval(approval.id, choice, reason)
+              }
+            />
+          ) : (
+            <ApprovalCard
+              key={approval.id}
+              agent={agent.name}
+              request={approval}
+              focusOnMount={draft.text === "" && draft.attachments.length === 0}
+              onDecide={(choice, reason) =>
+                decideApproval(approval.id, choice, reason)
+              }
+            />
+          )}
+          {asked !== null &&
+          asked.questions === null &&
+          session !== null &&
+          source.readInputRequest !== undefined ? (
+            // 질문 내용이 없는 대기 항목이다. agent의 입력 요청이면 card가 읽어 보이고, 아니면 아무것도 그리지 않는다.
+            <InputRequestCard
+              key={asked.group}
+              agent={agent.name}
+              session={session}
+              toolCall={asked.toolCall}
+              source={source}
+              onEnter={(machine) =>
+                openInputRequestWindow(
+                  { session, tool_call: asked.toolCall },
+                  machine,
+                )
+              }
+            />
+          ) : null}
+          {asked === null ||
+          asked.questions === null ||
+          session === null ? null : (
+            <QuestionCard
+              key={asked.group}
+              agent={agent.name}
+              questions={asked.questions}
+              focusOnMount={draft.text === "" && draft.attachments.length === 0}
+              collapsed={questionCollapsed}
+              onCollapsedChange={(next) =>
+                setCollapsedQuestionGroup(next ? asked.group : null)
+              }
+              onSubmit={(answers) =>
+                accepted(
+                  source.answerQuestions({
+                    session,
+                    toolCall: asked.toolCall,
+                    answers,
+                  }),
+                )
+              }
+              onCancel={() =>
+                accepted(
+                  source.answerQuestions({
+                    session,
+                    toolCall: asked.toolCall,
+                    answers: cancelledAnswersOf(asked.questions!),
+                  }),
+                )
+              }
+            />
+          )}
+          <ComposerDock
+            open={dock}
+            onOpenChange={setDock}
+            goal={meta?.goal ?? null}
+            canSetGoal={caps.goal}
+            onSetGoal={({ objective, paused }) => setGoal(objective, paused)}
+            plan={thread?.plan ?? null}
+            subagents={runningSubagents}
+            tasks={runningTasks}
+            canStopChild={caps.stop_child}
+            canStopTask={caps.tasks}
+            onOpenChild={openChild}
+            onStopChild={stopChild}
+            onStopTask={stopTask}
+            now={now}
+            waits={sessionWaits.waits}
+            onCancelWait={sessionWaits.cancel}
+            queue={{
+              items: thread?.queued ?? [],
+              pending: waitsInQueue(draft.outgoing)
+                ? {
+                    id: draft.outgoing!.id,
+                    summary: blocksSummary(draft.outgoing!.content),
+                  }
+                : null,
+              disabled: offline,
+              canSteer: caps.steer,
+              canEdit: caps.queue_edit,
+              highlightFirst:
+                trackMods && mods.mod && mods.shift && queued.length > 0,
+              steerShortcut: keyLabel("agent.steer-queued"),
+              held: thread?.held ?? false,
+              onResume: () =>
+                void perform(async () => {
+                  if (session === null) return { ok: true, value: undefined };
+                  const result = await source.resume(session);
+                  if (result.ok) await data.reload();
+                  return result;
+                }),
+              onSendNow: (id) =>
+                void perform(async () => {
+                  const result = await source.sendQueuedNow(id);
+                  // 옮기는 event를 놓쳐도 줄이 남지 않게 기록을 다시 읽는다.
+                  if (result.ok) await data.reload();
+                  return result;
+                }),
+              onRemove: (id) =>
+                void perform(async () => {
+                  const result = await source.removeQueued(id);
+                  if (result.ok) await data.reload();
+                  return result;
+                }),
+              onEdit: (id, text, mentions) =>
+                void perform(async () => {
+                  const result = await source.editQueued(id, text, mentions);
+                  if (result.ok) await data.reload();
+                  return result;
+                }),
+              onMove: (id, direction) =>
+                void perform(async () => {
+                  const result = await source.moveQueued(id, direction);
+                  if (result.ok) await data.reload();
+                  return result;
+                }),
+            }}
           />
+          <div className={styles.composerAnchor} hidden={questionExpanded}>
+            {layer?.kind === "status" &&
+            (status !== null || (session !== null && caps.usage)) ? (
+              <div
+                className={styles.statusOverlay}
+                data-panel-layer="status"
+                data-key-context="modal"
+              >
+                <StatusView
+                  status={{
+                    ...(status ?? {
+                      session: meta?.cli_session ?? session!,
+                      model: meta?.model ?? null,
+                      usage: EMPTY_USAGE,
+                    }),
+                    ...(statusHarness === undefined
+                      ? {}
+                      : { harness: statusHarness }),
+                  }}
+                  now={now()}
+                  kind={layer.view}
+                  refreshing={usageRefreshing}
+                  showEmptyLimits={harness !== null}
+                  onClose={() => setLayer(null)}
+                />
+              </div>
+            ) : null}
+            <AgentComposer
+              keys={keys}
+              focusSignal={focusSignal}
+              source={source}
+              meta={withoutCommands(meta, host.openAgentSettings === undefined)}
+              capabilities={caps}
+              history={history}
+              onChooseModel={async (model, options) => {
+                if (session === null) {
+                  setPendingModel({ model, options });
+                  if (
+                    pendingAccount !== null &&
+                    model.split("/", 1)[0] !== pendingAccount.provider
+                  ) {
+                    setPendingAccount(null);
+                  }
+                  return true;
+                }
+                const result = await source.act(session, {
+                  type: "set_model",
+                  key: actKey("model"),
+                  model,
+                  options,
+                });
+                return result.ok;
+              }}
+              session={session}
+              agentName={agent.name}
+              draft={draft}
+              pathOf={windowPathOf()}
+              readImage={windowReadImage()}
+              working={active !== null}
+              runningSend={shellPrefs.chatRunningSend}
+              modPreview={trackMods && mods.mod && !mods.shift}
+              sendShortcut={keyLabel("agent.send")}
+              alternateShortcut={keyLabel("agent.send-now")}
+              locked={locked}
+              tooLong={!fitsMessage(blocksOfDraft(draft.text, draft.mentions))}
+              offline={offline}
+              readOnly={readOnly}
+              hint={hint}
+              workspace={agent.workspace}
+              machine={props.machine}
+              mode={
+                !modeReady || session === null || meta === null
+                  ? undefined
+                  : {
+                      current: meta.mode,
+                      choices: meta.modes,
+                      onChange: (mode) =>
+                        void act(session, {
+                          type: "set_mode",
+                          key: actKey("mode"),
+                          mode,
+                        }),
+                    }
+              }
+              toggles={
+                session === null ||
+                readOnly ||
+                !caps.toggles ||
+                meta === null ||
+                meta.toggles.length === 0
+                  ? undefined
+                  : {
+                      items: meta.toggles,
+                      onToggle: (id, on) =>
+                        actHere((target) => ({
+                          type: "set_toggle",
+                          session: target,
+                          key: actKey("toggle"),
+                          id,
+                          on,
+                        })),
+                    }
+              }
+              onUseRole={async (role) => {
+                if (session === null) return false;
+                const result = await source.act(session, {
+                  type: "use_role",
+                  key: actKey("role"),
+                  role,
+                });
+                return result.ok;
+              }}
+              onDraft={(patch) => drafts.save(key, patch)}
+              onSend={(delivery) => void send(delivery)}
+              onShell={(command) => void runShell(command)}
+              onStop={() => void stop()}
+              onCommand={runSlash}
+              localCommands={
+                meta?.capabilities.side_chat === true &&
+                host.sideChat !== undefined
+                  ? sideChatCommands()
+                  : undefined
+              }
+              onProblem={fail}
+              account={
+                source.accounts === undefined
+                  ? undefined
+                  : {
+                      source: source.accounts,
+                      pending: pendingAccount,
+                      onPending: setPendingAccount,
+                    }
+              }
+              usage={
+                status === null ? null : (
+                  <StatusFooter
+                    status={status}
+                    onOpen={() =>
+                      layer?.kind === "status" && layer.view === "status"
+                        ? setLayer(null)
+                        : showStatus("status")
+                    }
+                  />
+                )
+              }
+            />
+          </div>
         </div>
       </div>
       {archiveConfirm === null ? null : (
@@ -2516,4 +2531,40 @@ function useDraftMeta(
   // Manage models나 Settings에서 모델·provider·agent 설정이 바뀌면 새 session의 model picker도 바로 다시 읽는다.
   useStateChanged(MODEL_CHANGES, load);
   return enabled ? meta : null;
+}
+
+function ConversationBackground({
+  agent,
+  harness,
+  session,
+  workspace,
+  machine,
+}: {
+  agent: Pick<AgentFace, "agent" | "name">;
+  harness: string | null;
+  session: SlotSession | null;
+  workspace: SlotSession["workspace"];
+  machine: string | null;
+}) {
+  const backgrounds = useSlot("conversation.background");
+  const picked = pickAgentOrHarnessRegistration(backgrounds, {
+    agent: agent.agent,
+    harness,
+  });
+  if (picked === undefined) return null;
+  return (
+    <div className={styles.background} data-conversation-background="">
+      <SlotItem
+        key={itemKey(picked)}
+        registration={picked}
+        props={{
+          session,
+          harness,
+          agent: { id: agent.agent, name: agent.name },
+          workspace,
+          machine,
+        }}
+      />
+    </div>
+  );
 }

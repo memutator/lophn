@@ -332,6 +332,21 @@ export const SLOTS = {
       settings: settingsSchema,
     }),
   },
+  "conversation.background": {
+    form: "keyed",
+    place: "change",
+    owners: ["machine"],
+    props: z.strictObject({
+      session: slotSessionSchema.nullable(),
+      harness: z.string().nullable(),
+      agent: z.strictObject({ id: z.string(), name: z.string() }),
+      workspace: z
+        .strictObject({ kind: workspaceKindSchema, id: z.string() })
+        .nullable(),
+      machine: z.string().nullable(),
+      settings: settingsSchema,
+    }),
+  },
   "conversation.agent_profile": {
     form: "keyed",
     place: "change",
@@ -400,6 +415,7 @@ export const CONVERSATION_SLOTS = [
   "conversation.message_body",
   "conversation.tool_row",
   "conversation.surface_row",
+  "conversation.background",
   "conversation.agent_profile",
   "conversation.gutter_card",
   "conversation.header_button",

@@ -1,5 +1,5 @@
 id: sticky-card-surfaces
-version: 0.23.270
+version: 0.23.271
 title: sticky 머리가 카드의 투명도와 무늬를 따른다
 modules: [packages/design, packages/shell/renderer]
 change: |

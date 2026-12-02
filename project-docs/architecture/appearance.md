@@ -69,7 +69,7 @@ theme의 `shape`는 CSS를 생성할 값만 받는다. 테두리와 그림자는
 | `wallpaper` | `{ image?, gradient?, angle? }` | shell 바탕 위에 gradient와 cover 그림을 깐다 |
 | `window` | `{ material: "none" \| "glass", tint }` | desktop 창의 재질과 tint. 아래 "창 재질" |
 
-- card와 floating은 역할에 맞는 색 위에 효과를 그린다. sticky 머리는 card의 색, gradient, texture를 쓴다. card가 반투명하면 뒤로 스크롤되는 내용에 theme의 backdrop blur를 적용한다. 입력은 독립 표면 색을 유지한다. 별도 overlay 문서의 blur는 그 문서 안의 픽셀에 적용된다. shell 화면 위에 뜨는 영역은 tint와 그림자로 읽을 수 있게 그린다.
+- card와 floating은 역할에 맞는 색 위에 효과를 그린다. sticky 머리는 card의 색, gradient, texture를 쓴다. card가 반투명하면 뒤로 스크롤되는 내용에 theme의 backdrop blur를 적용한다. host card는 창 바탕을 흐리는 층을 본문 뒤에 둔다. 그 층이 본문을 감싸면 sticky 머리가 스크롤되는 내용에 blur를 적용할 수 없다. 입력은 독립 표면 색을 유지한다. 별도 overlay 문서의 blur는 그 문서 안의 픽셀에 적용된다. shell 화면 위에 뜨는 영역은 tint와 그림자로 읽을 수 있게 그린다.
 - 그림 file은 `<data root>/themes/` 바로 아래의 png, jpg, webp, gif(8 MiB 이하)다. shell protocol은 유효한 일반 file을 내주고, symlink나 쓸 수 없는 그림은 404로 답한다. 이미지 주소의 revision은 ctime을 ns로 읽은 값과 byte 크기다. 이 주소는 shell 문서에서만 쓴다.
 - 옛 `shape.shadow`와 `shape.glow`는 data step이 `elevation`으로 옮긴다. 기존 file의 상속을 풀어 발행 전에 그리던 그림자와 outline을 새 값으로 보존한다.
 - 한 모드에서만 바뀐 변수도 CSS의 두 모드 블록에 쓴다(지키는 것 12).

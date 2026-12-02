@@ -1,17 +1,28 @@
 .card {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex: 1;
   flex-direction: column;
   min-width: var(--space-0);
   overflow: hidden;
-  /* theme의 모양: 반투명이면 뒤 창 바탕이 흐려져 비치고(backdrop), glow가 바깥을 두른다. 기본은 surface.base 그대로다. */
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+/* 카드의 backdrop이 본문을 감싸면 sticky 머리의 blur가 뒤로 스크롤되는 글에 닿지 않는다. */
+.card::before {
+  position: absolute;
+  inset: var(--space-0);
+  z-index: var(--z-base);
+  content: "";
+  pointer-events: none;
+  border-radius: inherit;
   background-color: var(--surface-card);
   background-image: var(--theme-texture-card, none), var(--surface-card-fill, none);
   background-repeat: repeat, no-repeat;
   background-blend-mode: var(--theme-texture-blend, normal), normal;
   backdrop-filter: var(--surface-backdrop);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
 }
 
 .grow {
@@ -250,6 +261,7 @@
 }
 
 .empty {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;

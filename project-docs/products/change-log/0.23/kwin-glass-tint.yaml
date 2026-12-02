@@ -1,5 +1,5 @@
 id: kwin-glass-tint
-version: 0.23.263
+version: 0.23.266
 title: KWin blur를 요청한 유리 창은 theme tint를 따른다
 modules: [packages/shell/main, packages/shell/renderer]
 change: |

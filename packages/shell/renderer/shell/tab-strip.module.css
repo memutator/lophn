@@ -110,24 +110,22 @@
 
 /* 탭과 아래 곡선을 따로 그리면 tint·gradient·blur가 이어지지 않는다. 클릭 영역은 그대로 두고 바탕만 한 번 그린다. */
 .tab > .activeSurface {
-  --curve: var(--radius-md);
-  --top-corner: calc(2 * var(--curve));
   position: absolute;
-  inset: 0 calc(-1 * var(--curve));
+  inset: 0 calc(-1 * var(--radius-md));
   pointer-events: none;
   background-color: var(--surface-card);
   background-image: var(--surface-card-fill, none);
   backdrop-filter: var(--surface-backdrop);
   clip-path: shape(
-    from var(--top-corner) 0,
-    hline to calc(100% - var(--top-corner)),
-    arc by var(--curve) var(--curve) of var(--curve) cw,
-    vline to calc(100% - var(--curve)),
-    arc by var(--curve) var(--curve) of var(--curve) ccw,
+    from calc(2 * var(--radius-md)) 0,
+    hline to calc(100% - 2 * var(--radius-md)),
+    arc by var(--radius-md) var(--radius-md) of var(--radius-md) cw,
+    vline to calc(100% - var(--radius-md)),
+    arc by var(--radius-md) var(--radius-md) of var(--radius-md) ccw,
     hline to 0,
-    arc by var(--curve) calc(-1 * var(--curve)) of var(--curve) ccw,
-    vline to var(--curve),
-    arc by var(--curve) calc(-1 * var(--curve)) of var(--curve) cw,
+    arc by var(--radius-md) calc(-1 * var(--radius-md)) of var(--radius-md) ccw,
+    vline to var(--radius-md),
+    arc by var(--radius-md) calc(-1 * var(--radius-md)) of var(--radius-md) cw,
     close
   );
 }

@@ -216,7 +216,7 @@ function sidebarOf(
     members,
     offline: new Set(),
     agents: [LOPHN],
-    lophnNames: {},
+    profilesByMachine: new Map([[null, [LOPHN]]]),
     known: new Map(
       sessions.map(([session, title]) => [session, { title, at: 0 }]),
     ),

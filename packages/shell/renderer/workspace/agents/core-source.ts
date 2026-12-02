@@ -605,23 +605,22 @@ export function coreAgentsSource(
 
   return {
     list,
-
-    // workspace 없이 부르면 core가 모든 lophn을 낸다(`list`는 이 중 한 workspace의 것만 남긴다).
-    async lophnNames() {
+    async listProfiles() {
       const result = await link.read<{ agents: AgentRow[] }>(
         "agents",
         "list",
         {},
       );
       if (!result.ok) return result;
-      return {
-        ok: true,
-        value: Object.fromEntries(
-          result.value.agents
-            .filter((row) => isLophn(row.agent))
-            .map((row) => [row.agent, row.name]),
+      const rows = result.value.agents.map(toRow);
+      await Promise.all(
+        rows.map((row) =>
+          row.avatar.kind === "image"
+            ? loadImage(row.assignment, row.avatar.image)
+            : undefined,
         ),
-      };
+      );
+      return { ok: true, value: rows };
     },
 
     async overview(workspace) {

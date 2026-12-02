@@ -5,9 +5,11 @@ import { t } from "@lophn/i18n";
 import { createContext, type ReactNode, useContext } from "react";
 
 import { DEFAULT_AGENT_CHARACTER } from "../../../../protocol/lophn-agent/agent-avatar.ts";
-import { LOPHN_AGENT_NAME } from "../../../../protocol/lophn-agent/agent-values.ts";
 import { isLophn } from "../../../../protocol/lophn-agent/workspaces.ts";
-import type { SidebarAgent } from "../../workspace/sidebar/sidebar-agent.ts";
+import {
+  defaultLophn,
+  type SidebarAgent,
+} from "../../workspace/sidebar/sidebar-agent.ts";
 import { type AgentFace, AgentFaceIcon } from "./agent-session.tsx";
 import styles from "./owner.module.css";
 
@@ -21,15 +23,8 @@ export type OwnerLookup = (session: string) => Owner | undefined;
 
 const OwnerContext = createContext<OwnerLookup>(() => undefined);
 
-// lophn의 기본 얼굴(core의 `LOPHN_AVATAR`과 같다).
-const LOPHN_FACE: AgentFace = {
-  kind: "lophn",
-  avatar: { kind: "character", shape: "square", color: "coral" },
-};
-
 /**
- * 창이 아는 session 목록과 agent 줄로 주인을 찾는다. agent 줄에 없는 lophn은 이름 목록(`lophnNames`)과 lophn 얼굴이고,
- * 그 밖은 모른다.
+ * session이 속한 기계의 agent 목록으로 주인을 찾는다.
  */
 export function ownerLookup(
   sessions: readonly {
@@ -37,17 +32,15 @@ export function ownerLookup(
     readonly agent: string | null;
   }[],
   agents: readonly SidebarAgent[],
-  lophnNames: Readonly<Record<string, string>>,
 ): OwnerLookup {
   return (session) => {
     const agent = sessions.find((one) => one.session === session)?.agent;
     if (agent == null) return undefined;
-    const row = agents.find((one) => one.assignment === agent);
+    const row =
+      agents.find((one) => one.assignment === agent) ??
+      (isLophn(agent) ? defaultLophn(agent) : undefined);
     if (row !== undefined) {
       return { name: row.name, face: { kind: "lophn", avatar: row.avatar } };
-    }
-    if (isLophn(agent)) {
-      return { name: lophnNames[agent] ?? LOPHN_AGENT_NAME, face: LOPHN_FACE };
     }
     return undefined;
   };

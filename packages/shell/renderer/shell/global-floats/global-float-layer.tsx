@@ -42,7 +42,6 @@ import {
   ownerLookup,
 } from "../../parts/agent-session/owner.tsx";
 import type { TerminalDeps } from "../../terminal/deps.ts";
-import { useSidebarAgents } from "../../workspace/agents/sidebar-agents.ts";
 import type { TabHost } from "../../workspace/kinds/host.ts";
 import { isThisComputerOnly } from "../../workspace/kinds/kind.ts";
 import { tabKindOf } from "../../workspace/kinds/registry.ts";
@@ -59,6 +58,7 @@ import {
 } from "../desk-model.ts";
 import { FloatLayer } from "../float-layer.tsx";
 import { newFloatRect } from "../float-model.ts";
+import { useMachineSidebar } from "../use-left-sidebar.ts";
 import styles from "./global-float-layer.module.css";
 import { type GlobalFloatView, useGlobalFloats } from "./global-floats.tsx";
 
@@ -331,9 +331,9 @@ export function GlobalFloatLayer({ env }: { env: GlobalFloatEnv }) {
     }
     workspaceViews.views.setFloating(byWorkspace);
   }, [workspaceViews, floatingKey]);
-  // float bar의 주인 이름과 얼굴. 층은 workspace 창 밖이라 이 창의 Home agent 목록과 lophn 이름으로 찾는다.
+  // float bar의 주인 이름과 얼굴은 이 컴퓨터의 agent 목록으로 찾는다.
   const { sessions } = useSessions();
-  const owners = useSidebarAgents(env.source.agentsSource, null);
+  const profiles = useMachineSidebar()(null)?.profiles ?? [];
   const ref = useRef<HTMLDivElement>(null);
   const size = useObservedSize(ref);
   // 터미널 탭의 아이콘과 점이 agent 상태를 따라 바뀐다. float의 터미널은 어느 기계의 것이든 그 기계의 store가 안다.
@@ -416,9 +416,7 @@ export function GlobalFloatLayer({ env }: { env: GlobalFloatEnv }) {
   // --z-sticky + 2L)과 그 위의 floated page(2L+1)가 탭 줄·칸의 page 위에 바로 겹친다.
   return createPortal(
     <div className={styles.layer} data-global-floats="">
-      <OwnerProvider
-        lookup={ownerLookup(sessions, owners.agents, owners.lophnNames)}
-      >
+      <OwnerProvider lookup={ownerLookup(sessions, profiles)}>
         <div hidden data-host-hidden="">
           {hidden.map((item) => (
             <div key={item.key}>{body(item)}</div>

@@ -1,5 +1,6 @@
 import { HOME_TERMINAL_PROJECT } from "../../../protocol/coding-agent/terminals.ts";
 import type { WorkspaceRef } from "../shell/desk-model.ts";
+import type { TerminalHarnessAccount } from "../terminal/store.ts";
 import type { SettingsPane } from "./settings/model.ts";
 
 // 창 안의 자리. 새 기본 창은 언제나 Home에서 시작한다.
@@ -9,6 +10,7 @@ type Space = "home" | "project" | "app" | "app-window" | "detached";
 export interface NewSessionStart {
   readonly agent?: string;
   readonly command?: string;
+  readonly harnessAccount?: TerminalHarnessAccount;
 }
 
 export interface Route {

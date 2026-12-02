@@ -328,13 +328,7 @@ function DetachedTab({
     );
 
   return (
-    <OwnerProvider
-      lookup={ownerLookup(
-        sessionStates,
-        sidebarAgents.agents,
-        sidebarAgents.lophnNames,
-      )}
-    >
+    <OwnerProvider lookup={ownerLookup(sessionStates, sidebarAgents.profiles)}>
       <ViewKeepsProvider value={keeps}>
         <WebviewHostProvider value={webviews}>
           <DetachedWindowProvider value>

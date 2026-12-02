@@ -1999,7 +1999,9 @@ flows:
       - packages/shell/renderer/shell/agent-sections.tsx
     steps:
       - "openLophn이 이 workspace의 lophn agent 할당을 찾아 openAgent로 agent 탭(New session 초안)을 연다"
+      - "sidebar의 + hover는 대상 기계의 profile 목록에서 전역 agent, 대상 workspace의 lophn과 범위 agent를 고른다. 터미널을 열 수 있으면 그 기계의 coding agent 즐겨찾기와 계정도 보인다"
       - "agent 목록을 아직 모르거나 agent 통로가 없으면 열지 않는다. 다른 agent를 고르면 그 agent로, coding agent를 고르면 그 명령의 docked 새 터미널로 간다. 그 명령이 설정에 없으면 아무 일도 없다"
+      - "다른 workspace에서 고르면 그 workspace로 이동해 같은 agent 또는 고른 계정의 coding agent 터미널을 연다"
       - "session은 첫 메시지를 보낼 때 생긴다(sessions 쪽 flow)"
     uses: [ipc:shell:workspace-layout-save]
     outcomes:

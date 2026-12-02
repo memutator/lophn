@@ -308,7 +308,7 @@ export function machineSidebar(
     members: [],
     offline: new Set(laptop ? [LAPTOP] : []),
     agents: [LOPHN],
-    lophnNames: {},
+    profilesByMachine: new Map([[null, [LOPHN]]]),
     known: new Map(
       SESSIONS.map(([, session, , , , title]) => [session, { title, at: 0 }]),
     ),

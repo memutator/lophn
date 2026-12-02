@@ -293,14 +293,11 @@ export interface CodingChoices {
 }
 
 export interface AgentsSource {
-  /**
-   * 전역 agent와 화면을 연 자리 범위 agent의 목록(lophn이 첫 줄). 자리는 "home"이거나 project·앱 id다. sidebar의 Agents 묶음이
-   * 이것만 읽는다.
-   */
+  /** 전역 agent와 화면을 연 workspace의 agent 목록(lophn이 첫 줄). */
   list(workspace: string): Promise<ReadResult<readonly AgentListRow[]>>;
+  /** sidebar가 한 기계의 모든 workspace에서 쓰는 이름, avatar, runtime, 범위. */
+  listProfiles(): Promise<ReadResult<readonly AgentListRow[]>>;
   overview(workspace: string): Promise<ReadResult<AgentsOverview>>;
-  /** 모든 workspace의 lophn 이름(agent id → 보이는 이름). 사람이 workspace마다 바꾼 이름을 다른 workspace 줄에서도 보이려고 읽는다. */
-  lophnNames(): Promise<ReadResult<Readonly<Record<string, string>>>>;
   models(): Promise<ReadResult<ModelsView>>;
   /** custom provider의 model 목록을 다시 읽는다. 성공하면 true다. */
   refreshModels(provider: string): Promise<boolean>;

@@ -10,9 +10,8 @@ import {
   useMemo,
   useState,
 } from "react";
-
-import { codingSessionsList } from "../../../protocol/coding-agent/relay.ts";
 import type { CodingSession } from "../../../protocol/coding-agent/relay.ts";
+import { codingSessionsList } from "../../../protocol/coding-agent/relay.ts";
 import { projectApi } from "../../../protocol/projects/project-api.ts";
 import { useAppList } from "../apps/app-list.ts";
 import type { AppRow } from "../apps/source.ts";
@@ -24,19 +23,28 @@ import {
   useFollowedRead,
 } from "../desktop/connection/core-read.ts";
 import { useSessions } from "../desktop/connection/events/hooks.tsx";
-import type { InboxNamesByMachine } from "../desktop/connection/waiting/names.ts";
 import type {
   MemberEntry,
   SessionEntry,
 } from "../desktop/connection/events/sessions-store.ts";
+import type { InboxNamesByMachine } from "../desktop/connection/waiting/names.ts";
 import { useMachinesView } from "../desktop/machines/context.tsx";
 import type { MachineData, OnMachine } from "../desktop/machines/data.ts";
 import {
-  MachineScope,
   type MachineRef,
+  MachineScope,
   useMachineData,
   useMachineHub,
 } from "../desktop/machines/scope.tsx";
+import {
+  type HarnessAccountCatalog,
+  useHarnessAccountCatalog,
+} from "../desktop/settings/connections/harness-accounts.ts";
+import {
+  type CodingPrefs,
+  DEFAULT_CODING_PREFS,
+} from "../desktop/settings/connections/prefs.ts";
+import { useCodingPrefs } from "../desktop/settings/connections/prefs-store.tsx";
 import { projectItemOf } from "../desktop/workspaces/projects/core-source.ts";
 import {
   type ListedProject,
@@ -45,21 +53,27 @@ import {
   machineWorkspaces,
 } from "../desktop/workspaces/projects/machine-workspaces.ts";
 import type { ProjectItem } from "../desktop/workspaces/projects/source.ts";
+import type { HarnessList } from "../parts/harnesses/harnesses.ts";
+import { useHarnesses } from "../parts/harnesses/use-harnesses.tsx";
 import { sessionOf } from "../workspace/agent/tab-fields.ts";
+import {
+  type SidebarAgentProfile,
+  useSidebarAgentProfiles,
+} from "../workspace/agents/sidebar-agents.ts";
 import { terminalRefOf } from "../workspace/kinds/terminal.tsx";
 import {
   allTabs,
-  workspaceKey,
-  type WorkspaceRef,
   type TabItem,
+  type WorkspaceRef,
+  workspaceKey,
 } from "./desk-model.ts";
 import type { LayoutSource } from "./layout-source.ts";
 import {
   homeName,
   type KnownSessions,
   type LayoutDesks,
-  type RemoteTerminal,
   layoutDesks,
+  type RemoteTerminal,
 } from "./left-sidebar-workspaces.ts";
 import { sessionTitlesKey } from "./session-titles.ts";
 import { useRemembered } from "./sidebar-memory.tsx";
@@ -95,7 +109,22 @@ export interface MachineSnapshot extends MachineLists {
   readonly members: readonly MemberEntry[];
   /** 그 기계의 터미널에서 도는 coding agent. 이 컴퓨터의 것은 이 창의 terminal store가 알아 비어 있다. */
   readonly coding: readonly CodingSession[];
+  readonly sidebar: MachineSidebar | undefined;
 }
+
+interface MachineSidebar {
+  readonly profiles: readonly SidebarAgentProfile[] | undefined;
+  readonly coding: CodingPrefs;
+  readonly harnesses: HarnessList;
+  readonly accounts: HarnessAccountCatalog;
+}
+
+const EMPTY_SIDEBAR: MachineSidebar = {
+  profiles: undefined,
+  coding: DEFAULT_CODING_PREFS,
+  harnesses: null,
+  accounts: { accounts: [], defaultLabels: {} },
+};
 
 export interface SessionTitles {
   readonly known: KnownSessions;
@@ -135,6 +164,14 @@ export function useMachineLists(): MachineListsValue {
   return value;
 }
 
+export function useMachineSidebar() {
+  const lists = useContext(ListsContext)?.lists;
+  return (machine: MachineRef) => {
+    const list = lists?.find((list) => list.machine === machine);
+    return list === undefined ? undefined : (list.sidebar ?? EMPTY_SIDEBAR);
+  };
+}
+
 type TitleRow = {
   readonly id: string;
   readonly title: string | null;
@@ -142,7 +179,10 @@ type TitleRow = {
 };
 
 type Seen = Partial<
-  Pick<MachineSnapshot, "projects" | "apps" | "sessions" | "members" | "coding">
+  Pick<
+    MachineSnapshot,
+    "projects" | "apps" | "sessions" | "members" | "coding" | "sidebar"
+  >
 > & { readonly titles?: readonly TitleRow[] };
 
 type Report = (machine: MachineRef, seen: Seen) => void;
@@ -218,11 +258,16 @@ function Reader({
   const projects = useCoreRead(projectApi.list, ALL).loaded;
   const apps = useAppList().loaded;
   const { sessions, members } = useSessions();
-  const titles = useSessionTitles(
-    sessions,
-    useMachineData().agentViewSource,
-    live,
-  );
+  const data = useMachineData();
+  const titles = useSessionTitles(sessions, data.agentViewSource, live);
+  const profiles = useSidebarAgentProfiles(data.workspace.agentsSource);
+  const { coding } = useCodingPrefs();
+  const harnesses = useHarnesses();
+  const accounts = useHarnessAccountCatalog();
+  useEffect(() => {
+    if (live)
+      report(machine, { sidebar: { profiles, coding, harnesses, accounts } });
+  }, [machine, live, profiles, coding, harnesses, accounts, report]);
   useEffect(() => {
     if (projects.state !== "ready") return;
     report(machine, {
@@ -355,6 +400,7 @@ export function MachineListsProvider({ children }: { children: ReactNode }) {
         ...one,
         projects: seen.get(one.machine ?? "")?.projects ?? [],
         apps: seen.get(one.machine ?? "")?.apps ?? [],
+        sidebar: seen.get(one.machine ?? "")?.sidebar,
       })),
     [roster, seen],
   );

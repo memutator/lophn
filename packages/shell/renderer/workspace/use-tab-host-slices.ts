@@ -11,7 +11,10 @@ import { useSessions } from "../desktop/connection/events/hooks.tsx";
 import type { SettingsPane } from "../desktop/settings/model.ts";
 import { lophnSessionDot } from "../parts/agent-session/lophn.ts";
 import type { WorkspaceRef } from "../shell/desk-model.ts";
-import { useKnownSessions } from "../shell/use-left-sidebar.ts";
+import {
+  useKnownSessions,
+  useMachineSidebar,
+} from "../shell/use-left-sidebar.ts";
 import type { TerminalStore } from "../terminal/store.ts";
 import type { MachineProjects } from "./agent/machine-copies.ts";
 import { useSidebarAgents } from "./agents/sidebar-agents.ts";
@@ -66,9 +69,12 @@ export function useTabHostSlices(input: TabHostSlicesInput) {
   // Agents 탭의 이동 기록과 저장하지 않은 편집. 바뀌면 탭 줄이 다시 그려진다.
   const agentTabs = useMemo(() => new AgentsTabs(), []);
   useSyncExternalStore(agentTabs.subscribe, agentTabs.version);
+  const sidebarOf = useMachineSidebar();
+  const machine = workspace.machine ?? null;
   const sidebarAgents = useSidebarAgents(
     agentsSource,
-    workspace.kind === "home" ? null : workspace.id,
+    workspace,
+    sidebarOf(machine),
   );
   const { sessions: sessionStates } = useSessions();
   const sessionTitles = useKnownSessions(agentViewSource, sessionStates);
@@ -120,9 +126,13 @@ export function useTabHostSlices(input: TabHostSlicesInput) {
             terminalStore === undefined || input.floats === false
               ? null
               : (command) => openTerminal(hostRef.current(), { command }),
-          avatarOf: (agent) =>
-            sidebarAgents.agents.find((row) => row.assignment === agent)
-              ?.avatar,
+          avatarOf: (agent, targetMachine) => {
+            const profiles =
+              targetMachine === machine
+                ? sidebarAgents.profiles
+                : sidebarOf(targetMachine)?.profiles;
+            return profiles?.find((row) => row.assignment === agent)?.avatar;
+          },
           dotOf: (session) => lophnSessionDot(sessionStates, session),
           openSettings: (target) =>
             onSettings(target === "rules" ? "shell-rules" : "tools"),
@@ -136,7 +146,7 @@ export function useTabHostSlices(input: TabHostSlicesInput) {
                 ? undefined
                 : sessionAgentTarget(
                     entry,
-                    sidebarAgents.agents,
+                    sidebarAgents.profiles,
                     workspace,
                     sessionTitles.known.get(session)?.title,
                   );

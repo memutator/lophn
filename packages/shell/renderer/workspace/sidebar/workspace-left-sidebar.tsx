@@ -12,10 +12,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import { HOME_TERMINAL_PROJECT } from "../../../../protocol/coding-agent/terminals.ts";
-import { LOPHN_AGENT_NAME } from "../../../../protocol/lophn-agent/agent-values.ts";
 import type { HandoffNote } from "../../../../protocol/lophn-agent/handoff.ts";
 import { archiveSession } from "../../../../protocol/lophn-agent/sessions.ts";
-import { isLophn } from "../../../../protocol/lophn-agent/workspaces.ts";
 import { STAY, useViewToast } from "../../app-frame/annotate/use-view-toast.ts";
 import type { AppsSource } from "../../apps/source.ts";
 import { takeInText } from "../../apps/take-in-note.ts";
@@ -33,11 +31,6 @@ import type { JobsSource } from "../../desktop/jobs/source.ts";
 import { useMachines } from "../../desktop/machines/context.tsx";
 import { LocalMachineScope } from "../../desktop/machines/scope.tsx";
 import type { NewSessionStart } from "../../desktop/router.ts";
-import { useHarnessAccountCatalog } from "../../desktop/settings/connections/harness-accounts.ts";
-import {
-  useCodingPrefs,
-  useCodingPrefsStore,
-} from "../../desktop/settings/connections/prefs-store.tsx";
 import { CreateAppDialog } from "../../desktop/workspaces/create-app-dialog.tsx";
 import {
   continueHandoff,
@@ -100,7 +93,7 @@ import { closeTerminalTab, type TerminalDeps } from "../../terminal/deps.ts";
 import { isLiveAgent } from "../../terminal/store.ts";
 import { instanceTitle } from "../../workflow/model.ts";
 import { agentOf, sessionOf } from "../agent/tab-fields.ts";
-import { lophnIdAt } from "../agents/agent-key.ts";
+import { sidebarAgentsAt } from "../agents/sidebar-agents.ts";
 import {
   pinAgentSessionName,
   terminalNamed,
@@ -185,8 +178,6 @@ export interface WorkspaceLeftSidebarProps {
   /** 창이 아는 session 제목. 탭 줄과 같은 값이다. */
   sessionTitles: SessionTitles;
   agents: readonly SidebarAgent[];
-  /** 모든 workspace의 lophn 이름(agent id → 이름). 다른 workspace의 새 session 줄이 쓴다. */
-  lophnNames: Readonly<Record<string, string>>;
   /** 이 창의 layout을 읽었다. 읽기 전의 `openTitles`·`desks`는 기본 layout의 값이라 sidebar가 쓰지 않는다. */
   layoutReady: boolean;
   /** 이 창에 탭이 열린 session id → 그 탭의 제목. 줄이 current인지만 정하고 이름으로는 쓰지 않는다. */
@@ -221,7 +212,6 @@ export interface WorkspaceLeftSidebarProps {
   checkoutPicker?: ReactNode;
   /** 이 workspace 줄 session의 브랜치 꼬리표. */
   branchOf?: (item: SidebarSession) => BranchTagInfo | null;
-  onNewCoding: (command: string) => void;
   /** 이 project의 session을 desk 규칙으로 연다. */
   onOpenHere: (session: string, agent: string) => void;
   /** 이 workspace 줄 안의 다른 기계 session. 그 기계를 단 탭으로 연다. */
@@ -556,6 +546,17 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
   const globalFloats = useGlobalFloats();
   // 지운 lophn session 줄을 기억한다(coding 줄은 core가 기록을 보관한다).
   const recentHidden = useHiddenRecent(null);
+  const sidebarByMachine = useMemo(
+    () => new Map(lists.lists.map((list) => [list.machine, list.sidebar])),
+    [lists.lists],
+  );
+  const profilesByMachine = useMemo(
+    () =>
+      new Map(
+        lists.lists.map((list) => [list.machine, list.sidebar?.profiles]),
+      ),
+    [lists.lists],
+  );
   const workspaces = useMemo(
     () =>
       sidebarWorkspaces({
@@ -571,7 +572,7 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
         members: lists.members,
         offline: lists.offline,
         agents: props.agents,
-        lophnNames: props.lophnNames,
+        profilesByMachine,
         known,
         openTitles,
         desks,
@@ -591,7 +592,7 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
       lists.members,
       lists.offline,
       props.agents,
-      props.lophnNames,
+      profilesByMachine,
       known,
       openTitles,
       desks,
@@ -604,52 +605,21 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
       recentHidden.hidden,
     ],
   );
-  // 즐겨찾기 coding agent(Settings › Coding agents). 지금 workspace는 지금 기계의 값, 다른 이 컴퓨터 project는 이 컴퓨터의 값을 쓴다.
-  const { coding } = useCodingPrefs();
-  const { coding: hereCoding } = useCodingPrefsStore(here.codingPrefs);
-  const harnesses = useHarnesses();
-  const commandOf = (id: string) =>
-    harnessCommand(harnesses, coding.commands, id);
-  const favorites = props.canTerminal ? coding.favorites : [];
-  const runCoding = (id: string) => {
-    const command = commandOf(id);
-    if (command !== undefined) props.onNewCoding(command);
+  const choicesAt = (ref: WorkspaceRef): readonly AgentChoice[] => {
+    const machine = ref.machine ?? null;
+    const sidebar = sidebarByMachine.get(machine);
+    const active = workspaceKey(ref) === workspaceKey(current);
+    const canTerminal = active
+      ? props.canTerminal
+      : ref.kind !== "app" && dataOf(machine).terminal !== undefined;
+    return agentChoices(
+      active ? props.agents : sidebarAgentsAt(sidebar?.profiles, ref),
+      canTerminal ? (sidebar?.coding.favorites ?? []) : [],
+      sidebar?.accounts.accounts,
+      sidebar?.harnesses,
+      sidebar?.accounts.defaultLabels,
+    );
   };
-  // 지금 workspace의 기계에 등록한 Claude Code·Codex 계정. 다른 workspace의 목록은 계정을 고르지 않고 그 기계에서 지금 쓰는 계정으로 연다.
-  const { accounts: harnessAccounts, defaultLabels } =
-    useHarnessAccountCatalog();
-  const choices = agentChoices(
-    props.agents,
-    favorites,
-    harnessAccounts,
-    harnesses,
-    defaultLabels,
-  );
-  // 다른 workspace의 agent 목록은 읽지 않았다. 어느 workspace에나 있는 그 workspace의 lophn(사람이 바꾼 이름, 못 읽었으면 기본 이름)과 즐겨찾기 coding agent(터미널은 project만)를 보인다.
-  const choicesAt = (ref: WorkspaceRef): readonly AgentChoice[] =>
-    workspaceKey(ref) === workspaceKey(current)
-      ? choices
-      : agentChoices(
-          props.agents
-            .filter((agent) => isLophn(agent.assignment))
-            .map((agent) => {
-              const assignment = lophnIdAt(ref);
-              // lophn 이름은 기계마다 같은 id라 이 컴퓨터의 것만 안다.
-              return {
-                ...agent,
-                assignment,
-                name:
-                  (ref.machine === undefined
-                    ? props.lophnNames[assignment]
-                    : undefined) ?? LOPHN_AGENT_NAME,
-              };
-            }),
-          ref.kind === "project" && ref.machine === undefined
-            ? hereCoding.favorites
-            : [],
-          [],
-          hereHarnesses,
-        );
   const [registering, setRegistering] = useState(false);
   const [creating, setCreating] = useState(false);
   // 잇기 dialog가 가리키는 다른 기계의 git이 아닌 project.
@@ -1226,19 +1196,29 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
             props.onNewChoice(choice);
             return;
           }
-          const command =
-            choice.kind === "coding"
-              ? harnessCommand(
-                  ref.machine === undefined ? hereHarnesses : harnesses,
-                  (ref.machine === undefined ? hereCoding : coding).commands,
-                  choice.id,
-                )
-              : undefined;
-          if (choice.kind === "coding" && command === undefined) return;
-          props.onNewSessionAt?.(
-            ref,
-            command === undefined ? { agent: choice.id } : { command },
+          if (choice.kind === "agent") {
+            props.onNewSessionAt?.(ref, { agent: choice.id });
+            return;
+          }
+          const sidebar = sidebarByMachine.get(ref.machine ?? null);
+          if (sidebar === undefined) return;
+          const command = harnessCommand(
+            sidebar.harnesses,
+            sidebar.coding.commands,
+            choice.id,
           );
+          if (command === undefined) return;
+          props.onNewSessionAt?.(ref, {
+            command,
+            ...(choice.account === undefined
+              ? {}
+              : {
+                  harnessAccount: {
+                    harness: choice.account.harness,
+                    account: choice.account.ref,
+                  },
+                }),
+          });
         }}
         onOpenSession={props.onOpenSession}
         {...(props.jobs === undefined ? {} : { jobs: props.jobs })}

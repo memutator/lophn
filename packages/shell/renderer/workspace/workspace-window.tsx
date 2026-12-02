@@ -83,7 +83,6 @@ import {
   workspaceScope,
 } from "../desktop/palette/workspace-scope.ts";
 import type { NewSessionStart } from "../desktop/router.ts";
-import { useHarnessAccountCatalog } from "../desktop/settings/connections/harness-accounts.ts";
 import { useCodingPrefs } from "../desktop/settings/connections/prefs-store.tsx";
 import { paneLabel, type SettingsPane } from "../desktop/settings/model.ts";
 import { useShellPrefs } from "../desktop/settings/shell/store.tsx";
@@ -1489,11 +1488,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   };
 
   // float 패널을 dock할 때 생기는 bundle의 머리글: agent의 패널이면 그 agent 이름이다.
-  const ownerName = ownerLookup(
-    sessionStates,
-    sidebarAgents.agents,
-    sidebarAgents.lophnNames,
-  );
+  const ownerName = ownerLookup(sessionStates, sidebarAgents.profiles);
 
   // popup 같은 탭을 floated로 연다. float 층을 못 쟀으면 tabs에 붙인다.
   const openFloatInStage: TabHost["openFloat"] = (tab, at, options) => {
@@ -1678,6 +1673,9 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       openTerminalTab(host, {
         command: start.command,
         docked: true,
+        ...(start.harnessAccount === undefined
+          ? {}
+          : { harnessAccount: start.harnessAccount }),
         ...(at.worktree === undefined ? {} : { worktree: at.worktree }),
       });
       return true;
@@ -1732,14 +1730,15 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     }
   };
   // 이 workspace의 기계에 등록한 Claude Code·Codex 계정. 있으면 새 coding agent 탭 목록이 계정마다 한 줄이다.
-  const { accounts: harnessAccounts, defaultLabels } =
-    useHarnessAccountCatalog();
+  const accountCatalog = machineLists.lists.find(
+    (list) => list.machine === data.machine,
+  )?.sidebar?.accounts;
   const agentChoiceList = agentChoices(
     sidebarAgents.agents,
     terminal === undefined ? [] : codingPrefs.favorites,
-    harnessAccounts,
+    accountCatalog?.accounts,
     harnesses,
-    defaultLabels,
+    accountCatalog?.defaultLabels,
   );
 
   // 이 창에 그 session의 Agent 탭이 이미 있으면 고른다. 다른 workspace에서 옮겨 온 탭은 이 workspace의 agent 목록에 없는
@@ -2027,7 +2026,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   };
 
   // session 하나를 그 agent의 탭으로 연다. session이나 agent 목록을 아직 모르면 열지 않고 false다.
-  // 다른 기계의 session(같은 project 줄 안의 다른 기계 것)은 그 기계를 단 탭이다. agent 목록은 읽지 않아 이름은 탭이 연 뒤 받는다.
+  // 다른 기계의 session(같은 project 줄 안의 다른 기계 것)은 그 기계를 단 탭이다. 다른 기계의 agent 목록에서 이름을 찾는다.
   const openSessionTab = (
     session: string,
     open?: SessionTabOpen,
@@ -2050,10 +2049,14 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         .sessions.find((item) => item.session === session);
       if (there?.agent == null || agentViewSource === undefined) return false;
       const title = sessionTitles.known.get(session)?.title;
+      const profile = machineLists.lists
+        .find((list) => list.machine === on)
+        ?.sidebar?.profiles?.find((row) => row.assignment === there.agent);
       return openAgent(host, {
         agent: there.agent,
         name:
           (title && title.length > 0 ? title : undefined) ??
+          profile?.name ??
           codingBuiltinOf(there.agent)?.label ??
           LOPHN_AGENT_NAME,
         session,
@@ -2068,7 +2071,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         ? undefined
         : sessionAgentTarget(
             entry,
-            sidebarAgents.agents,
+            sidebarAgents.profiles,
             workspace,
             sessionTitles.known.get(session)?.title,
           );
@@ -2853,11 +2856,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   const targetsFor = (owner: string | undefined): HandTarget[] => {
     if (machine !== null) return [];
     const entries = machineData(null).stores.sessions.get().sessions;
-    const names = ownerLookup(
-      entries,
-      sidebarAgents.agents,
-      sidebarAgents.lophnNames,
-    );
+    const names = ownerLookup(entries, sidebarAgents.profiles);
     return handTargets(
       entries,
       workspace,
@@ -5060,7 +5059,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                   agentViewSource={agentViewSource}
                   sessionTitles={sessionTitles}
                   agents={sidebarAgents.agents}
-                  lophnNames={sidebarAgents.lophnNames}
                   layoutReady={readyWorkspace === workspaceId}
                   openTitles={agentTabTitles}
                   desks={sidebarDesks}
@@ -5080,13 +5078,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                     : { onNewSessionAt: props.onNewSessionAt })}
                   onNewChoice={(choice) =>
                     startChoice(choice, takeTarget().worktree)
-                  }
-                  onNewCoding={(command) =>
-                    openTerminalTab(host, {
-                      command,
-                      docked: true,
-                      ...takeTarget(),
-                    })
                   }
                   {...(checkoutPicker === undefined
                     ? {}
@@ -5349,11 +5340,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         folders={(loaded.project?.folders ?? []).map((folder) => folder.path)}
       >
         <OwnerProvider
-          lookup={ownerLookup(
-            sessionStates,
-            sidebarAgents.agents,
-            sidebarAgents.lophnNames,
-          )}
+          lookup={ownerLookup(sessionStates, sidebarAgents.profiles)}
         >
           <HandSessionsContext.Provider value={handSessions}>
             <WorktreeUiContext.Provider value={worktreeUi}>

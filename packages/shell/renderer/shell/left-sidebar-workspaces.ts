@@ -27,14 +27,13 @@
 //   접힌 float, detached)와 상관없이 모으고 그 session의 대화 탭은 뺀다(줄 자체가 그 탭이다).
 // - 줄(workspace)은 기계마다 따로다(`desktop/workspaces/projects/machine-workspaces.ts`). session은 자기 기계의 workspace 줄에 선다.
 //   꺼진 기계의 session은 마지막으로 본 대로 흐리게 남는다.
-// - lophn 이름(`lophn_home`, `lophn_<app id>`)은 기계마다 같은 id라 이 컴퓨터의 session에만 쓴다.
+// - agent profile은 session이 속한 기계의 목록에서 찾는다.
 import { t } from "@lophn/i18n";
 
 import type { CodingSession } from "../../../protocol/coding-agent/relay.ts";
-import { LOPHN_AGENT_NAME } from "../../../protocol/lophn-agent/agent-values.ts";
 import {
   codingBuiltinOf,
-  isLophn,
+  lophnIdOf,
 } from "../../../protocol/lophn-agent/workspaces.ts";
 import type {
   MemberEntry,
@@ -54,7 +53,10 @@ import { lophnSessionDot } from "../parts/agent-session/lophn.ts";
 import { sessionOf } from "../workspace/agent/tab-fields.ts";
 import { codingFaceOf } from "../workspace/agents/coding-face.ts";
 import type { PanelTerminal } from "../workspace/sidebar/panel-types.ts";
-import type { SidebarAgent } from "../workspace/sidebar/sidebar-agent.ts";
+import {
+  defaultLophn,
+  type SidebarAgent,
+} from "../workspace/sidebar/sidebar-agent.ts";
 import {
   deskSidebarLabel,
   MAIN_DESK,
@@ -74,13 +76,6 @@ import {
   type SidebarWorkspace,
 } from "./left-sidebar-model.ts";
 import { sessionRowTitle } from "./session-titles.ts";
-
-// lophn의 기본 얼굴(core의 `LOPHN_AVATAR`과 같다).
-const LOPHN_FACE = {
-  kind: "character",
-  shape: "square",
-  color: "coral",
-} as const;
 
 /** session id → 제목과 마지막 활동 시각(epoch ms). agent의 session 목록에서 읽은 것이다. */
 export type KnownSessions = ReadonlyMap<
@@ -185,8 +180,10 @@ export interface WorkspacesInput {
   /** 꺼진 기계. 그 session은 마지막으로 본 줄이다. */
   readonly offline: ReadonlySet<string>;
   readonly agents: readonly SidebarAgent[];
-  /** 이 컴퓨터의 lophn agent id → 이름. 다른 workspace의 lophn 이름이다. */
-  readonly lophnNames: Readonly<Record<string, string>>;
+  readonly profilesByMachine: ReadonlyMap<
+    string | null,
+    readonly SidebarAgent[] | undefined
+  >;
   readonly known: KnownSessions;
   /** workspace key → 이 창이 아는 그 workspace의 layout에 탭이 열린 session id → 그 탭의 제목. 열렸는지만 본다. */
   readonly openTitles: ReadonlyMap<string, ReadonlyMap<string, string>>;
@@ -212,17 +209,18 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
   const agents = new Map(
     input.agents.map((agent) => [agent.assignment, agent]),
   );
-  // 다른 workspace나 다른 기계의 agent 목록은 읽지 않았다. 내장 coding agent는 제품 아이콘으로, 그 밖은 이 workspace의 lophn 얼굴로
-  // 보인다. 이 workspace의 목록을 아직 못 읽었으면(다른 기계의 workspace를 처음 열었다) lophn의 기본 얼굴이다. 목록에 없다고 줄을
-  // 빼지 않는다: 도는 session이 지금 보는 workspace에 따라 사라졌다.
-  const lophnRow = input.agents.find((agent) => isLophn(agent.assignment)) ?? {
-    assignment: "",
-    name: LOPHN_AGENT_NAME,
-    avatar: LOPHN_FACE,
-    waiting: false,
-  };
-  const agentOf = (id: string): SidebarAgent => {
-    const known = agents.get(id);
+  const profiles = new Map(
+    [...input.profilesByMachine].map(([machine, agents]) => [
+      machine,
+      new Map(agents?.map((agent) => [agent.assignment, agent])),
+    ]),
+  );
+  const agentOf = (
+    entry: OnMachine<SessionEntry>,
+    id: string,
+  ): SidebarAgent => {
+    const byId = profiles.get(entry.machine);
+    const known = byId?.get(id);
     if (known !== undefined) return known;
     const coding = codingBuiltinOf(id);
     if (coding !== null) {
@@ -236,7 +234,8 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
         };
       }
     }
-    return lophnRow;
+    const lophn = lophnIdOf(entry.workspace);
+    return byId?.get(lophn) ?? defaultLophn(lophn);
   };
   // 기계의 workspace → 그 줄.
   const copyKey = (machine: string | null, key: string) =>
@@ -315,7 +314,7 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
     const workspace = moved ?? own;
     const shownOn = moved === undefined ? row : byKey.get(moved)!;
     if (entry.agent === null) continue;
-    const agent = agentOf(entry.agent);
+    const agent = agentOf(entry, entry.agent);
     // 줄이 선 workspace의 기계가 아닌 session은 그 기계의 꼬리표를 달고 그 기계를 단 탭으로 열린다.
     const machine =
       entry.machine === (shownOn.ref.machine ?? null) || entry.machine === null
@@ -336,10 +335,7 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
       title: sessionRowTitle({
         title: read?.title,
         open: tabTitle !== undefined,
-        agentName:
-          (entry.agent === null || entry.machine !== null
-            ? ""
-            : input.lophnNames[entry.agent]) || agent.name,
+        agentName: agent.name,
         untitled: t("left-sidebar.label.untitled"),
       }),
       agent: { kind: "lophn", avatar: agent.avatar },

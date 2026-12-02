@@ -515,22 +515,24 @@ export function Desktop({
                 {route.space === "detached" || route.space === "app-window" ? (
                   space
                 ) : (
-                  <MachineListsProvider>{space}</MachineListsProvider>
+                  <MachineListsProvider>
+                    {space}
+                    {globalFloats && workspace ? (
+                      <GlobalFloatLayer
+                        env={{
+                          source: workspace,
+                          hostMachine,
+                          editor,
+                          terminal,
+                          agentViewSource,
+                          apps,
+                          onOpenApp: apps ? appSpace : undefined,
+                          onSettings: requestSettings,
+                        }}
+                      />
+                    ) : null}
+                  </MachineListsProvider>
                 )}
-                {globalFloats && workspace ? (
-                  <GlobalFloatLayer
-                    env={{
-                      source: workspace,
-                      hostMachine,
-                      editor,
-                      terminal,
-                      agentViewSource,
-                      apps,
-                      onOpenApp: apps ? appSpace : undefined,
-                      onSettings: requestSettings,
-                    }}
-                  />
-                ) : null}
                 <TrayPopupLayer memory={trayMemory} />
               </WorkspaceViewsProvider>
             </GlobalFloatsProvider>

@@ -782,13 +782,12 @@ export function createFakeAgentsSource(
       );
     },
 
-    lophnNames() {
+    listProfiles() {
+      ensureLophn(lophnIdOf(null));
       return Promise.resolve(
         ok(
-          Object.fromEntries(
-            [...stored]
-              .filter(([key]) => isLophn(key))
-              .map(([key, item]) => [key, item.name]),
+          [...stored].map(([key, item]) =>
+            rowOf(key, item, scopeOf(key, item)?.id ?? "home"),
           ),
         ),
       );

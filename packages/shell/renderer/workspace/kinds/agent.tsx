@@ -309,7 +309,10 @@ export const agentKind: TabKindDef = {
   // 그 agent의 avatar 아이콘. 목록에서 찾지 못하면 종류 아이콘이다.
   iconOf(tab, host) {
     const agent = agentOf(tab);
-    const avatar = agent === null ? undefined : host.agentView?.avatarOf(agent);
+    const avatar =
+      agent === null
+        ? undefined
+        : host.agentView?.avatarOf(agent, tab.machine ?? host.machine);
     return avatar === undefined ? null : (
       <AgentFaceIcon face={{ kind: "lophn", avatar }} />
     );

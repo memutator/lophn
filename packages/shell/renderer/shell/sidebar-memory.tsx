@@ -11,7 +11,6 @@ import {
 } from "react";
 
 import type { TerminalAgentSession } from "../../../protocol/coding-agent/terminals.ts";
-import type { SidebarAgent } from "../workspace/sidebar/sidebar-agent.ts";
 import type { TabItem } from "./desk-model.ts";
 import type {
   LayoutDesks,
@@ -19,9 +18,6 @@ import type {
 } from "./left-sidebar-workspaces.ts";
 
 export interface SidebarValues {
-  readonly agents: readonly SidebarAgent[];
-  /** lophn agent id → 이름. 다른 workspace의 이름 없는 session 줄이 쓴다. */
-  readonly lophnNames: Readonly<Record<string, string>>;
   /** workspace key → session id → Agent 탭 제목(다른 workspace의 layout, Agent 탭은 이 창 메모리의 것). */
   readonly elsewhereTitles: ReadonlyMap<string, ReadonlyMap<string, string>>;
   /** workspace key → 터미널 참조가 있는 터미널 탭(다른 workspace의 layout). */
@@ -47,8 +43,6 @@ export interface SidebarValues {
 }
 
 const EMPTY: SidebarValues = {
-  agents: [],
-  lophnNames: {},
   elsewhereTitles: new Map(),
   elsewhereTerminals: new Map(),
   elsewhereDesks: new Map(),

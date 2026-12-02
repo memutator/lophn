@@ -1,5 +1,5 @@
 id: theme-surface-roles
-version: 0.23.271
+version: 0.23.273
 title: theme이 shell과 kit의 표면을 역할별로 정한다
 modules: [packages/design, packages/sdk, packages/core/apps, packages/core/config, packages/core/main, packages/core/agent-workspaces, packages/shell/main, packages/shell/renderer, tools]
 platform_note: none

@@ -1,5 +1,5 @@
 id: empty-harness-gui
-version: 0.23.278
+version: 0.23.279
 title: 첫 메시지 전에도 coding session을 Current에서 열고 GUI로 전환한다
 modules: [packages/core/terminal-agents, packages/design, packages/shell/renderer]
 change: |

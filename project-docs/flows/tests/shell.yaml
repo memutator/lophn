@@ -168,7 +168,7 @@ files:
 
   - path: packages/shell/main/desktop/core/initial-appearance_test.ts
     covers: [theme-window-material:glass, theme-window-material:wallpaper, theme-window-material:restart-required]
-    note: "초기 appearance 읽기와 창 재질 판정, 지원하지 않는 환경의 fallback과 Linux 재시작 여부"
+    note: "초기 appearance 읽기와 창 재질 판정, Linux blur 요청 전후 tint, 지원하지 않는 환경의 fallback과 Linux 재시작 여부"
 
   - path: packages/shell/main/page-host/idle_test.ts
     covers: [page-host-serve:idle]

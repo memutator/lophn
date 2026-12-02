@@ -1,0 +1,13 @@
+id: kwin-glass-tint
+version: 0.23.263
+title: KWin blur를 요청한 유리 창은 theme tint를 따른다
+modules: [packages/shell/main, packages/shell/renderer]
+change: |
+  KWin이 Blur 효과를 알리고 창의 X11 blur 속성을 설정한 뒤에는 그 창에 theme의 tint를 그대로 쓴다. blur 요청에 실패했거나 지원되지 않는 Linux 창은 기존 0.88 하한을 유지한다.
+  활성 탭과 양쪽 아래 곡선을 같은 표면으로 그려 반투명 tint와 blur가 이어진다.
+why: |
+  blur가 되는 환경에서도 0.88 하한이 적용되어 theme의 tint를 낮춰도 뒤 화면이 거의 비치지 않았다.
+checklist:
+  - "KWin X11에서 Linux 유리 창을 켜고 tint 0.65인 Glass theme을 고른다. 기본 창과 분리 창에서 배경이 비치는지 보고, tint를 0.75로 바꿔 열린 창에 바로 적용되는지 확인한다."
+  - "KWin Blur 효과를 끄고 lophn을 다시 열면 같은 theme에서 배경이 약하게만 비치는지 확인한다."
+  - "card가 반투명한 theme에서 활성 탭과 양쪽 아래 곡선 사이에 색이나 blur 경계가 없는지 본다. 터미널 탭은 불투명하게 이어져야 한다."

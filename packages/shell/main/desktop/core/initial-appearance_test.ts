@@ -109,6 +109,7 @@ test("loads a saved glass theme before core and keeps unsupported window backgro
       transparent: true,
     });
     assert.match(enabled.css, /#faf8f2 88%/);
+    assert.match(enabled.blurredCss, /#faf8f2 30%/);
     assert.equal(
       pick({ ...atLaunch, linuxGlass: false }).status.restartRequired,
       true,

@@ -22,7 +22,7 @@ interface X11Session {
 /** The Plasma X11 session already installs xprop with Xorg. */
 export function createKWinBlur(
   session: X11Session,
-): ((window: DesktopWindow, enabled: boolean) => void) | undefined {
+): ((window: DesktopWindow, enabled: boolean) => Promise<boolean>) | undefined {
   const explicitX11 = session.ozonePlatform === "x11";
   const autoX11 =
     ["", "auto"].includes(session.ozonePlatform) &&
@@ -45,51 +45,50 @@ export function createKWinBlur(
   const queues = new WeakMap<DesktopWindow, Promise<boolean>>();
   return (window, enabled) => {
     const previous = queues.get(window);
-    if (previous === undefined && !enabled) return;
-    queues.set(
-      window,
-      (previous ?? Promise.resolve(false)).then(async (applied) => {
-        if (window.isDestroyed() || enabled === applied) return applied;
-        try {
-          if (enabled) {
-            const supported = await xprop("-root", "-notype", BLUR_REGION);
-            if (!supported.startsWith(`${BLUR_REGION} =`)) return false;
-          }
-          if (window.isDestroyed()) return applied;
-          const native = window.getNativeWindowHandle();
-          const xid = native.length >= 4 ? native.readUInt32LE() : 0;
-          if (xid === 0) return applied;
-          const id = `0x${xid.toString(16)}`;
-          // Verify the owner even when the launch environment says X11.
-          const owner = await xprop("-id", id, "-notype", "_NET_WM_PID");
-          if (
-            owner.trim() !== `_NET_WM_PID = ${session.pid}` ||
-            window.isDestroyed()
-          )
-            return applied;
-          if (enabled) {
-            // xprop needs a value to write. A zero-sized rectangle is an
-            // empty region, which KWin expands to the whole window.
-            await xprop(
-              "-id",
-              id,
-              "-f",
-              BLUR_REGION,
-              "32c",
-              "-set",
-              BLUR_REGION,
-              "0, 0, 0, 0",
-            );
-          } else {
-            await xprop("-id", id, "-remove", BLUR_REGION);
-          }
-          return enabled;
-        } catch {
-          // A missing tool, unavailable display or closed window leaves the
-          // ordinary compositor tint in use.
-          return applied;
+    if (previous === undefined && !enabled) return Promise.resolve(false);
+    const next = (previous ?? Promise.resolve(false)).then(async (applied) => {
+      if (window.isDestroyed() || enabled === applied) return applied;
+      try {
+        if (enabled) {
+          const supported = await xprop("-root", "-notype", BLUR_REGION);
+          if (!supported.startsWith(`${BLUR_REGION} =`)) return false;
         }
-      }),
-    );
+        if (window.isDestroyed()) return applied;
+        const native = window.getNativeWindowHandle();
+        const xid = native.length >= 4 ? native.readUInt32LE() : 0;
+        if (xid === 0) return applied;
+        const id = `0x${xid.toString(16)}`;
+        // Verify the owner even when the launch environment says X11.
+        const owner = await xprop("-id", id, "-notype", "_NET_WM_PID");
+        if (
+          owner.trim() !== `_NET_WM_PID = ${session.pid}` ||
+          window.isDestroyed()
+        )
+          return applied;
+        if (enabled) {
+          // xprop needs a value to write. A zero-sized rectangle is an
+          // empty region, which KWin expands to the whole window.
+          await xprop(
+            "-id",
+            id,
+            "-f",
+            BLUR_REGION,
+            "32c",
+            "-set",
+            BLUR_REGION,
+            "0, 0, 0, 0",
+          );
+        } else {
+          await xprop("-id", id, "-remove", BLUR_REGION);
+        }
+        return enabled;
+      } catch {
+        // A missing tool, unavailable display or closed window leaves the
+        // ordinary compositor tint in use.
+        return applied;
+      }
+    });
+    queues.set(window, next);
+    return next;
   };
 }

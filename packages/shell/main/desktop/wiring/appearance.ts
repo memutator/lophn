@@ -100,12 +100,28 @@ export function register(ctx: ShellContext): Registered {
     });
   let currentWindow = resolveWindow();
   ctx.windowVisual = () => currentWindow.options;
-  const updateWindowBlur = (window: BrowserWindow) =>
-    setKWinBlur?.(window, currentWindow.status.glass === "compositor");
-  if (setKWinBlur) ctx.windowHooks.created.push(updateWindowBlur);
   // contents마다 지금 문서에 넣은 CSS의 key. 넣고 지우는 일은 contents마다 차례로 한다.
   const inserted = new WeakMap<WebContents, string>();
   const queue = new WeakMap<WebContents, Promise<void>>();
+  const blurRequested = new WeakSet<WebContents>();
+  function updateWindowBlur(window: BrowserWindow): void {
+    if (!setKWinBlur) return;
+    const requested = currentWindow.status.glass === "compositor";
+    void setKWinBlur(window, requested).then((applied) => {
+      if (stopped || window.isDestroyed()) return;
+      const contents = window.webContents;
+      if (applied === blurRequested.has(contents)) return;
+      if (applied) blurRequested.add(contents);
+      else blurRequested.delete(contents);
+      if (
+        currentWindow.css !== currentWindow.blurredCss &&
+        queue.has(contents)
+      ) {
+        apply(contents, false);
+      }
+    });
+  }
+  if (setKWinBlur) ctx.windowHooks.created.push(updateWindowBlur);
 
   function apply(contents: WebContents, fresh: boolean): void {
     if (contents.isDestroyed() || !LOPHN_DOCUMENT.test(contents.getURL())) {
@@ -128,7 +144,7 @@ export function register(ctx: ShellContext): Registered {
       } else if (SHELL_DOCUMENT.test(url)) {
         text = shellCss;
         if (url.split(/[?#]/, 1)[0] === DESKTOP_URL) {
-          text += `\n${currentWindow.css}`;
+          text += `\n${blurRequested.has(contents) ? currentWindow.blurredCss : currentWindow.css}`;
         }
       }
       if (text === "" || contents.isDestroyed()) return;
@@ -230,7 +246,8 @@ export function register(ctx: ShellContext): Registered {
     if (
       next === css &&
       nextShell === shellCss &&
-      previous.css === currentWindow.css
+      previous.css === currentWindow.css &&
+      previous.blurredCss === currentWindow.blurredCss
     )
       return;
     css = next;

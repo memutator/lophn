@@ -81,7 +81,7 @@
   box-shadow: var(--shadow-raised, none);
 }
 
-.tab > :not(.flareStart, .flareEnd) {
+.tab > :not(.activeSurface, .activeShadow) {
   position: relative;
 }
 
@@ -106,24 +106,43 @@
 .tab[data-active] {
   z-index: var(--z-sticky);
   color: var(--color-text-primary);
+}
+
+/* 탭과 아래 곡선을 따로 그리면 tint·gradient·blur가 이어지지 않는다. 클릭 영역은 그대로 두고 바탕만 한 번 그린다. */
+.tab > .activeSurface {
+  --curve: var(--radius-md);
+  --top-corner: calc(2 * var(--curve));
+  position: absolute;
+  inset: 0 calc(-1 * var(--curve));
+  pointer-events: none;
   background-color: var(--surface-card);
   background-image: var(--surface-card-fill, none);
   backdrop-filter: var(--surface-backdrop);
+  clip-path: shape(
+    from var(--top-corner) 0,
+    hline to calc(100% - var(--top-corner)),
+    arc by var(--curve) var(--curve) of var(--curve) cw,
+    vline to calc(100% - var(--curve)),
+    arc by var(--curve) var(--curve) of var(--curve) ccw,
+    hline to 0,
+    arc by var(--curve) calc(-1 * var(--curve)) of var(--curve) ccw,
+    vline to var(--curve),
+    arc by var(--curve) calc(-1 * var(--curve)) of var(--curve) cw,
+    close
+  );
 }
 
-.tab[data-active][data-terminal-surface] {
-  --surface-card: rgb(from var(--color-surface-base) r g b / 1);
+.tab[data-terminal-surface] > .activeSurface {
+  background-color: rgb(from var(--color-surface-base) r g b / 1);
   background-image: none;
   backdrop-filter: none;
 }
 
-/* theme에 glow가 있으면 고른 tab의 왼·위·오른쪽에도 card와 같은 선과 빛을 두른다. 아래는 잘라 card 위 변과 이어진다.
-   빛 크기 상한(32px)만큼 밖으로 열어 둔다. */
-.tab[data-active]::before {
+/* 아래로 뻗는 shadow는 잘라 card 위 변과 이어진다. */
+.tab > .activeShadow {
   position: absolute;
   inset: var(--space-0);
   pointer-events: none;
-  content: "";
   border-radius: inherit;
   box-shadow: var(--shadow-raised, var(--shadow-card));
   clip-path: inset(
@@ -258,10 +277,10 @@
 
 /* 고른 group도 끝이 칸에 숨은 tab이면 닫기 자리가 없어 이름이 tab 끝에 붙는다. 같은 만큼 띄운다. */
 .tab[data-active][data-split]:has(
-    > .pane:nth-last-child(2) > .half[data-hidden]:last-child > .close:not([data-unsaved], [data-dot])
+    > .pane:last-child > .half[data-hidden]:last-child > .close:not([data-unsaved], [data-dot])
   ),
 .tab[data-active][data-bundle]:has(
-    > .pane:nth-last-child(2) > .half[data-hidden]:last-child > .close:not([data-unsaved], [data-dot])
+    > .pane:last-child > .half[data-hidden]:last-child > .close:not([data-unsaved], [data-dot])
   ) {
   padding-inline-end: var(--space-4);
 }
@@ -274,40 +293,6 @@
 .tab[data-split]:not([data-active]) .close:not([data-unsaved], [data-dot]),
 .tab[data-bundle]:not([data-active]) .close:not([data-unsaved], [data-dot]) {
   display: none;
-}
-
-/* 고른 tab 아래 두 모서리의 바깥 곡선. 원 밖만 card 색으로 칠해 오목한 모서리를 만든다. */
-.flareStart,
-.flareEnd {
-  position: absolute;
-  bottom: var(--space-0);
-  width: var(--radius-md);
-  height: var(--radius-md);
-  pointer-events: none;
-}
-
-.flareStart {
-  right: 100%;
-}
-
-.flareEnd {
-  left: 100%;
-}
-
-.tab[data-active] .flareStart {
-  background: radial-gradient(
-    circle at 0 0,
-    transparent var(--radius-md),
-    var(--surface-card) calc(var(--radius-md) + var(--border-width))
-  );
-}
-
-.tab[data-active] .flareEnd {
-  background: radial-gradient(
-    circle at 100% 0,
-    transparent var(--radius-md),
-    var(--surface-card) calc(var(--radius-md) + var(--border-width))
-  );
 }
 
 /* tab 안 반쪽. split tab은 둘이 한 칸에 붙고 사이에 선이 있다. */

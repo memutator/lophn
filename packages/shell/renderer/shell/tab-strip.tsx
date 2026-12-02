@@ -366,7 +366,12 @@ export function TabStrip({
                 if (event.button === 1) event.preventDefault();
               }}
             >
-              <span className={styles.flareStart} aria-hidden />
+              {active ? (
+                <>
+                  <span className={styles.activeSurface} aria-hidden />
+                  <span className={styles.activeShadow} aria-hidden />
+                </>
+              ) : null}
               {bundle ? (
                 <>
                   <button
@@ -669,7 +674,6 @@ export function TabStrip({
                   );
                 })
               )}
-              <span className={styles.flareEnd} aria-hidden />
             </div>
           );
         })}

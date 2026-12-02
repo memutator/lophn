@@ -69,6 +69,7 @@ interface DesktopWindowAppearance {
   readonly options: WindowVisualOptions;
   readonly status: WindowMaterialStatus;
   readonly css: string;
+  readonly blurredCss: string;
 }
 
 export function desktopWindowAppearance(
@@ -113,9 +114,17 @@ export function desktopWindowAppearance(
   }
   const reveal = glass === "native" || glass === "compositor";
   const configuredTint = theme.shape.window?.tint;
-  let tint = inRange(configuredTint, { min: 0, max: 1 }) ? configuredTint : 1;
-  // The Linux compositor is free to leave the desktop unblurred.
-  if (glass === "compositor") tint = Math.max(tint, 0.88);
+  const tint = inRange(configuredTint, { min: 0, max: 1 }) ? configuredTint : 1;
+  const paint = (opacity: number) =>
+    reveal
+      ? `html:root {
+  --window-canvas: transparent;
+  --window-surface: color-mix(in srgb, ${opaqueColor} ${opacity * 100}%, transparent);
+  --window-wallpaper: none !important;
+}`
+      : "";
+  // Until blur is requested successfully for this window, keep the desktop legible.
+  const css = paint(glass === "compositor" ? Math.max(tint, 0.88) : tint);
   return {
     options: {
       backgroundColor: reveal ? "#00000000" : opaqueColor,
@@ -134,13 +143,8 @@ export function desktopWindowAppearance(
       restartRequired:
         platform === "linux" && env.linuxGlass !== env.linuxGlassAtLaunch,
     },
-    css: reveal
-      ? `html:root {
-  --window-canvas: transparent;
-  --window-surface: color-mix(in srgb, ${opaqueColor} ${tint * 100}%, transparent);
-  --window-wallpaper: none !important;
-}`
-      : "",
+    css,
+    blurredCss: glass === "compositor" ? paint(tint) : css,
   };
 }
 

@@ -7,6 +7,7 @@ export type HookLine = {
   harness: string;
   event: string;
   payload: unknown;
+  pid?: number;
 };
 
 export type RoutedHook = {
@@ -14,6 +15,7 @@ export type RoutedHook = {
   harness: string;
   event: string;
   payload: unknown;
+  pid?: number;
 };
 
 /** 터미널 열기가 hook 길을 부르는 모양. */
@@ -91,6 +93,7 @@ export function createHookIngress(deps: IngressDeps): TerminalHooks & {
         harness: parsed.harness,
         event: parsed.event,
         payload: parsed.payload,
+        ...(parsed.pid === undefined ? {} : { pid: parsed.pid }),
       };
       if (parsed.event === deps.guiEvent) deps.onGui(routed);
       else deps.onHook(routed);

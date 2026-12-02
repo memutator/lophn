@@ -7,9 +7,10 @@
 // 결과를 `shouldQuery: false` 사람 메시지로 transcript에만 붙인다(model은 다음 turn에 본다).
 
 import { EventEmitter } from "node:events";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import {
   type AgentInfo,
@@ -71,6 +72,7 @@ import type {
   AcpUpdate,
 } from "../../protocol/acp/state.ts";
 import { promptTitleLine } from "../../protocol/coding-agent/prompt-title.ts";
+import { TERMINAL_HOOK_ENV } from "../../protocol/coding-agent/terminal-hook.ts";
 import {
   type ContentBlock,
   IMAGE_NOTE,
@@ -122,6 +124,10 @@ export type ClaudeSdk = {
   readFile: (path: string) => Promise<Uint8Array>;
   /** 사람의 Claude 설정 폴더(`~/.claude`). 처음 mode를 설정 file에서 읽는다(읽기만). */
   userDir: string;
+  /** `!` shell 선택용 OS·env·파일 확인. 생략하면 현재 process 것을 쓴다. */
+  platform?: NodeJS.Platform;
+  env?: Readonly<Record<string, string | undefined>>;
+  exists?: (path: string) => boolean;
 };
 
 export type ClaudeAdapter = HarnessGuiAdapter & {
@@ -562,6 +568,82 @@ function childEnv(spawnOptions: SpawnOptions): Record<string, string> {
   return env;
 }
 
+// `text` 끝부분 중 `mark`의 접두사와 겹치는 가장 긴 길이. 잘려 들어온 표식을 흘려보내지 않게 잡아 둔다.
+function holdBack(text: string, mark: string): number {
+  const max = Math.min(text.length, mark.length - 1);
+  for (let len = max; len > 0; len--) {
+    if (text.endsWith(mark.slice(0, len))) return len;
+  }
+  return 0;
+}
+
+function envIgnoreCase(
+  env: Readonly<Record<string, string | undefined>>,
+  key: string,
+): string | undefined {
+  const exact = env[key];
+  if (exact !== undefined && exact !== "") return exact;
+  const lower = key.toLowerCase();
+  for (const [k, v] of Object.entries(env)) {
+    if (k.toLowerCase() === lower && v !== undefined && v !== "") return v;
+  }
+  return undefined;
+}
+
+// `!` 명령을 돌릴 shell. POSIX는 `/bin/sh`, Windows는 Git Bash(없으면 PowerShell)를 쓴다.
+function resolveShell(
+  platform: NodeJS.Platform,
+  env: Readonly<Record<string, string | undefined>>,
+  exists: (path: string) => boolean,
+  command: string,
+  cwdMark: string,
+): { command: string; args: string[] } {
+  if (platform !== "win32") {
+    return {
+      command: "/bin/sh",
+      args: [
+        "-c",
+        `${command}\n__lophn_rc=$?; printf '${cwdMark}%s\\n' "$PWD"; exit $__lophn_rc`,
+      ],
+    };
+  }
+  const named =
+    envIgnoreCase(env, "CLAUDE_CODE_GIT_BASH_PATH") ??
+    envIgnoreCase(env, "LOPHN_GIT_BASH");
+  const roots = [
+    envIgnoreCase(env, "ProgramFiles"),
+    envIgnoreCase(env, "ProgramFiles(x86)"),
+    envIgnoreCase(env, "LOCALAPPDATA"),
+  ];
+  const suffix = ["Git", "bin", "bash.exe"];
+  const bash =
+    named ??
+    [
+      roots[0] && win32.join(roots[0], ...suffix),
+      roots[1] && win32.join(roots[1], ...suffix),
+      roots[2] && win32.join(roots[2], "Programs", ...suffix),
+    ].find((path) => Boolean(path) && exists(path as string));
+  if (bash) {
+    return {
+      command: bash,
+      args: [
+        "-c",
+        `${command}\n__lophn_rc=$?; printf '${cwdMark}%s\\n' "$(pwd -W 2>/dev/null || pwd)"; exit $__lophn_rc`,
+      ],
+    };
+  }
+  const psMark = cwdMark.replaceAll("\n", "`n");
+  return {
+    command: "powershell.exe",
+    args: [
+      "-NoLogo",
+      "-NoProfile",
+      "-Command",
+      `$LASTEXITCODE = $null; ${command}; $__lophn_ok = $?; $__lophn_rc = if ($null -ne $LASTEXITCODE) { $LASTEXITCODE } elseif ($__lophn_ok) { 0 } else { 1 }; [Console]::Out.Write("${psMark}" + (Get-Location).Path + "\`n"); exit $__lophn_rc`,
+    ],
+  };
+}
+
 // `CliProcess`를 SDK의 `SpawnedProcess`로 맞춘다.
 function spawned(proc: CliProcess): SpawnedProcess {
   const events = new EventEmitter();
@@ -922,8 +1004,8 @@ type Lane = {
       status: "pending" | "in_progress" | "completed";
     }
   >;
-  /** subagent에게 맡긴 일(prompt). task_started가 알려 첫 줄로 그리고, 뒤에 오는 같은 글은 건너뛴다. */
-  prompt: string | null;
+  /** subagent에게 맡긴 일(prompt). task_started가 알려 줄에 그리고, 뒤에 오는 같은 글(재개 시 감싼 글 포함)은 건너뛴다. */
+  prompts: string[];
   emit(update: AcpChildUpdate): void;
 };
 type Call = {
@@ -939,10 +1021,10 @@ type Call = {
   tool: string;
   /** TodoWrite·TaskCreate처럼 tool 줄을 내지 않는 호출. */
   hidden?: boolean;
-  /** 미뤄 둔 subagent 줄을 내는 함수. 낸 뒤에는 없다. */
-  startRow?: () => void;
   /** subagent(Agent tool) 호출이면 그 상태. */
   agent?: {
+    /** 원래 Agent tool_use id. SendMessage 재개 뒤에도 자식 메시지의 `parent_tool_use_id`가 이 id다. */
+    useId: string;
     detail: SubagentDetail;
     taskId: string | null;
     /** 자식 대화 줄기. */
@@ -1187,7 +1269,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       calls: new Map(),
       seen: new Set(),
       dead: false,
-      prompt: null,
+      prompts: [],
       todos: new Map(),
       emit: (update) =>
         publish(
@@ -1216,6 +1298,10 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
     let book = createSurfaceBook();
     const uuidOfMessage = new Map<string, string>();
     const contentOfMessage = new Map<string, ContentBlock[]>();
+    const actionOfMessage = new Map<
+      string,
+      { cli: ContentBlock[]; ref: UiActionRef }
+    >();
     const userOfTurn = new Map<string, string>();
     // `!` 명령. 도는 process와, turn이 끝나기를 기다리는 결과(끝난 뒤 transcript에 붙인다).
     const shells = new Map<string, { proc: CliProcess; killed: boolean }>();
@@ -1750,7 +1836,6 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
     function setAgent(call: Call, patch: Partial<SubagentDetail>) {
       const agent = call.agent;
       if (agent === undefined) return;
-      startRow(call);
       agent.detail = { ...agent.detail, ...patch };
       agent.owner.emit({
         type: "tool_detail_changed",
@@ -1799,6 +1884,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
         // replay는 자식 대화를 다시 그리지 않아 child가 null이다.
         if (replayUpdates === null) lanes.set(useId, child);
         call.agent = {
+          useId,
           detail,
           taskId: null,
           lane: child,
@@ -1808,38 +1894,25 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
         agentCalls.set(useId, call);
       }
       const summary = summaryOf(cwd, toolInput);
-      const publishRow = () =>
-        lane.emit({
-          type: "tool_started",
-          item: {
-            kind: "tool",
-            id: call.id,
-            seq: ++lane.seq,
-            at: now(),
-            by: "agent",
-            turn: ensureTurn(lane),
-            tool: name,
-            category: CATEGORIES[name] ?? "other",
-            title: summary === "" ? name : `${name} ${summary}`,
-            state: "running",
-            duration_ms: null,
-            detail,
-            body: toolBody(JSON.stringify(toolInput, null, 2), null),
-          },
-        });
-      // subagent 줄은 SDK가 tool을 돌리기 시작했다고(task_started) 알릴 때 낸다. tool_use 블록은 긴 prompt를 쓰는 동안 먼저
-      // 오고, 줄의 시간(`at`)은 낸 뒤에 못 고치므로(protocol에 갱신이 없다) 그때 낸 줄은 다른 subagent보다 몇 초 앞선다.
-      if (call.agent !== undefined && replayUpdates === null)
-        call.startRow = publishRow;
-      else publishRow();
+      lane.emit({
+        type: "tool_started",
+        item: {
+          kind: "tool",
+          id: call.id,
+          seq: ++lane.seq,
+          at: now(),
+          by: "agent",
+          turn: ensureTurn(lane),
+          tool: name,
+          category: CATEGORIES[name] ?? "other",
+          title: summary === "" ? name : `${name} ${summary}`,
+          state: "running",
+          duration_ms: null,
+          detail,
+          body: toolBody(JSON.stringify(toolInput, null, 2), null),
+        },
+      });
       return call;
-    }
-
-    // 미뤄 둔 subagent 줄을 낸다. 줄을 가리키는 다른 갱신(detail, 끝, 승인)이 먼저 올 때도 부른다.
-    function startRow(call: Call) {
-      const publishRow = call.startRow;
-      call.startRow = undefined;
-      publishRow?.();
     }
 
     function toolEnd(
@@ -1848,7 +1921,6 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       state: "ok" | "error" | "denied" | "cancelled",
       output: string | null = null,
     ) {
-      startRow(call);
       call.done = true;
       const asked = call.question;
       lane.emit({
@@ -2016,7 +2088,6 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
             one.calls.has(options.toolUseID),
           ) ?? root;
         const call = toolStart(lane, options.toolUseID, name, toolInput);
-        startRow(call);
         if (name === "AskUserQuestion") {
           const asked = (
             (toolInput.questions as Question[] | undefined) ?? []
@@ -2189,12 +2260,18 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
 
     // 현재 CLI는 Agent를 기본으로 비동기로 띄워 결과가 바로 오고(run_in_background를 주지 않아도), 끝은 task 알림이 알린다.
     // 구조화된 결과는 메시지 하나에 tool 하나의 것이라 tool_result가 하나일 때만 믿는다.
-    const asyncLaunched = (structured: unknown, content: Block[]) =>
-      content.filter((one) => one.type === "tool_result").length === 1 &&
-      (structured as { status?: unknown } | null)?.status === "async_launched";
+    const singleStructured = (structured: unknown, content: Block[]) =>
+      content.filter((one) => one.type === "tool_result").length === 1
+        ? (structured as { status?: unknown; agentId?: unknown } | null)
+        : null;
 
     function onToolResults(lane: Lane, content: Block[], structured?: unknown) {
-      const launched = asyncLaunched(structured, content);
+      const info_ = singleStructured(structured, content);
+      const launched = info_?.status === "async_launched";
+      const agentId =
+        typeof info_?.agentId === "string" && info_.agentId !== ""
+          ? info_.agentId
+          : undefined;
       for (const block of content) {
         const call =
           block.type === "tool_result"
@@ -2210,7 +2287,10 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
           if (block.is_error !== true) taskResult(lane, call, output);
           continue;
         }
-        if (launched && call.agent !== undefined) call.agent.background = true;
+        if (call.agent !== undefined) {
+          if (launched) call.agent.background = true;
+          if (agentId !== undefined) call.agent.taskId ??= agentId;
+        }
         toolEnd(
           lane,
           call,
@@ -2227,7 +2307,14 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
         lane.seen.add(message.uuid);
       }
       const text = textOf(content);
-      if (lane !== root && text !== "" && text === lane.prompt) return;
+      if (
+        lane !== root &&
+        text !== "" &&
+        lane.prompts.some(
+          (one) => one !== "" && (text === one || text.includes(one)),
+        )
+      )
+        return;
       if (lane === root && isTaskNotification(text, message.origin)) return;
       // root에서 tool_result 말고 글이 오면 남이 넣은 것이다(사람 메시지는 이미 보낼 때 그렸다).
       const received =
@@ -2493,20 +2580,40 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
 
     function onTask(message: SdkMessage) {
       const taskId = message.task_id ?? "";
-      const call = agentCalls.get(message.tool_use_id ?? "");
+      // SendMessage로 끝난 subagent를 깨우면 task_started·task_progress의 tool_use_id는 SendMessage id고 task_id가 원래 subagent id다.
+      const call =
+        agentCalls.get(message.tool_use_id ?? "") ?? agentByTask(taskId);
       switch (message.subtype) {
         case "task_started":
           if (call?.agent !== undefined) {
-            startRow(call);
-            call.agent.taskId = taskId;
+            const agent = call.agent;
+            const startedAt = now();
+            const resumed = agent.detail.state !== "running";
+            if (agent.detail.child === null) lanes.set(agent.useId, agent.lane);
+            if (resumed) {
+              agent.background = true;
+              setAgent(call, {
+                state: "running",
+                started_at: startedAt,
+                last: null,
+                ...(agent.detail.child === null ? { child: agent.useId } : {}),
+              });
+              ensureTurn(agent.lane);
+            } else {
+              setAgent(call, {
+                started_at: startedAt,
+                ...(agent.detail.child === null ? { child: agent.useId } : {}),
+              });
+            }
+            agent.taskId = taskId;
             liveAgents.add(taskId);
             if (message.prompt) {
-              call.agent.lane.prompt = message.prompt;
+              agent.lane.prompts.push(message.prompt);
               addUser(
-                call.agent.lane,
+                agent.lane,
                 ids.newId("msg"),
                 [{ type: "text", text: message.prompt }],
-                now(),
+                startedAt,
                 "",
               );
             }
@@ -2917,6 +3024,12 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
         const originOf = new Map(
           entries.map((one) => [one.uuid, one.origin as TranscriptOrigin]),
         );
+        const toolResultOf = new Map(
+          entries.map((one) => [
+            one.uuid,
+            (one as { toolUseResult?: unknown }).toolUseResult,
+          ]),
+        );
         const blocksOf = (message: (typeof list)[number]): Block[] => {
           const raw =
             (message.message as { content?: string | Block[] }).content ?? [];
@@ -2937,12 +3050,12 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
           const text = textOf(blocks);
           const images = blocks.filter((one) => one.type === "image");
           if (text === "" && images.length === 0) {
-            onToolResults(root, blocks);
+            onToolResults(root, blocks, toolResultOf.get(message.uuid));
             continue;
           }
           // 사람이 멈춘 자리에 CLI가 user 글로 남기는 표시다. 사람 메시지가 아니라 그 turn이 멈췄다는 뜻이다.
           if (INTERRUPTED.test(text)) {
-            onToolResults(root, blocks);
+            onToolResults(root, blocks, toolResultOf.get(message.uuid));
             if (root.turn !== null) endTurn("stopped");
             continue;
           }
@@ -3023,9 +3136,16 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
               .join("\n");
             const mentions =
               recovered.text === "" ? undefined : recovered.mentions;
+            const id = ids.newId("msg");
+            if (acted !== null) {
+              actionOfMessage.set(id, {
+                cli: [{ type: "text", text }],
+                ref: acted.ui_action,
+              });
+            }
             addUser(
               root,
-              ids.newId("msg"),
+              id,
               [
                 ...pictures,
                 ...(shown === ""
@@ -3504,10 +3624,20 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
     const CWD_MARK = "\n:lophn-cwd:";
     function runShell(command: string) {
       const id = shellStart(command);
-      const script = `${command}\n__lophn_rc=$?; printf '${CWD_MARK}%s\\n' "$PWD"; exit $__lophn_rc`;
-      const proc = spawn("/bin/sh", ["-c", script], {
+      const target = resolveShell(
+        sdk.platform ?? process.platform,
+        sdk.env ?? process.env,
+        sdk.exists ?? existsSync,
+        command,
+        CWD_MARK,
+      );
+      const proc = spawn(target.command, target.args, {
         cwd: shellCwd,
-        ...(member === undefined ? {} : { env: PERSON_SHELL_ENV }),
+        env: {
+          ...(member === undefined ? {} : PERSON_SHELL_ENV),
+          // `!`로 띄운 중첩 harness CLI가 이 탭의 hook을 쏘지 않게 끊는다.
+          [TERMINAL_HOOK_ENV]: "",
+        },
       });
       const entry = { proc, killed: false };
       shells.set(id, entry);
@@ -3516,13 +3646,47 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       let err = "";
       // 출력이 cap을 넘으면 out에서 표시가 잘리므로 끝만 따로 둔다.
       let tail = "";
+      let pendingOut = "";
+      let sawMark = false;
+      let streamed = 0;
+      const emitChunk = (chunk: string) => {
+        if (chunk === "" || streamed >= ACP_TOOL_BODY_LIMIT) return;
+        const piece = chunk.slice(0, ACP_TOOL_BODY_LIMIT - streamed);
+        streamed += piece.length;
+        root.emit({
+          type: "tool_body_appended",
+          tool_call: id,
+          part: "output",
+          text: piece,
+        });
+      };
       proc.onStdout((text) => {
         out = (out + text).slice(0, cap);
         tail = (tail + text).slice(-8192);
+        if (sawMark) return;
+        pendingOut += text;
+        const mark = pendingOut.indexOf(CWD_MARK);
+        if (mark >= 0) {
+          emitChunk(pendingOut.slice(0, mark));
+          pendingOut = "";
+          sawMark = true;
+          return;
+        }
+        const hold = holdBack(pendingOut, CWD_MARK);
+        const ready = pendingOut.slice(0, pendingOut.length - hold);
+        pendingOut = pendingOut.slice(pendingOut.length - hold);
+        emitChunk(ready);
       });
-      proc.onStderr((text) => void (err = (err + text).slice(0, cap)));
+      proc.onStderr((text) => {
+        err = (err + text).slice(0, cap);
+        emitChunk(text);
+      });
       proc.onExit((code) => {
         shells.delete(id);
+        if (!sawMark && pendingOut !== "") {
+          emitChunk(pendingOut);
+          pendingOut = "";
+        }
         const mark = tail.lastIndexOf(CWD_MARK);
         if (mark >= 0 && !entry.killed)
           shellCwd = tail.slice(mark + CWD_MARK.length).trim() || shellCwd;
@@ -3557,6 +3721,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       delivery: "next_turn" | "steer" = "next_turn",
       action?: { cli: ContentBlock[]; ref: UiActionRef },
     ) {
+      if (action !== undefined) actionOfMessage.set(id, action);
       const uuid = uuidOf(ids);
       const body = await contentOf(sdk, action?.cli ?? content);
       if (dead !== null) {
@@ -3993,6 +4158,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       book = createSurfaceBook();
       uuidOfMessage.clear();
       contentOfMessage.clear();
+      actionOfMessage.clear();
       userOfTurn.clear();
       root.seen.clear();
       lastCommand = "";
@@ -4095,18 +4261,69 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
         case "open_session":
           await openSession(message.cli_session);
           return;
-        case "stop":
+        case "stop": {
           killShells();
+          for (const request of [...approvals.keys()]) {
+            if (request !== shownApproval) closeApproval(request, "cancelled");
+          }
+          if (shownApproval !== null) closeApproval(shownApproval, "cancelled");
+          for (const toolCall of [...questions.keys()]) {
+            if (toolCall !== shownQuestion) closeQuestion(toolCall, null);
+          }
+          if (shownQuestion !== null) closeQuestion(shownQuestion, null);
+          const restored: ContentBlock[] = [];
+          const dropQueued = async (uuids: readonly string[]) => {
+            for (const uuid of uuids) {
+              const one = queued.get(uuid);
+              if (one === undefined) continue;
+              if (!(await cancelQueued(uuid))) continue;
+              queued.delete(uuid);
+              publish({ type: "message_removed", message: one.id });
+              if (one.ui_action === undefined) {
+                if (restored.length > 0)
+                  restored.push({ type: "text", text: "\n" });
+                restored.push(...one.content);
+              }
+            }
+          };
+          if (queued.size > 0) await dropQueued([...queued.keys()]);
           if (root.turn !== null) {
             stopping = true;
-            await bounded(live.q.interrupt(), "interrupt");
+            try {
+              const out = (await bounded(
+                live.q.interrupt(),
+                "interrupt",
+                STOP_POLITE_MS,
+              )) as { still_queued?: string[] } | void;
+              if (
+                Array.isArray(out?.still_queued) &&
+                out.still_queued.length > 0
+              ) {
+                await dropQueued(out.still_queued);
+              }
+            } catch {
+              // interrupt가 답하지 못하거나 실패해도 Working이 영구히 남지 않게 turn을 닫는다.
+              if (root.turn !== null) endTurn("stopped");
+            }
+          }
+          if (restored.length > 0) {
+            publish({
+              type: "draft_set",
+              key: ids.newId("drf"),
+              content: restored,
+            });
           }
           return;
+        }
         case "retry": {
+          if (root.turn !== null) return;
           const original = userOfTurn.get(message.turn);
           const content =
             original === undefined ? undefined : contentOfMessage.get(original);
-          if (content !== undefined) await sendText(ids.newId("msg"), content);
+          const action =
+            original === undefined ? undefined : actionOfMessage.get(original);
+          if (content !== undefined)
+            await sendText(ids.newId("msg"), content, "next_turn", action);
           return;
         }
         case "decide":

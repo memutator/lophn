@@ -736,7 +736,12 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
       )
         return;
       if (!launches.foreground(change.terminal_ref, change.argv)) {
-        tracker.foreground(change.terminal_ref, change.argv);
+        tracker.foreground(
+          change.terminal_ref,
+          change.argv,
+          undefined,
+          change.pid,
+        );
       }
     }),
     terminals.onHumanInput((ref, text) => {
@@ -776,7 +781,13 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
 
     // 터미널 hook socket의 줄 하나(`lophn-gui` 밖).
     hook(hook: RoutedHook): void {
-      tracker.hook(hook.terminal_ref, hook.harness, hook.event, hook.payload);
+      tracker.hook(
+        hook.terminal_ref,
+        hook.harness,
+        hook.event,
+        hook.payload,
+        hook.pid,
+      );
     },
     launchTui: launches.accept,
     // 탭에서 친 `<harness> gui`.

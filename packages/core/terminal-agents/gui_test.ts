@@ -1815,6 +1815,73 @@ test("coding.send rejects stale decide with conflict and forwards matching decid
   });
   assert.equal(afterClose.ok, false);
   assert.equal(!afterClose.ok && afterClose.error.code, "conflict");
+
+  // 낡은 answer·stop도 conflict로 거절하고, 일치하는 대상만 전달하며 retry는 key로 중복을 막는다.
+  state = {
+    ...EMPTY_ACP_STATE,
+    turn: {
+      id: "trn_1",
+      phase: "waiting",
+      started_at: "2026-10-17T00:00:00.000Z",
+      elapsed: null,
+    },
+    pending: {
+      approval: null,
+      question: { group: "qgr_1", tool_call: "tcl_q1", questions: [] },
+    },
+  };
+  const staleAnswer = coding.send({
+    type: "answer",
+    terminal: terminalRef,
+    tool_call: "tcl_other",
+    answers: [],
+  });
+  assert.equal(!staleAnswer.ok && staleAnswer.error.code, "conflict");
+  assert.equal(
+    coding.send({
+      type: "answer",
+      terminal: terminalRef,
+      tool_call: "tcl_q1",
+      answers: [],
+    }).ok,
+    true,
+  );
+  const staleStop = coding.send({
+    type: "stop",
+    terminal: terminalRef,
+    turn: "trn_other",
+    key: "stp_stale",
+  });
+  assert.equal(!staleStop.ok && staleStop.error.code, "conflict");
+  assert.equal(
+    coding.send({
+      type: "stop",
+      terminal: terminalRef,
+      turn: "trn_1",
+      key: "stp_ok",
+    }).ok,
+    true,
+  );
+  const beforeRetry = received.length;
+  assert.equal(
+    coding.send({
+      type: "retry",
+      terminal: terminalRef,
+      turn: "trn_1",
+      key: "rty_1",
+    }).ok,
+    true,
+  );
+  assert.equal(
+    coding.send({
+      type: "retry",
+      terminal: terminalRef,
+      turn: "trn_1",
+      key: "rty_1",
+    }).ok,
+    true,
+  );
+  assert.equal(received.length, beforeRetry + 1);
 });
 
 test("TUI launch is bound to one terminal generation and keeps env out of PTY input", async () => {

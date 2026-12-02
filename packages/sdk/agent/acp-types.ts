@@ -399,6 +399,7 @@ export type AcpToolDetail =
       state: "running" | "done" | "failed" | "cancelled";
       model: string | null;
       last: string | null;
+      started_at?: string | null;
     }
   | { kind: "generic" };
 
@@ -825,6 +826,12 @@ export type AcpChildUpdate =
       body: AcpToolBody | null;
     }
   | { type: "tool_detail_changed"; tool_call: string; detail: AcpToolDetail }
+  | {
+      type: "tool_body_appended";
+      tool_call: string;
+      part: "input" | "output";
+      text: string;
+    }
   | { type: "approval_opened"; approval: AcpApproval }
   | {
       type: "approval_closed";

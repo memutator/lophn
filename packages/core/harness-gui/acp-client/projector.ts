@@ -352,7 +352,13 @@ export function createAcpSessionProjector(
   // Calls, tasks, queue, dialogs.
   const calls = new Map<string, TrackedCall>();
   const denied = new Set<string>();
-  const turnText = new Map<string, string>();
+  const turnText = new Map<
+    string,
+    {
+      content: ContentBlock[];
+      action?: { cliText: string; ref: UiActionRef };
+    }
+  >();
   const tasks = new Map<string, AcpTask>();
   let queue: QueuedEntry[] = [];
   // surface의 마지막 판과 답한 판. handle 상태를 읽지 못해 projector가 낸 것과 받은 action으로만 고친다.
@@ -659,11 +665,26 @@ export function createAcpSessionProjector(
       });
     } else {
       const acted = readAction(text, book);
-      addMessage(
-        ids.newId("msg"),
-        [{ type: "text", text: acted?.text ?? text }],
+      const id = ids.newId("msg");
+      if (acted !== null) {
+        actions.set(id, { cliText: text, ref: acted.ui_action });
+      }
+      const content: ContentBlock[] = [
+        { type: "text", text: acted?.text ?? text },
+      ];
+      const mine = addMessage(
+        id,
+        content,
         acted === null ? undefined : { ui_action: acted.ui_action },
       );
+      if (!turnText.has(mine)) {
+        turnText.set(mine, {
+          content,
+          ...(acted === null
+            ? {}
+            : { action: { cliText: text, ref: acted.ui_action } }),
+        });
+      }
     }
   }
 
@@ -1960,7 +1981,11 @@ export function createAcpSessionProjector(
     const text = textOf(one.content);
     const dead = await deps.ensureAlive();
     const mine = ensureTurn();
-    turnText.set(mine, text);
+    const action = actions.get(one.id);
+    turnText.set(mine, {
+      content: one.content,
+      ...(action === undefined ? {} : { action }),
+    });
     if (one.alreadyInTimeline) {
       // Already placed in timeline during initial steer attempt; keep same id without duplicating.
     } else if (one.queued) {
@@ -2470,11 +2495,13 @@ export function createAcpSessionProjector(
         case "stop":
           return stopTurn();
         case "retry": {
-          const text = turnText.get(message.turn);
-          if (text === undefined || isBusy()) return;
+          const entry = turnText.get(message.turn);
+          if (entry === undefined || isBusy()) return;
+          const id = ids.newId("msg");
+          if (entry.action !== undefined) actions.set(id, entry.action);
           return beginUserTurn({
-            id: ids.newId("msg"),
-            content: [{ type: "text", text }],
+            id,
+            content: entry.content,
             queued: false,
           });
         }

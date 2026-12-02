@@ -169,7 +169,7 @@ export function guiAgentTabSource(deps: GuiSourceDeps): AgentTabSource {
       send({ type: "move_queued", message, direction }),
     stop: (turn, key) => send({ type: "stop", turn, key }),
     resume: () => send({ type: "resume" }),
-    retryTurn: (turn) => send({ type: "retry", turn }),
+    retryTurn: (turn) => send({ type: "retry", turn, key: `retry-${turn}` }),
     answerQuestions: (input) =>
       send({
         type: "answer",

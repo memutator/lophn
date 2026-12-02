@@ -41,23 +41,36 @@ function foregroundGroupOf(
   }
 }
 
-export function foregroundOf(deps: ForegroundDeps): string[] | null {
+export type ForegroundInfo = {
+  argv: string[] | null;
+  pid: number | null;
+};
+
+export function foregroundInfoOf(deps: ForegroundDeps): ForegroundInfo {
   try {
-    if (deps.platform === "win32") return null;
+    if (deps.platform === "win32") return { argv: null, pid: null };
     if (deps.platform !== "linux") {
       const name = deps.processName();
-      return name === "" ? null : [name];
+      return { argv: name === "" ? null : [name], pid: null };
     }
     const tpgid = foregroundGroupOf(deps);
-    if (tpgid === null) return null;
+    if (tpgid === null) return { argv: null, pid: null };
     // cmdline은 인자마다 NUL로 끝나서 마지막 조각이 빈 문자열이다.
     const argv = deps.readFile(`/proc/${tpgid}/cmdline`).split("\0");
     argv.pop();
-    if (argv[0] === undefined || argv[0] === "") return null;
-    return argv.slice(0, MAX_ARGS).map((arg) => arg.slice(0, MAX_ARG_CHARS));
+    if (argv[0] === undefined || argv[0] === "")
+      return { argv: null, pid: null };
+    return {
+      argv: argv.slice(0, MAX_ARGS).map((arg) => arg.slice(0, MAX_ARG_CHARS)),
+      pid: tpgid,
+    };
   } catch {
-    return null;
+    return { argv: null, pid: null };
   }
+}
+
+export function foregroundOf(deps: ForegroundDeps): string[] | null {
+  return foregroundInfoOf(deps).argv;
 }
 
 export type WinDescendant = {
@@ -120,10 +133,10 @@ export function parseWindowsCommandLine(commandLine: string): string[] {
 // Windows PTY shell의 자손 process 목록(BFS 순)에서 가장 얕은 coding agent harness의 argv를 고른다.
 // claude.exe 아래에 bash.exe·node.exe가 떠도 얕은 claude.exe가 먼저 잡히고, cmd.exe → node.exe <qwen>은
 // cmd.exe를 건너뛰고 node.exe를 잡는다. harness가 없으면 null이다.
-export function selectWinForeground(
+export function selectWinForegroundInfo(
   descendants: readonly WinDescendant[],
   isHarness: (argv: readonly string[]) => boolean,
-): string[] | null {
+): ForegroundInfo {
   for (const proc of descendants) {
     const raw =
       proc.commandLine !== null && proc.commandLine.trim() !== ""
@@ -132,7 +145,14 @@ export function selectWinForeground(
           ? [proc.name]
           : [];
     if (raw.length === 0) continue;
-    if (isHarness(raw)) return raw;
+    if (isHarness(raw)) return { argv: raw, pid: proc.pid };
   }
-  return null;
+  return { argv: null, pid: null };
+}
+
+export function selectWinForeground(
+  descendants: readonly WinDescendant[],
+  isHarness: (argv: readonly string[]) => boolean,
+): string[] | null {
+  return selectWinForegroundInfo(descendants, isHarness).argv;
 }

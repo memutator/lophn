@@ -9,7 +9,7 @@ import type {
 // tool 본문(입력·출력)은 대화 상태와 따로 다닌다. 긴 대화의 snapshot은 대부분이 본문이라 frame 한도에 걸리고 그리기도 무겁다.
 // harness GUI handle은 본문을 쥐고, 창과 core에 내는 snapshot·갱신에서는 빼며(`withoutToolBodies`, `updateWithoutToolBodies`),
 // 화면은 줄을 펼칠 때 그 tool 하나의 본문을 handle에서 읽는다(`toolBodyOf`). lophn session은 처음부터 null이다.
-// 사람이 친 명령(`by: "user"`)은 명령 글(`input`)만 남긴다: 화면이 명령 전체를 그 줄에 보인다.
+// 사람이 친 명령(`by: "user"`)은 명령 글(`input`)을 남기고, 도는 동안에는 실시간 출력(`output`)도 남긴다.
 
 function lean(item: AcpToolItem): AcpToolItem {
   if (item.body === null) return item;
@@ -17,7 +17,11 @@ function lean(item: AcpToolItem): AcpToolItem {
     ...item,
     body:
       item.by === "user"
-        ? { input: item.body.input, output: null, truncated: false }
+        ? {
+            input: item.body.input,
+            output: item.state === "running" ? item.body.output : null,
+            truncated: item.state === "running" ? item.body.truncated : false,
+          }
         : null,
   };
 }

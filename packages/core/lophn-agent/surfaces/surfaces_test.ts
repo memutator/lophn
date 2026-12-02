@@ -626,3 +626,30 @@ test("projected app cards keep only app props and are locked when read", () => {
     new Set([1]),
   );
 });
+
+test("실패한 surface action turn을 새 메시지로 retry하면 같은 판을 다시 답할 수 있고 완료된 turn은 conflict다", async () => {
+  const t = ledger();
+  assert.equal(code(await t.post(AGENT, showSurface, show("s1"))), "ok");
+  const first = mid(1);
+  assert.equal(code(await t.act(first, { surface: "s1", revision: 1 })), "ok");
+  assert.equal(t.answeredBy(1), first);
+
+  // turn이 아직 실패하지 않았으면 conflict다.
+  assert.equal(
+    code(await t.act(mid(2), { surface: "s1", revision: 1 })),
+    "conflict",
+  );
+
+  // 그 메시지의 turn이 실패로 끝나면 새 메시지로 retry(재답변)가 허용된다.
+  t.sql.run(
+    `insert into turns (id, session, input_message, state, basis, started_at, limits, mode, finished_at, outcome_kind, outcome_reason, result, state_seq)
+     values ('trn_fail', ?, ?, 'finished', '{}', '2026-10-17T00:00:00Z', '{}', 'attended', '2026-10-17T00:00:01Z', 'failed', 'boom', '{}', 1)`,
+    [S, first],
+  );
+  const retried = mid(3);
+  assert.equal(
+    code(await t.act(retried, { surface: "s1", revision: 1 })),
+    "ok",
+  );
+  assert.equal(t.answeredBy(1), retried);
+});

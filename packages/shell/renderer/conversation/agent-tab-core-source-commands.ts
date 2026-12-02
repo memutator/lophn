@@ -181,6 +181,7 @@ export async function retryTurn(
       type: "retry",
       session: read.value.turn.session,
       turn,
+      key: `retry-${turn}`,
     }),
   );
 }

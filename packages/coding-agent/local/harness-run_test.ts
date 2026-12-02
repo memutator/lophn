@@ -23,7 +23,11 @@ import { hookStdoutRows } from "../../protocol/coding-agent/mod.ts";
 import type { HarnessDeployment } from "../../protocol/lophn-agent/skill-settings.ts";
 import { HARNESS_COMMANDS } from "./harness.ts";
 import { runHarnessInstall, runHarnessSyncSkills } from "./harness-run.ts";
-import { HOOK_COMMANDS } from "./hook.ts";
+import {
+  HOOK_COMMANDS,
+  harnessAncestorPid,
+  stripTerminalHookFromClaudeEnvFile,
+} from "./hook.ts";
 import type { LocalContext } from "./types.ts";
 
 const exists = (path: string) =>
@@ -366,4 +370,42 @@ test("antigravity PreToolUse hook과 launcher는 stdout을 완전히 비우고 S
     cmd.indexOf('if "%~2:%~3"=="antigravity:PreToolUse" exit /b 0') <
       cmd.indexOf('if "%~2"=="antigravity"'),
   );
+});
+
+test("harnessAncestorPid finds nearest nested harness pid and Claude SessionStart unsets LPN_TERMINAL_HOOK in CLAUDE_ENV_FILE", async () => {
+  // claude(100) -> bash(150) -> claude -p(200) -> sh(250) -> lophn hook
+  const files: Record<string, string> = {
+    "/proc/250/cmdline": "/bin/sh\0-c\0lophn hook\0",
+    "/proc/250/stat": "250 (sh) S 200 100 100",
+    "/proc/200/cmdline": "claude\0-p\0hi\0",
+    "/proc/200/stat": "200 (claude) S 150 100 100",
+    "/proc/150/cmdline": "bash\0",
+    "/proc/150/stat": "150 (bash) S 100 100 100",
+    "/proc/100/cmdline": "claude\0",
+    "/proc/100/stat": "100 (claude) S 50 100 100",
+  };
+  const readProc = (path: string) => {
+    const val = files[path];
+    if (val === undefined) throw new Error("ENOENT");
+    return val;
+  };
+  assert.equal(harnessAncestorPid(250, readProc), 200);
+  assert.equal(harnessAncestorPid(150, readProc), 100);
+
+  const dir = await mkdtemp(join(tmpdir(), "lophn-claude-env-"));
+  try {
+    const envFile = join(dir, "env.sh");
+    await writeFile(envFile, "export FOO=bar", "utf8");
+    const env = {
+      get: (k: string) => (k === "CLAUDE_ENV_FILE" ? envFile : undefined),
+    };
+    await stripTerminalHookFromClaudeEnvFile(env);
+    await stripTerminalHookFromClaudeEnvFile(env);
+    assert.equal(
+      await readFile(envFile, "utf8"),
+      "export FOO=bar\nunset LPN_TERMINAL_HOOK\n",
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

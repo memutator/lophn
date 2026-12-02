@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { basename } from "node:path";
 
 import { type ProcessGroup, posixGroup, win32Group } from "./child-group.ts";
-import { foregroundOf } from "./foreground.ts";
+import { type ForegroundInfo, foregroundInfoOf } from "./foreground.ts";
 
 type PtyExit = { exitCode: number; signal?: number };
 
@@ -19,9 +19,11 @@ export interface PtyHandle {
   onExit(listener: (exit: PtyExit) => void): { dispose(): void };
   /** 지금 PTY foreground에서 도는 process의 argv. shell만 있거나 읽지 못하면 null. */
   foreground(): string[] | null;
+  /** 지금 PTY foreground에서 도는 process의 argv와 pid(Linux tpgid). */
+  foregroundInfo?(): ForegroundInfo;
 }
 
-type NodePtyHandle = Omit<PtyHandle, "foreground"> & {
+type NodePtyHandle = Omit<PtyHandle, "foreground" | "foregroundInfo"> & {
   readonly process: string;
 };
 
@@ -69,17 +71,19 @@ export function nodePtyAdapter(load: () => NodePty = defaultLoad): PtyAdapter {
         name: "xterm-256color",
         useConpty: process.platform === "win32",
       });
+      const readForeground = () =>
+        foregroundInfoOf({
+          pid: raw.pid,
+          platform: process.platform,
+          processName: () => {
+            const name = raw.process;
+            return name === basename(options.file) ? "" : name;
+          },
+          readFile: (path) => readFileSync(path, "utf8"),
+        });
       return Object.assign(raw, {
-        foreground: () =>
-          foregroundOf({
-            pid: raw.pid,
-            platform: process.platform,
-            processName: () => {
-              const name = raw.process;
-              return name === basename(options.file) ? "" : name;
-            },
-            readFile: (path) => readFileSync(path, "utf8"),
-          }),
+        foreground: () => readForeground().argv,
+        foregroundInfo: readForeground,
       });
     },
     group: process.platform === "win32" ? win32Group : posixGroup,

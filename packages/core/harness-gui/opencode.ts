@@ -1060,7 +1060,13 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
     const foreign = new Map<string, Json>();
     const deliveryOf = new Map<string, "steer" | "queue">();
     // retry가 다시 보낼 turn의 사람 메시지.
-    const userOf = new Map<string, ContentBlock[]>();
+    const userOf = new Map<
+      string,
+      {
+        content: ContentBlock[];
+        action?: { cli: ContentBlock[]; ref: UiActionRef };
+      }
+    >();
     const calls = new Map<string, Call>();
     const children = new Map<string, Child>();
     // background로 띄운 자식. 목록은 통째로 바뀐다(`tasks_changed`).
@@ -1733,7 +1739,13 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
       const steered = delivery === "steer" && main.turnHasUser;
       const id = startTurn(main);
       main.turnHasUser = true;
-      if (!userOf.has(id)) userOf.set(id, queued.content);
+      if (!userOf.has(id)) {
+        const action = actions.get(acp);
+        userOf.set(id, {
+          content: queued.content,
+          ...(action === undefined ? {} : { action }),
+        });
+      }
       emit({
         type: "message_taken",
         message: acp,
@@ -2453,7 +2465,12 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
       const turnId = startTurn(lane);
       lane.turnHasUser = true;
       if (received === null && replay && !userOf.has(turnId))
-        userOf.set(turnId, content);
+        userOf.set(turnId, {
+          content,
+          ...(acted === null
+            ? {}
+            : { action: { cli: read, ref: acted.ui_action } }),
+        });
       lane.emit({
         type: "message_added",
         item: {
@@ -3033,11 +3050,15 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
           return;
         }
         case "retry": {
-          const content = userOf.get(input.turn);
-          if (content !== undefined)
+          if (main.turn !== null) return;
+          const entry = userOf.get(input.turn);
+          if (entry !== undefined) {
+            const id = ids.newId("msg");
+            if (entry.action !== undefined) actions.set(id, entry.action);
             await attempt("Retry", () =>
-              sendPrompt(ids.newId("msg"), content, "queue"),
+              sendPrompt(id, entry.content, "queue"),
             );
+          }
           return;
         }
         case "stop":

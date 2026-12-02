@@ -1226,7 +1226,10 @@ const start: (io: OmpIo) => Start =
     // --- 상태 ---
     // prompt id → 그 prompt를 보낸 turn. 늦게 온 prompt_result가 다음 turn을 끝내지 않게 한다. 명령용 prompt는 묶지 않는다.
     const promptTurn = new Map<string, string>();
-    const turnText = new Map<string, string>();
+    const turnText = new Map<
+      string,
+      { content: ContentBlock[]; text: string; ui_action?: UiActionRef }
+    >();
     const queue: Queued[] = [];
     // 창이 낸 사람 메시지가 omp에서 되돌아오는 글. 겹쳐 내지 않으려고 거른다.
     let pendingEcho: string[] = [];
@@ -1321,6 +1324,7 @@ const start: (io: OmpIo) => Start =
       id: string,
       content: ContentBlock[],
       ui_action?: UiActionRef,
+      cliText?: string,
     ) {
       const origin = `user:${userIds.length}`;
       userIds.push(id);
@@ -1328,7 +1332,11 @@ const start: (io: OmpIo) => Start =
         origin,
         ...(ui_action === undefined ? {} : { ui_action }),
       });
-      turnText.set(mine, textOf(content));
+      turnText.set(mine, {
+        content,
+        text: cliText ?? textOf(content),
+        ...(ui_action === undefined ? {} : { ui_action }),
+      });
     }
 
     // 다른 agent가 넣은 lophn call·reply다. 사람 메시지가 아니라 rewind 글(userIds)도 bookmark(origin)도 아니다.
@@ -2240,7 +2248,11 @@ const start: (io: OmpIo) => Start =
       // follow-up은 앞 응답이 끝난 뒤 들어가는 다음 turn이고 steer는 도는 turn에 끼는 것이다.
       if (one.kind === "followUp") main.endTurn("completed");
       const mine = main.ensureTurn();
-      turnText.set(mine, text);
+      turnText.set(mine, {
+        content: one.content,
+        text: one.text,
+        ...(one.ui_action === undefined ? {} : { ui_action: one.ui_action }),
+      });
       publish({
         type: "message_taken",
         message: one.id,
@@ -2484,6 +2496,7 @@ const start: (io: OmpIo) => Start =
                   ]),
             ],
             acted?.ui_action,
+            acted === null ? undefined : text,
           );
         });
         cursor = page.data.nextCursor;
@@ -3067,7 +3080,7 @@ const start: (io: OmpIo) => Start =
             }
             return;
           }
-          addUser(message.id, message.content, ui_action);
+          addUser(message.id, message.content, ui_action, text);
           pendingEcho.push(text);
           await prompt(text, extra);
           return;
@@ -3114,11 +3127,11 @@ const start: (io: OmpIo) => Start =
           if (main.turn !== null) void request("abort");
           return;
         case "retry": {
-          const text = turnText.get(message.turn);
-          if (text === undefined || main.turn !== null) return;
-          addUser(ids.newId("msg"), [{ type: "text", text }]);
-          pendingEcho.push(text);
-          await prompt(text, {});
+          const entry = turnText.get(message.turn);
+          if (entry === undefined || main.turn !== null) return;
+          addUser(ids.newId("msg"), entry.content, entry.ui_action, entry.text);
+          pendingEcho.push(entry.text);
+          await prompt(entry.text, {});
           return;
         }
         case "decide":

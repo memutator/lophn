@@ -1,7 +1,7 @@
 id: coding-input-answered-ok-before-applied
 title: coding session의 입력은 adapter가 받기 전에 성공으로 답해서, 겹친 입력이 두 번 되거나 말없이 버려진다
 kind: bug
-status: open
+status: fixed
 topic: harness-gui
 modules: [packages/core/terminal-agents, packages/core/harness-gui, packages/protocol]
 now: |
@@ -15,3 +15,6 @@ impact: |
 fix: |
   - 중간(추천): core가 adapter의 결과를 기다려 답한다. adapter는 대상이 없는 답과 다른 turn의 멈추기에 `conflict`를 돌려주고, `send`와 `retry`는 message id와 key로 한 번만 받는다. adapter 다섯에 같은 규칙이 든다.
   - 작음: `retry`에 key를 주고 `stop`이 turn id를 보는 것만 먼저 한다.
+closed: |
+  `coding-sessions.ts`가 `handle.state()`로 `answer`·`stop`의 대상 불일치·종료 상태를 동기 `conflict`로 거절하고, `retry`에 dedup용 `key`를 더했으며, `claude.ts`·`opencode.ts`가 실행 중인 turn의 `retry`를 막는다.
+guard: packages/core/terminal-agents/gui_test.ts "coding.send rejects stale decide with conflict and forwards matching decide and set_mode"

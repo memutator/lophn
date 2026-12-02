@@ -175,6 +175,8 @@ export const acpToolDetailSchema = z.discriminatedUnion("kind", [
     model: z.string().nullable(),
     /** 마지막 말이나 요약. */
     last: z.string().nullable(),
+    /** 실제로 일을 시작한 시각. tool_use보다 늦게 시작할 때(Claude `task_started`) 타이머 기준으로 쓴다. */
+    started_at: atSchema.nullable().optional(),
   }),
   z.strictObject({ kind: z.literal("generic") }),
 ]);

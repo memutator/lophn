@@ -58,7 +58,12 @@ const acpInputs = <A extends z.ZodRawShape>(at: A) =>
       key: z.string().min(1),
     }),
     /** 실패한 turn의 입력을 같은 session에 다시 보낸다. */
-    z.strictObject({ type: z.literal("retry"), ...at, turn: idSchema("trn") }),
+    z.strictObject({
+      type: z.literal("retry"),
+      ...at,
+      turn: idSchema("trn"),
+      key: z.string().min(1),
+    }),
     /** 질문 묶음에 답한다. 질문 순서대로 하나씩이다. */
     z.strictObject({
       type: z.literal("answer"),

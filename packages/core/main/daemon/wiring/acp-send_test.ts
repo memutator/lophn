@@ -733,3 +733,81 @@ test("acpSend.input parses decide choices for once, session, always, reject, and
     assert.equal(parsed.success, true, `expected ${choice.kind} to parse`);
   }
 });
+
+test("AcpSend retry preserves ui_action from the failed turn's input message", async () => {
+  const envelopes: { input: unknown }[] = [];
+  const action = {
+    surface: "s1",
+    revision: 1,
+    component: "btn_ship",
+    action: "ship",
+    context: { env: "prod" },
+  };
+  const send = createAcpSend({
+    command: (_who, envelope) => {
+      envelopes.push(envelope);
+      return Promise.resolve(ok({ result: {} }));
+    },
+    read: (_who, route) => {
+      if (key(route) === key(turnRead)) {
+        return Promise.resolve(
+          ok({ turn: { state_seq: 1, input_message: MSG } }),
+        );
+      }
+      if (key(route) === key(messageBody)) {
+        return Promise.resolve(
+          ok({
+            content: {
+              parts: [
+                { kind: "text", text: "Ship" },
+                {
+                  kind: "ui_action",
+                  surface_id: action.surface,
+                  revision: action.revision,
+                  component: action.component,
+                  action: action.action,
+                  context: action.context,
+                },
+              ],
+            },
+          }),
+        );
+      }
+      return Promise.resolve(ok(READS[key(route)]!.value));
+    },
+    memory: () => Promise.resolve(ok({})),
+    newId: (prefix) => `${prefix}_01h455vb4pex5v6nkc6gd5f009`,
+    mayLabel: () => true,
+    shell: {
+      folderOf: () => "/work",
+      env: () => ({}),
+      run: () =>
+        Promise.resolve(
+          ok({
+            exit_code: 0,
+            timed_out: false,
+            stopped: false,
+            stdout: "",
+            stderr: "",
+            stdout_truncated: false,
+            stderr_truncated: false,
+          }),
+        ),
+      nowMs: () => 0,
+    },
+  });
+  const res = await send(
+    person(["ReadTurn", "ReadMessageBody", "SendMessage"]),
+    {
+      type: "retry",
+      session: SES,
+      turn: TURN,
+      key: "retry-1",
+    } as LedgerInput,
+  );
+  assert.equal(res.ok, true);
+  assert.deepEqual(
+    (envelopes[0]?.input as { ui_action?: unknown })?.ui_action,
+    action,
+  );
+});

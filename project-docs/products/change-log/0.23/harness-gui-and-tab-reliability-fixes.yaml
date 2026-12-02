@@ -1,0 +1,29 @@
+id: harness-gui-and-tab-reliability-fixes
+version: 0.23.290
+title: harness GUI·ACP retry·subagent 재개·Escape 멈춤·실시간 `!` 출력·중첩 CLI hook 격리를 고친다
+modules:
+  - packages/protocol
+  - packages/sdk
+  - packages/coding-agent
+  - packages/core/lophn-agent/surfaces
+  - packages/core/main
+  - packages/core/harness-gui
+  - packages/core/terminals
+  - packages/core/terminal-agents
+  - packages/shell/renderer
+platform_note: none
+change: |
+  - `acp-retry-drops-surface-answer`: lophn-agent(`acp-send.ts`, `surfaces/action.ts`)와 harness GUI 다섯 adapter(`claude`, `codex`, `omp`, `opencode`, `acp-client/projector`) 모두 실패한 surface action turn을 `retry`할 때 `ui_action`과 `<lophn-ui-action>` 본문을 보존한다. 실패한 turn이 답한 surface 판은 새 retry 메시지로 다시 답할 수 있다.
+  - `coding-input-answered-ok-before-applied`: `coding-sessions.ts`의 동기 `handle.state()` 검증을 `answer`(`pending.question?.tool_call` 불일치 시 `conflict`)와 `stop`(turn 불일치 또는 종료 시 `conflict`)까지 넓히고, `acp/input.ts`의 `retry`에 dedup용 `key`를 더했으며, `claude.ts`와 `opencode.ts`에서 실행 중인 turn의 `retry`를 막았다.
+  - `claude-resumed-subagent-not-running`: Claude GUI에서 `SendMessage`로 끝난 subagent를 다시 깨울 때 `onTask`가 `task_id`로 기존 `Agent` 호출을 찾아 `state: "running"`·`background: true`·`started_at`으로 되돌리고 자식 lane turn을 다시 열며, transcript `toolUseResult.agentId`를 replay 때도 복원하고 `fillChild`에서 감싼 재개 prompt 중복을 건너뛴다.
+  - `gui-working-after-escape`: Claude GUI `stop`에서 대기 중인 승인·질문을 취소하고, 줄에 선 메시지(`queued`)를 `interrupt()` 앞뒤(`still_queued` 포함)로 취소해 입력칸(`draft_set`)으로 되돌리며, `interrupt()`가 시간 초과하거나 실패해도 turn을 `stopped`로 닫아 Working 표시가 남지 않게 했다.
+  - `claude-agent-row-emitted-late`: ACP `subagent` tool detail에 선택 `started_at`을 더하고 `reduce.ts`·`thread-layout.ts`가 이를 기준으로 경과 시간을 계산하게 하여, `claude.ts`의 4곳 지연 `startRow` 우회를 없애고 `tool_use` 시점에 즉시 줄을 낸다.
+  - `claude-bang-output-shown-at-end`: ACP에 `tool_body_appended` 갱신을 더하고 도는 사람 shell(`by: "user"`)의 출력을 `withoutToolBodies`에서도 유지해 `!` 명령 출력을 끝을 기다리지 않고 실시간으로 흘린다. Windows에서는 Git Bash(없으면 PowerShell)로 `!`를 실행한다.
+  - `nested-harness-session-enters-tab-recent`: Claude `SessionStart` hook이 `CLAUDE_ENV_FILE`에 `unset LPN_TERMINAL_HOOK`을 기록하고, `claude.ts` `!` shell도 `LPN_TERMINAL_HOOK`을 비운다. Linux `lophn hook`은 가장 가까운 harness 조상 `pid`를 싣고, PTY foreground `pid`와 `tracker.ts`의 PID 대조 및 turn 중 다른 `external_session`·`ignoredSessions` 차단을 더해 TUI 탭 안 중첩 CLI가 바깥 session·Recent를 덮지 못하게 했다.
+why: |
+  실제 Claude SDK 녹화(`interrupt_tool`, `subagent_resume`, `interrupt_queued`)와 코드 점검으로 확인된 7개 오픈 버그·결함을 한 번에 해소해 harness GUI와 TUI 탭 상태 일관성을 맞춘다.
+decisions:
+  - text: "`tool_body_appended`의 상한(65,536)은 `reduce.ts`에 상수로 둔다. 버린 길: `items.ts`에서 runtime import(사본 `@lophn/agent`의 `vendor.ts` 규칙이 `reduce.ts`의 runtime import를 금지한다)."
+    by: agent
+  - text: "TUI 탭 중첩 CLI 차단은 `CLAUDE_ENV_FILE` unset, Linux 조상 PID와 PTY tpgid 대조, turn 중 다른 `external_session` 차단의 3중 방어로 둔다. 버린 길: Linux `/proc` PID만 검사(Windows·macOS에서 빈틈이 남는다)."
+    by: agent

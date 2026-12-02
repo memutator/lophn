@@ -287,6 +287,13 @@ export const acpChildUpdateSchema = z.discriminatedUnion("type", [
     tool_call: id,
     detail: acpToolDetailSchema,
   }),
+  /** 도는 tool의 본문 조각이 이어 붙는다(`!` shell의 실시간 출력). 상한(`ACP_TOOL_BODY_LIMIT`)을 넘으면 잘라 `truncated`를 세운다. */
+  z.strictObject({
+    type: z.literal("tool_body_appended"),
+    tool_call: id,
+    part: z.enum(["input", "output"]),
+    text: z.string().min(1),
+  }),
   z.strictObject({
     type: z.literal("approval_opened"),
     approval: acpPendingSchema.shape.approval.unwrap(),

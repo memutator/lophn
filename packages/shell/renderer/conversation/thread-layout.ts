@@ -316,7 +316,7 @@ function entryOf(item: AcpItem): ThreadEntry | null {
             state: detail.state,
             model: detail.model,
             last: detail.last,
-            startedAt: item.at,
+            startedAt: detail.started_at ?? item.at,
             durationMs: item.duration_ms,
             item,
           };

@@ -114,6 +114,7 @@ export type ForegroundChange = {
   terminal_ref: string;
   generation: number;
   argv: string[] | null;
+  pid?: number | null;
 };
 
 export type ClipboardWrite = {

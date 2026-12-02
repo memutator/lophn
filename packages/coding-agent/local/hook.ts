@@ -3,6 +3,8 @@
 // `LPN_TERMINAL_HOOK`이 없으면 stdin도 읽지 않고 성공한다. hook은 사용자의 harness 안에서 동기로 돌므로
 // 어떤 실패도 내지 않는다. stdout은 harness가 요구하는 것(`hookStdout`)만 쓰고 나머지는 비운다(harness가 model context로
 // 읽을 수 있다). launcher가 env 없이 일찍 끝날 때도 같은 표를 쓴다.
+import { readFileSync } from "node:fs";
+import { appendFile, readFile } from "node:fs/promises";
 import { connect, type Socket } from "node:net";
 import { z } from "zod";
 import type { LophnError } from "../../base/mod.ts";
@@ -14,6 +16,7 @@ import {
   HOOK_STDIN_MAX_BYTES,
   HOOK_TEXT_FIELD_MAX_CHARS,
   harnessIdSchema,
+  harnessOfProcess,
   hookStdout,
   parseGuiLaunchArgs,
   TERMINAL_GUI_EVENT,
@@ -27,6 +30,64 @@ import type { LocalCommand, LocalContext } from "./types.ts";
 
 // 느린 shell main이나 닫히지 않는 stdin이 harness를 붙잡지 않게 한다. stdin 읽기와 socket 쓰기가 이 하나를 나눠 쓴다.
 const HOOK_DEADLINE_MS = 1_000;
+const ANCESTOR_MAX_HOPS = 16;
+
+// Linux `/proc`에서 이 hook을 부른 가장 가까운 harness 조상 process의 pid를 찾는다.
+// 중첩 실행(`claude` → `bash` → `claude -p` → `lophn hook`)이면 안쪽 `claude -p`의 pid가 나와 탭의 foreground pid와 달라진다.
+export function harnessAncestorPid(
+  startPid: number,
+  readProcFile: (path: string) => string = (path) => readFileSync(path, "utf8"),
+): number | undefined {
+  let pid = startPid;
+  for (let hop = 0; hop < ANCESTOR_MAX_HOPS && pid > 1; hop++) {
+    try {
+      const argv = readProcFile(`/proc/${pid}/cmdline`).split("\0");
+      argv.pop();
+      if (
+        argv[0] !== undefined &&
+        argv[0] !== "" &&
+        harnessOfProcess(argv) !== null
+      ) {
+        return pid;
+      }
+      const stat = readProcFile(`/proc/${pid}/stat`);
+      const rest = stat
+        .slice(stat.lastIndexOf(")") + 1)
+        .trim()
+        .split(" ");
+      const ppid = Number(rest[1]);
+      if (!Number.isInteger(ppid) || ppid <= 1 || ppid === pid)
+        return undefined;
+      pid = ppid;
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+// Claude Code는 `SessionStart`에 넘긴 `CLAUDE_ENV_FILE`을 Bash tool shell마다 읽는다.
+// 여기서 `LPN_TERMINAL_HOOK`을 지우면 tool 안에서 띄운 중첩 `claude -p` 등이 바깥 탭의 hook socket으로 쏘지 않는다.
+export async function stripTerminalHookFromClaudeEnvFile(
+  env: LocalContext["env"],
+): Promise<void> {
+  const path = env.get("CLAUDE_ENV_FILE");
+  if (path === undefined || path === "") return;
+  const directive = `unset ${TERMINAL_HOOK_ENV}`;
+  try {
+    let existing = "";
+    try {
+      existing = await readFile(path, "utf8");
+    } catch {
+      // 아직 없으면 appendFile이 만든다.
+    }
+    if (existing.includes(directive)) return;
+    const prefix = existing.length > 0 && !existing.endsWith("\n") ? "\n" : "";
+    await appendFile(path, `${prefix}${directive}\n`, "utf8");
+  } catch {
+    // hook 실패가 harness를 멈추게 하지 않는다.
+  }
+}
 
 function terminalHookOf(env: LocalContext["env"]) {
   const raw = env.get(TERMINAL_HOOK_ENV);
@@ -199,6 +260,9 @@ async function runHook(
   const stdout = rawStdout === null || rawStdout === "" ? undefined : rawStdout;
   const target = terminalHookOf(ctx.env);
   if (target === null) return ok(stdout);
+  if (input.harness === "claude" && input.event === "SessionStart") {
+    await stripTerminalHookFromClaudeEnvFile(ctx.env);
+  }
   const startedAt = Date.parse(ctx.now());
   // `--gui` shell 함수는 `--` 뒤에 CLI 인자들을 그대로 넘긴다. 잘못된 resume id는 바로 알려 준다.
   let guiExtra: { resume?: string; args: string[] } | undefined;
@@ -261,12 +325,17 @@ async function runHook(
       HOOK_PAYLOAD_MAX_BYTES
     )
       return ok(stdout);
+    const pid =
+      input.event !== TERMINAL_GUI_EVENT && process.platform === "linux"
+        ? harnessAncestorPid(process.ppid)
+        : undefined;
     const line = terminalHookLineSchema.safeParse({
       v: 1,
       key: target.key,
       harness: input.harness,
       event: input.event,
       payload,
+      ...(pid === undefined ? {} : { pid }),
     });
     if (line.success) {
       await writeLine(

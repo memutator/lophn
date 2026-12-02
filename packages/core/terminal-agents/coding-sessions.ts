@@ -405,13 +405,31 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
           message: "That action is unavailable in this side conversation.",
         });
       }
-      // 이미 닫혔거나 다른 요청으로 바뀐 승인에 대한 decide를 ok로 삼키면 원격 카드가 깜빡이며 굳는다.
+      // 이미 닫혔거나 다른 요청으로 바뀐 승인·질문·turn에 대한 입력을 ok로 삼키면 원격 카드가 굳거나 새 turn이 끊긴다.
       if (input.type === "decide") {
         const pending = current.handle.state().pending.approval;
         if (pending?.id !== input.request) {
           return err({
             code: "conflict",
             message: "That approval request is no longer pending.",
+          });
+        }
+      }
+      if (input.type === "answer") {
+        const pending = current.handle.state().pending.question;
+        if (pending?.tool_call !== input.tool_call) {
+          return err({
+            code: "conflict",
+            message: "That question is no longer pending.",
+          });
+        }
+      }
+      if (input.type === "stop") {
+        const turn = current.handle.state().turn;
+        if (turn === null || turn.id !== input.turn || turn.phase === "ended") {
+          return err({
+            code: "conflict",
+            message: "That turn is no longer running.",
           });
         }
       }

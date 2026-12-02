@@ -132,6 +132,8 @@ export type AgentTrackerDeps = {
 type Entry = {
   /** 마지막으로 본 foreground argv를 이어 붙인 것. */
   foreground: string | null;
+  /** 현재 foreground TUI의 process pid(Linux tpgid 등). 모르면 null. */
+  foregroundPid: number | null;
   /** 현재 foreground TUI의 argv. flag 보존(`--dangerously-skip-permissions`)에 쓴다. */
   argv: readonly string[] | null;
   harness: string | null;
@@ -175,6 +177,8 @@ type Entry = {
   subagentParent: string | null;
   /** 이 터미널에서 이미 subagent로 판별된 agy conversationId 집합(중복 DB 조회 방지). */
   subagents: Set<string>;
+  /** 이 TUI 탭 안에서 중첩 실행된 harness CLI로 판별해 무시하는 external session id 집합. */
+  ignoredSessions: Set<string>;
   /** agy idle Stop 뒤 부기용 PostToolUse를 다음 PreInvocation까지 무시한다. */
   ignorePostToolUntilTurn: boolean;
   /** 사람이 친 끊기 key로 내렸다. 끝 신호가 아니라 짐작이라, 뒤에 tool이 끝났다는 hook이 오면 되돌린다. */
@@ -254,12 +258,14 @@ export type AgentTracker = {
     terminalRef: string,
     argv: readonly string[] | null,
     launched?: { harness: string; cwd: string | undefined },
+    pid?: number | null,
   ): void;
   hook(
     terminalRef: string,
     harness: string,
     event: string,
     payload: unknown,
+    pid?: number,
   ): void;
   /** 터미널의 program이 OSC로 낸 제목. agent가 있는 동안 runtime에 실려 모든 화면에 간다. */
   screenTitle(terminalRef: string, title: string): void;
@@ -422,9 +428,11 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
     if (entry === undefined) {
       entry = {
         foreground: null,
+        foregroundPid: null,
         ...fresh(null, false),
         children: new Map(),
         subagents: new Set(),
+        ignoredSessions: new Set(),
         pending: null,
         sweepTimer: null,
         finishTimer: null,
@@ -567,11 +575,13 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
   }
 
   return {
-    foreground(ref, argv, launched) {
+    foreground(ref, argv, launched, pid) {
       if (!alive(ref)) return;
       const entry = entryOf(ref);
       const joined = argv === null ? null : argv.join("\0");
-      if (entry.foreground === joined) return;
+      const nextPid = pid ?? null;
+      if (entry.foreground === joined && entry.foregroundPid === nextPid)
+        return;
       entry.foreground = joined;
       const harness =
         launched?.harness ??
@@ -581,12 +591,14 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
           const prevHarness = entry.harness;
           drop(entry);
           Object.assign(entry, fresh(harness, true));
+          entry.ignoredSessions.clear();
           // 직전이 다른 harness였으면 그 TUI가 낸 제목을 버린다. shell에서 뜰 때 TUI가 poll 직전에 낸 예비 제목은 유지한다.
           if (prevHarness !== null) entry.screenTitle = null;
           deps.identified?.(harness, ref);
         } else {
           entry.fixed = true;
         }
+        entry.foregroundPid = nextPid;
         entry.argv = argv;
         if (launched?.cwd !== undefined) entry.cwd = launched.cwd;
         const fromArgv = deps.sessionOfProcess?.(harness, argv) ?? null;
@@ -622,6 +634,8 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
         const wasTui = entry.fixed;
         drop(entry);
         Object.assign(entry, fresh(null, false));
+        entry.foregroundPid = null;
+        entry.ignoredSessions.clear();
         entry.screenTitle = null;
         push(ref, entry);
         if (wasTui) tuiLeft(ref);
@@ -629,7 +643,7 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
       }
       push(ref, entry);
     },
-    hook(ref, harness, event, payload) {
+    hook(ref, harness, event, payload, pid) {
       if (!alive(ref)) return;
       if (harness === "antigravity") {
         const record = isRecord(payload) ? payload : null;
@@ -770,9 +784,39 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
       // grok·devin·cursor는 ~/.claude/settings.json의 hook을 기본으로 같이 읽어 그 탭이 `lophn hook claude`를
       // 받는다. process가 정한 harness를 다른 harness의 hook이 뒤집지 못한다.
       if (entry.fixed && entry.harness !== harness) return;
+      // 중첩 실행된 harness CLI(`claude -p` 등)의 hook이 바깥 TUI 탭의 session·상태·Recent를 덮지 못하게 거른다.
+      if (
+        entry.fixed &&
+        entry.foregroundPid !== null &&
+        pid !== undefined &&
+        pid !== entry.foregroundPid
+      ) {
+        if (signal.external_session !== undefined) {
+          entry.ignoredSessions.add(signal.external_session);
+        }
+        return;
+      }
+      if (
+        entry.fixed &&
+        signal.external_session !== undefined &&
+        signal.external_session !== entry.session
+      ) {
+        if (signal.start_source === "resume") {
+          entry.ignoredSessions.delete(signal.external_session);
+        } else if (
+          entry.ignoredSessions.has(signal.external_session) ||
+          (entry.session !== null &&
+            (entry.running || entry.waiting > 0) &&
+            signal.start_source !== "compact")
+        ) {
+          entry.ignoredSessions.add(signal.external_session);
+          return;
+        }
+      }
       if (entry.harness !== harness) {
         drop(entry);
         Object.assign(entry, fresh(harness, false));
+        entry.ignoredSessions.clear();
       }
       // 이름만 알리는 신호는 끊어서 내려간 heard나 첫 hook 전의 unknown을 되살리지 않는다.
       if (signal.type !== "SessionNamed") {

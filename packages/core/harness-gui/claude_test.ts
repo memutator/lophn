@@ -126,6 +126,14 @@ async function setup(
     usageReport?: () => Promise<unknown>;
     /** SDK가 spawnClaudeCodeProcess에 넘길 env. */
     spawnEnv?: () => Record<string, string | undefined>;
+    /** `!` shell 선택용 OS·env·파일 확인. */
+    platform?: NodeJS.Platform;
+    env?: Readonly<Record<string, string | undefined>>;
+    exists?: (path: string) => boolean;
+    /** interrupt 응답을 바꾼다. */
+    interrupt?: () => Promise<unknown>;
+    /** getSubagentMessages 응답을 바꾼다. */
+    subagentMessages?: (taskId: string) => unknown[];
   } = {},
 ) {
   const sdkMessages: unknown[] = [];
@@ -180,6 +188,7 @@ async function setup(
         },
         interrupt() {
           interrupts++;
+          if (options.interrupt !== undefined) return options.interrupt();
           return options.hang ? never() : Promise.resolve();
         },
         setPermissionMode: () => (options.hang ? never() : Promise.resolve()),
@@ -221,7 +230,8 @@ async function setup(
       };
     },
     getSessionMessages: () => Promise.resolve(options.history ?? []),
-    getSubagentMessages: () => Promise.resolve([]),
+    getSubagentMessages: (_id: string, taskId: string) =>
+      Promise.resolve(options.subagentMessages?.(taskId) ?? []),
     getSessionInfo: (id: string) =>
       Promise.resolve(
         options.unsaved
@@ -253,6 +263,9 @@ async function setup(
         : Promise.resolve(new TextEncoder().encode(text));
     },
     userDir: "/home/me/.claude",
+    ...(options.platform === undefined ? {} : { platform: options.platform }),
+    ...(options.env === undefined ? {} : { env: options.env }),
+    ...(options.exists === undefined ? {} : { exists: options.exists }),
   } as unknown as ClaudeSdk;
 
   let state: AcpState = EMPTY_ACP_STATE;
@@ -897,7 +910,7 @@ test("비동기로 띄운 Agent는 tool 결과와 turn 끝 뒤에도 task 알림
 test("`!`와 run_shell은 shouldQuery false 메시지만 input queue에 넣고, 도는 turn이 있으면 그 turn이 끝난 뒤에 넣는다", async () => {
   const t = await setup();
   const sent = () => t.queries[0]?.sent ?? [];
-  const shells = () => t.processes.filter((one) => one.command === "/bin/sh");
+  const shells = () => t.processes.filter((one) => one.command !== "claude");
 
   // 글이 `!`로 시작하는 send도 model에 가지 않는다.
   await t.input({ type: "run_shell", key: "a", command: "ls" });
@@ -949,7 +962,7 @@ test("`!`와 run_shell은 shouldQuery false 메시지만 input queue에 넣고, 
 // stop이 아니라 stop_shell이 다른 명령까지 죽이면 사람이 돌려 둔 build 같은 긴 명령이 같이 사라진다.
 test("stop_shell은 그 줄의 명령만 죽이고 그 줄을 cancelled로 닫는다", async () => {
   const t = await setup();
-  const shells = () => t.processes.filter((one) => one.command === "/bin/sh");
+  const shells = () => t.processes.filter((one) => one.command !== "claude");
   await t.input({ type: "run_shell", key: "a", command: "sleep 1" });
   await t.input({ type: "run_shell", key: "b", command: "sleep 2" });
   const [first, second] = tools(t.state);
@@ -996,7 +1009,7 @@ test("open_session은 지금 session의 transcript를 바꾸는 SDK 호출 없�
 // 명령마다 새 shell이라, 끝난 cwd를 이어 주지 않으면 `!cd sub` 뒤의 `!ls`가 원래 폴더에서 돈다.
 test("`!`는 앞 명령이 끝난 cwd에서 돌고 그 표시는 출력에 남지 않는다", async () => {
   const t = await setup();
-  const shells = () => t.processes.filter((one) => one.command === "/bin/sh");
+  const shells = () => t.processes.filter((one) => one.command !== "claude");
 
   await t.input({ type: "run_shell", key: "a", command: "cd sub && ls" });
   assert.equal(shells()[0]?.cwd, "/work/test");
@@ -1253,8 +1266,8 @@ test("Default model 줄은 resolved model의 이름으로 보이고 고르는 �
   assert.equal(t.state.session?.model?.label, "Opus");
 });
 
-// subagent가 띄운 background task의 알림이 root 대화에 회색 줄로 섞여 보였다. Agent 줄은 task_started부터 시간을 센다.
-test("subagent 안에서 띄운 task는 root에 알림을 내지 않고 Agent 줄은 task_started에 선다", async () => {
+// subagent가 띄운 background task의 알림이 root 대화에 회색 줄로 섞여 보였다. Agent 줄은 tool_use 때 즉시 서고 task_started에서 started_at을 갱신한다.
+test("subagent 안에서 띄운 task는 root에 알림을 내지 않고 Agent 줄은 즉시 서며 task_started에서 started_at을 채운다", async () => {
   const t = await setup();
   await t.input(t.send("1", "go"));
   const use = (
@@ -1279,7 +1292,14 @@ test("subagent 안에서 띄운 task는 root에 알림을 내지 않고 Agent �
     );
   const tools = () => t.state.items.filter((item) => item.kind === "tool");
   await use("tu_agent", "Agent", { description: "d", prompt: "p" }, null);
-  assert.equal(tools().length, 0);
+  assert.equal(tools().length, 1);
+  const firstTool = tools()[0]!;
+  const initialAt = firstTool.at;
+  assert.equal(
+    firstTool.detail.kind === "subagent" ? firstTool.detail.started_at : null,
+    undefined,
+  );
+  t.clock.advance(4_000);
   await t.feed({
     type: "system",
     subtype: "task_started",
@@ -1288,6 +1308,14 @@ test("subagent 안에서 띄운 task는 root에 알림을 내지 않고 Agent �
     description: "d",
   });
   assert.equal(tools().length, 1);
+  const updatedTool = tools()[0]!;
+  assert.equal(updatedTool.at, initialAt);
+  assert.equal(
+    updatedTool.detail.kind === "subagent"
+      ? updatedTool.detail.started_at
+      : null,
+    t.clock.now(),
+  );
   await use(
     "tu_bash",
     "Bash",
@@ -1706,15 +1734,15 @@ test("a member tab's `!` runs with the tab marker cleared, and the CLI may run l
     member: true,
   });
   await member.input(member.send("1", "!lophn tab open --url https://x"));
-  const shell = member.processes.find((one) => one.command === "/bin/sh");
-  assert.deepEqual(shell?.env, { LOPHN_TERMINAL: "" });
+  const shell = member.processes.find((one) => one.command !== "claude");
+  assert.deepEqual(shell?.env, { LOPHN_TERMINAL: "", LPN_TERMINAL_HOOK: "" });
   const options = member.queries[0]?.options;
   assert.ok(options?.allowedTools?.includes("Bash(lophn *)"));
 
   const person = await setup();
   await person.input(person.send("1", "!ls"));
-  const plain = person.processes.find((one) => one.command === "/bin/sh");
-  assert.equal(plain?.env, undefined);
+  const plain = person.processes.find((one) => one.command !== "claude");
+  assert.deepEqual(plain?.env, { LPN_TERMINAL_HOOK: "" });
   assert.equal(person.queries[0]?.options.allowedTools, undefined);
 });
 
@@ -2022,4 +2050,266 @@ test("Claude side questions use the original context without tools or persisted 
   assert.equal(t.processes.length, 1);
   assert.equal(t.queries[0]?.sent.length, 1);
   await t.started.value.stop();
+});
+
+test("`!` shell streams output live before exit without leaking CWD_MARK and picks Git Bash or PowerShell on Windows", async () => {
+  const t = await setup({
+    platform: "win32",
+    env: { ProgramFiles: "C:\\Program Files" },
+    exists: (p) => p === "C:\\Program Files\\Git\\bin\\bash.exe",
+  });
+  const shells = () => t.processes.filter((one) => one.command !== "claude");
+  await t.input({ type: "run_shell", key: "k1", command: "echo step" });
+  assert.equal(shells()[0]?.command, "C:\\Program Files\\Git\\bin\\bash.exe");
+  shells()[0]?.stdout("line1\n");
+  // 끝내기 전에 이미 live output이 반영돼야 한다(끝 `\n`은 CWD_MARK 접두사라 잠시 보류).
+  assert.equal(tools(t.state)[0]?.state, "running");
+  assert.equal(tools(t.state)[0]?.body?.output, "line1");
+  shells()[0]?.stdout("line2\n:lophn-cw");
+  assert.equal(tools(t.state)[0]?.body?.output, "line1\nline2");
+  shells()[0]?.stdout("d:C:/work/next\n");
+  assert.equal(tools(t.state)[0]?.body?.output, "line1\nline2");
+  shells()[0]?.exit(0);
+  await flush();
+  assert.equal(tools(t.state)[0]?.state, "ok");
+  assert.equal(tools(t.state)[0]?.body?.output, "line1\nline2");
+
+  // Git Bash가 없는 Windows에서는 PowerShell로 떨어진다.
+  const ps = await setup({ platform: "win32", env: {}, exists: () => false });
+  await ps.input({ type: "run_shell", key: "k2", command: "Write-Output hi" });
+  const psProc = ps.processes.find((one) => one.command !== "claude");
+  assert.equal(psProc?.command, "powershell.exe");
+});
+
+test("SendMessage로 끝난 subagent를 다시 깨우면 running으로 돌아오고 자식 대화에 이어서 쌓인다", async () => {
+  let fillCalls = 0;
+  const t = await setup({
+    subagentMessages: () => {
+      fillCalls += 1;
+      if (fillCalls === 1) {
+        return [
+          {
+            type: "user",
+            uuid: "u_stage1",
+            message: { content: "Run STAGE1" },
+          },
+          {
+            type: "assistant",
+            uuid: "a_stage1_done",
+            message: { content: [{ type: "text", text: "STAGE1_OK" }] },
+          },
+        ];
+      }
+      return [
+        {
+          type: "user",
+          uuid: "u_stage1",
+          message: { content: "Run STAGE1" },
+        },
+        {
+          type: "assistant",
+          uuid: "a_stage1_done",
+          message: { content: [{ type: "text", text: "STAGE1_OK" }] },
+        },
+        {
+          type: "user",
+          uuid: "u_wrapped",
+          message: {
+            content:
+              "The coordinator sent a message while you were working:\nRun STAGE2\n\nAddress this message.",
+          },
+        },
+        {
+          type: "assistant",
+          uuid: "a_stage2_done",
+          message: { content: [{ type: "text", text: "STAGE2_OK" }] },
+        },
+      ];
+    },
+  });
+  await t.input(t.send("1", "run worker"));
+  await t.feed({
+    type: "assistant",
+    parent_tool_use_id: null,
+    message: {
+      role: "assistant",
+      content: [
+        {
+          type: "tool_use",
+          id: "tu_agent",
+          name: "Agent",
+          input: { description: "stage 1", prompt: "Run STAGE1" },
+        },
+      ],
+    },
+  });
+  await t.feed({
+    type: "system",
+    subtype: "task_started",
+    task_id: "ag_1",
+    tool_use_id: "tu_agent",
+    prompt: "Run STAGE1",
+  });
+  await t.feed({
+    type: "system",
+    subtype: "task_notification",
+    task_id: "ag_1",
+    tool_use_id: "tu_agent",
+    status: "completed",
+    summary: "stage 1 done",
+  });
+  await flush();
+  const agentDetail = () => {
+    const found = tools(t.state).find((one) => one.detail.kind === "subagent");
+    return found?.detail.kind === "subagent" ? found.detail : null;
+  };
+  assert.equal(agentDetail()?.state, "done");
+
+  // SendMessage 재개: SDK는 task_started·task_progress에 SendMessage tool_use_id와 원래 task_id를 싣고,
+  // 자식 메시지는 원래 Agent tool_use_id를 parent_tool_use_id로 싣는다(실제 녹화).
+  await t.feed({
+    type: "system",
+    subtype: "task_started",
+    task_id: "ag_1",
+    tool_use_id: "tu_send_msg",
+    task_type: "local_agent",
+    prompt: "Run STAGE2",
+  });
+  assert.equal(agentDetail()?.state, "running");
+  assert.equal(t.state.children.tu_agent?.turn?.phase, "working");
+
+  await t.feed({
+    type: "system",
+    subtype: "task_progress",
+    task_id: "ag_1",
+    tool_use_id: "tu_send_msg",
+    summary: "running stage 2",
+  });
+  assert.equal(agentDetail()?.last, "running stage 2");
+
+  await t.feed({
+    type: "assistant",
+    parent_tool_use_id: "tu_agent",
+    uuid: "a_stage2_stream",
+    message: {
+      role: "assistant",
+      content: [{ type: "text", text: "working on stage 2" }],
+    },
+  });
+  await t.feed({
+    type: "system",
+    subtype: "task_notification",
+    task_id: "ag_1",
+    tool_use_id: "tu_send_msg",
+    status: "completed",
+    summary: "stage 2 done",
+  });
+  await flush();
+  assert.equal(agentDetail()?.state, "done");
+  assert.equal(t.state.children.tu_agent?.turn?.phase, "ended");
+  const childUsers = (t.state.children.tu_agent?.items ?? []).filter(
+    (one) => one.kind === "message" && one.actor === "user",
+  );
+  // fillChild가 감싼 prompt를 중복 추가하지 않아야 한다.
+  assert.equal(childUsers.length, 2);
+});
+
+test("Escape stop cancels queued messages into draft_set and closes turn if interrupt fails", async () => {
+  const t = await setup({
+    interrupt: () => Promise.reject(new Error("interrupt timeout")),
+  });
+  await t.input(t.send("1", "long task"));
+  const firstUuid = t.queries[0]!.sent[0]!.uuid!;
+  await t.feed({
+    type: "command_lifecycle",
+    state: "started",
+    command_uuid: firstUuid,
+  });
+  await t.input(t.send("2", "queued follow up"));
+  assert.equal(t.state.queued.length, 1);
+
+  await t.input({ type: "stop", turn: t.state.turn!.id, key: "stp_1" });
+  await flush();
+  assert.equal(t.state.queued.length, 0);
+  assert.deepEqual(t.state.draft?.content, [
+    { type: "text", text: "queued follow up" },
+  ]);
+  assert.equal(t.state.turn?.phase, "ended");
+});
+
+test("retry preserves ui_action and <lophn-ui-action> CLI text and is ignored while a turn is running", async () => {
+  const t = await setup();
+  await t.input(t.send("1", "show form"));
+  const firstUuid = t.queries[0]!.sent[0]!.uuid!;
+  await t.feed({
+    type: "command_lifecycle",
+    state: "started",
+    command_uuid: firstUuid,
+  });
+  const surface = JSON.stringify({
+    version: "1.0",
+    createSurface: {
+      surfaceId: "s1",
+      components: [{ id: "root", component: "Text", text: "Ship" }],
+    },
+  });
+  await t.feed({
+    type: "assistant",
+    uuid: "a_surf",
+    message: {
+      role: "assistant",
+      content: [{ type: "text", text: `<a2ui>\n${surface}\n</a2ui>` }],
+    },
+  });
+  await t.feed(result(firstUuid));
+
+  await t.input({
+    type: "send",
+    id: "m_act",
+    key: "k_act",
+    content: [{ type: "text", text: "Ship" }],
+    delivery: "next_turn",
+    ui_action: {
+      surface: "s1",
+      revision: 1,
+      component: "root",
+      action: "ship",
+      context: { env: "prod" },
+    },
+  });
+  const actUuid = t.queries[0]!.sent[1]!.uuid!;
+  await t.feed({
+    type: "command_lifecycle",
+    state: "started",
+    command_uuid: actUuid,
+  });
+  const actTurn = t.state.turn!.id;
+
+  // 도는 turn 중에는 retry가 무시된다.
+  await t.input({ type: "retry", turn: actTurn, key: "r_busy" });
+  assert.equal(t.queries[0]!.sent.length, 2);
+
+  // 실패 뒤 retry하면 ui_action 표시와 <lophn-ui-action> 본문이 그대로 다시 간다.
+  await t.feed({
+    type: "result",
+    subtype: "error_during_execution",
+    is_error: true,
+    user_message_uuid: actUuid,
+    errors: ["boom"],
+  });
+  await t.input({ type: "retry", turn: actTurn, key: "r_1" });
+  assert.equal(t.queries[0]!.sent.length, 3);
+  assert.ok(
+    String(t.queries[0]!.sent[2]!.message.content).includes("<lophn-ui-action"),
+  );
+  assert.ok(
+    String(t.queries[0]!.sent[2]!.message.content).includes('"env":"prod"'),
+  );
+  const retried = t.state.items.findLast(
+    (one) => one.kind === "message" && one.actor === "user",
+  );
+  assert.equal(
+    retried?.kind === "message" ? retried.ui_action?.action : undefined,
+    "ship",
+  );
 });

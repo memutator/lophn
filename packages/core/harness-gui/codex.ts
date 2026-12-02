@@ -1534,7 +1534,13 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
       const wired = (id: string, content: ContentBlock[]) =>
         actions.get(id)?.cli ?? content;
       // retry가 다시 보낼 사람 메시지. turn마다 첫 메시지다.
-      const userOf = new Map<string, ContentBlock[]>();
+      const userOf = new Map<
+        string,
+        {
+          content: ContentBlock[];
+          action?: { cli: ContentBlock[]; ref: UiActionRef };
+        }
+      >();
       // ACP turn → app-server turn. rewind·fork가 어느 turn인지 안다.
       const wireOf = new Map<string, string>();
       // `thread/shellCommand`로 보낸 글. userShell item이 오면 순서대로 짝짓는다.
@@ -1748,16 +1754,26 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
         received: ReceivedText | null = null,
       ) {
         // 지난 대화와 다른 client가 보낸 단추 메시지는 글 끝의 tag를 떼어 표시로 되돌린다.
+        const rawContent = content;
         const acted =
           received === null && !actions.has(id)
             ? readActionBlocks(content, book)
             : null;
         if (acted !== null) content = acted.content;
-        const ui_action = acted?.ui_action ?? actions.get(id)?.ref;
+        const action =
+          actions.get(id) ??
+          (acted === null
+            ? undefined
+            : { cli: rawContent, ref: acted.ui_action });
+        const ui_action = action?.ref;
         const owner = delivery === "steer" ? lane.turn : ensureTurn(lane);
         if (received === null && owner !== null && !lane.hasUser) {
           lane.hasUser = true;
-          if (lane === root) userOf.set(owner, content);
+          if (lane === root)
+            userOf.set(owner, {
+              content,
+              ...(action === undefined ? {} : { action }),
+            });
         }
         emit(lane, {
           type: "message_added",
@@ -2608,7 +2624,11 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
         const next = queue.shift();
         if (next === undefined) return;
         const id = startTurn(root);
-        userOf.set(id, next.content);
+        const action = actions.get(next.id);
+        userOf.set(id, {
+          content: next.content,
+          ...(action === undefined ? {} : { action }),
+        });
         root.hasUser = true;
         publish({
           type: "message_taken",
@@ -4013,9 +4033,13 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
             else interrupt(root);
             return;
           case "retry": {
-            const content =
+            const entry =
               root.turn === null ? userOf.get(message.turn) : undefined;
-            if (content !== undefined) sendNow(ids.newId("msg"), content);
+            if (entry !== undefined) {
+              const id = ids.newId("msg");
+              if (entry.action !== undefined) actions.set(id, entry.action);
+              sendNow(id, entry.content);
+            }
             return;
           }
           case "decide":

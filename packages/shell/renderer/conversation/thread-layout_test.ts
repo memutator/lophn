@@ -168,3 +168,36 @@ test("갱신을 접은 상태의 줄과 같은 기록 snapshot의 줄이 같다"
   assert.equal(folded.reread, false);
   assert.deepEqual(layoutOf(folded), layoutOf(snapshot));
 });
+
+test("subagent row prefers detail.started_at over item.at when set", () => {
+  const state = reduceAcp(EMPTY_ACP_STATE, {
+    type: "tool_started",
+    item: {
+      kind: "tool",
+      id: "tcl_sub",
+      seq: 1,
+      at: "2026-10-26T09:00:00.000Z",
+      by: "agent",
+      turn: "trn_1",
+      tool: "Agent",
+      category: "other",
+      title: "Agent worker",
+      state: "running",
+      duration_ms: null,
+      detail: {
+        kind: "subagent",
+        agent: "worker",
+        description: "do work",
+        child: "tu_1",
+        state: "running",
+        model: null,
+        last: null,
+        started_at: "2026-10-26T09:00:05.000Z",
+      },
+      body: null,
+    },
+  });
+  const entry = layoutOf(state).entries[0];
+  assert.equal(entry?.kind, "subagent");
+  assert.equal(entry.startedAt, "2026-10-26T09:00:05.000Z");
+});

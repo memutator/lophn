@@ -64,6 +64,7 @@ export type TerminalForeground = {
   terminal_ref: string;
   generation: number;
   argv: string[] | null;
+  pid?: number | null;
 };
 
 // @xterm/headless가 감지한 OSC 52 clipboard 쓰기 요청.

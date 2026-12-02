@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { type AcpContext, acpUpdatesOf } from "../events/acp-project.ts";
 import type { AgentEvent } from "../events/agent.ts";
 import {
+  ACP_TOOL_BODY_LIMIT,
   type AcpItem,
   type AcpMessageItem,
   type AcpState,
@@ -12,6 +13,7 @@ import {
   acpUpdateSchema,
   EMPTY_ACP_STATE,
   reduceAcp,
+  withoutToolBodies,
 } from "./mod.ts";
 import { ACP_CAPABILITIES, acpSessionMetaSchema } from "./session.ts";
 
@@ -607,4 +609,86 @@ test("이미 닫힌 승인의 늦은 approval_opened는 죽은 승인 카드를 
   assert.equal(late.pending.approval, null);
   assert.equal(late.reread, false);
   acpStateSchema.parse(late);
+});
+
+test("tool_body_appended streams live output up to ACP_TOOL_BODY_LIMIT, withoutToolBodies keeps running user shell output, and subagent uses started_at", () => {
+  const started = reduceAcp(EMPTY_ACP_STATE, {
+    type: "tool_started",
+    item: {
+      kind: "tool",
+      id: "tcl_sh",
+      seq: 1,
+      at: AT,
+      by: "user",
+      turn: null,
+      tool: "shell",
+      category: "command",
+      title: "echo hi",
+      state: "running",
+      duration_ms: null,
+      detail: { kind: "generic" },
+      body: { input: "echo hi", output: null, truncated: false },
+    },
+  });
+  const chunked = reduceAcp(started, {
+    type: "tool_body_appended",
+    tool_call: "tcl_sh",
+    part: "output",
+    text: "hello ",
+  });
+  const more = reduceAcp(chunked, {
+    type: "tool_body_appended",
+    tool_call: "tcl_sh",
+    part: "output",
+    text: "x".repeat(ACP_TOOL_BODY_LIMIT),
+  });
+  const sh = more.items[0]!;
+  assert.equal(sh.kind, "tool");
+  assert.equal(sh.body?.output?.length, ACP_TOOL_BODY_LIMIT);
+  assert.equal(sh.body?.truncated, true);
+  // 도는 사람 shell은 snapshot에서도 실시간 출력이 유지된다.
+  const leanRunning = withoutToolBodies(more).items[0]!;
+  assert.equal(leanRunning.kind, "tool");
+  assert.equal(leanRunning.body?.output?.length, ACP_TOOL_BODY_LIMIT);
+
+  const sub = reduceAcp(EMPTY_ACP_STATE, {
+    type: "tool_started",
+    item: {
+      kind: "tool",
+      id: "tcl_sub",
+      seq: 1,
+      at: "2026-10-26T09:00:00.000Z",
+      by: "agent",
+      turn: TURN,
+      tool: "Agent",
+      category: "other",
+      title: "Agent",
+      state: "running",
+      duration_ms: null,
+      detail: {
+        kind: "subagent",
+        agent: "worker",
+        description: "d",
+        child: "c1",
+        state: "running",
+        model: null,
+        last: null,
+        started_at: "2026-10-26T09:00:05.000Z",
+      },
+      body: null,
+    },
+  });
+  const ended = reduceAcp(sub, {
+    type: "tool_ended",
+    tool_call: "tcl_sub",
+    state: "ok",
+    at: "2026-10-26T09:00:12.000Z",
+    detail: null,
+    body: null,
+  });
+  assert.equal(
+    ended.items[0]?.kind === "tool" && ended.items[0].duration_ms,
+    7000,
+  );
+  acpStateSchema.parse(ended);
 });

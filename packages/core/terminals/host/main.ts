@@ -492,20 +492,35 @@ function createHost(deps: HostDeps): Host {
         );
         if (running.length === 0) return [];
         const pids = running.map((session) => session.handle!.pid);
-        return deps.winForeground.query(pids).then((byPid) => {
+        const query =
+          deps.winForeground.queryInfo !== undefined
+            ? deps.winForeground.queryInfo(pids)
+            : deps.winForeground.query(pids).then((byPid) => {
+                const map = new Map<
+                  number,
+                  { argv: string[] | null; pid: number | null }
+                >();
+                for (const [k, argv] of byPid) map.set(k, { argv, pid: null });
+                return map;
+              });
+        return query.then((byPid) => {
           const changes: ForegroundChange[] = [];
           for (const session of running) {
             const { runtime, handle } = session;
             if (runtime.state !== "running" || !handle) continue;
             if (!byPid.has(handle.pid)) continue;
-            const argv = byPid.get(handle.pid) ?? null;
-            const joined = argv === null ? null : argv.join("\0");
+            const info = byPid.get(handle.pid) ?? { argv: null, pid: null };
+            const joined =
+              info.argv === null
+                ? null
+                : `${info.pid ?? ""}\0${info.argv.join("\0")}`;
             if (joined === session.foreground) continue;
             session.foreground = joined;
             changes.push({
               terminal_ref: runtime.terminal_ref,
               generation: runtime.generation,
-              argv,
+              argv: info.argv,
+              ...(info.pid === null ? {} : { pid: info.pid }),
             });
           }
           return changes;
@@ -518,15 +533,22 @@ function createHost(deps: HostDeps): Host {
           continue;
         }
         if (!handle) continue;
-        const argv = handle.foreground();
-        // NUL은 argv 안에 들어갈 수 없어 이어 붙인 것이 argv를 대신한다.
-        const joined = argv === null ? null : argv.join("\0");
+        const info = handle.foregroundInfo?.() ?? {
+          argv: handle.foreground(),
+          pid: null,
+        };
+        // NUL은 argv 안에 들어갈 수 없어 이어 붙인 것이 argv와 pid를 대신한다.
+        const joined =
+          info.argv === null
+            ? null
+            : `${info.pid ?? ""}\0${info.argv.join("\0")}`;
         if (joined === session.foreground) continue;
         session.foreground = joined;
         changes.push({
           terminal_ref: runtime.terminal_ref,
           generation: runtime.generation,
-          argv,
+          argv: info.argv,
+          ...(info.pid === null ? {} : { pid: info.pid }),
         });
       }
       return changes;

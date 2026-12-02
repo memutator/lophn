@@ -1,7 +1,7 @@
 id: acp-retry-drops-surface-answer
 title: 사람이 surface 단추로 답한 turn을 retry하면 답 값이 빠진다
 kind: bug
-status: open
+status: fixed
 topic: a2ui
 modules: [packages/core/lophn-agent, packages/core/router, packages/core/harness-gui]
 now: |
@@ -14,3 +14,6 @@ fix: |
   - retry가 실패한 turn의 입력 메시지(같은 `ui_action`)를 그대로 다시 쓰게 한다. 같은 메시지라 `answered_by`는 이미 그 메시지다(작음).
   - retry를 surface 답 turn에서 막고 "단추를 다시 누르세요"를 보인다(작음. 그러나 답한 판이 잠겨 다시 못 누른다).
   추천: 첫째.
+closed: |
+  lophn-agent(`acp-send.ts`, `surfaces/action.ts`)와 다섯 harness GUI adapter(`claude`, `codex`, `omp`, `opencode`, `acp-client/projector`) 모두 `retry` 시 `ui_action`과 `<lophn-ui-action>` 본문을 보존하며, 실패한 turn이 답한 판은 새 retry 메시지로 다시 답할 수 있다.
+guard: packages/core/main/daemon/wiring/acp-send_test.ts "AcpSend retry preserves ui_action from the failed turn's input message"

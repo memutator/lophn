@@ -12,7 +12,11 @@ import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 
 import { harnessOfProcess } from "../../../protocol/coding-agent/mod.ts";
-import { selectWinForeground, type WinDescendant } from "./foreground.ts";
+import {
+  type ForegroundInfo,
+  selectWinForegroundInfo,
+  type WinDescendant,
+} from "./foreground.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -20,6 +24,9 @@ const QUERY_TIMEOUT_MS = 1_500;
 
 export type WinForegroundReader = {
   query(shellPids: readonly number[]): Promise<Map<number, string[] | null>>;
+  queryInfo?(
+    shellPids: readonly number[],
+  ): Promise<Map<number, ForegroundInfo>>;
   stop(): void;
 };
 
@@ -385,54 +392,64 @@ export function createWinForegroundReader(): WinForegroundReader {
   const isHarness = (argv: readonly string[]) =>
     harnessOfProcess(argv) !== null;
 
-  return {
-    async query(shellPids) {
-      const result = new Map<number, string[] | null>();
-      if (shellPids.length === 0 || stopped || disabled) return result;
-      const proc = await ensureChild();
-      if (proc === null || proc.stdin === null) return result;
-      const line = await new Promise<string | null>((resolve) => {
-        const timer = setTimeout(() => {
-          if (pending === finish) {
-            pending = null;
-            killChild();
-            resolve(null);
-          }
-        }, QUERY_TIMEOUT_MS);
-        const finish = (value: string | null) => {
-          clearTimeout(timer);
-          resolve(value);
-        };
-        pending = finish;
-        try {
-          proc.stdin!.write(`${shellPids.join(",")}\n`);
-        } catch {
+  async function queryInfo(
+    shellPids: readonly number[],
+  ): Promise<Map<number, ForegroundInfo>> {
+    const result = new Map<number, ForegroundInfo>();
+    if (shellPids.length === 0 || stopped || disabled) return result;
+    const proc = await ensureChild();
+    if (proc === null || proc.stdin === null) return result;
+    const line = await new Promise<string | null>((resolve) => {
+      const timer = setTimeout(() => {
+        if (pending === finish) {
           pending = null;
-          clearTimeout(timer);
           killChild();
           resolve(null);
         }
-      });
-      if (line === null) return result;
-      let parsed: Record<string, RawDescendant[]>;
+      }, QUERY_TIMEOUT_MS);
+      const finish = (value: string | null) => {
+        clearTimeout(timer);
+        resolve(value);
+      };
+      pending = finish;
       try {
-        parsed = JSON.parse(line) as Record<string, RawDescendant[]>;
+        proc.stdin!.write(`${shellPids.join(",")}\n`);
       } catch {
-        return result;
+        pending = null;
+        clearTimeout(timer);
+        killChild();
+        resolve(null);
       }
-      for (const pid of shellPids) {
-        const rows = parsed[String(pid)];
-        if (!Array.isArray(rows)) continue;
-        const descendants: WinDescendant[] = rows.map((row) => ({
-          pid: row.p,
-          ppid: row.pp,
-          name: row.n,
-          commandLine: row.c,
-        }));
-        result.set(pid, selectWinForeground(descendants, isHarness));
-      }
+    });
+    if (line === null) return result;
+    let parsed: Record<string, RawDescendant[]>;
+    try {
+      parsed = JSON.parse(line) as Record<string, RawDescendant[]>;
+    } catch {
+      return result;
+    }
+    for (const pid of shellPids) {
+      const rows = parsed[String(pid)];
+      if (!Array.isArray(rows)) continue;
+      const descendants: WinDescendant[] = rows.map((row) => ({
+        pid: row.p,
+        ppid: row.pp,
+        name: row.n,
+        commandLine: row.c,
+      }));
+      result.set(pid, selectWinForegroundInfo(descendants, isHarness));
+    }
+    return result;
+  }
+
+  return {
+    async query(shellPids) {
+      const info = await queryInfo(shellPids);
+      const result = new Map<number, string[] | null>();
+      for (const [pid, one] of info) result.set(pid, one.argv);
       return result;
     },
+    queryInfo,
     stop() {
       stopped = true;
       killChild();

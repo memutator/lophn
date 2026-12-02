@@ -17,6 +17,9 @@ import type {
 // subagent 대화(`children`)는 같은 reducer로 한 층만 접는다(손자도 바깥 `children`에 평평하게 든다).
 // snapshot 이전에 일어난 갱신을 snapshot 위에 다시 접는 일을 막는 것(어디까지가 snapshot에 든 갱신인지)은 읽는 쪽의 몫이다.
 
+// reduce.ts는 `@lophn/agent` 사본으로 runtime import 없이 vendor되므로 items.ts의 ACP_TOOL_BODY_LIMIT 값을 여기 둔다.
+const TOOL_BODY_LIMIT = 65_536;
+
 export const EMPTY_ACP_CHILD_STATE: AcpChildState = {
   seq: 0,
   items: [],
@@ -365,19 +368,59 @@ function reduceChild(
       return mapTool(
         state,
         (item) => item.id === update.tool_call,
-        (item) => ({
-          ...item,
-          state: update.state,
-          duration_ms: Math.max(0, Date.parse(update.at) - Date.parse(item.at)),
-          detail: update.detail ?? item.detail,
-          body: update.body ?? item.body,
-        }),
+        (item) => {
+          const detail = update.detail ?? item.detail;
+          const startedAt =
+            detail.kind === "subagent" && detail.started_at
+              ? detail.started_at
+              : item.at;
+          return {
+            ...item,
+            state: update.state,
+            duration_ms: Math.max(
+              0,
+              Date.parse(update.at) - Date.parse(startedAt),
+            ),
+            detail,
+            body: update.body ?? item.body,
+          };
+        },
       );
     case "tool_detail_changed":
       return mapTool(
         state,
         (item) => item.id === update.tool_call,
         (item) => ({ ...item, detail: update.detail }),
+      );
+    case "tool_body_appended":
+      return mapTool(
+        state,
+        (item) => item.id === update.tool_call,
+        (item) => {
+          const body = item.body ?? {
+            input: null,
+            output: null,
+            truncated: false,
+          };
+          const prev = body[update.part] ?? "";
+          if (prev.length >= TOOL_BODY_LIMIT) {
+            return body.truncated
+              ? item
+              : { ...item, body: { ...body, truncated: true } };
+          }
+          const combined = prev + update.text;
+          const over = combined.length > TOOL_BODY_LIMIT;
+          return {
+            ...item,
+            body: {
+              ...body,
+              [update.part]: over
+                ? combined.slice(0, TOOL_BODY_LIMIT)
+                : combined,
+              truncated: body.truncated || over,
+            },
+          };
+        },
       );
     case "approval_opened":
       // snapshot 이전의 approval_opened가 이미 닫힌 승인 위에 늦게 접히면 죽은 카드가 되살아난다.

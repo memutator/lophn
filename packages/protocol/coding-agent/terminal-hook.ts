@@ -33,6 +33,8 @@ export const terminalHookLineSchema = z.strictObject({
   harness: harnessIdSchema,
   event: z.string().min(1).max(HOOK_EVENT_MAX_CHARS),
   payload: jsonValueSchema,
+  /** 이 hook을 부른 가장 가까운 harness 조상 process의 pid(Linux `/proc`에서 읽을 수 있을 때). 중첩 CLI를 거르는 데 쓴다. */
+  pid: z.number().int().positive().optional(),
 });
 export type TerminalHookLine = z.infer<typeof terminalHookLineSchema>;
 

@@ -22,7 +22,16 @@ export function checkUiAction(
     return reject("conflict", "the surface has a newer revision");
   }
   if (latest.answer !== null && latest.answer !== message) {
-    return reject("conflict", "this revision was already answered");
+    // 앞 답 메시지의 turn이 실패했으면 retry가 같은 surface 판을 다시 답할 수 있다.
+    const failed =
+      sql.get(
+        `select 1 as found from turns
+         where input_message = ? and state = 'finished' and outcome_kind = 'failed'`,
+        [latest.answer],
+      ) !== undefined;
+    if (!failed) {
+      return reject("conflict", "this revision was already answered");
+    }
   }
   return ok(undefined);
 }

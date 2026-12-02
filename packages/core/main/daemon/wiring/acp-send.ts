@@ -369,11 +369,24 @@ export function createAcpSend(deps: AcpSendDeps) {
           message: turn.value.input_message,
         });
         if (!body.ok) return body;
-        const parts = blocksOfContent(
-          (body.value as { content: Parameters<typeof blocksOfContent>[0] })
-            .content,
-        );
+        const stored = (
+          body.value as { content: Parameters<typeof blocksOfContent>[0] }
+        ).content;
+        const parts = blocksOfContent(stored);
         if (parts.length === 0) return invalid();
+        const actionPart = stored.parts.find(
+          (part) => part.kind === "ui_action",
+        );
+        const ui_action =
+          actionPart === undefined
+            ? undefined
+            : {
+                surface: actionPart.surface_id,
+                revision: actionPart.revision,
+                component: actionPart.component,
+                action: actionPart.action,
+                context: actionPart.context,
+              };
         let id = retryIds.get(input.turn);
         if (id === undefined) {
           id = deps.newId("msg");
@@ -388,6 +401,7 @@ export function createAcpSend(deps: AcpSendDeps) {
             content: parts,
             delivery: "next_turn",
             refs: [],
+            ...(ui_action === undefined ? {} : { ui_action }),
           },
           `retry-turn-${input.turn}`,
           {},

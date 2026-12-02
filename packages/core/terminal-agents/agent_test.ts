@@ -954,3 +954,71 @@ test("a session id change carries the harness's reason and the previous id, and 
   ]);
   assert.deepEqual(turns, ["started", "ended", "started"]);
 });
+
+test("TUI 탭 안에서 중첩 실행된 harness CLI hook(다른 pid 또는 turn 중 다른 session)은 바깥 session과 Recent를 덮지 않는다", () => {
+  const runtime = { terminal_ref: "t", state: "running" } as TerminalRuntime;
+  const seen: string[] = [];
+  const tracker = createAgentTracker({
+    harnessOfProcess: (argv) => (argv[0] === "claude" ? "claude" : null),
+    interruptKeys: () => [],
+    signalOf: (_harness, event, payload) => {
+      const body = payload as { session_id: string; source?: string };
+      return {
+        type:
+          event === "SessionStart"
+            ? "SessionStarted"
+            : event === "Start"
+              ? "TurnStarted"
+              : "TurnEnded",
+        external_session: body.session_id,
+        ...(body.source === undefined
+          ? {}
+          : { start_source: body.source as "startup" | "compact" | "resume" }),
+      };
+    },
+    runtimeOf: () => runtime,
+    publish: () => {},
+    notify: () => {},
+    signal: () => {},
+    dismiss: () => {},
+    sessionSeen: (info) => seen.push(info.session),
+    ...fakeClock(),
+  });
+
+  // 1) Linux PID 불일치: 바깥 TUI(pid 100)에서 중첩 CLI(pid 200)가 쏜 hook은 전부 무시한다.
+  tracker.foreground("t", ["claude"], undefined, 100);
+  tracker.hook(
+    "t",
+    "claude",
+    "SessionStart",
+    { session_id: "outer", source: "startup" },
+    100,
+  );
+  tracker.hook(
+    "t",
+    "claude",
+    "SessionStart",
+    { session_id: "nested-pid", source: "startup" },
+    200,
+  );
+  tracker.hook("t", "claude", "Stop", { session_id: "nested-pid" }, 200);
+  assert.equal(tracker.agentOf("t")?.session, "outer");
+  assert.deepEqual(seen, ["outer"]);
+
+  // 2) PID가 없는 OS(Windows/macOS): turn 진행 중 다른 session_id로 온 중첩 CLI hook과 늦은 Stop까지 무시한다.
+  tracker.foreground("t", ["claude"], undefined, null);
+  tracker.hook("t", "claude", "Start", { session_id: "outer" });
+  tracker.hook("t", "claude", "SessionStart", {
+    session_id: "nested-mid",
+    source: "startup",
+  });
+  tracker.hook("t", "claude", "Start", { session_id: "nested-mid" });
+  tracker.hook("t", "claude", "Stop", { session_id: "nested-mid" });
+  assert.equal(tracker.agentOf("t")?.session, "outer");
+  assert.equal(tracker.agentOf("t")?.state, "running");
+  tracker.hook("t", "claude", "Stop", { session_id: "outer" });
+  // 바깥 turn 끝난 뒤 늦게 도착한 중첩 CLI의 Stop도 무시한다.
+  tracker.hook("t", "claude", "Stop", { session_id: "nested-mid" });
+  assert.equal(tracker.agentOf("t")?.session, "outer");
+  assert.equal(seen.includes("nested-mid"), false);
+});

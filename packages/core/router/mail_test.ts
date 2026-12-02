@@ -2664,3 +2664,156 @@ test("다시 짠 agent_calls와 messages에 옛 행이 칸 그대로 옮겨진�
   );
   next.close();
 });
+
+test("mail이 연 session이 이 컴퓨터에서 spawn하거나 새로 연 session은 remote_origin을 이어받아 셋째 컴퓨터·앱 원격 call이 막히고 원격 팀원 판정과 겹치지 않는다", async () => {
+  const { createCallerDirectory } = await import(
+    "../lophn-agent/session/caller-directory.ts"
+  );
+  const { remoteReach } = await import("./remote-reach.ts");
+  const { installRouterEnvironment } = await import("./environment.ts");
+  const a = await machine(A);
+  const b = await machine(B);
+  // A의 workflow step mail이 B에 비-팀원 session(opened_by_machine=A, spawned_by=null)을 연다.
+  const stepSent = a.router.sendStep(a.tx, {
+    instance: "wfi_01hzzzzzzzzzzzzzzzzzzzzzz1",
+    step: "review",
+    task: "review#1",
+    workflow: "ship",
+    workspace: { kind: "project", id: PROJECT },
+    peer: { machine: B, computer: "B" },
+    address: { agent: "reviewer", workspace: { project: IDENTITY } },
+    body: textBlocks("check it"),
+  });
+  assert.ok(stepSent.ok);
+  const applied = carry(a, b);
+  assert.equal(applied.length, 1);
+  const s1 = String(
+    b.db
+      .prepare("select id from sessions where opened_by_machine = ?")
+      .get(A)?.["id"],
+  );
+  assert.ok(s1.startsWith("ses_"), s1);
+
+  // s1이 B에서 로컬 자식 s2를 spawn한다. s2는 원격 팀원이 아니라(opened_by_machine=null) remote_origin=A를 이어받는다.
+  const child = routeCall(b, s1, { agent: "reviewer" }, { spawn: true });
+  assert.ok(child.ok && child.value.session !== null, JSON.stringify(child));
+  const s2 = child.value.session;
+  const s2Row = b.db
+    .prepare(
+      "select spawned_by, opened_by_machine, remote_origin from sessions where id = ?",
+    )
+    .get(s2);
+  assert.deepStrictEqual(
+    { ...s2Row },
+    {
+      spawned_by: s1,
+      opened_by_machine: null,
+      remote_origin: A,
+    },
+  );
+
+  // s2는 원격 팀원이 아니므로 B 안에서 또 손자 s3를 spawn할 수 있고, s3도 remote_origin=A를 이어받는다.
+  const grand = routeCall(b, s2, { agent: "reviewer" }, { spawn: true });
+  assert.ok(grand.ok && grand.value.session !== null, JSON.stringify(grand));
+  const s3 = grand.value.session;
+  assert.equal(
+    b.db.prepare("select remote_origin from sessions where id = ?").get(s3)?.[
+      "remote_origin"
+    ],
+    A,
+  );
+  // s2는 원격 팀원이 아니므로 A의 membersFrom에 들지 않는다.
+  assert.deepStrictEqual(b.directory.membersFrom(b.tx, A as Id<"mch">), []);
+
+  // s2와 s3는 어느 컴퓨터(A 포함, C 포함)로도 spawn --on이나 sendRemote를 하지 못한다.
+  for (const ses of [s2, s3]) {
+    for (const targetPeer of [A, C]) {
+      const blockedSpawn = spawnOn(
+        b,
+        ses,
+        targetPeer,
+        `sp-${ses}-${targetPeer}`,
+      );
+      assert.ok(
+        !blockedSpawn.ok && blockedSpawn.error.code === "forbidden",
+        JSON.stringify(blockedSpawn),
+      );
+      const blockedSend = b.router.sendRemote(b.tx, {
+        session: ses,
+        dedup: `send-${ses}-${targetPeer}`,
+        peer: { machine: targetPeer, computer: targetPeer },
+        address: { agent: "reviewer", workspace: { project: IDENTITY } },
+        reply: "result",
+        body: textBlocks("forward"),
+        unattended: false,
+      });
+      assert.ok(
+        !blockedSend.ok && blockedSend.error.code === "forbidden",
+        JSON.stringify(blockedSend),
+      );
+    }
+  }
+
+  // remoteReach도 s2(sending=false, sending=true 모두)를 forbidden으로 막는다.
+  installRouterEnvironment({
+    unattendedTurn: () => false,
+    deps: () => ({
+      directory: b.directory,
+      transport: {} as never,
+      store: {} as never,
+      outbox: {} as never,
+      seen: {} as never,
+      self: () => B,
+      steps: {} as never,
+      announce: () => {},
+    }),
+  });
+  for (const sending of [false, true]) {
+    const reach = remoteReach(b.sql, s2 as Id<"ses">, sending);
+    assert.ok(
+      !reach.ok && reach.error.code === "forbidden",
+      JSON.stringify(reach),
+    );
+  }
+
+  // callerDirectory도 opened_by_machine(s1)과 remote_origin(s2) 모두 remote=true로 보고한다(로컬 session은 false).
+  const local = b.openSession(REVIEWER);
+  let seq = 900;
+  for (const [ses, expected] of [
+    [s1, true],
+    [s2, true],
+    [s3, true],
+    [local, false],
+  ] as const) {
+    const trn = `trn_${ses.slice(4)}`;
+    const tcl = `tcl_${ses.slice(4)}`;
+    const msg = `msg_${ses.slice(4)}`;
+    seq++;
+    b.db
+      .prepare(
+        "insert into messages (id, session, from_kind, body, created_seq, created_at, state_seq) values (?, ?, 'human', ?, ?, '2026-11-01T00:00:00.000Z', ?)",
+      )
+      .run(msg, ses, "a".repeat(64), seq, seq);
+    b.db
+      .prepare(
+        "insert into turns (id, session, input_message, state, basis, started_at, limits, mode, state_seq) values (?, ?, ?, 'running', '{}', '2026-11-01T00:00:00.000Z', '{}', 'attended', ?)",
+      )
+      .run(trn, ses, msg, seq);
+    b.db
+      .prepare(
+        "insert into model_calls (id, turn, session, model_use, agent_hash, purpose, attempt_kind, attempt_order, provider, model_name, protocol, call_model, input, context_basis, state, state_seq, started_seq, started_at, usage, cost) values (?, ?, ?, 'judgment', ?, 'judgment', 'initial', 1, 'p', 'm', 'anthropic-messages', '{}', 'i', 'b', 'started', 0, 0, '2026-11-01T00:00:00.000Z', '{}', '{}')",
+      )
+      .run(`mcl_${ses.slice(4)}`, trn, ses, "a".repeat(64));
+    b.db
+      .prepare(
+        "insert into tool_calls (id, turn, model_call, response_key, response_order, tool, definition_revision, effect, confirm, input, attempt, state, state_seq) values (?, ?, ?, 'k', 0, 'lophn', 'r', 'read', 0, '{}', 0, 'requested', 0)",
+      )
+      .run(tcl, trn, `mcl_${ses.slice(4)}`);
+    const callers = createCallerDirectory(b.sql, () => false);
+    const info = callers.agentToolCall(ses, trn, tcl);
+    assert.ok(info.ok && info.value !== null);
+    assert.equal(info.value.remote, expected, ses);
+  }
+  a.db.close();
+  b.db.close();
+});

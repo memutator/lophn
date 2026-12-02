@@ -1,0 +1,12 @@
+id: resume-reopens-child-tab
+version: 0.23.290
+title: resume으로 죽은 자식을 되살릴 때 팀 탭을 다시 연다
+modules: [packages/core/router]
+change: |
+  전: `resumeCommand`가 죽은 자식 session을 다시 열어도 `TEAM_SPAWNED_TOPIC`을 보내지 않아, 이전에 닫힌 자식 탭이 UI에 다시 열리지 않았다.
+  후: `resumeCommand`에서 routed 결과가 `accepted`이면 transaction commit 뒤 `TEAM_SPAWNED_TOPIC`을 `{ parent, child, relation: "peer" }`로 보낸다.
+why: |
+  자식을 resume했는데 UI 탭이 열리지 않아 사용자가 되살아난 자식의 작업을 볼 수 없었다.
+decisions:
+  - text: 원래 spawn `relation`을 저장하는 schema 컬럼을 새로 추가하지 않고 기본 spawn relation인 `"peer"`를 쓰기로 했다. UI 탭 배치만을 위해 ledger schema를 늘리지 않는 가장 단순한 구현이다.
+    by: agent

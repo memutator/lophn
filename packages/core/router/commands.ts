@@ -425,6 +425,13 @@ const resumeCommand: CommandDefinition<typeof a2aResume> = {
     if (routed.value.call === null) {
       return err({ code: "internal", message: "an agent call has an ID" });
     }
+    if (routed.value.state === "accepted") {
+      tx.port(afterCommit).push(TEAM_SPAWNED_TOPIC, {
+        parent: session.value,
+        child: input.session,
+        relation: "peer",
+      });
+    }
     return ok({
       call: calId(routed.value.call),
       state: routed.value.state,

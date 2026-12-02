@@ -148,3 +148,121 @@ test("spawn stamps unattended from the turn the caller's session is running, on 
     assert.deepStrictEqual(rows.get(call)!.reply, "result");
   }
 });
+
+test("resume pushes TEAM_SPAWNED_TOPIC after commit so the revived child reopens its tab", () => {
+  const { tx, rows } = world();
+  const pushed: { topic: string; data: unknown }[] = [];
+  const child = id("ses", 2);
+  const parent = id("ses", 1);
+  // world()의 directory.find를 덮어 보관된 자식으로 만든다.
+  const prevEnv = installRouterEnvironment;
+  void prevEnv;
+  const archivedChild: TargetSession = {
+    session: child as TargetSession["session"],
+    transport: "lophn",
+    agent: { agent: "lophn_home", workspace: null },
+    accepting: false,
+    open: false,
+    workspace_archived: false,
+    spawned_by: parent as TargetSession["spawned_by"],
+    opened_by_machine: null,
+    virtual_parent: null,
+    editor: null,
+    runs_on: null,
+    held: false,
+  };
+  const openParent: TargetSession = {
+    ...archivedChild,
+    session: parent as TargetSession["session"],
+    accepting: true,
+    open: true,
+    spawned_by: null,
+  };
+  let reopened = false;
+  installRouterEnvironment({
+    unattendedTurn: () => false,
+    deps: () => ({
+      announce: () => {},
+      directory: {
+        find: (session) => {
+          if (session === parent) return openParent;
+          if (session === child) {
+            return reopened
+              ? { ...archivedChild, accepting: true, open: true }
+              : archivedChild;
+          }
+          return null;
+        },
+        resolveAddress: () => ok({ agent: "lophn_home", workspace: null }),
+        archive: () => ok(false),
+        listAround: () => ({ listed: [], omitted: 0 }),
+        reopen: () => {
+          reopened = true;
+          return ok(undefined);
+        },
+        membersOn: () => [],
+        membersFrom: () => [],
+        membersUnder: () => [],
+        setWorkflowOrigin: () => {},
+        openMember: () =>
+          err({ code: "forbidden", message: "not in this test" }),
+        open: () => err({ code: "forbidden", message: "not in this test" }),
+        app: () => null,
+        accepts: () => null,
+        projectOfIdentity: () => null,
+        identityOfProject: () => ok("pri_test"),
+        appIdOf: () => err({ code: "not_found", message: "app not found" }),
+      },
+      outbox: {} as never,
+      seen: {} as never,
+      self: () => "mch_self",
+      steps: {} as never,
+      transport: {
+        deliver: () => ok(undefined),
+        cancel: () => ok(undefined),
+        withdraw: () => ok(undefined),
+      },
+      store: {
+        insert: (_tx, record) => {
+          rows.set(record.call, record);
+          return ok(undefined);
+        },
+        byDedup: () => null,
+        read: (_tx, call) => rows.get(call) ?? null,
+        memberCall: () => null,
+        move: (_tx, call, to, reason) =>
+          ok({ ...rows.get(call)!, state: to, fail_reason: reason }),
+        consumed: () => true,
+        markConsumed: () => ok(undefined),
+        setDelivery: () => ok(undefined),
+        lost: () => [],
+        takenResults: () => [],
+        heldResults: () => [],
+        openReceivedBy: () => [],
+        openAsksSentBy: () => [],
+        openSentFromRemote: () => [],
+      },
+    }),
+  });
+  const resumed = handle("resume").handle(
+    Object.assign(tx, {
+      port: () => ({
+        principal: () => "agent",
+        push: (topic: string, data: unknown) => {
+          pushed.push({ topic, data });
+        },
+      }),
+      sql: { get: () => undefined },
+    }),
+    { actor: `agent:${parent}` } as never,
+    { session: child, body: textBlocks("continue"), dedup: "resume-1" },
+    {},
+  );
+  assert.ok(resumed.ok, JSON.stringify(resumed));
+  assert.deepStrictEqual(pushed, [
+    {
+      topic: "router.team-spawned",
+      data: { parent, child, relation: "peer" },
+    },
+  ]);
+});

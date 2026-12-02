@@ -655,6 +655,8 @@ export interface RewindPreviewView {
   readonly files: readonly RewindFileView[];
   /** 그 시점 뒤 이 session이 write한 앱. 앱마다 함께 되돌릴지 고른다. */
   readonly apps: readonly RewindApp[];
+  /** `restore_all`로 함께 되돌아갈 memory 항목 수. */
+  readonly memoryEntries?: number;
 }
 
 /** 사람이 panel에서 고른 것. `files`가 참이면 contract의 `restore_all`, 거짓이면 `messages_only`다. */

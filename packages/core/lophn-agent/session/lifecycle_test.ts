@@ -13,6 +13,7 @@ import { UNWIRED_END_DEPS } from "../workspaces/unwired.ts";
 import { createConversationCommands } from "./commands.ts";
 import { HARNESS_LAUNCH_SCHEMA_STEP } from "./harness-launch-schema.ts";
 import { createSessionLifecycle } from "./lifecycle.ts";
+import { REMOTE_ORIGIN_SCHEMA_STEP } from "./remote-origin-schema.ts";
 import { conversationTestSteps } from "./test-steps.ts";
 
 const prj = (suffix: string) => `prj_${"0".repeat(24)}${suffix}`;
@@ -29,6 +30,7 @@ function setup() {
       "CREATE TABLE turns (id TEXT, session TEXT, state TEXT, state_seq TEXT, started_at TEXT, finished_at TEXT);",
   );
   db.exec(HARNESS_LAUNCH_SCHEMA_STEP.sql);
+  db.exec(REMOTE_ORIGIN_SCHEMA_STEP.sql);
   const emitted: { name: string; info: SessionInfo }[] = [];
   const interrupted: string[] = [];
   const lifecycle = createSessionLifecycle({

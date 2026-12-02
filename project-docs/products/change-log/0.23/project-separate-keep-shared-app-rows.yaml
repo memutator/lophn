@@ -1,0 +1,12 @@
+id: project-separate-keep-shared-app-rows
+version: 0.23.290
+title: 프로젝트 분리(renewIdentity) 때 공유하던 옛 identity를 former_identities에 넣지 않는다
+modules: [packages/core/projects]
+change: |
+  전: `renewIdentity`가 `storeIdentity`를 호출할 때 분리 전 `before.identity`를 `former_identities`에 덧붙여, 다른 폴더와 공유하던 프로젝트의 app data 행이 분리된 새 identity로 옮겨갈 수 있었다.
+  후: `storeIdentity`에 `keepFormer`(기본 `true`) 옵션을 두고 `renewIdentity`만 `keepFormer: false`로 호출해 분리 전 identity를 `former_identities`에 남기지 않는다. `linkIdentity`와 `matchIdentity`는 기존대로 이전 identity를 `former_identities`에 쌓는다.
+why: |
+  서로 다른 프로젝트로 분리하려고 새 identity를 발급했는데, 공유하던 옛 identity의 app data가 분리된 쪽으로 넘어가 원본 프로젝트 쪽과 어긋나는 버그가 있었다.
+decisions:
+  - text: 분리 시 app data를 비우는 것이 의도이며, `former_identities`를 통한 이관은 merge/link 경로에만 유지한다.
+    by: agent

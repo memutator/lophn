@@ -97,6 +97,47 @@ export function serializeProjectExtensions(value: ProjectExtensions): string {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
 
+// 현재 파일의 hash가 expectedHash(파일이 없으면 null)와 같은지 대조한다.
+export function checkProjectExtensionsHash(
+  currentText: string | null,
+  expectedHash: string | null,
+): Result<void> {
+  const currentHash = currentText === null ? null : fileHash(currentText);
+  return currentHash === expectedHash
+    ? ok(undefined)
+    : err({ code: "conflict", message: "extensions file hash changed" });
+}
+
+// 현재 파일 hash가 expectedHash와 같을 때만 원자적으로 덮어쓴다.
+export function writeProjectExtensionsCas(
+  files: WorkspaceFiles,
+  file: string,
+  expectedHash: string | null,
+  value: ProjectExtensions,
+): Result<string> {
+  let currentText: string | null;
+  try {
+    currentText = files.read(file);
+  } catch {
+    return err({
+      code: "unavailable",
+      message: "extensions file could not be read",
+    });
+  }
+  const matched = checkProjectExtensionsHash(currentText, expectedHash);
+  if (!matched.ok) return matched;
+  const text = serializeProjectExtensions(value);
+  try {
+    files.writeAtomic(file, text);
+  } catch {
+    return err({
+      code: "unavailable",
+      message: "extensions file could not be written",
+    });
+  }
+  return ok(fileHash(text));
+}
+
 // 파일은 사람이 손으로 고칠 수도 있어 읽을 때 다시 검사한다. 틀린 파일은 오류 이유를 돌려준다.
 export function parseProjectExtensions(
   text: string,
@@ -221,39 +262,26 @@ export function createProjectExtensionCommands(deps: ProjectExtensionDeps): {
         if (!workspace.ok) return workspace;
         const root = dataRootOf(tx.sql, deps.dataRoot);
         if (!root.ok) return root;
-        const current = readCurrent(deps, root.value, workspace.value);
-        if (!current.ok) return current;
-        if ((current.value?.hash ?? null) !== compare.hash) {
-          return err({
-            code: "conflict",
-            message: "extensions file hash changed",
-          });
-        }
         const checked = checkMcpConfig(input.mcp_servers);
         if (!checked.ok) return checked;
         const problem = checked.value.problems[0];
         if (problem !== undefined) {
           return invalid(`mcp server ${problem.server}: ${problem.reason}`);
         }
-        const text = serializeProjectExtensions({
-          mcp_servers: input.mcp_servers,
-          skills_off: input.skills_off,
-          mcp_off: input.mcp_off,
-          deployed_skills: input.deployed_skills,
-        });
-        try {
-          // Home의 폴더는 처음 쓸 때 만든다(project·앱 폴더는 workspace를 만들 때 이미 있다).
-          deps.files.writeAtomic(
-            deps.projectLayer.extensionsFile(root.value, workspace.value),
-            text,
-          );
-        } catch {
-          return err({
-            code: "unavailable",
-            message: "extensions file could not be written",
-          });
-        }
-        return ok({ workspace: input.workspace, hash: fileHash(text) });
+        const written = writeProjectExtensionsCas(
+          deps.files,
+          deps.projectLayer.extensionsFile(root.value, workspace.value),
+          compare.hash,
+          {
+            mcp_servers: input.mcp_servers,
+            skills_off: input.skills_off,
+            mcp_off: input.mcp_off,
+            deployed_skills: input.deployed_skills,
+          },
+        );
+        return written.ok
+          ? ok({ workspace: input.workspace, hash: written.value })
+          : written;
       },
     },
   };

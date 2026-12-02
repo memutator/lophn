@@ -1,7 +1,7 @@
 id: deploy-write-races-person-save
 title: agent의 skill 배포가 같은 순간 사람이 저장한 workspace 설정이나 agent 정의를 덮을 수 있다
 kind: bug
-status: open
+status: fixed
 topic: agent-definition
 modules: [packages/core/main, packages/core/lophn-agent]
 now: |
@@ -15,3 +15,6 @@ fix: |
   - 배포 handler가 읽은 hash를 들고 쓰고, 어긋나면 한 번 다시 읽어 쓴다(작음). `extensions.json`은 writer의 대조를 꺼내 쓰고 agent 정의 store에는
     대조를 더한다. 추천.
   - 그대로 둔다(없음). 겹치는 순간이 짧다.
+closed: |
+  `project-settings.ts`의 hash CAS를 추출해 `skill-deploy.ts`와 `agents/store.ts`에 고유 tmp 파일 + hash CAS + 충돌 시 1회 재시도를 적용했다.
+guard: packages/core/main/daemon/wiring/skill-deploy_test.ts

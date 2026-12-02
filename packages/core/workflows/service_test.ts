@@ -171,7 +171,11 @@ test("reconcile marks pre-Phase-4 running flow instance blocked without relaunch
 
     const service = createWorkflowService({
       files: {} as never,
-      projects: {} as never,
+      projects: {
+        resolve: () =>
+          Promise.resolve(ok({ id: PRJ as Id<"prj">, name: "demo" })),
+        nameOf: () => Promise.resolve(ok("demo")),
+      },
       turns: {} as never,
       remote: {} as never,
       logger,
@@ -327,7 +331,11 @@ function makeHarness(options?: {
   };
   const service = createWorkflowService({
     files: {} as never,
-    projects: {} as never,
+    projects: {
+      resolve: () =>
+        Promise.resolve(ok({ id: PRJ as Id<"prj">, name: "demo" })),
+      nameOf: () => Promise.resolve(ok("demo")),
+    },
     turns: {
       stopSession: () => Promise.resolve(ok(undefined)),
       stepTurn: () => Promise.resolve(ok(stepTurn())),
@@ -2102,6 +2110,124 @@ test("worktree inherit blocks next step with worktree_failed without failing pre
     );
     assert.ok(blocked !== undefined && blocked.kind === "not_handed");
     assert.equal(blocked.reason, "worktree_failed");
+  } finally {
+    h.db.close();
+  }
+});
+
+test("forbidRemote blocks mail-opened agent sessions from directing workflow edit or run to another computer", async () => {
+  const h = makeHarness();
+  try {
+    const created = h.commands.create.handle(
+      h.tx,
+      h.ctx,
+      {
+        id: AGENT,
+        project: PRJ,
+        workflow: "remote-check",
+        input: "start",
+        participants: {
+          local: { agent: "lophn" },
+          other: { agent: "lophn", on: "peer-c" },
+        },
+        steps: [
+          {
+            name: "first",
+            by: "local",
+            with: null,
+            prompt: "local work",
+            in: "",
+            out: "",
+            next: ["remote_step"],
+          },
+          {
+            name: "remote_step",
+            by: "other",
+            with: null,
+            prompt: "remote work",
+            in: "",
+            out: "",
+            next: ["end"],
+          },
+        ],
+        started_by: { kind: "user" },
+        handoff: {
+          task: "first#1",
+          step: "first",
+          participant: "local",
+          assignee: {
+            role: "local",
+            participant: { agent: "lophn" },
+            human: false,
+            override: false,
+          },
+          human_turn: false,
+          cause: "start",
+          session: null,
+          delivery: {
+            to: { agent: "lophn", workspace: { project: PRJ } },
+            body: "local work",
+          },
+          unresolved: null,
+        },
+      },
+      {},
+    );
+    assert.ok(created.ok);
+
+    // 1. edit set_participant with `on` is forbidden when forbidRemote is true.
+    const setRemote = await h.service.edit(
+      {
+        instance: AGENT,
+        op: "set_participant",
+        key: "third",
+        participant: { agent: "lophn", on: "peer-c" },
+      },
+      { kind: "agent", session: SES_A },
+      { forbidRemote: true },
+    );
+    assert.equal(setRemote.ok, false);
+    assert.equal(setRemote.error.code, "forbidden");
+
+    // 2. edit add_task targeting a remote participant (even with after) is forbidden when forbidRemote is true.
+    const addRemote = await h.service.edit(
+      {
+        instance: AGENT,
+        op: "add_task",
+        step: "remote_step",
+        after: ["first#1"],
+      },
+      { kind: "agent", session: SES_A },
+      { forbidRemote: true },
+    );
+    assert.equal(addRemote.ok, false);
+    assert.equal(addRemote.error.code, "forbidden");
+
+    // 3. edit add_task targeting a local participant still works when forbidRemote is true.
+    const addLocal = await h.service.edit(
+      {
+        instance: AGENT,
+        op: "add_task",
+        step: "first",
+      },
+      { kind: "agent", session: SES_A },
+      { forbidRemote: true },
+    );
+    assert.equal(addLocal.ok, true, JSON.stringify(addLocal));
+
+    // 4. run one-off with a remote participant is forbidden when forbidRemote is true.
+    const runRemote = await h.service.run(
+      {
+        project: PRJ,
+        text: "go",
+        participants: { remote: { agent: "lophn", on: "peer-c" } },
+        steps: [{ name: "s1", by: "remote", prompt: "do" }],
+      },
+      { kind: "agent", session: SES_A },
+      { forbidRemote: true },
+    );
+    assert.equal(runRemote.ok, false);
+    assert.equal(runRemote.error.code, "forbidden");
   } finally {
     h.db.close();
   }

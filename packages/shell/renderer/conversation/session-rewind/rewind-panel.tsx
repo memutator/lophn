@@ -274,7 +274,9 @@ export function RewindPanel(props: RewindPanelProps): ReactElement {
           <p className={styles.error} role="alert">
             {t("conversation.rewind.preview-failed")}
           </p>
-        ) : ready!.files.length === 0 && ready!.apps.length === 0 ? null : (
+        ) : ready!.files.length === 0 &&
+          ready!.apps.length === 0 &&
+          (ready!.memoryEntries ?? 0) === 0 ? null : (
           <div className={styles.choices}>
             {ready!.files.length === 0 ? null : (
               <FilesChoice
@@ -283,6 +285,13 @@ export function RewindPanel(props: RewindPanelProps): ReactElement {
                 onChange={setFiles}
               />
             )}
+            {withFiles && files && (ready!.memoryEntries ?? 0) > 0 ? (
+              <p className={styles.sub} data-rewind-memory>
+                {t("conversation.label.rewind-memory", {
+                  count: ready!.memoryEntries!,
+                })}
+              </p>
+            ) : null}
             {ready!.apps.map((app) => (
               <AppChoice
                 key={app.app}

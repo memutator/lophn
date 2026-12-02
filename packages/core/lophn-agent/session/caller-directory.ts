@@ -39,7 +39,10 @@ export function createCallerDirectory(
       return ok({
         agent: row.agent,
         workspace: workspaceOf(row),
-        remote: remoteOrigin(session),
+        remote:
+          row.opened_by_machine !== null ||
+          row.remote_origin !== null ||
+          remoteOrigin(session),
       });
     },
   };

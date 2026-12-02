@@ -129,14 +129,17 @@ export function storeProjectIcon(
 }
 
 // identity·repo·remote만 바꾸고 바뀐 project를 낸다. revision은 올리지 않는다(열린 편집 form의 CAS와 부딪치지 않게).
-// identity가 다른 값으로 바뀌는 모든 길(잇기, 나누기, 자동 match)이 여기를 지나므로 옛 identity를 남기는 곳은 여기 하나다.
+// 잇기와 자동 match는 옛 identity를 `former_identities`에 남기고, 나누기(`keepFormer: false`)는 다른 컴퓨터와 같이 쓰던 id를
+// 남기지 않아 앱이 그 줄을 이 컴퓨터의 새 id로 옮겨 가지 않게 한다.
 export function storeIdentity(
   tx: Pick<Tx, "sql">,
   before: Project,
   value: Pick<Project, "identity" | "repo" | "remote">,
+  options?: { keepFormer?: boolean },
 ): Project {
+  const keepFormer = options?.keepFormer !== false;
   const kept =
-    before.identity !== value.identity
+    keepFormer && before.identity !== value.identity
       ? [
           ...before.former_identities.filter((id) => id !== before.identity),
           before.identity,

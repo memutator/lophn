@@ -56,6 +56,8 @@ export type TargetSession = {
   editor: Id<"ses"> | null;
   // 다른 컴퓨터에서 온 mail이 연 session이면 그 기계. 그 session은 다른 컴퓨터로 보내지 못하고, 그 기계의 mail만 이 session에 이어 들어간다.
   opened_by_machine: Id<"mch"> | null;
+  // 다른 컴퓨터의 mail이 연 session이 이 컴퓨터에서 spawn·호출로 열어 이어받은 기계. 다른 컴퓨터로 보내지 못한다.
+  remote_origin?: Id<"mch"> | null;
   // 다른 컴퓨터에 연 팀원(`spawn --on`)의 행이면 그 기계. turn은 그 기계에서 돌고 이 기계의 행은 팀 tree의 자리다.
   runs_on: Id<"mch"> | null;
   // 사람이 Esc로 멈춰 자동 전달이 보류됐다. 받은 call은 줄에서 기다리고 보낸 쪽에는 보류됨으로 보인다.

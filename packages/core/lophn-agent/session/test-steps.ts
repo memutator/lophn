@@ -9,6 +9,7 @@ import { agentSessionSchemaSteps } from "./agent-session-schema.ts";
 import { SESSION_CREDENTIALS_SCHEMA_STEP } from "./credential-pin.ts";
 import { guiMemberSchemaSteps } from "./gui-member-schema.ts";
 import { HARNESS_LAUNCH_SCHEMA_STEP } from "./harness-launch-schema.ts";
+import { REMOTE_ORIGIN_SCHEMA_STEP } from "./remote-origin-schema.ts";
 import { conversationSchemaSteps } from "./model.ts";
 import { SESSION_OPENER_TEST_STEP } from "./opener-column-schema.ts";
 import {
@@ -69,6 +70,7 @@ export const conversationTestSteps: readonly SchemaStep[] = [
   },
   SESSION_TURN_STATE_SCHEMA_STEP,
   HARNESS_LAUNCH_SCHEMA_STEP,
+  REMOTE_ORIGIN_SCHEMA_STEP,
 ];
 
 export const conversationHarnessTestSteps: readonly SchemaStep[] = [
@@ -76,4 +78,5 @@ export const conversationHarnessTestSteps: readonly SchemaStep[] = [
   ...agentSessionSchemaSteps,
   SESSION_TURN_STATE_SCHEMA_STEP,
   HARNESS_LAUNCH_SCHEMA_STEP,
+  REMOTE_ORIGIN_SCHEMA_STEP,
 ];

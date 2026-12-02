@@ -113,6 +113,8 @@ export function startSession(
     tab?: true;
     // 다른 컴퓨터의 mail이 열었으면 그 기계.
     openedByMachine?: string | null;
+    // 다른 컴퓨터의 mail이 연 session이 이 컴퓨터에서 spawn·호출해 이어받은 기계.
+    remoteOrigin?: string | null;
     // 누가 열었는가(기본 person). 열 때 정해 바뀌지 않는다.
     opener?: SessionOpener;
     // false면 다른 컴퓨터의 비신뢰 mail이라 단계를 최대 workspace로 제한한다(full 금지).
@@ -267,9 +269,9 @@ export function startSession(
   tx.sql.run(
     `insert into sessions (id, agent, project, app, workspace_kind,
        workspace_id, title, lifecycle, forked_from_session, forked_from_through_seq,
-       model_selection, permission_mode, harness, in_tab, called_from_kind, called_from_id, spawned_by, opened_by_app, opened_by_machine,
+       model_selection, permission_mode, harness, in_tab, called_from_kind, called_from_id, spawned_by, opened_by_app, opened_by_machine, remote_origin,
        opener, workflow_origin, worktree_id, credentials, harness_account, harness_launch, created_seq, state_seq)
-     values (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+     values (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
        ?, coalesce(?, (select workflow_origin from sessions where id = ?)), ?, ?, ?, ?, ?, ?)`,
     [
       input.id,
@@ -290,6 +292,7 @@ export function startSession(
       input.spawnedBy ?? null,
       input.openedByApp ?? null,
       input.openedByMachine ?? null,
+      input.remoteOrigin ?? null,
       input.opener ?? "person",
       explicitOrigin,
       // spawn 자식은 부모의 workflow_origin을 열 때 이어받는다. fork와 일반 call은 spawnedBy가 없어 null이다.

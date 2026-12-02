@@ -218,6 +218,7 @@ const sessionRewindPreviewOutputSchema = withReadCommon(
     skip: z.array(previewItemSchema),
     remain: z.array(previewItemSchema),
     app_writes: appWritesSchema,
+    memory_entries: z.number().int().nonnegative(),
     preview_hash: sha256Schema,
   }),
 ).refine(

@@ -6,7 +6,7 @@
 // 앱을 지우면 설정 둘은 설정 참조(`lophn-agent/extensions/objects.ts`)가, file 둘은 정리 `apps.skill-deployments`(`stripFiles`)가 거둔다.
 // 보관은 네 자리 모두 기록을 두고, 읽기(`entries`의 `archived`, `list`·`receivers`·`reaching`)가 보관한 앱을 빼서 아무에게도 닿지 않게 한다. 되살리면 다시 닿는다.
 import { turnOfCredential } from "../../../server/identity/model.ts";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { err, ok, type Result } from "../../../../base/mod.ts";
 import type { ToolGateResult } from "../../../../protocol/approvals/mod.ts";
@@ -66,7 +66,7 @@ import { platformEntryUrl } from "../../../install-and-update/mod.ts";
 import type { AgentFileSystem } from "../../../lophn-agent/agents/ports.ts";
 import {
   createAgentStore,
-  writeAgentDeployedSkills,
+  updateAgentDeployedSkills,
 } from "../../../lophn-agent/agents/store.ts";
 import {
   appReached,
@@ -75,11 +75,13 @@ import {
   skillsOffSetting,
 } from "../../../lophn-agent/extensions/mod.ts";
 import {
+  checkProjectExtensionsHash,
   EMPTY_PROJECT_EXTENSIONS,
   type ProjectExtensions,
   parseProjectExtensions,
   serializeProjectExtensions,
 } from "../../../lophn-agent/extensions/project-settings.ts";
+import { fileHash } from "../../../lophn-agent/extensions/workspace-store.ts";
 import {
   type BuiltinSkillFiles,
   readBuiltinSkills,
@@ -207,25 +209,60 @@ export function createSkillDeployments(ctx: Ctx) {
   const snapshot = <T>(read: (sql: Query) => T): Result<T> =>
     ledgerSnapshot(ctx.ledgerPath, (lookup) => read(lookup.sql));
 
+  async function readWorkspaceRaw(
+    workspace: AgentWorkspace | null,
+  ): Promise<Result<string | null>> {
+    try {
+      return ok(
+        await readFile(PROJECT_LAYER.extensionsFile(root, workspace), "utf8"),
+      );
+    } catch (thrown) {
+      if ((thrown as { code?: string }).code === "ENOENT") return ok(null);
+      return unavailable("the workspace settings file could not be read");
+    }
+  }
+
+  async function readWorkspaceSnapshot(
+    workspace: AgentWorkspace | null,
+  ): Promise<Result<{ value: ProjectExtensions; hash: string | null }>> {
+    const raw = await readWorkspaceRaw(workspace);
+    if (!raw.ok) return raw;
+    if (raw.value === null) {
+      return ok({ value: EMPTY_PROJECT_EXTENSIONS, hash: null });
+    }
+    const parsed = parseProjectExtensions(raw.value);
+    return parsed.ok
+      ? ok({ value: parsed.value, hash: fileHash(raw.value) })
+      : unavailable("the workspace settings file is invalid");
+  }
+
   async function readWorkspace(
     workspace: AgentWorkspace | null,
   ): Promise<Result<ProjectExtensions>> {
-    let text: string;
+    const found = await readWorkspaceSnapshot(workspace);
+    return found.ok ? ok(found.value.value) : found;
+  }
+
+  async function writeWorkspaceCas(
+    workspace: AgentWorkspace | null,
+    expectedHash: string | null,
+    value: ProjectExtensions,
+  ): Promise<Result<void>> {
+    const current = await readWorkspaceRaw(workspace);
+    if (!current.ok) return current;
+    const matched = checkProjectExtensionsHash(current.value, expectedHash);
+    if (!matched.ok) return matched;
+    const file = PROJECT_LAYER.extensionsFile(root, workspace);
+    const tmp = `${file}.${crypto.randomUUID()}.tmp`;
     try {
-      text = await readFile(
-        PROJECT_LAYER.extensionsFile(root, workspace),
-        "utf8",
-      );
-    } catch (thrown) {
-      if ((thrown as { code?: string }).code === "ENOENT") {
-        return ok(EMPTY_PROJECT_EXTENSIONS);
-      }
-      return unavailable("the workspace settings file could not be read");
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(tmp, serializeProjectExtensions(value), "utf8");
+      await rename(tmp, file);
+    } catch {
+      await rm(tmp, { force: true }).catch(() => undefined);
+      return unavailable("the workspace settings file could not be written");
     }
-    const parsed = parseProjectExtensions(text);
-    return parsed.ok
-      ? ok(parsed.value)
-      : unavailable("the workspace settings file is invalid");
+    return ok(undefined);
   }
 
   async function read(target: Layer): Promise<Result<SkillDeployment[]>> {
@@ -243,43 +280,54 @@ export function createSkillDeployments(ctx: Ctx) {
       : ok([...info.value.deployedSkills]);
   }
 
-  async function write(
+  // 최신 내용을 읽고 transform을 적용한 뒤 hash CAS로 쓴다. 그 사이 사람이 저장해 conflict가 나면 한 번 다시 읽어 합친다.
+  async function update(
     target: Layer,
-    next: SkillDeployment[],
-  ): Promise<Result<void>> {
+    transform: (
+      current: readonly SkillDeployment[],
+    ) => SkillDeployment[] | null,
+  ): Promise<Result<boolean>> {
     if (target.layer === "global") {
+      const current = [
+        ...(ctx.settings.get(globalDeployedSkillsSetting) ?? []),
+      ];
+      const next = transform(current);
+      if (next === null) return ok(false);
       const written = ctx.settingsUpdate([
         { key: globalDeployedSkillsSetting.key, action: "set", value: next },
       ]);
       return !written.ok || written.value.rejected.length > 0
         ? unavailable("the global deployments could not be saved")
-        : ok(undefined);
+        : ok(true);
     }
     if (target.layer === "workspace") {
-      const current = await readWorkspace(target.workspace);
-      if (!current.ok) return current;
-      const file = PROJECT_LAYER.extensionsFile(root, target.workspace);
-      try {
-        await mkdir(dirname(file), { recursive: true });
-        await writeFile(
-          `${file}.tmp`,
-          serializeProjectExtensions({
-            ...current.value,
-            deployed_skills: next,
-          }),
-          "utf8",
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const current = await readWorkspaceSnapshot(target.workspace);
+        if (!current.ok) return current;
+        const next = transform(current.value.value.deployed_skills);
+        if (next === null) return ok(false);
+        const written = await writeWorkspaceCas(
+          target.workspace,
+          current.value.hash,
+          { ...current.value.value, deployed_skills: next },
         );
-        await rename(`${file}.tmp`, file);
-      } catch {
-        return unavailable("the workspace settings file could not be written");
+        if (written.ok) return ok(true);
+        if (written.error.code !== "conflict" || attempt === 1) return written;
       }
-      return ok(undefined);
+      return err({ code: "conflict", message: "extensions file hash changed" });
     }
-    const written = writeAgentDeployedSkills(
+    return updateAgentDeployedSkills(
       createAgentStore(createNodeAgentFiles(), root),
       target.agent,
-      next,
+      transform,
     );
+  }
+
+  async function write(
+    target: Layer,
+    next: SkillDeployment[],
+  ): Promise<Result<void>> {
+    const written = await update(target, () => next);
     return written.ok ? ok(undefined) : written;
   }
 
@@ -478,21 +526,18 @@ export function createSkillDeployments(ctx: Ctx) {
         return unavailable("invalid remote skills response");
       }
       const skills = parsed.data.skills.filter((one) => one.app === app);
-      const current = await read(target);
-      if (!current.ok) return current;
-      const added: SkillDeployment[] = skills
-        .map((one) => ({
-          app: app as Id<"app">,
-          skill: one.name,
-          machine: machine as Id<"mch">,
-        }))
-        .filter(
-          (one) => !current.value.some((have) => sameDeployment(have, one)),
-        );
-      if (added.length > 0) {
-        const written = await write(target, [...current.value, ...added]);
-        if (!written.ok) return written;
-      }
+      let added: SkillDeployment[] = [];
+      const updated = await update(target, (current) => {
+        added = skills
+          .map((one) => ({
+            app: app as Id<"app">,
+            skill: one.name,
+            machine: machine as Id<"mch">,
+          }))
+          .filter((one) => !current.some((have) => sameDeployment(have, one)));
+        return added.length > 0 ? [...current, ...added] : null;
+      });
+      if (!updated.ok) return updated;
       if (skills.length > 0) {
         if (ctx.peek?.remoteSkills !== undefined) {
           await ctx.peek.remoteSkills.cacheApp({
@@ -523,16 +568,14 @@ export function createSkillDeployments(ctx: Ctx) {
     if (found.value === null) {
       return err({ code: "not_found", message: "app not found" });
     }
-    const current = await read(target);
-    if (!current.ok) return current;
-    const added = found.value.skills
-      .map((skill) => ({ app: found.value!.id, skill }))
-      .filter(
-        (one) => !current.value.some((have) => sameDeployment(have, one)),
-      );
-    if (added.length === 0) return ok([]);
-    const written = await write(target, [...current.value, ...added]);
-    return written.ok ? ok(added.map((one) => one.skill)) : written;
+    let added: SkillDeployment[] = [];
+    const updated = await update(target, (current) => {
+      added = found
+        .value!.skills.map((skill) => ({ app: found.value!.id, skill }))
+        .filter((one) => !current.some((have) => sameDeployment(have, one)));
+      return added.length > 0 ? [...current, ...added] : null;
+    });
+    return updated.ok ? ok(added.map((one) => one.skill)) : updated;
   }
 
   // 모든 자리의 배포 기록이다(전역, harness, workspace, agent). 앱과 skill은 id와 이름을 같이 갖고, `provided`는 그 앱의 active release가 지금
@@ -872,24 +915,16 @@ export function createSkillDeployments(ctx: Ctx) {
     const { layers, failed } = fileLayers();
     for (const target of layers) {
       const name = layerName(target);
-      const current = await read(target);
-      if (!current.ok) {
-        failed.push(`${name}: ${current.error.message}`);
-        continue;
-      }
-      if (
-        current.value.every(
+      const written = await update(target, (current) => {
+        if (
+          current.every((one) => one.machine !== undefined || one.app !== app)
+        ) {
+          return null;
+        }
+        return current.filter(
           (one) => one.machine !== undefined || one.app !== app,
-        )
-      ) {
-        continue;
-      }
-      const written = await write(
-        target,
-        current.value.filter(
-          (one) => one.machine !== undefined || one.app !== app,
-        ),
-      );
+        );
+      });
       if (!written.ok) failed.push(`${name}: ${written.error.message}`);
     }
     return { failed };
@@ -915,6 +950,7 @@ export function createSkillDeployments(ctx: Ctx) {
   return {
     read,
     write,
+    update,
     readHarness,
     writeHarness,
     reaching,
@@ -1638,26 +1674,24 @@ export function createSkillDeployHandlers(
       }
       return ok({ changed: true });
     }
-    const current = await deps.deployments.read(target);
-    if (!current.ok) return current;
     const wanted: SkillDeployment = {
       app: app as Id<"app">,
       skill: input.skill,
       ...(machineId === undefined ? {} : { machine: machineId }),
     };
-    const has = current.value.some((one) => sameDeployment(one, wanted));
-    if (mode === "deploy" ? has : !has) {
+    const updated = await deps.deployments.update(target, (current) => {
+      const has = current.some((one) => sameDeployment(one, wanted));
+      if (mode === "deploy" ? has : !has) return null;
+      return mode === "deploy"
+        ? [...current, wanted]
+        : current.filter((one) => !sameDeployment(one, wanted));
+    });
+    if (!updated.ok) return updated;
+    if (!updated.value) {
       // 이미 배포돼 있어도 원격 skill 캐시는 최신으로 맞춘다.
       if (mode === "deploy") await cacheFetched();
       return ok({ changed: false });
     }
-    const written = await deps.deployments.write(
-      target,
-      mode === "deploy"
-        ? [...current.value, wanted]
-        : current.value.filter((one) => !sameDeployment(one, wanted)),
-    );
-    if (!written.ok) return written;
     if (machineId !== undefined) {
       if (mode === "deploy") await cacheFetched();
       else await deps.remoteSkills?.()?.prune();

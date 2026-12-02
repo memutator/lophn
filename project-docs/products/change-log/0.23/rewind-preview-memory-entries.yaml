@@ -1,0 +1,13 @@
+id: rewind-preview-memory-entries
+version: 0.23.290
+title: rewind 미리보기와 패널에 되돌려질 memory 항목 수를 표시한다
+modules: [packages/protocol, packages/core/lophn-agent, packages/shell/renderer, packages/design]
+platform_note: none
+change: |
+  전: `restore_all` rewind는 `restoreMemory`로 memory 항목도 함께 되돌리지만, `sessionRewindPreview` 응답과 renderer rewind 패널은 파일과 app data만 보여 주고 memory 항목 변경을 알리지 않았다.
+  후: `packages/core/lophn-agent/memory/rewind.ts`에 `restoreMemory`와 같은 판정 규칙을 공유하는 `countRestorableMemory`를 추가하고, `sessionRewindPreviewOutputSchema`와 `sessionRewindPreview`에 `memory_entries` 필드를 더했다(`restore_all` 외에는 0). renderer rewind 패널에서도 `memory_entries > 0`이면 되돌려질 memory 항목 수를 표시한다(파일·app 변경이 없어도 표시).
+why: |
+  사람이 rewind를 확정하기 전에 어떤 상태가 되돌려지는지 빠짐없이 볼 수 있어야 한다.
+decisions:
+  - text: "`countRestorableMemory`와 `restoreMemory`가 같은 `collectRestorableMemory` 헬퍼를 공유하도록 해, 다른 session이 수정한 항목이나 같은 구간에서 추가 후 삭제된 net no-op 항목이 미리보기 수와 실제 복원 결과에서 어긋나지 않게 했다."
+    by: agent

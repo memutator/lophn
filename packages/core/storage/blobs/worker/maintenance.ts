@@ -117,7 +117,7 @@ type MaintenanceDeps = {
 // 2. trimCapacity의 할당 산출(참조 field 규칙 + 목적 기록) — 관측 실패면
 //    아무것도 지우지 않는다(fail-closed).
 // 3. collectGarbage(미참조 확인 기록의 유예기간이 지난 분만) →
-//    trimCapacity(미참조 확인 기록의 유예기간이 지난 초과분만).
+//    trimCapacity(capacity category가 상한을 넘으면 참조 중인 것 포함 오래된 것부터, permanent·준비 중·유예 안의 미참조 제외).
 export async function runMaintenanceGc(
   deps: MaintenanceDeps,
 ): Promise<Result<GcOutcome>> {

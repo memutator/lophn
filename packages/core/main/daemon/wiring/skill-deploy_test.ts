@@ -919,3 +919,117 @@ test("원격 컴퓨터 앱 skill을 --on으로 배포·캐시·조회하고 오�
     void deployments;
   });
 });
+
+test("CAS 쓰기 대조: 배포 사이 사람이 저장한 agent 정의와 workspace extensions.json을 덮지 않고 1회 재시도로 합친다", async () => {
+  const { writeFileSync } = await import("node:fs");
+  const { createAgentStore, updateAgentDeployedSkills } = await import(
+    "../../../lophn-agent/agents/store.ts"
+  );
+  const { writeProjectExtensionsCas, serializeProjectExtensions } =
+    await import("../../../lophn-agent/extensions/project-settings.ts");
+  const { fileHash } = await import(
+    "../../../lophn-agent/extensions/workspace-store.ts"
+  );
+
+  // 1. AgentStore CAS: 첫 write 직전에 파일이 바뀌면 conflict 후 1회 재시도해 사람 본문과 배포가 모두 남는다.
+  const files = new Map<string, string>();
+  const agentPath = "/root/agents/agt_01hzzzzzzzzzzzzzzzzzzzzzza.md";
+  files.set(agentPath, "---\nhandle: helper\nname: helper\n---\nold body\n");
+  let readCount = 0;
+  const store = createAgentStore(
+    {
+      read(path) {
+        readCount += 1;
+        // 1차 transform 뒤 CAS 검증 read 시점에 사람이 본문을 바꾼 상황을 재현한다.
+        if (readCount === 2) {
+          files.set(
+            agentPath,
+            "---\nhandle: helper\nname: helper\n---\nperson saved body\n",
+          );
+        }
+        return files.get(path) ?? null;
+      },
+      writeAtomic(path, text) {
+        files.set(path, text);
+      },
+      remove(path) {
+        files.delete(path);
+      },
+      list: () => [],
+      ensureFolder: () => {},
+    },
+    "/root",
+  );
+  const agentUpdated = updateAgentDeployedSkills(
+    store,
+    "agt_01hzzzzzzzzzzzzzzzzzzzzzza" as never,
+    (current) => [...current, { app: APP, skill: "guide" }],
+  );
+  assert.deepStrictEqual(agentUpdated, ok(true));
+  const finalAgent = files.get(agentPath)!;
+  assert.match(finalAgent, /person saved body/);
+  assert.match(finalAgent, new RegExp(APP));
+
+  // 2. writeProjectExtensionsCas: hash가 어긋나면 conflict로 거절하고 파일을 덮지 않는다.
+  const extPath = "/root/home/extensions.json";
+  const initialExt = serializeProjectExtensions({
+    mcp_servers: [],
+    skills_off: [],
+    mcp_off: [],
+    deployed_skills: [],
+  });
+  const personExt = serializeProjectExtensions({
+    mcp_servers: [],
+    skills_off: ["keep-me"],
+    mcp_off: [],
+    deployed_skills: [],
+  });
+  let extContent = personExt;
+  const conflictWrite = writeProjectExtensionsCas(
+    {
+      read: () => extContent,
+      writeAtomic: (_p, text) => {
+        extContent = text;
+      },
+    },
+    extPath,
+    fileHash(initialExt),
+    {
+      mcp_servers: [],
+      skills_off: [],
+      mcp_off: [],
+      deployed_skills: [{ app: APP, skill: "guide" }],
+    },
+  );
+  assert.equal(conflictWrite.ok, false);
+  assert.equal(conflictWrite.error.code, "conflict");
+  assert.equal(extContent, personExt);
+
+  // 3. deployments.update(workspace): read와 write 사이에 사람이 저장하면 1회 재시도해 양쪽 변경이 모두 남는다.
+  await withRoot(async ({ root, deployments }) => {
+    const extFile = join(root, "home", "extensions.json");
+    await mkdir(join(root, "home"), { recursive: true });
+    await writeFile(extFile, initialExt, "utf8");
+    let raced = false;
+    const res = await deployments.update(
+      { layer: "workspace", workspace: null },
+      (current) => {
+        if (!raced) {
+          raced = true;
+          // 동기적으로 파일을 바꿔 첫 CAS 쓰기가 conflict를 만나게 한다.
+          writeFileSync(extFile, personExt, "utf8");
+        }
+        return [...current, { app: APP, skill: "guide" }];
+      },
+    );
+    assert.deepStrictEqual(res, ok(true));
+    const saved = JSON.parse(await readFile(extFile, "utf8")) as {
+      skills_off: string[];
+      deployed_skills: { app: string; skill: string }[];
+    };
+    assert.deepStrictEqual(saved.skills_off, ["keep-me"]);
+    assert.deepStrictEqual(saved.deployed_skills, [
+      { app: APP, skill: "guide" },
+    ]);
+  });
+});

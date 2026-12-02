@@ -292,6 +292,8 @@ export type AgentSessionRow = {
   opened_by_app: string | null;
   // 다른 컴퓨터에서 온 mail이 열었으면 그 기계(`mch_`). 그 session은 다른 컴퓨터로 보내지 못한다. 열 때 정해 바뀌지 않는다.
   opened_by_machine: string | null;
+  // 다른 컴퓨터의 mail이 연 session이 이 컴퓨터에서 spawn하거나 새로 연 session이 이어받은 기계(`mch_`). 다른 컴퓨터로 보내지 못한다. 열 때 정해 바뀌지 않는다.
+  remote_origin: string | null;
   // 누가 열었는가. 열 때 정해 바뀌지 않는다. root의 보이지 않는 부모를 정한다(`opener-column-schema.ts`).
   opener: SessionOpener;
   // 다른 컴퓨터에 연 팀원의 행이면 그 기계(`mch_`). turn은 그 기계에서 돌고 이 행은 팀 tree의 자리다. 열 때 정해 바뀌지 않는다.
@@ -317,7 +319,7 @@ export type SessionRow = AgentSessionRow;
 export const SESSION_COLUMNS = `id, agent, project, app, workspace_kind,
   workspace_id, title, lifecycle, forked_from_session, forked_from_through_seq,
   model_selection, compaction_through_seq,
-  compaction_summary_call, permission_mode, harness, in_tab, called_from_kind, called_from_id, spawned_by, opened_by_app, opened_by_machine, runs_on, opener, workflow_origin, worktree_id, credentials, harness_account, harness_launch, dispatch_held, created_seq, state_seq`;
+  compaction_summary_call, permission_mode, harness, in_tab, called_from_kind, called_from_id, spawned_by, opened_by_app, opened_by_machine, remote_origin, runs_on, opener, workflow_origin, worktree_id, credentials, harness_account, harness_launch, dispatch_held, created_seq, state_seq`;
 
 export function readHarnessLaunch(value: unknown): HarnessLaunch | null {
   if (typeof value !== "string") return null;
@@ -357,6 +359,7 @@ export function sessionRowOf(row: SqlRow): AgentSessionRow {
     spawned_by: text(row["spawned_by"]),
     opened_by_app: text(row["opened_by_app"]),
     opened_by_machine: text(row["opened_by_machine"]),
+    remote_origin: text(row["remote_origin"]),
     runs_on: text(row["runs_on"]),
     dispatch_held: Number(row["dispatch_held"]) === 1,
     opener: (text(row["opener"]) ?? "person") as SessionOpener,

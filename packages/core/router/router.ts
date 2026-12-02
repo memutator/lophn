@@ -1310,6 +1310,13 @@ export function createRouter(deps: RouterDeps): Router {
   // 받은 mail로 열린 session은 다른 컴퓨터로 보내지 못한다(받은 call의 답은 보내기가 아니다). 다른 컴퓨터가 연 팀원만 자기를 연 기계로
   // 보낸다(부모에게 닿는 길). A의 일이 B를 거쳐 C에 닿거나 A와 B 사이를 오가며 session을 열지 않는다.
   function mayMail(sender: TargetSession, peer: string): Result<void> {
+    if (sender.remote_origin != null) {
+      return err({
+        code: "forbidden",
+        message:
+          "a session opened by mail from another computer does not send to another computer",
+      });
+    }
     if (sender.opened_by_machine === null) return ok(undefined);
     if (sender.spawned_by === null) {
       return err({
@@ -1448,7 +1455,7 @@ export function createRouter(deps: RouterDeps): Router {
     // 팀원의 자리는 이 기계의 팀 규칙(상한, 깊이)을 그대로 거친다. 다른 컴퓨터가 연 팀원은 잎이라 어디에도 팀원을 열지 못한다.
     let member: TargetSession | null = null;
     if (input.spawn === true) {
-      if (sender.opened_by_machine !== null) {
+      if (sender.opened_by_machine !== null || sender.remote_origin != null) {
         return err({
           code: "forbidden",
           message:

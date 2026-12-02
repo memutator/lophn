@@ -1,7 +1,7 @@
 id: project-separate-moves-shared-app-rows
 title: "[Separate project] 뒤 앱이 다른 컴퓨터와 같이 쓰던 id의 줄을 이 컴퓨터의 새 id로 옮겨 간다"
 kind: bug
-status: open
+status: fixed
 topic: project-identity
 modules: [packages/core/projects, packages/sdk]
 now: |
@@ -11,3 +11,6 @@ impact: |
 fix: |
   - (작음, 추천) 나누기의 옛 id는 `former_identities`에 남기지 않는다(store 함수에 "나누기" 갈래를 두거나 나누기 전 id를 따로 적는다). 앱은 나누기 전의 줄을 옮기지 않고 그 줄은 다른 컴퓨터의 project에 남는다. 잃는 것: 나눈 컴퓨터에서 나누기 전에 만든 줄은 나눈 project 밑에 보이지 않는다.
   - (중간) 앱이 옮길 때 그 줄이 어느 컴퓨터에서 만들어졌는지 보게 지침을 바꾼다. 잃는 것: 앱마다 출처를 기록해야 하고 지침이 복잡해진다.
+closed: |
+  `storeIdentity`에 `keepFormer`(기본 `true`) 옵션을 두고 `renewIdentity`가 `keepFormer: false`로 호출하도록 고쳐 분리 전 공유 identity를 `former_identities`에 남기지 않게 했다.
+guard: packages/core/projects/registry/registry_test.ts

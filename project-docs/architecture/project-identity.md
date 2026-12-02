@@ -41,7 +41,7 @@ ledger projects 줄 (기계별)
 - **같은 저장소가 이 기계에 둘.** 같은 remote key의 자동 match에 드는 project(active, git, 나누지 않음)가 둘이면(같은 저장소의 두 번째 clone, worktree를 따로 등록) 그 key는 어느 컴퓨터와도 맞추지 않는다. `project.identity`가 `same_repository`로 알리고 등록 dialog가 미리 보인다. 사람이 하나를 보관하거나 나누면 남은 하나가 맞춰진다.
 - **잇기.** `project.link_identity { project, identity }`(command, 사람만)가 git이 아닌 project(`repo: none`)의 `identity`에 다른 기계의 git이 아닌 project의 id를 적는다. 이 컴퓨터의 창 목록에서 다른 기계의 git이 아닌 project 줄의 [Link…]로 사람이 이 컴퓨터의 git이 아닌 project를 고른다. 이 기계에만 쓴다. `repo`가 `none`이 아니면(git이거나 아직 못 읽었다) `conflict`(`details.reason: "git_project"`)이고, 이 기계의 다른 project(보관 포함)가 그 id를 지금이나 옛 identity로 가지면 `conflict`(`identity_in_use`)다. 이미 그 id면 그대로 성공이다. `revision`은 오르지 않는다.
 - **나누기.** `project.renew_identity { project }`(command, 사람만, [Separate project])가 새 `pri_`를 적고 `separated`를 켠다. 나눈 project는 어느 컴퓨터에서도 자동 match에 들지 않는다: 이 기계는 그 id를 바꾸지 않고, 다른 컴퓨터는 그 줄을 후보로도 수로도 세지 않는다. 틀리게 맞춰진 project를 되돌리는 길이 이것이고 되돌린 것이 남는다. 나눈 것을 다시 잇는 길은 없다(같은 project를 원하면 clone이 id를 들고 간다). 사람의 저장소에 쓰지 않는다. git이 아닌 project는 이 기계의 잇기가 풀린다.
-- **옛 identity.** `identity`가 바뀌는 모든 길(잇기, 나누기, 자동 match)이 ledger의 `identity`를 적는 한 자리를 지나고, 그 자리가 옛 값을 `former_identities` 끝에 더한다(같은 값은 한 번, 지금 `identity`는 빼고, 16개를 넘으면 오래된 것부터 버린다). 앱은 이 목록으로 옛 id로 key한 줄을 옮긴다.
+- **옛 identity.** 잇기와 자동 match가 `identity`를 바꿀 때만 ledger의 `identity`를 적는 자리가 옛 값을 `former_identities` 끝에 더한다(같은 값은 한 번, 지금 `identity`는 빼고, 16개를 넘으면 오래된 것부터 버린다). 나누기(`project.renew_identity`)는 다른 컴퓨터와 같이 쓰던 옛 id를 `former_identities`에 남기지 않아 앱이 그 줄을 이 컴퓨터의 새 id로 옮겨 가지 않게 한다. 앱은 이 목록으로 옛 id로 key한 줄을 옮긴다.
 - **remote key.** fetch remote 가운데 `origin`, `upstream`, 이름순으로 하나를 고르고, local remote(`file:`, 경로)는 버린다. scp 꼴과 URL을 한 꼴로 맞추고 host를 소문자로, 자격·기본 port·`.git`·끝 `/`를 떼고, github.com은 path도 소문자로 한 key를 낸다. 저장소 안 하위 폴더 project는 `#<상대 경로>`를 붙인다. `ssh -G`로 alias를 풀지 않는다. 등록 dialog가 "폴더를 잃은 project X를 여기로 relink"와 "같은 저장소의 X가 이 컴퓨터에 있다"를 보인다(`project.match`).
 - **clone.** `project.clone`은 부모 폴더(입력 `parent`) 아래 `.lophn-clone-<random>`에 git clone하고 끝나면 이름을 바꿔 등록한다. `identity`는 사람만 준다(창의 [Clone to this computer]가 그 컴퓨터의 project 목록에서 url과 id를 함께 읽는다). 그러면 그 id로 등록한다. agent가 주면 `forbidden`이다: 다른 저장소를 그 project로 등록하면 틀린 짝이 다른 컴퓨터로 퍼진다. agent의 clone은 새 id로 등록하고 자동 match가 remote key로 잇는다. 그 기계의 git 자격(`gh`, credential helper, SSH key)만 쓰고 묻는 창을 띄우지 않으며, 자격이 없으면 바로 실패하고 사람이 실행할 명령(`gh auth login`, `ssh -T git@<host>`, 22가 아닌 port면 `ssh -T -p <port> git@<host>`)을 돌려준다. 자격이 박힌 URL은 거절한다. 대상 폴더가 있으면 쓰지 않는다. 그 id를 가진 project의 첫 폴더가 이 기계에 있으면 받지 않고 그 project를 돌려준다. 그 id를 이 기계의 project가 폴더를 잃은 채 갖거나 옛 identity로 가지면 git을 띄우지 않고 `conflict`(`identity_in_use`)다. 받은 저장소의 file을 읽지 않는다. `parent`를 주지 않으면 `projects_folder_unset`으로 거절하고, agent가 사람에게 묻거나 목록의 [Clone to this computer]가 폴더 선택기를 열어 받은 폴더를 `parent`로 넘긴다. 전역 기본 폴더를 기억하지 않는다.
 
@@ -67,7 +67,7 @@ ledger projects 줄 (기계별)
 7. 다른 기계의 project를 이 컴퓨터로 가져오는 길은 `project.clone`(`shell:machines-clone-here`) 하나이고, 그 기계에는 아무것도 쓰지 않는다. 어느 desktop 창이든 부르고 `remote.md` 지키는 것 24가 따른다.
 8. 기계마다의 session 목록은 합치지 않는다. 각자의 core에서 읽고 줄 안에 기계 꼬리표로 나란히 보일 뿐이며, 한 기계의 `prj_`는 그 기계의 workspace key로만 쓰고 다른 기계의 기록을 가리키지 않는다.
 9. 잇기는 git project의 정체를 바꾸지 못한다. 아직 폴더를 읽지 못한 project(`repo` null)도 git일 수 있어 잇지 않는다.
-10. 옛 identity는 `identity`가 다른 값으로 바뀔 때만 남고, 그 project의 지금 `identity`를 담지 않으며 16개를 넘지 않는다. 남기는 자리는 ledger의 `identity`를 적는 한 곳이라 바뀌는 길이 늘어도 빠지지 않는다.
+10. 옛 identity는 잇기·자동 match로 `identity`가 다른 값으로 바뀔 때만 남고(나누기는 다른 컴퓨터와 같이 쓰던 id를 남기지 않는다), 그 project의 지금 `identity`를 담지 않으며 16개를 넘지 않는다. 남기는 자리는 ledger의 `identity`를 적는 한 곳이라 바뀌는 길이 늘어도 빠지지 않는다.
 11. 자동 match는 id를 더 작은 쪽으로만 바꾼다. 그래서 컴퓨터 몇 대가 어느 순서로 만나도(가운데 컴퓨터를 거쳐도) 같은 저장소의 묶음은 그 묶음의 가장 작은 id에서 멈추고 오가지 않는다.
 12. 자동 match는 명단의 컴퓨터가 `computers` 폴더로 보낸(서명을 본) 목록만 쓰고, 다른 저장소 key의 나눈 줄과 나눈 project, 한쪽에 같은 저장소가 둘인 key, 자기 옛 id, 이 기계의 다른 project가 가진 id를 쓰지 않는다. 사람이 나눈 것은 다른 컴퓨터의 더 오래된 id나 늦은 시계가 풀지 못한다.
 
@@ -84,7 +84,7 @@ ledger projects 줄 (기계별)
 - 저장: ledger schema step `projects.registry.identity`(projects 표에 칸 넷과 `identity` unique index), `projects.registry.former-identities`(`former_identities`, JSON 배열, 기본 `[]`), `projects.registry.separated`(`separated`, 0·1, 기본 0). data step `projects.born-identity`(앞 판의 것)와 `projects.identity-for-all`이 id가 없는 모든 project에 새 id를 준다. 한 data root에서 아직 돌지 않은 것만 돈다.
 - 앱 slug `project`는 예약 이름이다(`lophn project` 명령과 겹치지 않게).
 - 앱: 앱 화면이 받는 project(`lophnApp.projects.list()`의 project, project workspace의 `place.workspace`)에 `identity`와 `formerIdentities`가 실린다. 앱은 기계 사이에 맞추는 data를 `identity`로 key한다(SDK `@lophn/app-ui` 2.24.0)(`app-call.md` "앱 화면의 project 읽기").
-- 앱이 받는 `identity`는 바뀔 수 있다(자동 match, 잇기, [Separate project]). 그때 옛 id는 `formerIdentities`에 남고, 앱은 `id`로 붙은 줄을 옮기는 같은 write operation으로 옛 id로 붙은 줄을 `identity`로 옮긴다(SDK `@lophn/app-ui` guide "project에 붙는 앱").
+- 앱이 받는 `identity`는 바뀔 수 있다(자동 match, 잇기, [Separate project]). 자동 match·잇기 때 옛 id는 `formerIdentities`에 남고, 앱은 `id`로 붙은 줄을 옮기는 같은 write operation으로 옛 id로 붙은 줄을 `identity`로 옮긴다(SDK `@lophn/app-ui` guide "project에 붙는 앱"). [Separate project]는 옛 id를 `formerIdentities`에 남기지 않아 공유되던 줄이 다른 컴퓨터의 project에 그대로 남는다.
 
 보관한 project는 Workspaces의 Archived에서 지울 수 있다. 이 작업은 현재 컴퓨터의 등록과 lophn 기록을 지운다. 등록 폴더, Git worktree, project data 폴더의 파일과 다른 컴퓨터의 project 등록은 남는다.
 
@@ -122,7 +122,6 @@ ledger projects 줄 (기계별)
 - 맞춰진 project의 remote가 한 컴퓨터에서 바뀌면 그 project는 새 remote의 묶음이 가진 더 작은 id로 가고 옛 묶음을 떠날 수 있다. match는 지금 remote key를 따른다. 그대로 둔다.
 
 - 같은 저장소가 맞춰지는 사이 앱 data: 한 컴퓨터가 id를 바꾸면 그 컴퓨터의 앱이 화면을 열 때 옛 id로 붙은 줄을 옮긴다. 그 전에 다른 컴퓨터에 온 옛 id의 줄은 거기서 어느 project의 것도 아니어서 무시된다.
-- [Separate project] 뒤 앱은 옛 id(다른 컴퓨터와 같이 쓰던 id)로 붙은 줄을 새 id로 옮기고, 그 옮김이 다른 컴퓨터로 가면 그 컴퓨터의 project에서 그 줄이 빠진다(이슈 `project-separate-moves-shared-app-rows`).
 - 나눈 지 몇 초 안에 그 project를 clone하면 받은 컴퓨터가 나눈 컴퓨터의 새 기록을 받기 전에 원래 묶음과 맞춰질 수 있다.
 
 - 한 창의 목록의 같은 project 알아보기와 clone은 한 컴퓨터의 개발 core 둘과 headless Electron으로 보았다. 설치본 둘과 실제 원격 저장소는 보지 못했다.

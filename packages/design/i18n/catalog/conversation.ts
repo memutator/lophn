@@ -330,6 +330,8 @@ export const conversation = {
   "conversation.label.rewind-caller-program": "Job",
   "conversation.label.rewind-files":
     "{count, plural, one {Also restore # file} other {Also restore # files}} changed with file tools",
+  "conversation.label.rewind-memory":
+    "{count, plural, one {# memory entry} other {# memory entries}} written by this session will also be reverted",
   "conversation.label.rewind-hidden":
     "Rewound here · {count, plural, one {# message} other {# messages}} hidden",
   "conversation.label.rewind-item-answer": "An answer you gave",

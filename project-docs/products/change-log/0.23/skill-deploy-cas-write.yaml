@@ -1,0 +1,13 @@
+id: skill-deploy-cas-write
+version: 0.23.290
+title: skill deploy와 agent 파일 저장에 hash CAS와 1회 재시도를 적용한다
+modules: [packages/core/lophn-agent, packages/core/main]
+platform_note: none
+change: |
+  전: `skill-deploy.ts`와 `agents/store.ts`의 read-modify-write가 파일 hash 비교(CAS) 없이 덮어쓰고 고정 `.tmp` 경로를 써서, 사람이 agent 설정이나 프로젝트 settings를 저장하는 시점과 skill deploy가 겹치면 한쪽 변경이 덮어써지거나 tmp 파일이 충돌할 수 있었다.
+  후: `project-settings.ts`의 hash CAS 로직을 재사용 가능하게 추출하고(`checkProjectExtensionsHash`, `writeProjectExtensionsCas`), `agents/store.ts`(`AgentStore.write` `expectedHash` + `rewriteAgentFile` + `updateAgentDeployedSkills`)와 `skill-deploy.ts`(`readWorkspaceSnapshot` + `writeWorkspaceCas` + `update`)가 모두 현재 파일 hash를 비교해 불일치하면 `conflict`를 내고 1회 다시 읽어 재시도하도록 바꿨다. 임시 파일도 매번 고유 UUID 경로를 쓰고 실패 시 정리한다.
+why: |
+  사람의 agent/프로젝트 설정 저장과 skill deploy가 동시에 일어날 때 사용자 편집이 조용히 유실되는 race를 막기 위해서다.
+decisions:
+  - text: 별도 파일 lock 대신 `project-settings.ts`와 같은 hash 기반 CAS + 1회 재시도 패턴으로 통일해 크로스 플랫폼에서 단순하게 동작하도록 했다.
+    by: agent

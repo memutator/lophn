@@ -586,5 +586,9 @@
   {
     "id": "lophn-agent.sessions.harness-launch",
     "sha256": "fcb0b8af79bf50d3d49e433df3d1b9665c8379121d27ce8892a4fbbf94c5e973"
+  },
+  {
+    "id": "lophn-agent.sessions.remote-origin",
+    "sha256": "b8f14e65b045f23240414110eebc5fc81487f62031c16f497d2652251760380d"
   }
 ]

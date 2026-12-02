@@ -93,6 +93,8 @@ export function assignmentOf(
       });
       continue;
     }
+    // 같은 내용(hash)을 permanent field도 참조하면 영구 보존이 우선한다.
+    if (assignment.get(reference.hash)?.permanent === true) continue;
     assignment.set(reference.hash, {
       category: rule.retention.category,
       permanent: false,

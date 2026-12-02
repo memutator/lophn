@@ -2907,6 +2907,8 @@ export function createWorkflowService(
         defaultProject?: string | null;
         scopedProject?: string | null;
         approver?: WorkflowRunApprover;
+        // 다른 컴퓨터의 mail이 연 session(또는 그 자손)은 다른 컴퓨터로 향하는 workflow를 돌리지 못한다.
+        forbidRemote?: boolean;
       },
     ): Promise<Result<z.output<typeof workflowRun.output>>> {
       let explicitTitle: string | null = null;
@@ -2955,6 +2957,18 @@ export function createWorkflowService(
 
         const workflowName = input.name ?? "one-off";
         const participants = input.participants ?? {};
+        if (
+          options?.forbidRemote === true &&
+          Object.values(participants).some(
+            (p) => !("kind" in p) && p.on !== undefined,
+          )
+        ) {
+          return err({
+            code: "forbidden",
+            message:
+              "a session opened by mail from another computer cannot run a workflow on another computer",
+          });
+        }
         let steps: ReturnType<typeof stepsOf> = [];
         let checkedFiles: Record<string, string> | undefined;
 
@@ -3269,6 +3283,18 @@ export function createWorkflowService(
       });
       if (!applied.ok) return applied;
       const { participants, steps: overriddenSteps, diffLines } = applied.value;
+      if (
+        options?.forbidRemote === true &&
+        Object.values(participants).some(
+          (p) => !("kind" in p) && p.on !== undefined,
+        )
+      ) {
+        return err({
+          code: "forbidden",
+          message:
+            "a session opened by mail from another computer cannot run a workflow on another computer",
+        });
+      }
 
       const filePatches = input.override?.files;
       const effectiveIsFlow = file.flow
@@ -4114,8 +4140,21 @@ export function createWorkflowService(
     async edit(
       input: z.output<typeof workflowEdit.input>,
       by: LineBy,
+      options?: { forbidRemote?: boolean },
     ): Promise<Result<z.output<typeof workflowEdit.output>>> {
       const { instance: id, ...edit } = input;
+      if (
+        options?.forbidRemote === true &&
+        edit.op === "set_participant" &&
+        !("kind" in edit.participant) &&
+        edit.participant.on !== undefined
+      ) {
+        return err({
+          code: "forbidden",
+          message:
+            "a session opened by mail from another computer cannot direct a workflow to another computer",
+        });
+      }
       let plan: TaskPlan | null = null;
       let before: State | null = null;
       const done = await apply(id, (state) => {
@@ -4220,6 +4259,26 @@ export function createWorkflowService(
           }
         }
         const current = plan as TaskPlan | null;
+        const handoffs =
+          current !== null
+            ? startPlansOf(state, steps, current, "edit", session)
+            : undefined;
+        if (options?.forbidRemote === true && current !== null) {
+          const touchesRemote =
+            (handoffs ?? []).some(
+              (h) => h.delivery !== null && "remote" in h.delivery,
+            ) ||
+            current.create.some(
+              (t) => t.assignee?.participant.on !== undefined,
+            );
+          if (touchesRemote) {
+            return err({
+              code: "forbidden",
+              message:
+                "a session opened by mail from another computer cannot hand a workflow step to another computer",
+            });
+          }
+        }
         return ok({
           instance: id,
           change: { kind: "edit", edit },
@@ -4227,7 +4286,7 @@ export function createWorkflowService(
           ...(current !== null
             ? {
                 tasks: { create: current.create, cancel: current.cancel },
-                handoffs: startPlansOf(state, steps, current, "edit", session),
+                handoffs,
               }
             : {}),
         });

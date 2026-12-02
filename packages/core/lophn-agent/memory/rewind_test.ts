@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { OBJECT_DECLARATIONS } from "../../main/daemon/object-declarations.ts";
 import { memoryCommands } from "./commands.ts";
-import { restoreMemory } from "./rewind.ts";
+import { countRestorableMemory, restoreMemory } from "./rewind.ts";
 import { entriesOf } from "./store.ts";
 import { PRJ, seedSession, setupLedger } from "./test-ledger.ts";
 
@@ -82,7 +82,40 @@ test("session을 rewind하면 더한 항목은 없어지고 고친 항목은 쓰
     ),
   );
 
+  // agent가 같은 turn에서 추가했다가 바로 지운 항목은 되돌려도 변화가 없어 미리 보기 수에 들지 않는다.
+  const transient = memoryCommands.add.handle(
+    tx,
+    as,
+    { text: "transient", ...agent },
+    {} as never,
+  );
+  assert.ok(transient.ok);
+  ok(
+    memoryCommands.remove.handle(
+      tx,
+      as,
+      { entry: transient.value.entry.id as never, ...agent },
+      {} as never,
+    ),
+  );
+
+  // N(추가->삭제), A(수정->원복), B(삭제->복원), D(수정->원복) = 4건. 사람이 고친 C와 추가 후 삭제한 transient는 빠진다.
+  assert.equal(
+    countRestorableMemory(tx.sql, {
+      session: run.session,
+      checkpoint: run.message,
+    }),
+    4,
+  );
+
   ok(restoreMemory(tx, { session: run.session, checkpoint: run.message }));
+  assert.equal(
+    countRestorableMemory(tx.sql, {
+      session: run.session,
+      checkpoint: run.message,
+    }),
+    0,
+  );
   const texts = () =>
     entriesOf(tx.sql, workspace).map((entry) => [entry.id, entry.text]);
   const expected = [

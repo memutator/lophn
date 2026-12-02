@@ -9,6 +9,7 @@ import {
 } from "../../../protocol/events/lophn.ts";
 import { HARNESS_LAUNCH_SCHEMA_STEP } from "./harness-launch-schema.ts";
 import { createSessionLifecycle } from "./lifecycle.ts";
+import { REMOTE_ORIGIN_SCHEMA_STEP } from "./remote-origin-schema.ts";
 
 const id = (prefix: string, suffix: string) =>
   `${prefix}_${"0".repeat(24)}${suffix}`;
@@ -22,6 +23,7 @@ test("session에서 난 대화 event는 schema에 맞고 본문을 싣지 않으
       "CREATE TABLE turns (id TEXT, session TEXT, state TEXT, state_seq TEXT, started_at TEXT, finished_at TEXT);",
   );
   db.exec(HARNESS_LAUNCH_SCHEMA_STEP.sql);
+  db.exec(REMOTE_ORIGIN_SCHEMA_STEP.sql);
   const open = id("ses", "a1");
   db.prepare(
     "insert into sessions (id, agent, project, workspace_kind, workspace_id, lifecycle, created_seq, state_seq) values (?1, 'agt_00000000000000000000000001', ?2, 'project', ?2, 'open', '1', '1')",

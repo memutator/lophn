@@ -425,7 +425,8 @@ test("link_identity: git project의 identity는 바꾸지 못하고, 다른 proj
           project.former_identities,
         ]),
       [
-        [PROJECT, renewed.value.identity, [born.get(PROJECT)]],
+        // 나누기(renewIdentity)는 다른 컴퓨터와 같이 쓰던 옛 id를 former_identities에 남기지 않는다.
+        [PROJECT, renewed.value.identity, []],
         [SECOND, LINKED, [born.get(SECOND)]],
       ],
     );

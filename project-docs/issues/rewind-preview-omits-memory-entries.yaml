@@ -1,7 +1,7 @@
 id: rewind-preview-omits-memory-entries
 title: rewind 미리 보기가 되돌아갈 memory 항목을 보이지 않는다
 kind: bug
-status: open
+status: fixed
 topic: agent-definition
 modules: [packages/core/lophn-agent, packages/protocol]
 now: |
@@ -18,3 +18,6 @@ fix: |
   - (작음, 추천) 미리 보기에 되돌아갈 memory 항목 수(더한 것이 사라짐, 고친 것이 옛 글로, 지운 것이 돌아옴)를
     한 칸으로 싣고 확인 창에 한 줄로 보인다. 수는 `restoreMemory`가 보는 같은 이력에서 센다.
   - (중간) 항목마다 글을 보인다. 확인 창이 길어진다.
+closed: |
+  `countRestorableMemory`를 `restoreMemory`와 같은 helper로 공유해 `sessionRewindPreview`의 `memory_entries` 필드에 싣고, renderer rewind 패널에 되돌려질 memory 항목 수 줄을 표시했다.
+guard: packages/core/lophn-agent/memory/rewind_test.ts, packages/core/lophn-agent/session/rewind/rewind_test.ts

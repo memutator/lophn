@@ -125,6 +125,7 @@ export function createSessionDirectory(
       virtual_parent: virtualParentOf(row),
       editor: editorOf(row),
       opened_by_machine: row.opened_by_machine as Id<"mch"> | null,
+      remote_origin: row.remote_origin as Id<"mch"> | null,
       runs_on: row.runs_on as Id<"mch"> | null,
       held: row.dispatch_held,
     };
@@ -341,6 +342,16 @@ export function createSessionDirectory(
         ...(guiTab ? { tab: true as const } : {}),
         // 다른 컴퓨터의 mail이 연 session은 다른 컴퓨터로 보내지 못한다. 부른 workspace는 이 기계의 것이 아니라 남기지 않는다.
         openedByMachine: opener.kind === "remote" ? opener.machine : null,
+        // mail이 연 session(또는 그 자손)이 이 컴퓨터에서 spawn하거나 새로 연 session은 `remote_origin`으로 제한을 이어받는다.
+        // `opened_by_machine`은 직접 mail이 연 session에만 남겨 원격 팀원(`opened_by_machine && spawned_by`) 판정과 겹치지 않는다.
+        remoteOrigin:
+          opener.kind === "remote"
+            ? null
+            : (sender?.remote_origin ??
+              sender?.opened_by_machine ??
+              parent?.remote_origin ??
+              parent?.opened_by_machine ??
+              null),
         // 열 때 정해 바뀌지 않는다. workflow engine의 step이 연 session은 workflow, agent의 spawn과 call은 agent다.
         opener:
           options?.workflowOrigin != null

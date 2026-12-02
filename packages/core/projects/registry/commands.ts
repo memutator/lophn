@@ -392,11 +392,16 @@ export function createProjectCommands(): {
         if (!resolver.ok) return resolver;
         const project = storeSeparated(
           tx,
-          storeIdentity(tx, before, {
-            identity: tx.newId("pri"),
-            repo: before.repo,
-            remote: before.remote,
-          }),
+          storeIdentity(
+            tx,
+            before,
+            {
+              identity: tx.newId("pri"),
+              repo: before.repo,
+              remote: before.remote,
+            },
+            { keepFormer: false },
+          ),
         );
         return ok(recordOf(project, resolver.value));
       },

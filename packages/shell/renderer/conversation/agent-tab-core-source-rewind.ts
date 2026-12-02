@@ -132,7 +132,7 @@ export async function previewRewind(
     choice: "restore_all",
   });
   if (!read.ok) return read;
-  const { restore, skip, app_writes } = read.value;
+  const { restore, skip, app_writes, memory_entries } = read.value;
   const files = [...restore, ...skip]
     .filter((item) => item.class === "file")
     .map(
@@ -147,5 +147,5 @@ export async function previewRewind(
     if (!view.ok) return view;
     if (view.value !== null) apps.push(view.value);
   }
-  return { ok: true, value: { files, apps } };
+  return { ok: true, value: { files, apps, memoryEntries: memory_entries } };
 }

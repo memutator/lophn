@@ -28,8 +28,12 @@ export type AgentFile = { text: string; hash: string };
 export type AgentStore = {
   root: string;
   read(slot: AgentSlot): Result<AgentFile | null>;
-  // 쓴 글의 hash를 돌려준다.
-  write(slot: AgentSlot, text: string): Result<string>;
+  // 쓴 글의 hash를 돌려준다. expectedHash가 주어지면 쓰기 직전 현재 파일의 hash(없으면 null)와 대조해 다르면 conflict다.
+  write(
+    slot: AgentSlot,
+    text: string,
+    expectedHash?: string | null,
+  ): Result<string>;
   remove(slot: AgentSlot): Result<void>;
   // 폴더 안의 파일 이름에서 뺀 `agt_...` id들(이름순).
   agentIds(): Result<string[]>;
@@ -58,8 +62,18 @@ export function createAgentStore(
         return unavailable("read");
       }
     },
-    write(slot, text) {
+    write(slot, text, expectedHash) {
       try {
+        if (expectedHash !== undefined) {
+          const current = files.read(pathOf(slot));
+          const currentHash = current === null ? null : fileHash(current);
+          if (currentHash !== expectedHash) {
+            return err({
+              code: "conflict",
+              message: "agent file hash changed",
+            });
+          }
+        }
         files.writeAtomic(pathOf(slot), text);
         return ok(fileHash(text));
       } catch {
@@ -115,23 +129,32 @@ export function dataRootOf(
 }
 
 // 정의 파일의 칸 몇 개만 바꿔 다시 쓴다. 다른 칸과 본문은 그대로다. 파일이 없는 agent는 쓰지 않는다. lophn은 파일이 없어도 기본 정의가 있다.
+// 읽은 시점의 hash로 CAS 쓰기를 하고, 그 사이 사람이 저장해 conflict가 나면 한 번 다시 읽어 적용한다.
 function rewriteAgentFile(
   store: AgentStore,
   agent: AgentId,
-  patch: (definition: AgentFileDefinition) => AgentFileDefinition,
-): Result<string> {
+  patch: (definition: AgentFileDefinition) => AgentFileDefinition | null,
+): Result<{ changed: boolean; hash: string | null }> {
   const slot = agentSlotOf(store.root, agent);
-  const read = store.read(slot);
-  if (!read.ok) return read;
-  const current = read.value?.text ?? (isLophn(agent) ? "" : null);
-  if (current === null) {
-    return err({ code: "not_found", message: "agent not found" });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const read = store.read(slot);
+    if (!read.ok) return read;
+    const expectedHash = read.value?.hash ?? null;
+    const current = read.value?.text ?? (isLophn(agent) ? "" : null);
+    if (current === null) {
+      return err({ code: "not_found", message: "agent not found" });
+    }
+    const parsed = parseAgentFile(current, { agent });
+    if (!parsed.ok) return parsed;
+    const next = patch(parsed.value);
+    if (next === null) return ok({ changed: false, hash: expectedHash });
+    const text = serializeAgentFile(next, { agent });
+    if (!text.ok) return text;
+    const written = store.write(slot, text.value, expectedHash);
+    if (written.ok) return ok({ changed: true, hash: written.value });
+    if (written.error.code !== "conflict" || attempt === 1) return written;
   }
-  const parsed = parseAgentFile(current, { agent });
-  if (!parsed.ok) return parsed;
-  const text = serializeAgentFile(patch(parsed.value), { agent });
-  if (!text.ok) return text;
-  return store.write(slot, text.value);
+  return err({ code: "conflict", message: "agent file hash changed" });
 }
 
 // agent 층의 배포 기록(`deployed_skills`)만 바꿔 쓴다.
@@ -140,8 +163,24 @@ export function writeAgentDeployedSkills(
   agent: AgentId,
   deployed: readonly SkillDeployment[],
 ): Result<string> {
-  return rewriteAgentFile(store, agent, (definition) => ({
+  const updated = rewriteAgentFile(store, agent, (definition) => ({
     ...definition,
     deployed_skills: [...deployed],
   }));
+  return updated.ok ? ok(updated.value.hash ?? "") : updated;
+}
+
+// agent 층의 배포 기록(`deployed_skills`)을 최신 파일 기준으로 변환·CAS 저장한다(충돌 시 1회 재시도).
+export function updateAgentDeployedSkills(
+  store: AgentStore,
+  agent: AgentId,
+  transform: (
+    current: readonly SkillDeployment[],
+  ) => readonly SkillDeployment[] | null,
+): Result<boolean> {
+  const updated = rewriteAgentFile(store, agent, (definition) => {
+    const next = transform(definition.deployed_skills ?? []);
+    return next === null ? null : { ...definition, deployed_skills: [...next] };
+  });
+  return updated.ok ? ok(updated.value.changed) : updated;
 }

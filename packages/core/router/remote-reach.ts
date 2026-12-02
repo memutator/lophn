@@ -65,7 +65,16 @@ export function remoteReach(
     return err({ code: "not_found", message: "session not found" });
   }
   const { workspace, agent } = target.agent;
-  // 받은 일을 또 다른 기계로 넘기지 않는다. 팀원은 자기를 연 기계의 부모에게 보낸다.
+  // 받은 일을 또 다른 기계로 넘기지 않는다. mail이 연 session이 이 컴퓨터에서 연 자식·후속 session도 같다.
+  if (target.remote_origin != null) {
+    return err({
+      code: "forbidden",
+      message: sending
+        ? "a session opened by mail from another computer does not send to another computer"
+        : "a session opened by mail from another computer does not list another computer",
+    });
+  }
+  // 팀원은 자기를 연 기계의 부모에게 보낸다.
   if (target.opened_by_machine !== null) {
     if (!sending) {
       return err({

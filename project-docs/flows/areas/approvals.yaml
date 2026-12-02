@@ -451,13 +451,13 @@ flows:
     actor: person
     entries: [route:rewind/preview]
     boundary: [agent-sessions, storage]
-    code: [packages/core/lophn-agent/session/rewind/reads.ts, packages/core/lophn-agent/session/rewind/preview.ts, packages/core/lophn-agent/session/rewind/judge.ts, packages/core/lophn-agent/session/rewind/prepare.ts, packages/core/lophn-agent/session/rewind/reader.ts]
+    code: [packages/core/lophn-agent/session/rewind/reads.ts, packages/core/lophn-agent/session/rewind/preview.ts, packages/core/lophn-agent/session/rewind/judge.ts, packages/core/lophn-agent/session/rewind/prepare.ts, packages/core/lophn-agent/session/rewind/reader.ts, packages/core/lophn-agent/memory/rewind.ts]
     steps:
       - "고른 checkpoint가 이미 숨긴 구간 안이면 invalid_input이다."
       - "ledger의 판정 기록(`rewind_files`)과 남는 사실(고른 시점 뒤 외부 효과 tool call, 앱 tool은 제외)을 읽는다."
       - "restore_all이면 기록에 든 경로의 지금 파일을 읽어 restore나 skip(이유)을 정하고 `preview_hash`를 만든다. messages_only와 summarize는 파일을 보지 않는다."
       - "restore_all인데 그 checkpoint의 파일이 복원 불가면 invalid_input이다."
-      - "restore_all에만 `app_writes`(고른 시점 뒤 이 session이 앱에 한 write invocation)를 붙인다."
+      - "restore_all에만 `app_writes`(고른 시점 뒤 이 session이 앱에 한 write invocation)와 `memory_entries`(restoreMemory가 실제로 되돌릴 memory 항목 수)를 붙인다."
       - "파일 읽기는 reader Worker의 동기 file API로 한다. core는 이 모듈을 import하지 않는다."
     outcomes:
       - id: ok

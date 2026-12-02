@@ -1411,6 +1411,19 @@ export const workflowsWiring: WiringFactory = () => {
         };
       };
 
+      const sessionIsRemote = (who: AuthenticatedContext): Result<boolean> => {
+        if (parseActor(who.actor)?.kind !== "agent") return ok(false);
+        const session = who.conditions.session;
+        if (session === undefined) return ok(false);
+        return ledgerSnapshot(ctx.ledgerPath, (lookup) => {
+          const row = loadSession(lookup, session);
+          return (
+            row !== undefined &&
+            (row.opened_by_machine !== null || row.remote_origin !== null)
+          );
+        });
+      };
+
       const handler =
         (
           call: (
@@ -1538,11 +1551,14 @@ export const workflowsWiring: WiringFactory = () => {
             handler(async (i: Parameters<typeof built.run>[0], who) => {
               const scoped = await resolveScopedProject(who, undefined);
               if (!scoped.ok) return scoped;
+              const remote = sessionIsRemote(who);
+              if (!remote.ok) return remote;
               const approver = approverFor(who);
               return built.run(i, startedByOf(who), {
                 defaultProject: scoped.value,
                 scopedProject: scoped.value,
                 ...(approver !== undefined ? { approver } : {}),
+                ...(remote.value ? { forbidRemote: true } : {}),
               });
             }),
           ],
@@ -1652,7 +1668,18 @@ export const workflowsWiring: WiringFactory = () => {
               },
             ),
           ],
-          [route(workflowEdit), handler((i, who) => built.edit(i, byOf(who)))],
+          [
+            route(workflowEdit),
+            handler(async (i: Parameters<typeof built.edit>[0], who) => {
+              const remote = sessionIsRemote(who);
+              if (!remote.ok) return remote;
+              return built.edit(
+                i,
+                byOf(who),
+                remote.value ? { forbidRemote: true } : undefined,
+              );
+            }),
+          ],
           [route(workflowRetry), handler((i) => built.retry(i))],
           [route(workflowResume), handler((i) => built.resume(i))],
           [route(workflowStop), handler((i, who) => built.stop(i, byOf(who)))],

@@ -226,9 +226,9 @@ function parseRecord(atMs: number | undefined) {
   return { unreferencedAtMs: atMs };
 }
 
-// 종류별 보존 정리. capacity field의 큰 자료가 상한을 넘으면 오래된
+// 종류별 보존 정리. capacity field의 큰 자료(참조 중인 model_call·tool_call 본문 포함)가 상한을 넘으면 오래된
 // 것부터 정리한다. permanent field(변경 기록·결정·확정 결과)는 대상에서 뺀다.
-// 준비 중(tmp 또는 준비 등록)과 미참조 확인 유예기간 안의 blob은 정리 대상에서
+// 준비 중(tmp 또는 준비 등록)과 미참조 확인 유예기간 안의 미참조 blob은 정리 대상에서
 // 뺀다(유예기간은 미참조 확인 기록의 시각부터 센다). 할당에 없거나 상한
 // 밖 category가 있으면 아무것도 지우지 않고 fail-closed다. 관측과 삭제 사이의
 // 경합(writer 정지·새 준비 차단)은 부르는 쪽(정지 유지보수 조립)이 세운다.
@@ -260,10 +260,16 @@ export async function trimCapacity(
   }
   const grace = deps.graceMs ?? BLOB_UNREFERENCED_GRACE_MS;
   const now = deps.nowMs();
-  // 미참조 확인 기록. trim의 유예기간도 이 기록부터 센다. 기록 없는
-  // hash는 지금부터 미참조라 정리하지 않는다(fail-closed).
+  // 미참조 확인 기록. 미참조 blob은 유예기간(7일)을 지켜 고아를 일찍 지우지 않는다.
+  // 반면 이미 ledger가 참조하는 capacity blob(model_call·tool_call 본문)은 상한을 넘으면 오래된 것부터 정리한다.
   const records = await deps.listUnreferenced();
   if (!records.ok) return records;
+  let referenced: ReadonlySet<string> | null = null;
+  if (deps.listReferences !== undefined) {
+    const refs = await deps.listReferences();
+    if (!refs.ok) return refs;
+    referenced = referencedOf(refs.value);
+  }
   // 준비 등록 중 hash. 준비 중 blob은 trim 대상에서 뺀다.
   let preparing: ReadonlySet<string> = new Set();
   if (deps.preparationRefs) {
@@ -298,17 +304,23 @@ export async function trimCapacity(
       };
     })
     .filter((entry): entry is NonNullable<typeof entry> => entry !== undefined)
-    // 준비 중(등록 또는 tmp 파일 시각)과 미참조 확인 기록의 유예기간 안인
-    // blob은 정리 대상에서 뺀다(유예기간은 기록의 시각부터 센다).
-    .filter(
-      (entry) =>
-        !preparing.has(entry.hash) &&
+    // 준비 중 blob은 제외하고, 참조 중인 capacity blob은 바로 후보로 삼되
+    // 미참조 blob은 미참조 확인 기록의 유예기간이 지난 것만 후보로 삼는다.
+    .filter((entry) => {
+      if (preparing.has(entry.hash)) return false;
+      const isReferenced =
+        referenced === null
+          ? !records.value.has(entry.hash)
+          : referenced.has(entry.hash);
+      return (
+        isReferenced ||
         unreferencedGracePassed(
           parseRecord(records.value.get(entry.hash)),
           now,
           grace,
-        ),
-    );
+        )
+      );
+    });
   const targets = trimTargets(usage, candidates);
   const deleted: string[] = [];
   const failed: { hash: string; code: string }[] = [];

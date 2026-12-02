@@ -9,6 +9,7 @@ import {
 } from "../../../../protocol/lophn-agent/mod.ts";
 import { definePort, type PortKey } from "../../../../protocol/base/ports.ts";
 import type { ReadDefinition, Sql } from "../../../../protocol/server/mod.ts";
+import { countRestorableMemory } from "../../memory/rewind.ts";
 import type { AppWrites } from "../../ports.ts";
 import {
   assertCheckpointVisible,
@@ -101,6 +102,13 @@ export function createSessionRewindReads(deps: PlanDeps): {
                     String(boundary!["created_seq"]) as never,
                   )
               : [],
+          memory_entries:
+            target.choice === "restore_all"
+              ? countRestorableMemory(snapshot.sql, {
+                  session: input.session,
+                  checkpoint: input.checkpoint,
+                })
+              : 0,
           preview_hash: preview.preview_hash,
           as_of_seq: snapshot.as_of_seq,
           next_cursor: null,

@@ -1,7 +1,7 @@
 id: model-call-body-capacity-not-enforced
 title: model call 본문 blob의 용량 상한(512MB)이 참조된 blob에 걸리지 않아 끝없이 쌓인다
 kind: bug
-status: open
+status: fixed
 topic: code-health
 modules: [packages/core/storage, packages/core/lophn-agent]
 now: |
@@ -17,3 +17,6 @@ fix: |
   3. (큼) `input`을 호출마다 전체가 아니라 이전 호출과의 차이로 저장한다. 공간은 가장 적지만 저장과 읽기 모양이 바뀐다.
 decide: |
   지난 model call의 입력 원문(그때 보낸 context 전체)을 얼마나 남길까. 추천은 1(512MB 안에서 오래된 것부터 지움). 잃는 것: 오래된 호출의 원문을 다시 볼 수 없다. 2는 더 단순하지만 최근 호출의 원문도 남지 않는다.
+closed: |
+  `trimCapacity`가 512MB 상한 초과 시 `preparing`이 아닌 참조 중인 `capacity` blob도 오래된 순으로 비우도록 고치고, `assignmentOf`에서 `permanent`가 `capacity`보다 우선하도록 보완했다.
+guard: packages/core/storage/blobs/worker/maintenance_test.ts

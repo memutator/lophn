@@ -499,9 +499,9 @@ export function createXtermView(
     scrollback: 10_000,
     // xterm 6.0은 scrollbar 폭을 overviewRuler.width로만 정하고, addon-fit도 그 폭(없으면 14px)만큼 오른쪽을
     // 비워 둔다. 기본 14px 자리는 alternate buffer(scrollback 없음)에서 영영 비어 TUI 배경이 오른쪽에서 크게
-    // 끊겨 보인다. 탭 왼쪽 여백(--space-3)과 같은 폭으로 줄이고 .screen은 오른쪽 여백을 비워, scrollbar 자리가
+    // 끊겨 보인다. 탭 왼쪽 여백(--space-2)과 같은 폭으로 줄이고 .screen은 오른쪽 여백을 비워, scrollbar 자리가
     // 오른쪽 여백을 겸해 양쪽 간격이 같게 한다.
-    overviewRuler: { width: Number.parseFloat(token(host, "--space-3") ?? "") },
+    overviewRuler: { width: Number.parseFloat(token(host, "--space-2") ?? "") },
     theme,
     // 로컬 Windows ConPTY 터미널은 ConPTY 줄 증가·scrollback 호환 옵션을 켠다. 원격 사본에는 켜지 않는다.
     ...(options.windowsConpty === true

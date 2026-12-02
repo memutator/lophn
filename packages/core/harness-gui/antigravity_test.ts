@@ -840,22 +840,24 @@ test("subagent/swarm cards stay running after end_turn, update in place, settle 
     assert.equal(subTool.detail.agent, "worker-alpha");
     assert.equal(subTool.detail.state, "running");
   }
-  assert.equal(agy.state.tasks.length, 1);
-  assert.equal(agy.state.tasks[0]?.state, "running");
+  // Subagents are tracked via subagent tool entries, not duplicated into state.tasks.
+  assert.equal(agy.state.tasks.length, 0);
   assert.equal(agy.run.running().tasks, 1);
 
-  // Normal end_turn arrives while subagent is still running: MUST NOT cancel subagent!
+  // Normal end_turn ends the parent turn immediately while keeping outliving subagent running!
   agy.emit({ id: p1, result: { stopReason: "end_turn" } });
   await flush();
+  assert.equal(agy.state.turn?.phase, "ended");
   const stillSub = tools(agy.state).find((t) => t.tool === "swarm");
   assert.equal(stillSub?.state, "running");
   assert.equal(
     stillSub?.detail.kind === "subagent" ? stillSub.detail.state : null,
     "running",
   );
-  assert.equal(agy.state.tasks[0]?.state, "running");
+  assert.equal(agy.state.tasks.length, 0);
+  assert.equal(agy.run.running().tasks, 1);
 
-  // Late tool_call_update completes the subagent in place + unprompted follow-up text + usage_update settles turn!
+  // Late tool_call_update completes the subagent in place + unprompted follow-up text + usage_update settles reactive turn!
   agy.emit({
     method: "session/update",
     params: {
@@ -898,7 +900,8 @@ test("subagent/swarm cards stay running after end_turn, update in place, settle 
     doneSub?.detail.kind === "subagent" ? doneSub.detail.state : null,
     "done",
   );
-  assert.equal(agy.state.tasks[0]?.state, "done");
+  assert.equal(agy.state.tasks.length, 0);
+  assert.equal(agy.run.running().tasks, 0);
   assert.equal(agy.state.turn?.phase, "ended");
   assert.equal(
     agy.state.items.some(
@@ -910,6 +913,176 @@ test("subagent/swarm cards stay running after end_turn, update in place, settle 
     ),
     true,
   );
+});
+
+test("alive swarm workers do not hold subsequent turns in working, leave no orphan tasks, and do not duplicate cards across turns", async () => {
+  const fakeHome = mkdtempSync(join(tmpdir(), "lophn-agy-swarm-state-"));
+  try {
+    const parentId = "d1fb45c2-7787-48fa-8857-7b99e57222f7";
+    const workerId = "worker-conv-001";
+    const monitorId = "monitor-conv-002";
+    const subagentsDir = join(
+      fakeHome,
+      ".gemini",
+      "antigravity-cli",
+      "brain",
+      parentId,
+      ".system_generated",
+      "subagents",
+    );
+    const swarmDir = join(
+      fakeHome,
+      ".gemini",
+      "antigravity-cli",
+      "brain",
+      parentId,
+      ".system_generated",
+      "swarm",
+    );
+    mkdirSync(subagentsDir, { recursive: true });
+    mkdirSync(swarmDir, { recursive: true });
+
+    const writeBrain = (
+      workerState: string,
+      workerWake: string,
+      monitorWake: string,
+    ) => {
+      writeFileSync(
+        join(subagentsDir, `${workerId}.json`),
+        JSON.stringify({
+          conversationId: workerId,
+          subagentDescriptor: {
+            typeName: "worker",
+            role: "Swarm Worker (worker-a)",
+          },
+          state: workerState,
+          spawnStepIndex: 1,
+        }),
+      );
+      writeFileSync(
+        join(subagentsDir, `${monitorId}.json`),
+        JSON.stringify({
+          conversationId: monitorId,
+          subagentDescriptor: {
+            typeName: "worker",
+            role: "Swarm Worker (monitor)",
+          },
+          state: "SUBAGENT_STATE_ALIVE",
+          spawnStepIndex: 2,
+        }),
+      );
+      writeFileSync(
+        join(swarmDir, "members.json"),
+        JSON.stringify({
+          members: {
+            "worker-a": {
+              conversation_id: workerId,
+              phase:
+                workerState === "SUBAGENT_STATE_KILLED" ? "KILLED" : "RUNNING",
+              wake_mode: workerWake,
+              killed: workerState === "SUBAGENT_STATE_KILLED",
+            },
+            monitor: {
+              conversation_id: monitorId,
+              phase: "RUNNING",
+              wake_mode: monitorWake,
+              killed: false,
+            },
+          },
+        }),
+      );
+    };
+    writeBrain("SUBAGENT_STATE_ALIVE", "working", "working");
+
+    const agy = await setup("text", {
+      home: fakeHome,
+      io: { childPollIntervalMs: 40 },
+    });
+    await agy.input(send("msg_1", "/swarm start"));
+    const p1 = agy.written.filter((b) => b.method === "session/prompt")[0]?.id;
+
+    // Both swarm(add) tool calls complete immediately with conversation_id in output.
+    for (const [callId, name, cid] of [
+      ["call_w", "worker-a", workerId],
+      ["call_m", "monitor", monitorId],
+    ] as const) {
+      agy.emit({
+        method: "session/update",
+        params: {
+          sessionId: parentId,
+          update: {
+            sessionUpdate: "tool_call",
+            toolCallId: callId,
+            name: "swarm",
+            kind: "other",
+            status: "in_progress",
+            rawInput: { action: "add", name, brief: `Work ${name}` },
+          },
+        },
+      });
+      agy.emit({
+        method: "session/update",
+        params: {
+          sessionId: parentId,
+          update: {
+            sessionUpdate: "tool_call_update",
+            toolCallId: callId,
+            name: "swarm",
+            status: "completed",
+            rawOutput: {
+              output: JSON.stringify({
+                status: "added",
+                name,
+                conversation_id: cid,
+              }),
+            },
+          },
+        },
+      });
+    }
+    agy.emit({ id: p1, result: { stopReason: "end_turn" } });
+    await wait(90);
+
+    // Parent turn ended immediately even while both workers are actively running.
+    assert.equal(agy.state.turn?.phase, "ended");
+    const subCards = tools(agy.state).filter(
+      (t) => t.detail.kind === "subagent",
+    );
+    // Exactly 2 subagent cards (no duplicate synthetic cards) and 0 duplicated state.tasks.
+    assert.equal(subCards.length, 2);
+    assert.equal(agy.state.tasks.length, 0);
+    assert.equal(agy.run.running().tasks, 2);
+
+    // Kill worker-a and put monitor to sleep (wake_mode: "anything", still SUBAGENT_STATE_ALIVE).
+    writeBrain("SUBAGENT_STATE_KILLED", "working", "anything");
+    await wait(90);
+
+    // Next user turn finishes cleanly with zero stuck Working or orphan running tasks!
+    await agy.input(send("msg_2", "push to main"));
+    const p2 = agy.written.filter((b) => b.method === "session/prompt")[1]?.id;
+    agy.emit({ id: p2, result: { stopReason: "end_turn" } });
+    await wait(90);
+
+    assert.equal(agy.state.turn?.phase, "ended");
+    const afterSubCards = tools(agy.state).filter(
+      (t) => t.detail.kind === "subagent",
+    );
+    assert.equal(afterSubCards.length, 2);
+    assert.deepEqual(
+      afterSubCards.map((t) =>
+        t.detail.kind === "subagent" ? [t.detail.agent, t.detail.state] : null,
+      ),
+      [
+        ["worker-a", "cancelled"],
+        ["monitor", "done"],
+      ],
+    );
+    assert.equal(agy.state.tasks.length, 0);
+    assert.equal(agy.run.running().tasks, 0);
+    await agy.run.stop();
+  } finally {
+    rmSync(fakeHome, { recursive: true, force: true });
+  }
 });
 
 test("daemon commands and recurring cron schedules do NOT hold end_turn open", async () => {

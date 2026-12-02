@@ -17,6 +17,7 @@ import {
   createJsonRpcTransport,
   detectProtocolGeneration,
   isAgyVersionAtLeast,
+  isAntigravityChildIdleFromTranscript,
   MAX_SUBAGENT_META_BYTES,
   mapAntigravitySubagentState,
   readAntigravityChildTranscript,
@@ -307,6 +308,141 @@ test("antigravity-child-work: state mapping, path traversal rejection, symlink r
     const entries = await readAntigravityChildWork(dir, "parent1");
     assert.deepEqual(entries, []);
     assert.equal(await readAntigravityChildTranscript(dir, "child1"), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("antigravity-child-work: refines SUBAGENT_STATE_ALIVE with swarm members.json wake_mode and child transcript tail", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lophn-child-idle-"));
+  try {
+    const swarmDir = join(
+      dir,
+      ".gemini",
+      "antigravity-cli",
+      "brain",
+      "parent2",
+      ".system_generated",
+      "swarm",
+    );
+    const sub2Dir = join(
+      dir,
+      ".gemini",
+      "antigravity-cli",
+      "brain",
+      "parent2",
+      ".system_generated",
+      "subagents",
+    );
+    mkdirSync(swarmDir, { recursive: true });
+    mkdirSync(sub2Dir, { recursive: true });
+    writeFileSync(
+      join(sub2Dir, "w-working.json"),
+      JSON.stringify({
+        conversationId: "w-working",
+        subagentDescriptor: { typeName: "worker", role: "Swarm Worker (a)" },
+        state: "SUBAGENT_STATE_ALIVE",
+        spawnStepIndex: 1,
+      }),
+    );
+    writeFileSync(
+      join(sub2Dir, "w-sleeping.json"),
+      JSON.stringify({
+        conversationId: "w-sleeping",
+        subagentDescriptor: {
+          typeName: "worker",
+          role: "Swarm Worker (monitor)",
+        },
+        state: "SUBAGENT_STATE_ALIVE",
+        spawnStepIndex: 2,
+      }),
+    );
+    writeFileSync(
+      join(sub2Dir, "r-idle.json"),
+      JSON.stringify({
+        conversationId: "r-idle",
+        subagentDescriptor: { typeName: "research", role: "Researcher" },
+        state: "SUBAGENT_STATE_ALIVE",
+        spawnStepIndex: 3,
+      }),
+    );
+    writeFileSync(
+      join(swarmDir, "members.json"),
+      JSON.stringify({
+        members: {
+          a: {
+            conversation_id: "w-working",
+            phase: "RUNNING",
+            wake_mode: "working",
+            killed: false,
+          },
+          monitor: {
+            conversation_id: "w-sleeping",
+            phase: "RUNNING",
+            wake_mode: "anything",
+            killed: false,
+          },
+        },
+      }),
+    );
+    const idleLogs = join(
+      dir,
+      ".gemini",
+      "antigravity-cli",
+      "brain",
+      "r-idle",
+      ".system_generated",
+      "logs",
+    );
+    mkdirSync(idleLogs, { recursive: true });
+    writeFileSync(
+      join(idleLogs, "transcript.jsonl"),
+      `${JSON.stringify({
+        step_index: 5,
+        source: "MODEL",
+        type: "PLANNER_RESPONSE",
+        status: "DONE",
+        created_at: "2026-12-02T14:52:24Z",
+        content: "Finished report.",
+      })}\n`,
+    );
+
+    const refined = await readAntigravityChildWork(dir, "parent2");
+    assert.deepEqual(
+      refined?.map((e) => [e.conversationId, e.state]),
+      [
+        ["w-working", "running"],
+        ["w-sleeping", "ok"],
+        ["r-idle", "ok"],
+      ],
+    );
+    assert.equal(
+      isAntigravityChildIdleFromTranscript([
+        {
+          stepIndex: 0,
+          source: "MODEL",
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          createdAt: "",
+          content: null,
+          thinking: null,
+          error: null,
+          toolCalls: [{ name: "swarm_wait", args: {} }],
+        },
+        {
+          stepIndex: 1,
+          source: "MODEL",
+          type: "GENERIC",
+          status: "DONE",
+          createdAt: "",
+          content: "Waiting...",
+          thinking: null,
+          error: null,
+          toolCalls: [],
+        },
+      ]),
+      true,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -22,6 +22,7 @@ import type { Json } from "./transport.ts";
 
 export const MAX_SUBAGENT_META_BYTES = 64 * 1024;
 export const MAX_CHILD_TRANSCRIPT_BYTES = 2 * 1024 * 1024;
+const MAX_CHILD_IDLE_TAIL_BYTES = 64 * 1024;
 
 const SAFE_ID = /^[A-Za-z0-9._-]+$/;
 
@@ -58,6 +59,46 @@ export function mapAntigravitySubagentState(raw: string): ChildWorkState {
     return "cancelled";
   }
   return "ok";
+}
+
+type SwarmMemberStatus = {
+  killed: boolean;
+  phase: string;
+  wakeMode: string;
+};
+
+const WAIT_ONLY_TOOLS = new Set(["swarm_wait"]);
+
+/**
+ * Antigravity keeps idle/sleeping subagents in `SUBAGENT_STATE_ALIVE` until killed.
+ * Inspect the tail of a child transcript to distinguish an actively working turn from
+ * a child that already finished its turn or parked on `swarm_wait`.
+ */
+export function isAntigravityChildIdleFromTranscript(
+  steps: readonly ChildTranscriptStep[],
+): boolean {
+  if (steps.length === 0) return false;
+  const last = steps.at(-1)!;
+  const lastStatus = last.status.trim().toUpperCase();
+  if (lastStatus !== "DONE") return false;
+  if (last.type === "PLANNER_RESPONSE" && last.toolCalls.length === 0) {
+    return true;
+  }
+  if (last.type === "GENERIC") {
+    for (let i = steps.length - 2; i >= 0; i -= 1) {
+      const prev = steps[i]!;
+      if (prev.type === "PLANNER_RESPONSE") {
+        return (
+          prev.toolCalls.length > 0 &&
+          prev.toolCalls.every((tc) => WAIT_ONLY_TOOLS.has(tc.name))
+        );
+      }
+      if (prev.type === "USER_INPUT" || prev.type === "SYSTEM_MESSAGE") {
+        return false;
+      }
+    }
+  }
+  return false;
 }
 
 function isSafeId(id: string): boolean {
@@ -195,6 +236,43 @@ function parseTranscriptLine(line: string): ChildTranscriptStep | null {
   };
 }
 
+async function readSwarmMembers(
+  home: string,
+  parentSessionId: string,
+): Promise<Map<string, SwarmMemberStatus>> {
+  const result = new Map<string, SwarmMemberStatus>();
+  const dir = await resolveNoSymlinkDir(brainRootOf(home), [
+    parentSessionId,
+    ".system_generated",
+    "swarm",
+  ]);
+  if (dir === null) return result;
+  const raw = await readFileNoSymlink(
+    join(dir, "members.json"),
+    MAX_SUBAGENT_META_BYTES,
+  );
+  if (raw === null) return result;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return result;
+  }
+  if (!isRec(parsed)) return result;
+  const members = rec(parsed.members);
+  for (const rawMember of Object.values(members)) {
+    const member = rec(rawMember);
+    const id = str(member.conversation_id).trim();
+    if (!isSafeId(id)) continue;
+    result.set(id, {
+      killed: member.killed === true,
+      phase: str(member.phase).trim().toUpperCase(),
+      wakeMode: str(member.wake_mode).trim().toLowerCase(),
+    });
+  }
+  return result;
+}
+
 /**
  * Reads all subagent metadata records for `parentSessionId`.
  * Returns `null` if the directory does not exist or cannot be read safely.
@@ -218,6 +296,7 @@ export async function readAntigravityChildWork(
     return null;
   }
 
+  const swarmMembers = await readSwarmMembers(home, parentSessionId);
   const entries: ChildWorkEntry[] = [];
   for (const name of names.sort()) {
     if (!name.endsWith(".json") || !isSafeId(name)) continue;
@@ -227,7 +306,35 @@ export async function readAntigravityChildWork(
     );
     if (raw === null) continue;
     const entry = parseSubagentMeta(raw);
-    if (entry !== null) entries.push(entry);
+    if (entry === null) continue;
+    const member = swarmMembers.get(entry.conversationId);
+    if (member !== undefined) {
+      if (member.killed || member.phase === "KILLED") {
+        entry.state = "cancelled";
+      } else if (
+        entry.state === "running" &&
+        member.wakeMode !== "" &&
+        member.wakeMode !== "working"
+      ) {
+        // Swarm member is parked on swarm_wait (e.g. "mentions", "anything", "waiting").
+        entry.state = "ok";
+      }
+    }
+    if (entry.state === "running") {
+      // Non-swarm subagents (and swarm workers before members.json updates) stay
+      // SUBAGENT_STATE_ALIVE while idle; check the transcript tail fail-closed.
+      const tailSteps = await readChildTranscriptTail(
+        home,
+        entry.conversationId,
+      );
+      if (
+        tailSteps !== null &&
+        isAntigravityChildIdleFromTranscript(tailSteps)
+      ) {
+        entry.state = "ok";
+      }
+    }
+    entries.push(entry);
   }
   entries.sort((a, b) => {
     const sa = a.spawnStepIndex ?? Number.MAX_SAFE_INTEGER;
@@ -236,6 +343,34 @@ export async function readAntigravityChildWork(
     return a.conversationId.localeCompare(b.conversationId);
   });
   return entries;
+}
+
+async function readChildTranscriptTail(
+  home: string,
+  childConversationId: string,
+): Promise<ChildTranscriptStep[] | null> {
+  if (!isSafeId(childConversationId)) return null;
+  const dir = await resolveNoSymlinkDir(brainRootOf(home), [
+    childConversationId,
+    ".system_generated",
+    "logs",
+  ]);
+  if (dir === null) return null;
+
+  const raw = await readFileNoSymlink(
+    join(dir, "transcript.jsonl"),
+    MAX_CHILD_IDLE_TAIL_BYTES,
+    { truncateTail: true },
+  );
+  if (raw === null) return null;
+
+  const steps: ChildTranscriptStep[] = [];
+  for (const line of raw.split("\n")) {
+    const step = parseTranscriptLine(line);
+    if (step !== null) steps.push(step);
+  }
+  steps.sort((a, b) => a.stepIndex - b.stepIndex);
+  return steps;
 }
 
 /**

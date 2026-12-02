@@ -128,6 +128,17 @@ type Dialog =
       permission: { id: string; label: string }[] | null;
     };
 
+type SubagentDetail = Extract<AcpToolDetail, { kind: "subagent" }>;
+
+type TrackedSubagentTool = {
+  id: string;
+  remoteId: string;
+  role: string;
+  detail: SubagentDetail;
+  childId: string | null;
+  spawnFailed: boolean;
+};
+
 type ChildLane = {
   childId: string;
   seq: number;
@@ -136,6 +147,7 @@ type ChildLane = {
   turnId: string | null;
   state: ChildWorkState;
   syntheticToolId: string | null;
+  syntheticDetail: SubagentDetail | null;
 };
 
 type StreamBuffer = {
@@ -216,21 +228,6 @@ function toSubagentDetailState(
   }
 }
 
-function toTaskState(
-  state: ChildWorkState,
-): "running" | "done" | "failed" | "stopped" {
-  switch (state) {
-    case "running":
-      return "running";
-    case "ok":
-      return "done";
-    case "error":
-      return "failed";
-    case "cancelled":
-      return "stopped";
-  }
-}
-
 function toolStateToSubagentDetailState(
   state: "ok" | "error" | "denied" | "cancelled",
 ): "done" | "failed" | "cancelled" {
@@ -255,6 +252,19 @@ function stripWrapperTags(text: string): string {
   );
   if (sysMsg?.[1] !== undefined) return sysMsg[1].trim();
   return text.trim();
+}
+
+function extractChildConversationId(rawOutput: Json): string | null {
+  const direct =
+    str(rawOutput.conversation_id).trim() ||
+    str(rawOutput.conversationId).trim();
+  if (direct !== "") return direct;
+  const text = str(rawOutput.output);
+  if (text === "") return null;
+  const match = /"(?:conversation_id|conversationId)"\s*:\s*"([^"]+)"/.exec(
+    text,
+  );
+  return match?.[1]?.trim() || null;
 }
 
 export type ProjectorDeps = {
@@ -351,6 +361,9 @@ export function createAcpSessionProjector(
 
   // Calls, tasks, queue, dialogs.
   const calls = new Map<string, TrackedCall>();
+  // Persistent across turns so brain child polling keeps updating the original
+  // subagent/swarm tool card in place instead of creating duplicate synthetic cards.
+  const subagentTools = new Map<string, TrackedSubagentTool>();
   const denied = new Set<string>();
   const turnText = new Map<
     string,
@@ -427,9 +440,19 @@ export function createAcpSessionProjector(
     }
   }
 
-  function hasOutlivingRunningTools(): boolean {
+  function hasActivePromptTools(): boolean {
+    for (const call of calls.values()) {
+      if (!call.done) return true;
+    }
+    return false;
+  }
+
+  function hasActiveBackgroundWork(): boolean {
     for (const call of calls.values()) {
       if (!call.done && call.outlivesPrompt) return true;
+    }
+    for (const sub of subagentTools.values()) {
+      if (sub.detail.state === "running") return true;
     }
     for (const lane of childLanes.values()) {
       if (lane.state === "running") return true;
@@ -442,6 +465,22 @@ export function createAcpSessionProjector(
     for (const task of tasks.values()) {
       if (task.state === "running") count += 1;
     }
+    const countedChildren = new Set<string>();
+    for (const sub of subagentTools.values()) {
+      if (sub.detail.state === "running") {
+        count += 1;
+        if (sub.childId !== null) countedChildren.add(sub.childId);
+      }
+    }
+    for (const lane of childLanes.values()) {
+      if (
+        lane.state === "running" &&
+        lane.syntheticToolId !== null &&
+        !countedChildren.has(lane.childId)
+      ) {
+        count += 1;
+      }
+    }
     return count;
   }
 
@@ -453,7 +492,7 @@ export function createAcpSessionProjector(
     if (closed || dialect.readChildWork === undefined || sessionId === "") {
       return;
     }
-    const shouldPoll = turn !== null || hasOutlivingRunningTools();
+    const shouldPoll = turn !== null || hasActiveBackgroundWork();
     if (!shouldPoll) {
       stopChildPolling();
       return;
@@ -738,7 +777,7 @@ export function createAcpSessionProjector(
       quietTimer = undefined;
     }
 
-    const runningTools = hasOutlivingRunningTools();
+    const runningTools = hasActivePromptTools();
     const quietMs = runningTools
       ? dialect.reactiveTimers.runningToolsQuietMs
       : dialect.reactiveTimers.quietMs;
@@ -789,14 +828,14 @@ export function createAcpSessionProjector(
     ) {
       return;
     }
-    if (hasOutlivingRunningTools()) return;
+    if (hasActivePromptTools()) return;
     if (usageSettleTimer !== undefined) clearTimeout(usageSettleTimer);
     usageSettleTimer = setTimeout(() => {
       usageSettleTimer = undefined;
       if (
         !reactiveHold ||
         deps.getRuntime().outstandingPrompts > 0 ||
-        hasOutlivingRunningTools() ||
+        hasActivePromptTools() ||
         openDialog !== null ||
         dialogs.length > 0
       ) {
@@ -837,23 +876,22 @@ export function createAcpSessionProjector(
   }
 
   // --- Tool calls & Subagents ---
+  // Background non-subagent tools only: subagents are already rendered in the
+  // dock's RunningCard via `subagentsOf(entries)`, so mirroring them in `tasks`
+  // double-counts them and leaves orphan running tasks once `calls` is cleared.
   function syncTaskForCall(
     call: TrackedCall,
     taskState: "running" | "done" | "failed" | "stopped",
     output: string | null,
+    create = false,
   ): void {
-    const isSubagent = call.detail.kind === "subagent";
+    if (call.detail.kind === "subagent") return;
     const taskKey = call.remoteId || call.id;
-    const isTrackedBg = isSubagent || tasks.has(taskKey);
-    if (!isTrackedBg) return;
-    const description =
-      call.detail.kind === "subagent"
-        ? call.detail.description || call.detail.agent
-        : call.title;
+    if (!create && !tasks.has(taskKey)) return;
     tasks.set(taskKey, {
       id: taskKey,
-      kind: isSubagent ? "agent" : call.kind === "execute" ? "shell" : "other",
-      description,
+      kind: call.kind === "execute" ? "shell" : "other",
+      description: call.title,
       state: taskState,
       started_at: call.startedAt,
       output: cut(output),
@@ -945,9 +983,21 @@ export function createAcpSessionProjector(
       },
     });
 
-    if (call.detail.kind === "subagent" && !call.done) {
-      syncTaskForCall(call, "running", null);
-      if (!collecting) {
+    if (call.detail.kind === "subagent") {
+      const boundChildId =
+        call.childKey !== null && call.childKey !== remoteId
+          ? call.childKey
+          : null;
+      subagentTools.set(remoteId || call.id, {
+        id: call.id,
+        remoteId,
+        role: call.subagentRole ?? call.detail.agent,
+        detail: call.detail,
+        childId: boundChildId,
+        spawnFailed:
+          terminalInReplay !== undefined && terminalInReplay.state !== "ok",
+      });
+      if (!call.done && !collecting) {
         startChildPollingIfNeeded();
         void pollChildWorkNow();
       }
@@ -1023,15 +1073,26 @@ export function createAcpSessionProjector(
       body: bodyOf(call.input, outcome.output),
     });
 
-    if (call.detail.kind === "subagent" || tasks.has(call.remoteId)) {
+    if (call.detail.kind === "subagent") {
+      const sub = subagentTools.get(call.remoteId || call.id);
+      if (sub !== undefined) {
+        sub.detail = call.detail;
+        sub.spawnFailed = outcome.state !== "ok";
+        if (sub.childId === null) {
+          const cid = extractChildConversationId(rec(u.rawOutput));
+          if (cid !== null) sub.childId = cid;
+        }
+      }
+      if (!collecting) {
+        startChildPollingIfNeeded();
+        void pollChildWorkNow();
+      }
+    } else if (tasks.has(call.remoteId)) {
       syncTaskForCall(
         call,
         toolStateToTaskState(outcome.state),
         outcome.output,
       );
-    }
-    if (!collecting && call.detail.kind === "subagent") {
-      void pollChildWorkNow();
     }
     if (reactiveHold && deps.getRuntime().outstandingPrompts === 0) {
       armReactiveTimers();
@@ -1082,6 +1143,12 @@ export function createAcpSessionProjector(
     if (isRec(u.rawInput) && Object.keys(u.rawInput).length > 0) {
       existing.args = u.rawInput;
       existing.input = JSON.stringify(u.rawInput, null, 2);
+    }
+    // A late terminal update for an outliving tool after end_turn finishes that tool
+    // in place without opening an empty Working turn; follow-up text/tools will open one.
+    if (isTerminal && turn === null && existing.outlivesPrompt) {
+      endCall(existing, u);
+      return;
     }
     noteReactiveActivity();
     if (isTerminal) endCall(existing, u);
@@ -1383,32 +1450,28 @@ export function createAcpSessionProjector(
     emit({ type: "child_update", child: childId, update });
   }
 
-  function matchSubagentCallForChild(
+  function matchSubagentToolForChild(
     entry: ChildWorkEntry,
-  ): TrackedCall | undefined {
+  ): TrackedSubagentTool | undefined {
     // 1. Already bound to this exact conversationId.
-    for (const call of calls.values()) {
-      if (
-        call.detail.kind === "subagent" &&
-        call.childKey === entry.conversationId
-      ) {
-        return call;
+    for (const sub of subagentTools.values()) {
+      if (sub.childId === entry.conversationId) {
+        return sub;
       }
     }
     const roleLower = entry.role.toLowerCase();
     const typeLower = entry.typeName.toLowerCase();
-    // 2. Unbound subagent call whose role/agent name matches entry.role or entry.typeName.
-    for (const call of calls.values()) {
-      if (call.detail.kind !== "subagent") continue;
-      if (call.childKey !== call.remoteId) continue; // already bound to another childId
-      const callRole = (call.subagentRole ?? call.detail.agent).toLowerCase();
+    // 2. Unbound subagent tool whose role/agent name matches entry.role or entry.typeName.
+    for (const sub of subagentTools.values()) {
+      if (sub.childId !== null || sub.spawnFailed) continue;
+      const callRole = (sub.role || sub.detail.agent).toLowerCase();
       if (
         callRole !== "" &&
         (roleLower.includes(callRole) ||
           callRole.includes(roleLower) ||
           (typeLower !== "" && typeLower === callRole))
       ) {
-        return call;
+        return sub;
       }
     }
     return undefined;
@@ -1575,7 +1638,6 @@ export function createAcpSessionProjector(
       const entries = await dialect.readChildWork(sessionId);
       if (closed || entries === null) return;
 
-      let tasksDirty = false;
       for (const entry of entries) {
         let lane = childLanes.get(entry.conversationId);
         if (lane === undefined) {
@@ -1587,6 +1649,7 @@ export function createAcpSessionProjector(
             turnId: null,
             state: entry.state,
             syntheticToolId: null,
+            syntheticDetail: null,
           };
           childLanes.set(entry.conversationId, lane);
         } else {
@@ -1602,7 +1665,7 @@ export function createAcpSessionProjector(
           }
         }
 
-        // End child lane turn when child reaches a terminal state.
+        // End child lane turn when child reaches a non-running state (idle/done/error/cancelled).
         if (entry.state !== "running" && lane.turnId !== null) {
           const tid = lane.turnId;
           lane.turnId = null;
@@ -1625,18 +1688,15 @@ export function createAcpSessionProjector(
 
         const label = entry.role || entry.typeName || "subagent";
         const detailState = toSubagentDetailState(entry.state);
-        const matchedCall = matchSubagentCallForChild(entry);
+        const matchedSub = matchSubagentToolForChild(entry);
 
-        if (
-          matchedCall !== undefined &&
-          matchedCall.detail.kind === "subagent"
-        ) {
-          const prev = matchedCall.detail;
-          matchedCall.childKey = entry.conversationId;
-          const nextDetail: AcpToolDetail = {
+        if (matchedSub !== undefined) {
+          const prev = matchedSub.detail;
+          matchedSub.childId = entry.conversationId;
+          const nextDetail: SubagentDetail = {
             ...prev,
             child: entry.conversationId,
-            state: matchedCall.done ? prev.state : detailState,
+            state: matchedSub.spawnFailed ? prev.state : detailState,
             last: lane.lastSummary ?? prev.last,
           };
           if (
@@ -1644,33 +1704,16 @@ export function createAcpSessionProjector(
             nextDetail.state !== prev.state ||
             nextDetail.last !== prev.last
           ) {
-            matchedCall.detail = nextDetail;
+            matchedSub.detail = nextDetail;
             emit({
               type: "tool_detail_changed",
-              tool_call: matchedCall.id,
+              tool_call: matchedSub.id,
               detail: nextDetail,
             });
           }
-          const taskKey = matchedCall.remoteId;
-          const nextTaskState = toTaskState(entry.state);
-          const existingTask = tasks.get(taskKey);
-          if (
-            existingTask === undefined ||
-            existingTask.state !== nextTaskState
-          ) {
-            tasks.set(taskKey, {
-              id: taskKey,
-              kind: "agent",
-              description: nextDetail.description || nextDetail.agent,
-              state: nextTaskState,
-              started_at: existingTask?.started_at ?? matchedCall.startedAt,
-              output: lane.lastSummary ?? existingTask?.output ?? null,
-            });
-            tasksDirty = true;
-          }
         } else {
-          // Synthetic subagent card for workers without a 1:1 ACP tool call (e.g. swarm n>1).
-          const synthDetail: AcpToolDetail = {
+          // Synthetic subagent card for workers without a 1:1 ACP tool call (e.g. swarm n>1 or resumed session).
+          const synthDetail: SubagentDetail = {
             kind: "subagent",
             agent: label,
             description: entry.typeName || label,
@@ -1682,6 +1725,7 @@ export function createAcpSessionProjector(
           if (lane.syntheticToolId === null) {
             const toolId = ids.newId("tcl");
             lane.syntheticToolId = toolId;
+            lane.syntheticDetail = synthDetail;
             emit({
               type: "tool_started",
               item: {
@@ -1707,35 +1751,23 @@ export function createAcpSessionProjector(
                 body: null,
               },
             });
-          } else {
+          } else if (
+            lane.syntheticDetail === null ||
+            lane.syntheticDetail.state !== synthDetail.state ||
+            lane.syntheticDetail.last !== synthDetail.last ||
+            lane.syntheticDetail.agent !== synthDetail.agent
+          ) {
+            lane.syntheticDetail = synthDetail;
             emit({
               type: "tool_detail_changed",
               tool_call: lane.syntheticToolId,
               detail: synthDetail,
             });
           }
-          const taskKey = `child:${entry.conversationId}`;
-          const nextTaskState = toTaskState(entry.state);
-          const existingTask = tasks.get(taskKey);
-          if (
-            existingTask === undefined ||
-            existingTask.state !== nextTaskState
-          ) {
-            tasks.set(taskKey, {
-              id: taskKey,
-              kind: "agent",
-              description: label,
-              state: nextTaskState,
-              started_at: existingTask?.started_at ?? now(),
-              output: lane.lastSummary,
-            });
-            tasksDirty = true;
-          }
         }
       }
 
-      if (tasksDirty) publishTasks();
-      if (turn === null && !hasOutlivingRunningTools()) {
+      if (turn === null && !hasActiveBackgroundWork()) {
         stopChildPolling();
       }
     } catch {
@@ -1787,6 +1819,10 @@ export function createAcpSessionProjector(
       if (call.done) continue;
       if (forceCancel || !call.outlivesPrompt) {
         endCall(call, { status: forceCancel ? "cancelled" : "completed" });
+      } else if (call.detail.kind !== "subagent") {
+        // Non-subagent background tool (e.g. async shell/timer) outliving end_turn
+        // is surfaced in dock tasks until its terminal tool_call_update arrives.
+        syncTaskForCall(call, "running", null, true);
       }
     }
     if (forceCancel) {
@@ -1907,22 +1943,9 @@ export function createAcpSessionProjector(
       return;
     }
 
-    // Reactive wakeup deferral (spec 5.1.2):
-    // On normal end_turn, if outliving tools/subagents (excluding IsDaemon & recurring cron)
-    // are still running, keep them running in the dock and settle via reactive timers.
-    if (dialect.reactiveWakeups && hasOutlivingRunningTools()) {
-      closeStream();
-      for (const call of calls.values()) {
-        if (!call.done && call.outlivesPrompt) {
-          syncTaskForCall(call, "running", null);
-        }
-      }
-      reactiveHold = true;
-      armReactiveTimers();
-      void pollChildWorkNow();
-      return;
-    }
-
+    // End the parent turn immediately on normal end_turn: outliving tools and
+    // subagents survive (`forceCancelTools: false`) in dock Running, and any
+    // unprompted reactive wakeup later opens a fresh turn via noteReactiveActivity().
     endTurn("completed", undefined, { forceCancelTools: false });
   }
 
@@ -2454,6 +2477,7 @@ export function createAcpSessionProjector(
       turn = null;
       stream = null;
       calls.clear();
+      subagentTools.clear();
     },
     onSessionUpdate,
     onAgentRequest(rpc, method, params) {
@@ -2659,6 +2683,7 @@ export function createAcpSessionProjector(
       stopChildPolling();
       stream = null;
       calls.clear();
+      subagentTools.clear();
       denied.clear();
       turnText.clear();
       tasks.clear();

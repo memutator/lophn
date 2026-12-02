@@ -63,7 +63,10 @@ export const lophnAgentExtensionsWiring: WiringFactory = () => {
       ctx.provide("mcpAuthControl", created);
       // handler는 등록한 http 서버의 oauth2 인증 방식만 잡는다.
       // Grants의 MCP tool 목록 요청 대기열이다. runtime이 가져가 서버를 읽고 답한다(mcp-tool-requests.ts).
-      const tools = createMcpToolRequests({ newId: () => crypto.randomUUID() });
+      const tools = createMcpToolRequests({
+        newId: () => crypto.randomUUID(),
+        onEnqueue: () => ctx.peek.wakeAgentRuntime?.("mcp_tools"),
+      });
       const skills = createSkillCommandHandlers({
         dataRoot: ctx.root.path,
         projectLayer: PROJECT_LAYER,

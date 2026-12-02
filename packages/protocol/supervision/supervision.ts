@@ -47,6 +47,22 @@ export const turnStopSchema = z.strictObject({
   turn: idSchema("trn"),
   reason: z.enum(["user_stopped", "session_ended"]),
 });
+// core가 agent runtime의 대기 pump에 새 일이 생겼음을 감독 pipe로 알린다.
+// 유휴 때 250~500ms polling 대신 긴 안전망 간격으로 쉬고, 일이 생기면 즉시 깨어난다.
+export const runtimeWakeKindSchema = z.enum([
+  "turns",
+  "compact",
+  "rewind_summary",
+  "issuer",
+  "mcp_tools",
+  "workflow_title",
+  "commit_message",
+]);
+export type RuntimeWakeKind = z.infer<typeof runtimeWakeKindSchema>;
+export const runtimeWakeSchema = z.strictObject({
+  type: z.literal("runtime_wake"),
+  kind: runtimeWakeKindSchema,
+});
 const streamCreditSchema = z.strictObject({
   type: z.literal("credit"),
   channel: streamChannel,
@@ -412,6 +428,7 @@ export const parentMessageSchema = z.union([
   helloSchema,
   stopSchema,
   turnStopSchema,
+  runtimeWakeSchema,
   streamCreditSchema,
   workerRequestEnvelopeSchema,
   appCredentialResponseSchema,

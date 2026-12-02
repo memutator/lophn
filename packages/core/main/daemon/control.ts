@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import process from "node:process";
 import {
@@ -14,7 +14,10 @@ import type {
   ConfirmationHandleRegister,
   Route,
 } from "../../../protocol/base/mod.ts";
-import { coreSocketPath } from "../../../protocol/client/control-socket.ts";
+import {
+  CONTROL_SOCKET_FILE,
+  coreSocketPath,
+} from "../../../protocol/client/control-socket.ts";
 import {
   controlConfirmationSchema,
   CORE_CONTROL_PROTOCOL_VERSION,
@@ -241,6 +244,25 @@ export async function createCoreControl(
     handle: (line) => handleControlLine(deps, line),
   });
   if (!server.ok) return server;
+  // POSIX는 XDG_RUNTIME_DIR가 다른 shell(sudo, cron, ssh)도 같은 core에 붙도록 실제 socket 경로를 data root에 남긴다.
+  const socketRecord =
+    options.platform === "win32"
+      ? undefined
+      : `${options.root.run}/${CONTROL_SOCKET_FILE}`;
+  if (socketRecord !== undefined) {
+    const tmp = `${socketRecord}.tmp`;
+    try {
+      await writeFile(tmp, `${socket.value}\n`, { mode: 0o600 });
+      await rename(tmp, socketRecord);
+    } catch {
+      await rm(tmp, { force: true }).catch(() => {});
+      await server.value.stop();
+      return err({
+        code: "unavailable",
+        message: "core control socket 경로를 기록하지 못했다",
+      });
+    }
+  }
   return ok({
     handle: (line) => handleControlLine(deps, line),
     ready(ready) {
@@ -250,6 +272,14 @@ export async function createCoreControl(
     stopping() {
       state = "stopping";
     },
-    close: () => server.value.stop(),
+    async close() {
+      try {
+        await server.value.stop();
+      } finally {
+        if (socketRecord !== undefined) {
+          await rm(socketRecord, { force: true }).catch(() => {});
+        }
+      }
+    },
   });
 }

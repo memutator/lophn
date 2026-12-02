@@ -1,5 +1,11 @@
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import {
+  accessSync,
+  constants,
+  existsSync,
+  readFileSync,
+  statSync,
+} from "node:fs";
 import { resolve, win32 } from "node:path";
 import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
@@ -16,6 +22,104 @@ import { treeSpawnOptions } from "../security/tree-kill.ts";
 const DRAIN_MS = 250;
 const KILL_GRACE_MS = 3000;
 const GROUP_CHECK_MS = 50;
+
+// core와 coding agent CLI 사이에 끼는 작은 watchdog이다.
+// - stdin/stdout/stderr은 CLI가 그대로 물려받아(inherit) 바이트 복사·지연이 없다.
+// - core가 crash·SIGKILL로 죽으면 IPC 채널이 닫혀(`disconnect`) POSIX는 같은 process group(-pid) 전체를,
+//   Windows는 `taskkill /PID <cli> /T /F`로 CLI 트리를 즉시 끝낸다.
+// - inline 스크립트라 개발·e2e·번들 설치본 모두 별도 entry 없이 같은 길로 돈다.
+const WATCHDOG_SCRIPT = `
+const { spawn, spawnSync } = require("node:child_process");
+const win = process.platform === "win32";
+let cli = null;
+let killing = false;
+function exitWith(code) {
+  process.exit(code !== null && code !== undefined ? code : 1);
+}
+function killTree() {
+  if (killing) return;
+  killing = true;
+  if (!cli || !cli.pid) {
+    process.exit(1);
+    return;
+  }
+  if (win) {
+    try {
+      spawnSync("taskkill", ["/PID", String(cli.pid), "/T", "/F"], {
+        stdio: "ignore",
+        windowsHide: true,
+      });
+    } catch {}
+    process.exit(1);
+    return;
+  }
+  try { process.kill(-process.pid, "SIGTERM"); } catch {}
+  setTimeout(() => {
+    try { process.kill(-process.pid, "SIGKILL"); } catch {}
+    process.exit(1);
+  }, 1500).unref();
+}
+if (!win) {
+  // core가 process group(-pid)에 보낸 SIGTERM에 watchdog이 CLI보다 먼저 죽지 않게 붙든다.
+  process.on("SIGTERM", () => {
+    if (!cli) {
+      killing = true;
+      process.exit(1);
+    }
+  });
+}
+process.on("disconnect", killTree);
+process.once("message", (msg) => {
+  if (killing) {
+    process.exit(1);
+    return;
+  }
+  const fail = (err) => {
+    const code = err && typeof err.code === "string" ? err.code : undefined;
+    if (process.connected) {
+      try {
+        process.send({ type: "error", code }, () => process.exit(1));
+        setTimeout(() => process.exit(1), 200).unref();
+        return;
+      } catch {}
+    }
+    process.exit(1);
+  };
+  try {
+    cli = spawn(msg.command, msg.args, {
+      cwd: msg.cwd,
+      env: msg.env,
+      stdio: ["inherit", "inherit", "inherit"],
+      windowsHide: true,
+      ...(msg.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
+    });
+  } catch (err) {
+    fail(err);
+    return;
+  }
+  cli.on("error", fail);
+  cli.on("exit", (code, signal) => {
+    if (killing && !win) {
+      try { process.kill(-process.pid, "SIGKILL"); } catch {}
+      process.exit(1);
+      return;
+    }
+    if (process.connected) {
+      try {
+        process.send({ type: "exit", code, signal }, () => exitWith(code));
+        setTimeout(() => exitWith(code), 200).unref();
+        return;
+      } catch {}
+    }
+    exitWith(code);
+  });
+  if (killing) killTree();
+});
+`;
+
+type WatchdogMessage =
+  | { type: "error"; code?: string }
+  | { type: "exit"; code: number | null; signal?: string | null };
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -42,6 +146,57 @@ function startError(
     code: "unavailable",
     message: `Could not start \`${command}\`${code ? ` (${code})` : ""}.`,
   };
+}
+
+// watchdog을 띄우기 전에 동기 검증으로 없는 명령·cwd를 바로 거른다(호출자가 pid === undefined와 startError를 동기로 본다).
+function preflightCommand(
+  platform: NodeJS.Platform,
+  command: string,
+  resolvedCommand: string,
+  cwd: string,
+  env: Env,
+): LophnError | null {
+  const cwdStat = statSync(cwd, { throwIfNoEntry: false });
+  if (!cwdStat?.isDirectory()) {
+    return startError(command, cwd, env, { code: "ENOENT" });
+  }
+  if (platform === "win32") return null;
+  const candidates = resolvedCommand.includes("/")
+    ? [resolve(cwd, resolvedCommand)]
+    : (env.PATH ?? "/usr/bin:/bin")
+        .split(":")
+        .map((dir) => resolve(cwd, dir || ".", resolvedCommand));
+  const found = candidates.find((candidate) =>
+    statSync(candidate, { throwIfNoEntry: false })?.isFile(),
+  );
+  if (found === undefined) {
+    return {
+      code: "not_found",
+      message: `\`${command}\` was not found on PATH.`,
+    };
+  }
+  try {
+    accessSync(found, constants.X_OK);
+  } catch (cause) {
+    return startError(command, cwd, env, cause);
+  }
+  return null;
+}
+
+function watchdogEnvFor(
+  cliEnv: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(process.env)) {
+    if (value !== undefined) out[name] = value;
+  }
+  // e2e의 `processesOf(home)`이 같은 data root의 자식으로 추적할 수 있게 LOPHN_HOME을 맞춘다.
+  if (cliEnv.LOPHN_HOME !== undefined) out.LOPHN_HOME = cliEnv.LOPHN_HOME;
+  out.ELECTRON_RUN_AS_NODE = "1";
+  delete out.NODE_OPTIONS;
+  delete out.NODE_CHANNEL_FD;
+  delete out.NODE_CHANNEL_SERIALIZATION_MODE;
+  return out;
 }
 
 function failed(error: LophnError): CliProcess {
@@ -89,36 +244,66 @@ export function createCliProcesses(
       readText: (path) => readFileSync(path, "utf8"),
     });
     if (!run.ok) return failed(run.error);
-    const spawnChild = () =>
-      spawn(run.value.command, run.value.args, {
+    const preflight = preflightCommand(
+      platform,
+      command,
+      run.value.command,
+      cwd,
+      env,
+    );
+    if (preflight !== null) return failed(preflight);
+    const spawnWatchdog = () =>
+      spawn(process.execPath, ["-e", WATCHDOG_SCRIPT], {
         ...treeSpawnOptions(platform),
+        stdio: ["pipe", "pipe", "pipe", "ipc"],
         cwd,
-        env,
-        ...(run.value.windowsVerbatimArguments === undefined
-          ? {}
-          : { windowsVerbatimArguments: run.value.windowsVerbatimArguments }),
+        env: watchdogEnvFor(env),
       });
-    let child: ReturnType<typeof spawnChild>;
+    let child: ReturnType<typeof spawnWatchdog>;
     try {
-      child = spawnChild();
+      child = spawnWatchdog();
     } catch (cause) {
       return failed(startError(command, cwd, env, cause));
     }
 
     // 죽는 사이 pipe에 쓰면 EPIPE가 온다.
-    for (const stream of [child.stdin, child.stdout, child.stderr]) {
+    const stdin = child.stdin!;
+    const stdout = child.stdout!;
+    const stderr = child.stderr!;
+    for (const stream of [stdin, stdout, stderr]) {
       stream.on("error", () => {});
     }
     const pid = child.pid;
     let exited: { code: number | null } | undefined;
+    let reportedExit: { code: number | null } | undefined;
     let cleanup: Promise<unknown> | undefined;
     let cancelGrace: AbortController | undefined;
     const exits: Array<(code: number | null) => void> = [];
     const stderrs: Array<(text: string) => void> = [];
-    const startFailure =
+    let startFailure: Promise<LophnError> | undefined;
+    const initialFailure =
       pid === undefined ? Promise.withResolvers<LophnError>() : null;
+    if (initialFailure !== null) startFailure = initialFailure.promise;
+
+    if (pid !== undefined && child.connected) {
+      child.send(
+        {
+          command: run.value.command,
+          args: run.value.args,
+          cwd,
+          env,
+          ...(run.value.windowsVerbatimArguments === undefined
+            ? {}
+            : {
+                windowsVerbatimArguments: run.value.windowsVerbatimArguments,
+              }),
+        },
+        () => {},
+      );
+    }
 
     function exit(code: number | null) {
+      if (exited !== undefined) return;
       exited = { code };
       live.delete(forceStop);
       for (const listener of exits) listener(code);
@@ -158,14 +343,27 @@ export function createCliProcesses(
       await cleanup;
     }
 
+    child.on("message", (raw) => {
+      const msg = raw as WatchdogMessage | null;
+      if (!msg || typeof msg !== "object") return;
+      if (msg.type === "error" && exited === undefined) {
+        const error = startError(command, cwd, env, { code: msg.code });
+        startFailure = Promise.resolve(error);
+        reportedExit = { code: null };
+        for (const listener of stderrs) listener(error.message);
+      } else if (msg.type === "exit") {
+        reportedExit = { code: msg.code };
+      }
+    });
     child.on("error", (cause) => {
-      if (startFailure === null || exited !== undefined) return;
+      if (initialFailure === null || exited !== undefined) return;
       const error = startError(command, cwd, env, cause);
-      startFailure.resolve(error);
+      initialFailure.resolve(error);
       for (const listener of stderrs) listener(error.message);
       exit(null);
     });
     child.once("exit", (code) => {
+      const finalCode = reportedExit !== undefined ? reportedExit.code : code;
       // POSIX group은 leader가 먼저 끝나도 남을 수 있다.
       if (platform !== "win32") kill();
       // 손자가 pipe를 물려받은 경우 close를 기다리다 멈추지 않는다.
@@ -176,9 +374,9 @@ export function createCliProcesses(
           resolve();
         });
       });
-      void Promise.all([cleanup, drained]).then(() => exit(code));
+      void Promise.all([cleanup, drained]).then(() => exit(finalCode));
     });
-    child.stderr.setEncoding("utf8").on("data", (text: string) => {
+    stderr.setEncoding("utf8").on("data", (text: string) => {
       if (exited === undefined) {
         for (const listener of stderrs) listener(text);
       }
@@ -186,16 +384,18 @@ export function createCliProcesses(
     live.add(forceStop);
     return {
       pid,
-      ...(startFailure === null ? {} : { startError: startFailure.promise }),
+      get startError() {
+        return startFailure;
+      },
       write(text) {
-        if (child.stdin.writable) child.stdin.write(text);
+        if (stdin.writable) stdin.write(text);
       },
       end() {
-        if (child.stdin.writable) child.stdin.end();
+        if (stdin.writable) stdin.end();
       },
       kill,
       onStdout(listener) {
-        child.stdout.setEncoding("utf8").on("data", (text: string) => {
+        stdout.setEncoding("utf8").on("data", (text: string) => {
           if (exited === undefined) listener(text);
         });
       },

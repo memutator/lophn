@@ -12,7 +12,10 @@ import { type ReadRoute, routePath } from "../../../protocol/base/mod.ts";
 import { createRpcClient } from "../../../protocol/client/mod.ts";
 import { settingsList } from "../../../protocol/config/mod.ts";
 import { providerList } from "../../../protocol/lophn-agent/mod.ts";
-import type { ChildMessage } from "../../../protocol/supervision/mod.ts";
+import type {
+  ChildMessage,
+  RuntimeWakeKind,
+} from "../../../protocol/supervision/mod.ts";
 import { workspaceOperations } from "../../agent-workspaces/credentials.ts";
 import { FILE_HOOKS } from "../../agent-workspaces/hooks.ts";
 import {
@@ -65,6 +68,7 @@ import { redact } from "./redact.ts";
 import { createSecretLink } from "./secret-link.ts";
 import { createTurnSourceLink } from "./turn-source-link.ts";
 import { startCommitMessagePump } from "./commit-message-pump.ts";
+import { createWakeSignal, type WakeSignal } from "./wake.ts";
 import { startWorkflowTitlePump } from "./workflow-title-pump.ts";
 
 export { redact };
@@ -76,7 +80,16 @@ import {
 } from "../../lophn-agent/run-loop/driver.ts";
 import type { TurnPreparer } from "../../lophn-agent/run-loop/prepare.ts";
 import type { Compactor } from "../../lophn-agent/session/compactor.ts";
-import { productDriver, startTurnPump } from "./product-driver.ts";
+import {
+  productDriver,
+  startCompactPump,
+  startRewindSummaryPump,
+  startTurnPump,
+} from "./product-driver.ts";
+
+// core가 `runtime_wake`로 즉시 깨우므로 유휴 대기 안전망 간격은 길게 둔다.
+const TURN_SAFETY_IDLE_MS = 15_000;
+const REQUEST_SAFETY_IDLE_MS = 30_000;
 
 // core가 감독하는 agent runtime. ledger writer는 core만 소유하고 이 프로세스는 read만 한다.
 export type CoreCalls = {
@@ -176,6 +189,15 @@ async function startAgentRuntime(input: {
   });
   let driver: TurnDriver | undefined;
   const pumpStop = new AbortController();
+  const wakes: Record<RuntimeWakeKind, WakeSignal> = {
+    turns: createWakeSignal(),
+    compact: createWakeSignal(),
+    rewind_summary: createWakeSignal(),
+    issuer: createWakeSignal(),
+    mcp_tools: createWakeSignal(),
+    workflow_title: createWakeSignal(),
+    commit_message: createWakeSignal(),
+  };
   const child = startChild(
     {
       stdin: { read: streamReader(streams.stdin) },
@@ -262,6 +284,10 @@ async function startAgentRuntime(input: {
           driver?.stop(message.turn, message.reason);
           return;
         }
+        if (message.type === "runtime_wake") {
+          wakes[message.kind].wake();
+          return;
+        }
         link.onParent(message);
       },
       onStop() {
@@ -299,6 +325,8 @@ async function startAgentRuntime(input: {
   // 켜질 때 돌던 turn은 core가 interrupted로 닫으므로 runtime이 이을 것은 없다.
   const source: TurnSource = turnLink.source;
   let pumping: Promise<void> = Promise.resolve();
+  let compactPumping: Promise<void> = Promise.resolve();
+  let rewindSummaryPumping: Promise<void> = Promise.resolve();
   // OAuth 발급자 호출(MCP, 구독 provider)은 core에 외부 fetch가 없어서 이 프로세스가 대신 보낸다.
   // 제품 기동만 돌린다. 이 프로세스는 lophn 자신의 것이라 나가는 곳이 막히지 않는다.
   const authPumping =
@@ -307,6 +335,8 @@ async function startAgentRuntime(input: {
           call: calls!.machine,
           fetch: input.fetch ?? fetch,
           signal: pumpStop.signal,
+          idleMs: REQUEST_SAFETY_IDLE_MS,
+          wait: wakes.issuer.wait,
         })
       : Promise.resolve();
   let toolsPumping: Promise<void> = Promise.resolve();
@@ -321,6 +351,8 @@ async function startAgentRuntime(input: {
         call: calls!.machine,
         list: listMcpTools,
         signal: pumpStop.signal,
+        idleMs: REQUEST_SAFETY_IDLE_MS,
+        wait: wakes.mcp_tools.wait,
       });
     }
     if (input.pump === true && resolveModel !== undefined) {
@@ -329,12 +361,16 @@ async function startAgentRuntime(input: {
         resolveModel,
         redact: calls!.redact,
         signal: pumpStop.signal,
+        idleMs: REQUEST_SAFETY_IDLE_MS,
+        wait: wakes.workflow_title.wait,
       });
       commitMessagePumping = startCommitMessagePump({
         call: calls!.machine,
         resolveModel,
         redact: calls!.redact,
         signal: pumpStop.signal,
+        idleMs: REQUEST_SAFETY_IDLE_MS,
+        wait: wakes.commit_message.wait,
       });
     }
     driver = createTurnDriver({
@@ -355,7 +391,8 @@ async function startAgentRuntime(input: {
           read: selectorRead!,
           revokeProvider: (provider) => driver!.revokeProvider(provider),
         }),
-        ...(compactor === undefined ? {} : { compactor }),
+        idleMs: TURN_SAFETY_IDLE_MS,
+        wait: wakes.turns.wait,
         // diagnostic log는 분류만 받으므로 원문(단계, 오류 이름, message)은 stderr 진단에 둔다.
         report: (text) => {
           void diagnostics.write(text);
@@ -370,6 +407,20 @@ async function startAgentRuntime(input: {
         },
         signal: pumpStop.signal,
       });
+      if (compactor !== undefined) {
+        compactPumping = startCompactPump({
+          compactor,
+          signal: pumpStop.signal,
+          idleMs: REQUEST_SAFETY_IDLE_MS,
+          wait: wakes.compact.wait,
+        });
+        rewindSummaryPumping = startRewindSummaryPump({
+          compactor,
+          signal: pumpStop.signal,
+          idleMs: REQUEST_SAFETY_IDLE_MS,
+          wait: wakes.rewind_summary.wait,
+        });
+      }
     }
   }
   const runtime: Runtime = {
@@ -395,6 +446,8 @@ async function startAgentRuntime(input: {
       pumpStop.abort();
       await running;
       await pumping;
+      await compactPumping;
+      await rewindSummaryPumping;
       await authPumping;
       await toolsPumping;
       await workflowTitlePumping;

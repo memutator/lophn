@@ -1,7 +1,7 @@
 id: e2e-cli-path-depends-on-checkout
 title: e2e core가 `lophn` CLI를 부르는지가 그 checkout에 `npm run dev`를 돌린 적이 있는지로 갈린다
 kind: defect
-status: open
+status: fixed
 topic: code-health
 modules: [packages/core/terminals, tests]
 now: |
@@ -11,3 +11,6 @@ impact: |
 fix: |
   - 작음(추천): e2e support(`tests/support/core`)가 core를 띄울 때 늘 저장소의 dev launcher를 쓰게 한다(없으면 만든다). 그러면 모든 checkout에서 같은 길을 탄다.
   - 작음: 반대로 e2e는 늘 CLI 없이 띄우고, CLI 길은 따로 unit으로 본다. CLI 길의 회귀를 e2e가 못 본다.
+closed: |
+  `writeDevCli`를 공용 helper(`tests/support/core/dev-cli.ts`)로 빼고, `tools/dev.ts`와 `tests/support/core/process.ts`의 `spawnCore`가 함께 쓰게 했다. 이제 `npm run dev` 실행 여부와 관계없이 모든 checkout의 e2e core가 `.cache/dev-cli/lophn`(Windows는 `.cmd`)을 보장한 상태로 같은 길을 탄다(병렬 실행 안전을 위해 내용이 같으면 덮지 않고 고유 임시 file로 원자 rename한다).
+guard: 없음

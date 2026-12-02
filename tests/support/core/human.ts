@@ -16,7 +16,7 @@ import { turnRequestDecide } from "../../../packages/protocol/approvals/mod.ts";
 import { sessionSnapshotsList } from "../../../packages/protocol/events/mod.ts";
 import { projectApi } from "../../../packages/protocol/projects/mod.ts";
 import { platformHealth } from "../../../packages/protocol/server/mod.ts";
-import type { Core } from "./mod.ts";
+import { CallError, type Core } from "./mod.ts";
 
 export type Turn = TurnRecord;
 
@@ -31,11 +31,27 @@ export async function until<T>(
   timeoutMs = WAIT_MS,
 ): Promise<T> {
   const deadline = Date.now() + timeoutMs;
+  let lastUnavailable: CallError | undefined;
   for (;;) {
-    const value = await read();
+    let value: T | undefined;
+    try {
+      value = await read();
+      lastUnavailable = undefined;
+    } catch (error) {
+      // 바쁜 기계에서 reader 격리·재기동이나 queue 순간 포화로 오는 일시 unavailable은 기한까지 다시 묻는다.
+      if (error instanceof CallError && error.code === "unavailable") {
+        lastUnavailable = error;
+      } else {
+        throw error;
+      }
+    }
     if (value !== undefined) return value;
     if (Date.now() > deadline) {
-      throw new Error(`${timeoutMs}ms 안에 ${what}이(가) 되지 않았다`);
+      const detail =
+        lastUnavailable === undefined
+          ? ""
+          : ` (마지막 오류: ${lastUnavailable.message})`;
+      throw new Error(`${timeoutMs}ms 안에 ${what}이(가) 되지 않았다${detail}`);
     }
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }

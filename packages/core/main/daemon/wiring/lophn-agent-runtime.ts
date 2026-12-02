@@ -25,7 +25,10 @@ import {
   refreshProviderCredential,
 } from "../../../../protocol/lophn-agent/mod.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
-import type { ParentMessage } from "../../../../protocol/supervision/mod.ts";
+import type {
+  ParentMessage,
+  RuntimeWakeKind,
+} from "../../../../protocol/supervision/mod.ts";
 import {
   agentConditions,
   workspaceOperations,
@@ -113,10 +116,21 @@ export const lophnAgentRuntimeWiring: WiringFactory = () => {
     schemaStepsAfterTeams: toolsCloseStuckSteps,
     // Router가 같은 queue에 넣는다.
     prepare(ctx) {
-      queueChanged = (session) =>
+      const wake = (kind: RuntimeWakeKind) => {
+        void ctx.peek.io
+          ?.send(AGENT_RUNTIME_KIND, {
+            type: "runtime_wake",
+            kind,
+          } satisfies ParentMessage)
+          .catch(() => {});
+      };
+      ctx.provide("wakeAgentRuntime", wake);
+      queueChanged = (session) => {
         publishStateChanged(ctx.bus, ctx.clock.now(), [
           { name: "sessions", id: session },
         ]);
+        wake("turns");
+      };
       ctx.provide("queue", queue);
       // io는 supervision wiring이 채우므로 호출 때 읽는다. 없거나 종료 뒤여도 던지지 않고 불가를 돌려준다.
       ctx.componentChecks.push({
@@ -345,9 +359,15 @@ export const lophnAgentRuntimeWiring: WiringFactory = () => {
       // 사람의 멈춤이나 session 끝남(archive·delete)이 turn 행을 닫으면(TurnEnded) 그 뒤에 child에 알려 진행 중인 model 요청과 tool을 끊게 한다.
       // child가 다시 뜨는 중이라 못 보내면 버린다: 새 child는 닫힌 turn을 시작하지 않는다.
       stopWatching = ctx.bus.subscribe(
-        [{ types: ["TurnEnded", "SessionHoldChanged"] }],
+        [{ types: ["TurnEnded", "SessionHoldChanged", "CompactStarted"] }],
         {
           send(event) {
+            if (event.type === "CompactStarted") {
+              if (event.payload.turn === null) {
+                ctx.peek.wakeAgentRuntime?.("compact");
+              }
+              return;
+            }
             // Esc가 건 보류를 queue 사본에 맞춘다(ledger가 원본이고 StartTurn이 한 번 더 막는다).
             if (event.type === "SessionHoldChanged") {
               ctx.queue.hold(event.session as Id<"ses">, event.payload.held);
@@ -355,9 +375,13 @@ export const lophnAgentRuntimeWiring: WiringFactory = () => {
               publishStateChanged(ctx.bus, ctx.clock.now(), [
                 { name: "sessions", id: event.session },
               ]);
+              if (!event.payload.held) ctx.peek.wakeAgentRuntime?.("turns");
               return;
             }
             if (event.type !== "TurnEnded") return;
+            // turn이 끝나면 다음 대기 입력과 대기 중이던 Compact 요청을 즉시 깨운다.
+            ctx.peek.wakeAgentRuntime?.("turns");
+            ctx.peek.wakeAgentRuntime?.("compact");
             const { outcome } = event.payload;
             if (outcome.kind !== "interrupted") return;
             if (

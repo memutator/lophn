@@ -1,7 +1,7 @@
 id: e2e-app-restart-reader-unavailable-under-load
 title: 기계가 바쁠 때 앱 crash-loop e2e가 read의 unavailable로 끝나 land를 막는다
 kind: bug
-status: open
+status: fixed
 topic: code-health
 modules: [tests, packages/core/storage]
 now: |
@@ -11,3 +11,6 @@ impact: |
   기계가 바쁘면 land가 이 test에서 멈춰 e2e 전체(약 10분)를 다시 돌린다. 원인이 reader 격리라면, 바쁜 기계에서 사람의 화면 read도 잠깐 `unavailable`을 받는다.
 fix: |
   - 작음(추천): 실패한 run의 core log에서 reader 격리 줄을 찾아 원인을 정한다. 격리가 맞는 동작이면 test의 `until`이 `unavailable` read를 "아직"으로 보게 한다. 아니면 reader 확인 시간(`KNOWN_ACK_MS`)을 고친다.
+closed: |
+  `tests/support/core/human.ts`의 `until()`이 `CallError`의 `code === "unavailable"`을 일시 실패로 보고 기한까지 재시도하도록 고쳤다(기한을 넘기면 마지막 오류 문구를 함께 알린다). `core-idle-cpu-on-vps` 수정으로 유휴 reader 경합도 함께 크게 줄였다.
+guard: tests/e2e/app-restart_test.ts

@@ -1,7 +1,7 @@
 id: core-socket-follows-caller-env
 title: core를 띄운 환경과 XDG_RUNTIME_DIR가 다른 shell에서는 떠 있는 core에 닿지 못한다
 kind: bug
-status: open
+status: fixed
 topic: platform
 modules: [packages/base, packages/protocol, packages/cli, packages/core/main, packages/shell/main]
 now: |
@@ -14,3 +14,6 @@ fix: |
   - (추천, 작음) 도는 core가 자기 socket 경로를 data root에 적는다(`run/running.marker`에 칸 하나, 또는 `run/` 아래 file 하나). 붙는 쪽은 env로 계산하지 않고 그 값을 읽는다. 자리 규칙은 core가 socket을 만들 때 한 번만 쓰인다. 잃는 것: 붙기 전에 file 읽기 하나. Windows는 pipe 이름이 env와 무관해 지금 규칙 그대로다.
   - (작음) 붙는 쪽이 두 후보 자리를 차례로 본다. 규칙이 두 군데서 계속 계산되고 후보가 늘면 같이 고쳐야 한다.
   - (중간) socket을 늘 data root 아래에 둔다. sun_path 한도(Linux 107 byte)가 깊은 data root에서 넘치고, data root가 network file system이면 socket을 못 만든다.
+closed: |
+  POSIX에서 `createCoreControl`(`packages/core/main/daemon/control.ts`)이 control server listen 직후 실제 socket 경로를 `<dataRoot>/run/control.socket`에 원자적으로 적고 종료 시 지운다. `cliDial`(`packages/cli/connection/client/node.ts`)과 `openShellCoreControl`(`packages/shell/main/desktop/core/supervise.ts`)은 매 dial마다 이 file을 먼저 읽어 붙고, 없거나 닫혔을 때만 env 기반 계산 경로로 폴백한다. Windows는 pipe 이름이 env와 무관해 기존 규칙을 유지한다.
+guard: 없음

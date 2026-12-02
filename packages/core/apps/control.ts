@@ -282,7 +282,7 @@ type AppsControlDeps = {
   }>;
   // 알려진 secret까지 지운 log 줄. 안전화를 끝내지 못하면 null이다.
   redact(line: string): string | null;
-  // supervisor 상태 맞춤 검사 간격(ms). 기본 1000.
+  // supervisor 상태 맞춤 안전망 검사 간격(ms). 기본 30000(평소에는 관련 commit이 깨운다).
   sweepMs?: number;
   ids?: IdSource;
   // activation 진행과 운영 DesiredApp 맞춤. core 조립이 없으면(시험의 부분 조립) 하지 않는다.
@@ -381,6 +381,8 @@ type AppsControl = {
   useIssuer(issuer: AppCredentialIssuer): void;
   // 지금 한 번 activation 진행과 supervisor 상태 맞춤을 돌린다(시험·timer가 같은 함수).
   sweep(): Promise<void>;
+  // 관련 ledger commit·supervisor 재기동 뒤 한 번 sweep을 깨운다(start 전이나 stop 뒤에는 무시한다).
+  nudgeSweep(): void;
   // 검사 timer를 켠다. core가 준비된 뒤 부른다.
   start(): void;
   stop(): void;
@@ -894,6 +896,8 @@ export function createAppsControl(deps: AppsControlDeps): AppsControl {
         });
 
   let sweeping: Promise<void> | undefined;
+  let sweepAgain = false;
+  let started = false;
   async function sweepOnce(): Promise<void> {
     await activation?.sweep().catch(() => undefined);
     // supervisor가 다시 떠서 상태를 잃었으면 마지막으로 알린 상태로 맞춘다.
@@ -907,10 +911,24 @@ export function createAppsControl(deps: AppsControlDeps): AppsControl {
   }
 
   function sweep(): Promise<void> {
-    sweeping ??= sweepOnce().finally(() => {
+    if (sweeping !== undefined) {
+      sweepAgain = true;
+      return sweeping;
+    }
+    sweeping = (async () => {
+      do {
+        sweepAgain = false;
+        await sweepOnce();
+      } while (sweepAgain);
+    })().finally(() => {
       sweeping = undefined;
     });
     return sweeping;
+  }
+
+  function nudgeSweep(): void {
+    if (!started) return;
+    void sweep();
   }
 
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -994,15 +1012,21 @@ export function createAppsControl(deps: AppsControlDeps): AppsControl {
       issuer = next;
     },
     sweep,
+    nudgeSweep,
     start() {
       // 지난 실행이 남긴 preview 영역을 지운다. 그때의 preview 프로세스는 core와 함께 끝났다.
       void previewService?.discardStale().catch(() => undefined);
-      if (timer !== undefined) return;
-      timer = setInterval(() => void sweep(), deps.sweepMs ?? 1_000);
+      if (started) return;
+      started = true;
+      // 기동 직후 미완 activation과 desired 앱을 바로 맞추고, 평소에는 관련 commit이 깨우며 30초 안전망만 둔다.
+      void sweep();
+      timer = setInterval(() => void sweep(), deps.sweepMs ?? 30_000);
       // sweep timer가 core 종료를 막지 않는다.
       timer.unref();
     },
     stop() {
+      started = false;
+      sweepAgain = false;
       if (timer !== undefined) clearInterval(timer);
       timer = undefined;
       channel.unbind();

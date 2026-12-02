@@ -600,7 +600,9 @@ export const worktreesWiring: WiringFactory = () => {
         onSettingsChanged: (project) => emitChanged(project),
       });
 
-      const messageQueue = new CommitMessageQueue();
+      const messageQueue = new CommitMessageQueue({
+        onEnqueue: () => ctx.peek.wakeAgentRuntime?.("commit_message"),
+      });
       const scHandlers = createSourceControlHandlers({
         suggest: {
           queue: messageQueue,

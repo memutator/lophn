@@ -6,6 +6,9 @@ import { errorCode, type OsPlatform } from "../../base/mod.ts";
 
 const LOG_FILE_MAX_BYTES = 10 * 1024 * 1024;
 const LOG_FILE_COUNT = 5;
+// 매 줄마다 realpath + 6 lstat을 돌리면 trace가 켜진 느린 VPS에서 CPU를 많이 쓴다.
+// open(O_NOFOLLOW) + fstat(isFile·nlink·size)은 매 쓰기마다 지키고, 전체 디렉터리·회전 file 점검은 이 간격과 회전 직전에만 돈다.
+const GUARD_INTERVAL_MS = 5_000;
 
 // H is fixed nonsecret installation input; filenames never come from a report.
 // prefix는 file 이름의 앞(`platform-0.jsonl`, `core-0.jsonl`)이고 고정 값만 받는다.
@@ -77,6 +80,7 @@ export async function createLogFiles(
     }
   }
   await guard();
+  let lastGuardAt = Date.now();
   // Repair only the fixed operational files, never ledger or arbitrary contents.
   for (const path of paths) {
     try {
@@ -87,6 +91,23 @@ export async function createLogFiles(
       if (errorCode(error) !== "ENOENT") throw error;
     }
   }
+  let knownSize = 0;
+  try {
+    knownSize = (await lstat(paths[0])).size;
+  } catch (error) {
+    if (errorCode(error) !== "ENOENT") throw error;
+  }
+  async function rotate() {
+    await remove(paths[LOG_FILE_COUNT - 1]);
+    for (let i = LOG_FILE_COUNT - 2; i >= 0; i--) {
+      try {
+        await rename(paths[i], paths[i + 1]);
+      } catch (error) {
+        if (errorCode(error) !== "ENOENT") throw error;
+      }
+    }
+    knownSize = 0;
+  }
   let writing = false;
   return {
     async write(bytes) {
@@ -96,38 +117,57 @@ export async function createLogFiles(
       writing = true;
       let file: Awaited<ReturnType<typeof open>> | undefined;
       try {
-        await guard();
-        let size = 0;
-        try {
-          size = (await lstat(paths[0])).size;
-        } catch (error) {
-          if (errorCode(error) !== "ENOENT") throw error;
+        let guarded = false;
+        const ensureGuard = async () => {
+          if (guarded) return;
+          await guard();
+          lastGuardAt = Date.now();
+          guarded = true;
+        };
+        if (Date.now() - lastGuardAt >= GUARD_INTERVAL_MS) {
+          await ensureGuard();
         }
-        if (size + bytes.length > LOG_FILE_MAX_BYTES) {
-          await remove(paths[LOG_FILE_COUNT - 1]);
-          for (let i = LOG_FILE_COUNT - 2; i >= 0; i--) {
-            try {
-              await rename(paths[i], paths[i + 1]);
-            } catch (error) {
-              if (errorCode(error) !== "ENOENT") throw error;
-            }
+        if (knownSize + bytes.length > LOG_FILE_MAX_BYTES) {
+          await ensureGuard();
+          let size = 0;
+          try {
+            size = (await lstat(paths[0])).size;
+          } catch (error) {
+            if (errorCode(error) !== "ENOENT") throw error;
+          }
+          knownSize = size;
+          if (size + bytes.length > LOG_FILE_MAX_BYTES) {
+            await rotate();
           }
         }
-        file = await open(
-          paths[0],
-          constants.O_WRONLY |
-            constants.O_APPEND |
-            constants.O_CREAT |
-            constants.O_NOFOLLOW,
-          0o600,
-        );
-        const info = await file.stat();
-        if (
-          !info.isFile() ||
-          info.nlink !== 1 ||
-          info.size + bytes.length > LOG_FILE_MAX_BYTES
-        ) {
+        const openCurrent = () =>
+          open(
+            paths[0],
+            constants.O_WRONLY |
+              constants.O_APPEND |
+              constants.O_CREAT |
+              constants.O_NOFOLLOW,
+            0o600,
+          );
+        file = await openCurrent();
+        let info = await file.stat();
+        if (!info.isFile() || info.nlink !== 1) {
           throw new Error("unsafe log file");
+        }
+        if (info.size + bytes.length > LOG_FILE_MAX_BYTES) {
+          await file.close();
+          file = undefined;
+          await ensureGuard();
+          await rotate();
+          file = await openCurrent();
+          info = await file.stat();
+          if (
+            !info.isFile() ||
+            info.nlink !== 1 ||
+            info.size + bytes.length > LOG_FILE_MAX_BYTES
+          ) {
+            throw new Error("unsafe log file");
+          }
         }
         let offset = 0;
         while (offset < bytes.length) {
@@ -144,6 +184,7 @@ export async function createLogFiles(
             throw new Error("invalid log write count");
           offset += bytesWritten;
         }
+        knownSize = info.size + bytes.length;
       } finally {
         await file?.close();
         writing = false;

@@ -49,6 +49,7 @@ export function createIssuerRequests(options: {
   newId(): string;
   waitMs?: number;
   deadline?: AuthDeadline;
+  onEnqueue?(): void;
 }): {
   // core가 발급자에 보내는 요청이다. HttpFetch 모양이라 token 교환·갱신 코드가 그대로 쓴다. 기한이 지나거나
   // runtime이 닿지 못하면 던진다(부르는 쪽이 연결 실패로 바꾼다).
@@ -124,6 +125,7 @@ export function createIssuerRequests(options: {
             ? reject(new Error("발급자에 닿지 못했다"))
             : resolve(response),
       });
+      options.onEnqueue?.();
       void deadline(waitMs, stop.signal).then((how) => {
         if (how !== "elapsed") return;
         // 기한이 지났다. 늦게 오는 답은 받지 않는다.

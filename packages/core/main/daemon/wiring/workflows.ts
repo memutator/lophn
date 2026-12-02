@@ -1022,6 +1022,7 @@ export const workflowsWiring: WiringFactory = () => {
         onTitleNeeded(request) {
           if (titleQueue.length >= MAX_TITLE_QUEUE) titleQueue.shift();
           titleQueue.push(request);
+          ctx.peek.wakeAgentRuntime?.("workflow_title");
         },
         clock: ctx.clock,
         ids,

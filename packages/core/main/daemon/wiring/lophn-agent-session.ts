@@ -153,6 +153,7 @@ export const lophnAgentRewindWiring: WiringFactory = () => {
         resolve: rewindSummaryTarget(files.snapshot),
         newId: () => crypto.randomUUID(),
         now: () => ctx.clock.nowMs(),
+        onEnqueue: () => ctx.peek.wakeAgentRuntime?.("rewind_summary"),
       });
       // file tool의 쓰기 기록 입구다(StageRewindFile, RecordRewindWrite).
       const writes = createRewindWriteHandlers({

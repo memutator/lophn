@@ -183,6 +183,7 @@ export const terminalsWiring: WiringFactory = () => {
             branch: row.branch,
           });
         },
+        ...(ctx.root === undefined ? {} : { dataRoot: ctx.root.path }),
         platform: process.platform,
         codingCommand: (harness) =>
           ctx.peek.settings?.get(codingAgentsSetting)?.commands?.[harness],

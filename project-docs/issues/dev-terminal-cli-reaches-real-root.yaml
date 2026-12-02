@@ -1,7 +1,7 @@
 id: dev-terminal-cli-reaches-real-root
 title: 개발 core가 연 터미널에서 친 `lophn`이 사람의 `~/.lophn`에 닿는다
 kind: bug
-status: open
+status: fixed
 topic: terminal-agent
 modules: [packages/core/terminals, packages/base]
 now: |
@@ -11,3 +11,6 @@ impact: |
 fix: |
   - 작음(추천): core가 터미널을 열 때 env에 자기 data root를 `LOPHN_HOME`으로 넣는다(`service.ts`의 `open`이 `LOPHN_WORKSPACE`를 넣는 자리). 설치본도 같은 값이라 동작이 바뀌지 않고, `--home`으로 띄운 core의 터미널도 그 root로 간다.
   - 작음: dev launcher가 `tools/dev.ts`가 정한 data root를 박아 둔다. 같은 저장소의 다른 dev root(`--home`)에서는 틀린 root로 간다.
+closed: |
+  `packages/core/main/daemon/wiring/terminals.ts`가 `createTerminals`에 `dataRoot: ctx.root?.path`를 넘기고, `packages/core/terminals/service.ts`의 `open`이 터미널 env에 `LOPHN_HOME`을 넣는다. 개발 core와 `--home` core의 터미널에서 친 `lophn`이 자기 data root로 간다.
+guard: 없음

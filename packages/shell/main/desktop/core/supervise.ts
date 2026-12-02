@@ -16,6 +16,7 @@ import {
 } from "../../../../base/mod.ts";
 import type { ConfirmationHandleRegister } from "../../../../protocol/base/mod.ts";
 import {
+  CONTROL_SOCKET_FILE,
   type ControlDial,
   controlCloseConfirmationWindow,
   controlConfirmationHandle,
@@ -29,6 +30,7 @@ import {
   type EnsureFailure,
   ensureCore,
   type EnsuredCore,
+  parseControlSocketFile,
   type SpawnDetached,
 } from "../../../../protocol/client/mod.ts";
 import { LAUNCH_SHELL_ENV } from "../../../../protocol/lophn-agent/host-queue.ts";
@@ -216,7 +218,32 @@ export function openShellCoreControl(options: {
     hash: (text) => createHash("sha256").update(text).digest("hex"),
   });
   if (!socket.ok) return err(socket.error);
-  const dial = controlDial(socket.value);
+  const fallback = socket.value;
+  const dial: ControlDial = async (request, timeoutMs) => {
+    let recorded: string | undefined;
+    if (process.platform !== "win32") {
+      try {
+        recorded = parseControlSocketFile(
+          readFileSync(
+            join(options.launch.dataRoot, "run", CONTROL_SOCKET_FILE),
+            "utf8",
+          ),
+          process.platform,
+        );
+      } catch {
+        recorded = undefined;
+      }
+    }
+    if (recorded === undefined || recorded === fallback) {
+      return await controlDial(fallback)(request, timeoutMs);
+    }
+    const deadline = Date.now() + timeoutMs;
+    const first = await controlDial(recorded)(request, timeoutMs);
+    if (first.ok || first.error.code !== "unavailable") return first;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return first;
+    return await controlDial(fallback)(request, remaining);
+  };
   const request = { dial };
   const deps: EnsureDeps = {
     dial,

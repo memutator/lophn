@@ -465,8 +465,13 @@ export function startTurnPump(options: {
   report?(text: string): void;
   signal: AbortSignal;
   idleMs?: number;
+  // turn이 돌고 있는 동안 providerWatch.poll()이 도는 간격(ms). 유휴 간격보다 짧게 둔다.
+  activeIdleMs?: number;
+  wait?: (ms: number, signal: AbortSignal) => Promise<void>;
 }): Promise<void> {
   const idleMs = options.idleMs ?? PUMP_IDLE_MS;
+  const activeIdleMs = options.activeIdleMs ?? Math.min(idleMs, 1_000);
+  const wait = options.wait ?? abortableWait;
   let lastFailure: string | undefined;
   let summarizing: Promise<void> | undefined;
   return (async () => {
@@ -518,7 +523,58 @@ export function startTurnPump(options: {
           summarizing = undefined;
         });
       }
-      if (!started) await abortableWait(idleMs, options.signal);
+      if (!started) {
+        await wait(
+          options.driver.active > 0 ? activeIdleMs : idleMs,
+          options.signal,
+        );
+      }
+    }
+  })();
+}
+
+// 사람이 요청한 Compact를 따로 돈다. core의 `runtime_wake(compact)`가 즉시 깨우고 유휴 때는 안전망 간격으로만 reader를 읽는다.
+export function startCompactPump(options: {
+  compactor: Pick<Compactor, "next">;
+  signal: AbortSignal;
+  idleMs?: number;
+  wait?: (ms: number, signal: AbortSignal) => Promise<void>;
+}): Promise<void> {
+  const idleMs = options.idleMs ?? PUMP_IDLE_MS;
+  const wait = options.wait ?? abortableWait;
+  return (async () => {
+    while (!options.signal.aborted) {
+      let worked = false;
+      try {
+        const done = await options.compactor.next();
+        worked = done.kind !== "idle";
+      } catch {
+        // 요약 한 번의 실패가 pump를 끝내지 않는다.
+      }
+      if (!worked) await wait(idleMs, options.signal);
+    }
+  })();
+}
+
+// "Summarize from here" 요청을 따로 돈다. core의 `runtime_wake(rewind_summary)`가 즉시 깨운다.
+export function startRewindSummaryPump(options: {
+  compactor: Pick<Compactor, "nextRange">;
+  signal: AbortSignal;
+  idleMs?: number;
+  wait?: (ms: number, signal: AbortSignal) => Promise<void>;
+}): Promise<void> {
+  const idleMs = options.idleMs ?? PUMP_IDLE_MS;
+  const wait = options.wait ?? abortableWait;
+  return (async () => {
+    while (!options.signal.aborted) {
+      let worked = false;
+      try {
+        const done = await options.compactor.nextRange();
+        worked = done.kind !== "idle";
+      } catch {
+        // 요약 한 번의 실패가 pump를 끝내지 않는다.
+      }
+      if (!worked) await wait(idleMs, options.signal);
     }
   })();
 }

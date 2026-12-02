@@ -211,6 +211,7 @@ export const appsWiring: WiringFactory = () => {
   let syncLog: SyncLog | undefined;
   let snapshots: Snapshots | undefined;
   let closingChildren = false;
+  let supervisorRestartSweep: ReturnType<typeof setTimeout> | undefined;
   return {
     name: "apps",
     // apps 관측 기록·자식 앱 credential이 닿는 operation.
@@ -930,47 +931,50 @@ export const appsWiring: WiringFactory = () => {
 
       return ok({
         writer: (inner) =>
-          withSourceFolder(
-            withAfterCommit(
-              withStartInvocation(
-                withSdkDecide(
-                  withReleasePreparation(inner, appsControl.commands),
-                  sdkDecideHandler({
-                    ...sdkDeps,
-                    writer: () => ctx.writer,
-                    sessionTurn: (session) =>
-                      ctx.sessionActivity.turnOf(session),
+          withSweepNudge(
+            withSourceFolder(
+              withAfterCommit(
+                withStartInvocation(
+                  withSdkDecide(
+                    withReleasePreparation(inner, appsControl.commands),
+                    sdkDecideHandler({
+                      ...sdkDeps,
+                      writer: () => ctx.writer,
+                      sessionTurn: (session) =>
+                        ctx.sessionActivity.turnOf(session),
+                      ids,
+                    }),
+                  ),
+                  {
+                    ledger,
+                    sql: link.sql,
+                    clock: ctx.clock,
                     ids,
-                  }),
+                    sync,
+                    started: (app) => ctx.peek.folderAppStarted?.(app),
+                  },
                 ),
-                {
-                  ledger,
-                  sql: link.sql,
-                  clock: ctx.clock,
-                  ids,
-                  sync,
-                  started: (app) => ctx.peek.folderAppStarted?.(app),
-                },
-              ),
-              // 다른 topic은 router·coding wiring의 applier가 따로 본다.
-              (actions) => {
-                for (const action of actions) {
-                  if (
-                    action.topic === APP_RESTART_HALTED_TOPIC ||
-                    action.topic === ACTIVATION_CONSENT_TOPIC ||
-                    action.topic === NOTICE_TOPIC
-                  ) {
-                    ctx.peek.bus?.publish(action.data as BusEvent);
+                // 다른 topic은 router·coding wiring의 applier가 따로 본다.
+                (actions) => {
+                  for (const action of actions) {
+                    if (
+                      action.topic === APP_RESTART_HALTED_TOPIC ||
+                      action.topic === ACTIVATION_CONSENT_TOPIC ||
+                      action.topic === NOTICE_TOPIC
+                    ) {
+                      ctx.peek.bus?.publish(action.data as BusEvent);
+                    }
                   }
-                }
+                },
+                ctx.telemetry.logger,
+              ),
+              {
+                dataRoot: ctx.root.path,
+                logger: ctx.telemetry.logger,
+                writer: () => ctx.writer,
               },
-              ctx.telemetry.logger,
             ),
-            {
-              dataRoot: ctx.root.path,
-              logger: ctx.telemetry.logger,
-              writer: () => ctx.writer,
-            },
+            () => appsControl.nudgeSweep(),
           ),
         memory: [
           ...appOAuth.handlers,
@@ -1312,10 +1316,22 @@ export const appsWiring: WiringFactory = () => {
               // 화면 operation의 큰 응답은 bytes frame과 end로 온다(`supervisor-link.ts`의 stream).
               onFrame: (frame) => appsControl.channel.onFrame(frame),
               // supervisor child가 끝나면 답을 기다리던 질의를 기한(5초·재시작 30초)까지 두지 않고 끝낸다.
-              onEnd: () =>
+              onEnd: () => {
                 appsControl.channel.failPending(
                   "app supervisor가 끝나 요청이 끝나지 못했다",
-                ),
+                );
+                // supervisor가 다시 뜬 뒤 30초 안전망을 기다리지 않고 desired 상태를 곧 맞춘다.
+                if (!closingChildren) {
+                  if (supervisorRestartSweep !== undefined) {
+                    clearTimeout(supervisorRestartSweep);
+                  }
+                  supervisorRestartSweep = setTimeout(() => {
+                    supervisorRestartSweep = undefined;
+                    appsControl.nudgeSweep();
+                  }, 1_000);
+                  supervisorRestartSweep.unref();
+                }
+              },
             },
           )
           .then((started) => {
@@ -1397,6 +1413,10 @@ export const appsWiring: WiringFactory = () => {
     // 앱 supervisor가 앱 자식을 정지하기 전에 질의 통로를 닫는다.
     closeChildren() {
       closingChildren = true;
+      if (supervisorRestartSweep !== undefined) {
+        clearTimeout(supervisorRestartSweep);
+        supervisorRestartSweep = undefined;
+      }
       control?.stop();
     },
     // writer가 닫히기 전에 이 wiring의 ledger 연결을 닫는다.
@@ -1408,6 +1428,37 @@ export const appsWiring: WiringFactory = () => {
     },
   };
 };
+
+// activation·release·앱 실행 상태를 바꿀 수 있는 commit 뒤에만 sweep을 깨운다.
+const SWEEP_TRIGGER_COMMANDS = new Set([
+  "app.create",
+  "app.archive",
+  "app.unarchive",
+  "app.delete",
+  "app.enable_execution",
+  "app.disable_execution",
+  "release.record",
+  "activation.activate_previous",
+  "activation.consent",
+  "activation.complete",
+  "activation.fail",
+]);
+
+function withSweepNudge(
+  writer: import("../../../storage/ledger/mod.ts").Writer,
+  nudge: () => void,
+): import("../../../storage/ledger/mod.ts").Writer {
+  return {
+    ...writer,
+    async command(ctx, envelope) {
+      const done = await writer.command(ctx, envelope);
+      if (done.ok && SWEEP_TRIGGER_COMMANDS.has(envelope.command)) {
+        nudge();
+      }
+      return done;
+    },
+  };
+}
 
 // 그 앱의 지금 ready인 preview process(view의 preview port와 `apps/phone_screens`가 같이 쓴다).
 // preview service는 release를 쥐지 않는다. release는 그 process의 관측이 싣는다.

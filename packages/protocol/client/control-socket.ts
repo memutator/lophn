@@ -24,6 +24,25 @@ export type CoreSocketPathDeps = {
 
 type CoreSocketPathError = { code: "invalid_input"; message: string };
 
+// POSIX에서 도는 core가 실제 control socket 경로를 data root `run/` 아래에 적는 file 이름.
+// 붙는 쪽의 `XDG_RUNTIME_DIR`가 core와 달라도 이 file을 먼저 읽어 같은 socket에 붙는다.
+export const CONTROL_SOCKET_FILE = "control.socket";
+
+export function parseControlSocketFile(
+  raw: string,
+  platform: OsPlatform,
+): string | undefined {
+  if (platform === "win32") return undefined;
+  const path = raw.trim();
+  if (path.length === 0 || !path.startsWith("/") || /[\0\r\n]/.test(path)) {
+    return undefined;
+  }
+  if (new TextEncoder().encode(path).length > ipcPathLimit(platform)) {
+    return undefined;
+  }
+  return path;
+}
+
 export function coreSocketPath(
   deps: CoreSocketPathDeps,
 ): Result<string, CoreSocketPathError> {

@@ -36,6 +36,7 @@ export function createMcpToolRequests(options: {
   newId(): string;
   waitMs?: number;
   deadline?: AuthDeadline;
+  onEnqueue?(): void;
 }): { handlers: ReadonlyMap<string, Handler> } {
   const waitMs = options.waitMs ?? MCP_TOOLS_WAIT_MS;
   const entries = new Map<string, Entry>();
@@ -74,6 +75,7 @@ export function createMcpToolRequests(options: {
           resolve(ok({ servers }));
         },
       });
+      options.onEnqueue?.();
       void deadline(waitMs, stop.signal).then((how) => {
         if (how !== "elapsed") return;
         if (entries.delete(id)) {

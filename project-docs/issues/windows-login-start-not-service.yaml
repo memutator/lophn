@@ -1,7 +1,7 @@
 id: windows-login-start-not-service
 title: "Windows 로그인 시작은 core 입구가 아니라 Electron `--core`를 거쳐 service 규칙이 걸리지 않는다"
 kind: bug
-status: open
+status: fixed
 topic: platform
 modules: [packages/core/always-on, packages/core/main, packages/shell/main]
 now: |
@@ -10,3 +10,6 @@ impact: |
   지금은 `Run` 값이 다시 띄우지 않아 exit code가 무엇이든 결과가 같다. 다만 Windows에서 로그인 시작이 실패하면 사람은 Settings가 "Starts when you log in"인데 core가 없는 것만 본다. 실패 이유가 log에 남지 않는다. 그리고 세 OS의 service 규칙이 Windows만 달라, 뒤에 Windows에 다시 띄우기를 더할 때 이 차이를 다시 찾아야 한다.
 fix: |
   (1) 그대로 두고 문서의 한계로 남긴다(없음). (2) `ensureCoreOnly`가 실패를 shell log file에 남긴다(작음). (3) `Run` 값이 core 입구를 바로 띄우는 길(env를 넘길 수 없어 console 창 없이 Node를 띄울 wrapper가 필요하다, 큼). 추천: (2). Windows 다시 띄우기를 열 때 (3)을 다시 본다.
+closed: |
+  추천안 (2)를 적용했다. `packages/shell/main/desktop/main.ts`의 `ensureCoreOnly`가 모든 실패 경로(판 읽기 실패, control 경로 실패, ensure 실패)를 stderr와 함께 `<dataRoot>/logs/shell-core.jsonl`에 남겨 Windows 로그인 시작 실패 원인을 진단할 수 있게 했다. Windows 전용 service/재기동 wrapper((3))는 Windows 자동 재기동 작업을 열 때 따로 다룬다.
+guard: 없음

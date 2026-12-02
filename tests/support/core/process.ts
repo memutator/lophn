@@ -14,6 +14,7 @@ import {
   controlIdentify,
   controlStop,
 } from "../../../packages/protocol/client/mod.ts";
+import { writeDevCli } from "./dev-cli.ts";
 
 const STARTUP_TIMEOUT_MS = 30_000;
 const GONE_TIMEOUT_MS = 15_000;
@@ -195,6 +196,8 @@ export async function spawnCore(
   for (const name of FIXED_ENV) {
     if (name in env) throw new Error(`core env ${name}는 덮을 수 없다`);
   }
+  // checkout에 `npm run dev`를 돌린 적이 없어도 e2e core가 늘 같은 dev launcher 경로를 쓰게 보장한다.
+  await writeDevCli(repo);
   // core 자신이 lophn의 `.ts` entry라 지금 test를 도는 Electron Node로 띄운다.
   const child = spawn(
     ELECTRON,

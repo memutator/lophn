@@ -135,6 +135,8 @@ export function createTerminals(deps: {
     path: string;
     branch: string | null;
   }>;
+  // core의 data root. 터미널 env의 `LOPHN_HOME`으로 넣어 개발·`--home` core의 터미널에서 친 `lophn`이 자기 root로 가게 한다.
+  dataRoot?: string;
   platform: NodeJS.Platform;
   // 사람이 Settings › Coding agents에 저장한 실행 명령어(flag 포함). resume 시 기본 명령어 대신 쓴다.
   codingCommand?(harness: string): string | undefined;
@@ -378,6 +380,8 @@ export function createTerminals(deps: {
         }
       }
       const env: Record<string, string> = {
+        // core가 연 터미널에서 친 `lophn`이 자기 data root로 가게 한다(개발·`--home` core가 사람의 `~/.lophn`에 닿지 않는다).
+        ...(deps.dataRoot === undefined ? {} : { LOPHN_HOME: deps.dataRoot }),
         // 사람 token의 `lophn tab open --url`이 이 project에 탭을 놓게 한다. Home은 env가 없을 때의 기본이라 넣지 않는다.
         ...(input.project === HOME_TERMINAL_PROJECT
           ? {}

@@ -104,7 +104,11 @@ export async function startCommitMessagePump(options: {
   resolveModel: ResolveModel;
   redact: RedactText;
   signal: AbortSignal;
+  idleMs?: number;
+  wait?: (ms: number, signal: AbortSignal) => Promise<void>;
 }): Promise<void> {
+  const idleMs = options.idleMs ?? PUMP_IDLE_MS;
+  const wait = options.wait ?? abortableWait;
   while (!options.signal.aborted) {
     let worked = false;
     try {
@@ -135,6 +139,6 @@ export async function startCommitMessagePump(options: {
     } catch {
       // 메시지 생성 실패는 사람의 호출이 시간 넘김으로 끝난다.
     }
-    if (!worked) await abortableWait(PUMP_IDLE_MS, options.signal);
+    if (!worked) await wait(idleMs, options.signal);
   }
 }

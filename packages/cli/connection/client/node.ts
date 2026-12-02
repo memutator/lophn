@@ -2,7 +2,7 @@
 // core가 없으면 detached로 띄워 stdout 첫 JSON 줄(`ready`/`start_failed`)까지만 읽는다.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,9 +14,11 @@ import {
   type Result,
 } from "../../../base/mod.ts";
 import {
+  CONTROL_SOCKET_FILE,
   type ControlDial,
   coreSocketPath,
   type DetachedStart,
+  parseControlSocketFile,
   type SpawnDetached,
 } from "../../../protocol/client/mod.ts";
 import { LAUNCH_SHELL_ENV } from "../../../protocol/lophn-agent/host-queue.ts";
@@ -56,6 +58,21 @@ export function controlDial(socketPath: string): ControlDial {
   };
 }
 
+function recordedControlSocket(
+  dataRoot: string,
+  platform: OsPlatform,
+): string | undefined {
+  if (platform === "win32") return undefined;
+  try {
+    return parseControlSocketFile(
+      readFileSync(join(dataRoot, "run", CONTROL_SOCKET_FILE), "utf8"),
+      platform,
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 /** data root에서 core socket 자리를 구해 붙이는 dial. 경로를 못 구하면 모든 요청이 그 오류로 끝난다. */
 export function cliDial(options: {
   dataRoot: string;
@@ -72,7 +89,20 @@ export function cliDial(options: {
     hash: (text) => createHash("sha256").update(text).digest("hex"),
   });
   if (!socket.ok) return err(socket.error);
-  return ok(controlDial(socket.value));
+  const fallback = socket.value;
+  return ok(async (request, timeoutMs) => {
+    // POSIX는 도는 core가 data root에 적은 실제 socket 경로를 먼저 본다(XDG_RUNTIME_DIR가 달라도 붙는다).
+    const recorded = recordedControlSocket(options.dataRoot, options.platform);
+    if (recorded === undefined || recorded === fallback) {
+      return await controlDial(fallback)(request, timeoutMs);
+    }
+    const deadline = Date.now() + timeoutMs;
+    const first = await controlDial(recorded)(request, timeoutMs);
+    if (first.ok || first.error.code !== "unavailable") return first;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return first;
+    return await controlDial(fallback)(request, remaining);
+  });
 }
 
 /**

@@ -1,0 +1,39 @@
+id: platform-perf-and-reliability
+version: 0.23.290
+platform_note: none
+title: 터미널 LOPHN_HOME 주입, control socket 경로 기록, core 유휴 CPU 절감, coding CLI watchdog, Windows 로그인 실패 log, plugin 기록 경쟁과 e2e 안정화를 고친다
+modules:
+  - packages/protocol
+  - packages/cli
+  - packages/core/apps
+  - packages/core/diagnostics
+  - packages/core/lophn-agent
+  - packages/core/main
+  - packages/core/plugins
+  - packages/core/projects
+  - packages/core/server
+  - packages/core/supervision
+  - packages/core/terminals
+  - packages/shell/main
+  - tools
+change: |
+  - **개발·`--home` 터미널 `LOPHN_HOME` 주입(`dev-terminal-cli-reaches-real-root`)**: `terminalsWiring`이 `dataRoot`를 `createTerminals`에 넘기고, `open()`이 터미널 env에 `LOPHN_HOME`을 넣어 터미널에서 친 `lophn`이 사람의 `~/.lophn`이 아니라 그 core의 data root로 가게 한다.
+  - **plugin 기록 read-after-write 경쟁 수정(`plugin-attachment-timeout-test-flaky`)**: `packages/core/plugins/records.ts`의 `createStore.lines()`가 `await tail`을, `createPluginFailures.read()`가 `pluginsWithFiles()` 앞에서 `await store.drain()`을 기다리게 해 비동기 append 직후 읽기가 기록을 놓치지 않게 한다.
+  - **POSIX control socket 경로 기록 및 조회(`core-socket-follows-caller-env`)**: POSIX에서 `createCoreControl`이 listen 직후 실제 socket 경로를 `<dataRoot>/run/control.socket`에 원자적으로 쓰고 종료 시 지운다. `cliDial`과 `openShellCoreControl`은 매 dial마다 이 file을 먼저 읽어 `XDG_RUNTIME_DIR`가 다른 shell에서도 도는 core에 붙는다(Windows는 기존 pipe 규칙 유지).
+  - **core 유휴 CPU·reader 경합 절감(`core-idle-cpu-on-vps`)**:
+    - `apps/control.ts`·`wiring/apps.ts`: 1초 `activations/sweep` polling을 기동 직후 1회 + 관련 commit(`app.*`, `release.record`, `activation.*`)·supervisor 재기동 깨우기 + 30초 안전망 timer로 바꿨다.
+    - `protocol/supervision`·`main/agent-runtime`: 감독 pipe에 `runtime_wake`를 추가해 turn·compact·rewind_summary·issuer·mcp_tools·workflow_title·commit_message pump가 일이 생기면 즉시 깨어나고 유휴 때는 15~30초 안전망 간격으로만 쉬게 했다(`compactor.next()`/`nextRange()`도 분리).
+    - `diagnostics/files.ts`: 매 쓰기마다 돌던 `realpath` + 6 `lstat`을 5초 간격과 회전 직전으로 줄이고, 매 쓰기의 `open(O_NOFOLLOW)` + `fstat(isFile·nlink·size)` 경계는 그대로 유지한다.
+    - `server/identity/registry.ts`: `authenticate()`를 동기 `node:crypto` SHA-256 + 활성 digest Map 조회 + 32바이트 상수 시간 비교로 바꿨다.
+  - **coding agent CLI crash watchdog(`extension-cli-outlives-core-crash`)**: `packages/core/supervision/responsiveness/cli-processes.ts`가 CLI 앞에 작은 inline Node watchdog을 끼워 띄운다. stdin/stdout/stderr은 CLI가 그대로 물려받고, core가 crash·SIGKILL로 죽으면 IPC `disconnect`로 POSIX는 process group(`-pid`)을, Windows는 `taskkill /PID <cli> /T /F`로 CLI 트리를 즉시 끝낸다.
+  - **Windows 로그인 시작 실패 log(`windows-login-start-not-service`)**: `packages/shell/main/desktop/main.ts`의 `ensureCoreOnly`가 모든 실패를 stderr와 함께 `<dataRoot>/logs/shell-core.jsonl`에 기록한다.
+  - **e2e 안정화(`e2e-app-restart-reader-unavailable-under-load`, `e2e-cli-path-depends-on-checkout`)**: `tests/support/core/human.ts`의 `until()`이 `CallError("unavailable")`을 기한까지 재시도하고, `writeDevCli`를 `tests/support/core/dev-cli.ts`로 빼 `spawnCore`가 checkout 상태와 무관하게 dev CLI launcher를 보장한다.
+why: |
+  플랫폼 신뢰성과 성능 이슈 8건(개발 터미널의 실제 data root 오염, `XDG_RUNTIME_DIR` 불일치 연결 실패, VPS 유휴 CPU·reader 경합, core crash 뒤 coding CLI 잔존, Windows 로그인 실패 무로그, plugin 기록 test 흔들림, e2e 환경 의존·과부하 실패)을 함께 해결하기 위해서다.
+decisions:
+  - text: "coding CLI 수명 보호는 PID 파일 재기동 청소 대신 inline Node IPC watchdog + direct stdio inherit 방식으로 구현한다. 버린 길: 별도 entry 파일(번들·패키징 경로가 늘어남), PID 파일 재기동 청소(core가 다시 뜰 때까지 CLI가 계속 돌고 PID 재사용 위험이 남음)."
+    by: agent
+  - text: "Windows 로그인 시작은 추천안 (2)(`ensureCoreOnly` 실패를 `<dataRoot>/logs/shell-core.jsonl`에 기록)까지만 적용하고, 별도 Windows service/재기동 wrapper((3))는 Windows 자동 재기동 작업을 열 때 다룬다."
+    by: agent
+  - text: "`CredentialRegistry.authenticate()`는 원문 token 대신 동기 SHA-256 hex를 Map key로 색인하고 조회 뒤 32바이트 상수 시간 비교를 유지한다. 원문 token 비교나 timing side channel 없이 요청당 WebCrypto async와 전체 선형 스캔을 제거한다."
+    by: agent

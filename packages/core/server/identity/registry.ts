@@ -5,7 +5,6 @@ import {
   ok,
   type RandomSource,
   type Result,
-  sha256Hex,
 } from "../../../base/mod.ts";
 import { createHash } from "node:crypto";
 import {
@@ -55,6 +54,7 @@ type CredentialRegistryOptions = {
 
 type CredentialRecord = {
   digest: Uint8Array;
+  digestHex: string;
   epoch: string;
   context: AuthenticatedContext;
   state: "active" | "revoked" | "ended";
@@ -83,13 +83,10 @@ function actorKind(actor: string): string | undefined {
   return parseActor(actor)?.kind;
 }
 
-function digestBytes(hex: string): Uint8Array {
-  return Uint8Array.from(hex.match(/../g)!, (pair) => parseInt(pair, 16));
-}
-
-// 발급은 동기 API라 동기 hash를 쓴다.
-function digestOf(token: string): Uint8Array {
-  return new Uint8Array(createHash("sha256").update(token).digest());
+// 발급과 인증 모두 동기 node:crypto sha256을 쓴다(요청마다 WebCrypto async + hex 파싱을 피한다).
+function digestOf(token: string): { bytes: Uint8Array; hex: string } {
+  const buf = createHash("sha256").update(token).digest();
+  return { bytes: new Uint8Array(buf), hex: buf.toString("hex") };
 }
 
 function constantTimeDigestEqual(left: Uint8Array, right: Uint8Array): boolean {
@@ -110,6 +107,8 @@ function randomValue(random: RandomSource): string {
 
 export class CredentialRegistry {
   #records = new Map<string, CredentialRecord>();
+  // 활성 credential의 SHA-256 hex index다. 원문 token이 아닌 해시로 찾고 찾은 뒤 32바이트 상수 시간 비교를 거친다.
+  #byDigest = new Map<string, CredentialRecord>();
   #options: CredentialRegistryOptions;
 
   constructor(options: CredentialRegistryOptions) {
@@ -246,9 +245,7 @@ export class CredentialRegistry {
       if (
         token === credential_ref ||
         this.#records.has(credential_ref) ||
-        [...this.#records.values()].some((record) =>
-          constantTimeDigestEqual(record.digest, digest),
-        )
+        this.#byDigest.has(digest.hex)
       ) {
         return err({
           code: "unavailable",
@@ -256,12 +253,15 @@ export class CredentialRegistry {
         });
       }
       context.credential_ref = credential_ref;
-      this.#records.set(credential_ref, {
-        digest,
+      const record: CredentialRecord = {
+        digest: digest.bytes,
+        digestHex: digest.hex,
         context,
         epoch: this.#options.epoch,
         state: "active",
-      });
+      };
+      this.#records.set(credential_ref, record);
+      this.#byDigest.set(digest.hex, record);
       return ok({ token, credential_ref });
     } catch {
       return err({
@@ -278,13 +278,11 @@ export class CredentialRegistry {
       if (typeof bearer !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(bearer)) {
         return this.#denied();
       }
-      const digest = digestBytes(await sha256Hex(bearer));
-      let found: CredentialRecord | undefined;
-      // digest를 index key로 쓰지 않아 검증이 항상 32 bytes 비교를 거친다.
-      for (const record of this.#records.values()) {
-        if (constantTimeDigestEqual(record.digest, digest)) found = record;
+      const digest = digestOf(bearer);
+      const found = this.#byDigest.get(digest.hex);
+      if (found && constantTimeDigestEqual(found.digest, digest.bytes)) {
+        return this.#context(found);
       }
-      if (found) return this.#context(found);
       return this.#denied();
     } catch {
       return this.#denied();
@@ -329,6 +327,7 @@ export class CredentialRegistry {
         (kind === undefined || actorKind(record.context.actor) === kind)
       ) {
         record.state = "ended";
+        this.#byDigest.delete(record.digestHex);
         ended++;
       }
     }
@@ -338,7 +337,10 @@ export class CredentialRegistry {
   #finish(credentialRef: string, state: "revoked" | "ended"): Result<void> {
     const record = this.#records.get(credentialRef);
     if (!record) return unauthorized();
-    if (record.state === "active") record.state = state;
+    if (record.state === "active") {
+      record.state = state;
+      this.#byDigest.delete(record.digestHex);
+    }
     return ok(undefined);
   }
 

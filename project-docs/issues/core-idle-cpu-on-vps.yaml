@@ -1,7 +1,7 @@
 id: core-idle-cpu-on-vps
 title: 느린 VPS에서 core가 할 일이 없을 때도 main thread CPU의 절반 넘게 쓰고 reader를 매초 차지한다(polling, 매초 앱 release sweep, folder 동기)
 kind: defect
-status: open
+status: fixed
 topic: platform
 modules: [packages/core/apps, packages/core/main, packages/core/server, packages/core/diagnostics, packages/core/folder]
 now: |
@@ -17,3 +17,10 @@ fix: |
   - 작음: vmi의 `diagnostics.trace`를 끈다(사람의 설정이라 사람이 정한다). compact 요청 polling을 간격을 늘리거나 요청이 있을 때만 하게 한다.
   - 중간(추천): 앱 release sweep을 release·consent·앱 상태를 바꾸는 command의 commit 뒤 event가 깨우게 하고, timer는 30초 안전망으로 둔다. take polling은 core가 감독 pipe로 "일 생겼다"를 미는 통로로 바꾼다(core와 agent-runtime 사이 protocol 설계).
   - folder 동기는 export가 도는 횟수와 이유를 trace로 세어 본 뒤 정한다.
+closed: |
+  네 가지 유휴 CPU·reader 경합 원인을 고쳤다:
+  1. `apps/control.ts`·`wiring/apps.ts`: 1초 `activations/sweep` polling을 기동 직후 1회 + 관련 ledger commit(`app.*`, `release.record`, `activation.*`)·supervisor 재기동 이벤트 깨우기 + 30초 안전망 timer로 바꿨다.
+  2. `protocol/supervision`·`main/agent-runtime`: 감독 pipe에 `runtime_wake` 알림을 더해 turn·compact·rewind_summary·issuer·mcp_tools·workflow_title·commit_message pump가 일이 생기면 즉시 깨어나고 유휴 때는 15~30초 안전망 간격으로만 쉬게 했다(`compactor.next()`/`nextRange()`도 분리).
+  3. `diagnostics/files.ts`: 매 `write()`마다 돌던 `realpath` + 6 `lstat`을 5초 간격과 회전 직전으로 줄이고, 매 쓰기에는 `open(O_NOFOLLOW)` + `fstat(isFile·nlink·size)` 경계를 유지한다.
+  4. `server/identity/registry.ts`: `authenticate()`가 동기 `node:crypto` SHA-256 + 활성 digest Map 조회 + 32바이트 상수 시간 비교로 O(1)에 동작한다.
+guard: packages/core/server/identity/registry_test.ts, packages/core/main/agent-runtime/issuer-pump_test.ts

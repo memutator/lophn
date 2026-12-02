@@ -1,6 +1,8 @@
 // 조립만 한다. 창·single instance·scheme 규칙은 각 모듈에 있고, 영역마다 `wiring/`의
 // 한 file이 자기 값을 등록한다. 순서는 core 연결 → browser 탭 → artifact 탭 → 앱 view → 나머지, 창 열기는 맨 끝이다.
 // core만 띄우는 intent(`--core`)는 이 조립 전에 ensure만 하고 끝난다. page host(`--page-host`)도 이 조립을 거치지 않는다(page-host/main.ts).
+import { appendFile, mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { app } from "electron";
 import { startPageHost } from "../page-host/main.ts";
 import { loginPathOf } from "./core/login-path.ts";
@@ -42,19 +44,42 @@ else startDesktop();
 
 // core만 ensure하고 끝난다. shell 자원은 하나도 만들지 않는다.
 async function ensureCoreOnly(): Promise<void> {
+  const dataRoot = resolveDataRoot();
+  const reportFailure = async (message: string): Promise<void> => {
+    console.error(message);
+    // Windows 로그인 시작(HKCU Run)은 stderr를 버려 실패 원인이 보이지 않는다. data root 아래 log file에도 남긴다.
+    try {
+      const logsDir = join(dataRoot, "logs");
+      await mkdir(logsDir, { recursive: true, mode: 0o700 });
+      await appendFile(
+        join(logsDir, "shell-core.jsonl"),
+        `${JSON.stringify({
+          at: new Date().toISOString(),
+          level: "error",
+          component: "shell/core-launch",
+          message,
+        })}\n`,
+        { mode: 0o600 },
+      );
+    } catch {
+      // data root가 없거나 쓰지 못해도 stderr 출력과 exit 1은 그대로 진행한다.
+    }
+  };
   const repoRoot = core.coreRoot();
   const productVersion = productVersionOf(repoRoot);
   if (productVersion === undefined) {
-    console.error("[lophn] package.json 판을 읽지 못해 core를 띄우지 않는다");
+    await reportFailure(
+      "[lophn] package.json 판을 읽지 못해 core를 띄우지 않는다",
+    );
     app.exit(1);
     return;
   }
   const control = openShellCoreControl({
-    launch: { repoRoot, dataRoot: resolveDataRoot() },
+    launch: { repoRoot, dataRoot },
     productVersion,
   });
   if (!control.ok) {
-    console.error(
+    await reportFailure(
       `[lophn] core control 자리를 잡지 못했다: ${control.error.message}`,
     );
     app.exit(1);
@@ -67,7 +92,9 @@ async function ensureCoreOnly(): Promise<void> {
       error: { message: error.message },
     }));
   if (!ensured.ok) {
-    console.error(`[lophn] core를 띄우지 못했다: ${ensured.error.message}`);
+    await reportFailure(
+      `[lophn] core를 띄우지 못했다: ${ensured.error.message}`,
+    );
   }
   app.exit(ensured.ok ? 0 : 1);
 }

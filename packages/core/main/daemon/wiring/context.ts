@@ -29,6 +29,7 @@ import type { BlobFieldDefinition } from "../../../../protocol/storage/mod.ts";
 import type {
   ChildMessage,
   Diagnostic,
+  RuntimeWakeKind,
 } from "../../../../protocol/supervision/mod.ts";
 import type { SessionActivities } from "../../../agent-sessions/activity.ts";
 import type { AlwaysOn } from "../../../always-on/mod.ts";
@@ -325,6 +326,8 @@ type Late = {
   annotationDelivery: AnnotationDelivery;
   // lophn-agent runtime이 낸다. 메모리 queue 하나를 Router와 turn source가 나눠 쓴다.
   queue: Queue;
+  // lophn-agent runtime이 낸다. 대기 pump에 새 일이 생겼음을 감독 pipe로 알린다.
+  wakeAgentRuntime: (kind: RuntimeWakeKind) => void;
   // host-queue wiring이 낸다. core가 shell에 시킬 일(탭 열기·닫기·보이기, browser 호출)의 메모리 queue다.
   hostQueue: HostQueue;
   // host-queue wiring이 낸다. shell main과의 `/host-link` 연결이다. 다른 wiring이 붙었는지 보고 닫힘을 듣는다.
@@ -519,6 +522,7 @@ const LATE_KEYS: Record<keyof Late, true> = {
   appRewind: true,
   annotationDelivery: true,
   queue: true,
+  wakeAgentRuntime: true,
   hostQueue: true,
   hostLink: true,
   terminalAgents: true,

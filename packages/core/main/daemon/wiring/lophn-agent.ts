@@ -189,6 +189,7 @@ export const lophnAgentProviderLoginWiring: WiringFactory = () => {
       const ids = createIdSource({ clock: ctx.clock, random: ctx.random });
       const requests = createIssuerRequests({
         newId: () => ids.newId("irq"),
+        onEnqueue: () => ctx.peek.wakeAgentRuntime?.("issuer"),
       });
       ctx.provide("issuerRequests", requests);
       const readProviders = async (

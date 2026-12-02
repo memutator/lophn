@@ -1,7 +1,7 @@
 id: plugin-attachment-timeout-test-flaky
 title: plugin 첨부 풀기 test가 기계에 부하가 걸리면 가끔 떨어진다
 kind: bug
-status: open
+status: fixed
 topic: code-health
 modules: [packages/core/plugins]
 now: |
@@ -12,3 +12,6 @@ impact: |
   관계없는 변경의 check와 land가 이 test로 멈춰 다시 돌려야 한다. 진짜 회귀를 흔들림으로 넘겨 버릴 위험이 생긴다.
 fix: |
   (작음, 추천) test가 기한 넘김을 실제 시각으로 기다리는지 보고, 주입한 clock이나 넉넉한 기한으로 바꿔 부하와 상관없게 한다.
+closed: |
+  원인은 실제 timer가 아니라 read-after-write 경쟁이었다. `backends.ts`가 `void deps.failures.record(...)`로 비동기 append를 큐에 넣는 동안 `packages/core/plugins/records.ts`의 `createStore.lines()`와 `createPluginFailures.read()`가 `tail` 쓰기 큐를 기다리지 않고 file을 읽었다. `lines()`가 `await tail`을, `read()`가 `pluginsWithFiles()` 앞에서 `await store.drain()`을 기다리게 고쳤다.
+guard: packages/core/plugins/attachments_test.ts

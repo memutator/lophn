@@ -107,6 +107,7 @@ export function createRewindSummaries(options: {
   newId(): string;
   now(): number;
   ttlMs?: number;
+  onEnqueue?(): void;
 }): { handlers: ReadonlyMap<string, MemoryHandler> } {
   const ttl = options.ttlMs ?? REWIND_SUMMARY_TTL_MS;
   const entries = new Map<string, Entry>();
@@ -146,6 +147,7 @@ export function createRewindSummaries(options: {
     while (entries.size > KEPT) {
       entries.delete(entries.keys().next().value as string);
     }
+    options.onEnqueue?.();
     return ok({ request: entry.id });
   };
 

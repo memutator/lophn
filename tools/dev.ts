@@ -27,18 +27,14 @@ import {
   mkdir,
   readdir,
   readFile,
-  rename,
   rm,
   stat,
   writeFile,
 } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { normalize } from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { devCliLauncher } from "../packages/base/install/linux-install.ts";
-import { winDevCliLauncher } from "../packages/base/install/win-install.ts";
 import { errorCode } from "../packages/base/mod.ts";
 import { cliDial } from "../packages/cli/connection/client/node.ts";
 import { type ServeHandle, serve } from "../packages/core/server/serve.ts";
@@ -48,8 +44,8 @@ import {
   controlIdentify,
   controlStop,
 } from "../packages/protocol/client/mod.ts";
-import { hookStdoutRows } from "../packages/protocol/coding-agent/mod.ts";
 import { providerList } from "../packages/protocol/lophn-agent/mod.ts";
+import { writeDevCli } from "../tests/support/core/dev-cli.ts";
 import { connectFakeProvider } from "../tests/support/core/human.ts";
 import { bootCore } from "../tests/support/core/mod.ts";
 import { processesOf } from "../tests/support/core/process.ts";
@@ -293,46 +289,6 @@ function planCore(
       [LOPHN_HOME]: options.dataRoot,
     },
   };
-}
-
-/**
- * 개발 실행의 `lophn` launcher를 쓰고 경로를 돌려준다. 전역 hook 설정(~/.claude/settings.json 등)에 이
- * 경로가 command로 남으므로 .dev-data(schema가 바뀌면 지운다)가 아니라 저장소의 .cache/에 둔다.
- * 실행마다 다시 쓰고 rename으로 바꿔, 돌고 있는 hook이 반쯤 쓴 file을 읽지 않는다.
- */
-async function writeDevCli(root: string): Promise<string> {
-  // 설치본과 같이 shell main이 도는 Electron binary를 Node로 쓴다.
-  const electron = createRequire(import.meta.url)("electron") as string;
-  const dir = `${root}/.cache/dev-cli`;
-  const path = `${dir}/lophn`;
-  const rows = hookStdoutRows();
-  await mkdir(dir, { recursive: true });
-  await writeFile(
-    `${path}.tmp`,
-    devCliLauncher(
-      {
-        electron:
-          process.platform === "win32"
-            ? electron.replaceAll("\\", "/")
-            : electron,
-        platform:
-          process.platform === "win32" ? root.replaceAll("\\", "/") : root,
-      },
-      rows,
-    ),
-    { mode: 0o755 },
-  );
-  await rename(`${path}.tmp`, path);
-  // Windows의 cmd·PowerShell 터미널과 harness 감지(execFile)는 sh launcher를 못 돌린다. 같은 폴더에 .cmd를 같이 두고
-  // Windows의 core는 그것을 찾아 쓴다(lophnCliPath). Git Bash 터미널은 확장자 없는 sh launcher를 쓴다.
-  if (process.platform !== "win32") return path;
-  const cmd = `${path}.cmd`;
-  await writeFile(
-    `${cmd}.tmp`,
-    winDevCliLauncher({ electron, platform: normalize(root) }, rows),
-  );
-  await rename(`${cmd}.tmp`, cmd);
-  return cmd;
 }
 
 /** shell main bundle build 계획. */

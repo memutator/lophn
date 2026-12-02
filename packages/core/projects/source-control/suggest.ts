@@ -14,6 +14,11 @@ type Pending = {
 
 export class CommitMessageQueue {
   readonly #pending = new Map<string, Pending>();
+  readonly #onEnqueue?: () => void;
+
+  constructor(options?: { onEnqueue?: () => void }) {
+    this.#onEnqueue = options?.onEnqueue;
+  }
 
   /** 요청을 쌓고 답을 기다린다. 같은 id가 이미 있으면 conflict다. */
   ask(request: CommitMessageRequest): Promise<Result<string>> {
@@ -44,6 +49,7 @@ export class CommitMessageQueue {
         settle: resolve,
         timer,
       });
+      this.#onEnqueue?.();
     });
   }
 

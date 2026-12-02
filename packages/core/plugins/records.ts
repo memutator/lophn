@@ -109,7 +109,11 @@ function createStore(deps: Pick<RecordDeps, "fs">) {
       tail = next.catch(() => undefined);
       return next;
     },
+    drain(): Promise<void> {
+      return tail.then(() => undefined);
+    },
     async lines<S extends z.ZodType>(path: string, schema: S) {
+      await tail;
       const out: z.output<S>[] = [];
       for (const file of [`${path}.1`, path]) {
         const text = await deps.fs.readText(file);
@@ -237,6 +241,7 @@ export function createPluginFailures(deps: RecordDeps): PluginFailures {
       return failure;
     },
     async read(query) {
+      await store.drain();
       const ids =
         query.plugin === undefined ? await pluginsWithFiles() : [query.plugin];
       const all: PluginFailure[] = [];

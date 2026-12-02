@@ -61,11 +61,11 @@ lophn은 handle 하나로 부르고 명함을 program이 계산한다. Paseo는 
 - runtime이 자기 것을 쓰는 칸(harness의 skill, tool, memory)은 숨기지 않고 "이 runtime은 자기 것을 쓴다"로 보인다.
 - runtime 목록은 GUI 연결이 있는 harness까지 넓힌다(`a2a-access.md`).
 
-### preset
+### 실행 설정
 
-- preset은 따로 두지 않는다. 지침이 빈 얇은 agent가 preset이다(`codex-high`).
-- 복제를 더한다.
-- 띄울 때 model과 effort를 덮을 수 있다(session 층은 이미 있다).
+- 하나의 사용자 정의 harness profile에 하네스·model·effort 조합을 여러 개 두고 기본값을 고른다.
+- Workflow는 profile handle을 참가자로 두고 instance 시작, step 선언 또는 flow 호출에서 실행 설정을 고른다.
+- 복제는 다른 역할이나 지침을 정의할 때 쓴다.
 
 ### 기계
 
@@ -76,7 +76,7 @@ lophn은 handle 하나로 부르고 명함을 program이 계산한다. Paseo는 
 1. agent 정의는 기계 사이에 무조건 맞추지 않는다. 환경과 지침이 기계마다 다르다. (사람, 2026-11-21)
 2. agent는 부를 수 있는 agent의 목록과 명함을 볼 수 있어야 한다. 어느 상황에서 누구를 부르는지는 지침만 정하고 program은 검사하지 않는다. (사람, 2026-11-21. `a2a-access.md`)
 3. 정의의 그림 칸 이름은 `avatar`다(한 일: browser profile, agent profile과 말이 겹쳐 `profile`에서 바꿨다). (agent)
-4. 정의는 한 장 profile로 간다: 누구, 무엇으로 도나, 무엇을 보나, 어떻게 일하나. preset은 따로 두지 않고 지침이 빈 얇은 agent와 복제로 만든다. (agent: 개념이 하나이고, handle 하나로 부르는 것이 정한 것 2의 "목록, 명함, 부르는 길"과 맞는다. 신원과 preset을 나누면 부를 때 둘을 지정해야 한다)
+4. 정의는 한 장 profile로 간다: 누구, 무엇으로 도나, 무엇을 보나, 어떻게 일하나. 역할마다 handle 하나를 두고 실행 설정을 그 profile 안에서 고른다. (사람, 2026-12-02)
 5. 명함에 "언제 쓰나" 칸을 두지 않는다. (agent: 정한 것 2. 명함에 두면 같은 것이 두 곳에 생긴다)
 6. harness runtime에는 model과 effort를 전달한다. mode(권한 mode, 계획 mode)는 그 harness의 자기 설정에 둔다. (agent: harness마다 이름과 뜻이 다르다)
 7. 기본으로 주는 agent를 늘리지 않는다. (agent: `PRODUCT.md` "미리 범용으로 만들어 두지 않는다")
@@ -99,7 +99,6 @@ lophn은 handle 하나로 부르고 명함을 program이 계산한다. Paseo는 
 
 - agent 정의를 기계 사이에 맞추기.
 - 대화 중에 agent 바꾸기(`AGENT.md` P3).
-- 정체 없는 preset 목록을 따로 두기.
 - 명함에 "언제 쓰나" 칸 두기.
 
 ## 확인하지 않은 것

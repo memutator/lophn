@@ -19,13 +19,15 @@ import type {
   Sql,
   Tx,
 } from "../../../protocol/server/mod.ts";
+import type { ObjectGraphRead } from "../../object-graph/ports.ts";
 import { turnSchemaSteps } from "../run-loop/schema.ts";
 import { createConversationCommands } from "../session/commands.ts";
+import { loadSession } from "../session/model.ts";
+import { SESSION_REOPEN_SCHEMA_STEP } from "../session/reopen-schema.ts";
 import { revertSchemaSteps } from "../session/rewind/mod.ts";
 import { conversationTestSteps } from "../session/test-steps.ts";
-import { SESSION_REOPEN_SCHEMA_STEP } from "../session/reopen-schema.ts";
-import type { ObjectGraphRead } from "../../object-graph/ports.ts";
 import { createSessionDirectory } from "./directory.ts";
+import { startSession } from "./lifecycle.ts";
 import { acceptsInput } from "./model.ts";
 import type { OpenDeps } from "./ports.ts";
 import { UNWIRED_END_DEPS, UNWIRED_WORKSPACE_DEPS } from "./unwired.ts";
@@ -908,6 +910,70 @@ test("a built-in coding agent called into a project opens as a GUI tab member; H
 
 // 느린 VPS에서 session 목록이 형제마다 명함을 만들어(model catalog 수백 KB를 매번 읽고 검사) read 기한을 넘겼고,
 // reader가 격리돼 turn이 끝나지 못했다. 목록은 명함을 만들지 않고 agent 정의는 agent마다 한 번만 읽는다.
+test("a harness choice is pinned when the session opens", () => {
+  const { db, tx } = store();
+  const first = {
+    harness: "claude-code",
+    config: { model: "deep-model", options: { effort: "high" } },
+  };
+  let choice = first;
+  const openDeps: OpenDeps = {
+    ...deps,
+    agents: {
+      ...deps.agents,
+      agent(id) {
+        const profile = deps.agents.agent(id);
+        return profile === null
+          ? null
+          : {
+              ...profile,
+              runtime: "codex",
+              harnessChoices: { deep: choice },
+              defaultHarnessChoice: "deep",
+            };
+      },
+    },
+  };
+  try {
+    const openWith = (harnessChoice?: string) =>
+      startSession(tx, openDeps, {
+        id: tx.newId("ses"),
+        agent: REVIEWER,
+        workspace: null,
+        harnessChoice,
+      });
+    const opened = openWith();
+    assert.ok(opened.ok);
+    choice = {
+      harness: "opencode",
+      config: { model: "new-model", options: { effort: "low" } },
+    };
+    assert.equal(opened.value.harness, "claude-code");
+    assert.deepEqual(loadSession(tx, opened.value.id)?.harness_launch, {
+      key: "deep",
+      ...first,
+    });
+    const later = openWith("deep");
+    assert.ok(later.ok);
+    assert.deepEqual(later.value.harness_launch, { key: "deep", ...choice });
+    const primary = openWith("default");
+    assert.ok(primary.ok);
+    assert.deepEqual(primary.value.harness_launch, {
+      key: "default",
+      harness: "codex",
+    });
+    const missing = openWith("missing");
+    assert.ok(!missing.ok);
+    assert.equal(missing.error.code, "invalid_input");
+    assert.equal(
+      db.prepare("select count(*) from sessions").get()?.["count(*)"],
+      3,
+    );
+  } finally {
+    db.close();
+  }
+});
+
 test("session 목록은 명함을 만들지 않고 agent 정의는 agent마다 한 번만 읽는다", () => {
   const { sql, tx } = store();
   for (let n = 0; n < 5; n += 1) {

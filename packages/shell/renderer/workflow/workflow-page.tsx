@@ -299,6 +299,7 @@ export function WorkflowPage(props: WorkflowPageProps): ReactElement {
               callableAgents={definitions.callableAgents}
               stepModes={state.stepModes}
               participantModes={state.participantModes}
+              participantHarnesses={state.participantHarnesses}
               faceOf={faceOf}
               onStart={state.start}
               onCustomize={

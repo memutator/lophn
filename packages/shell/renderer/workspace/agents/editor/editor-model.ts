@@ -56,6 +56,8 @@ const FIELD_OF: Readonly<Record<string, FieldName>> = {
   body: "instructions",
   model: "model",
   harness_config: "model",
+  harness_choices: "runtime",
+  default_harness_choice: "runtime",
   open: "open",
   skills_off: "skills",
   mcp_off: "mcp",

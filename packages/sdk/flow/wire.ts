@@ -98,6 +98,7 @@ export type AgentRequest = {
   // 새 session이 쓸 provider 계정과 Claude Code·Codex 계정(id·이름·이메일). 없으면 그때의 active다.
   credential?: string;
   harness_account?: string;
+  harness_choice?: string;
   step?: string;
   on?: string;
   signal?: AbortSignal;
@@ -159,6 +160,7 @@ export type WireRequestBody =
       worktree?: WorktreePolicy;
       credential?: string;
       harness_account?: string;
+      harness_choice?: string;
       step?: string;
       on?: string;
       cancel_id?: string;

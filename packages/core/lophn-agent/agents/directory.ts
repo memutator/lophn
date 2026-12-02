@@ -1,13 +1,15 @@
 import type { Result } from "../../../base/mod.ts";
-import type {
-  AgentCard,
-  AgentId,
-  AgentRuntime,
-  HarnessConfig,
-  PermissionMode,
-  SessionOpenMode,
-  SkillDeployment,
-  Workspace,
+import {
+  type AgentCard,
+  type AgentId,
+  type AgentRuntime,
+  type HarnessChoices,
+  type HarnessConfig,
+  harnessLaunchOf,
+  type PermissionMode,
+  type SessionOpenMode,
+  type SkillDeployment,
+  type Workspace,
 } from "../../../protocol/lophn-agent/mod.ts";
 import { cardByHandle } from "./card.ts";
 import {
@@ -42,12 +44,26 @@ export type AgentInfo = {
   skillsOff?: readonly string[];
   /** harness runtime의 model·option 설정. 없거나 비면 CLI 기본이다. */
   harnessConfig?: HarnessConfig;
+  harnessChoices?: HarnessChoices;
+  defaultHarnessChoice?: string;
   /** session을 여는 기본 방식(tab | background). 없으면 내장 규칙을 따른다. */
   open?: SessionOpenMode;
   // 정의의 browser profile id 그대로다(지운 profile일 수 있다). null은 기본 profile이고, 정의 file이 틀려 읽지 못하면
   // undefined다(어느 profile인지 모른다). 사람만 쓰는 칸이다.
   browserProfile: string | null | undefined;
 };
+
+export function launchOfAgent(agent: AgentInfo, key?: string) {
+  return harnessLaunchOf(
+    {
+      runtime: agent.runtime,
+      harness_config: agent.harnessConfig,
+      harness_choices: agent.harnessChoices,
+      default_harness_choice: agent.defaultHarnessChoice,
+    },
+    key,
+  );
+}
 
 export interface AgentDirectory {
   agent(id: AgentId): AgentInfo | null;
@@ -75,6 +91,12 @@ function infoOf(loaded: Loaded): AgentInfo {
     ...(loaded.definition?.harness_config === undefined
       ? {}
       : { harnessConfig: loaded.definition.harness_config }),
+    ...(loaded.definition?.harness_choices === undefined
+      ? {}
+      : { harnessChoices: loaded.definition.harness_choices }),
+    ...(loaded.definition?.default_harness_choice === undefined
+      ? {}
+      : { defaultHarnessChoice: loaded.definition.default_harness_choice }),
     ...(loaded.definition?.open === undefined
       ? {}
       : { open: loaded.definition.open }),

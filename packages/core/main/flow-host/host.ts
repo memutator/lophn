@@ -1,8 +1,8 @@
 import { appendFile, mkdir } from "node:fs/promises";
 import { type Clock, err, ok, type Result } from "../../../base/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
-import { LISTENABLE_LOPHN_EVENTS } from "../../../protocol/events/lophn.ts";
 import type { JsonValue } from "../../../protocol/base/mod.ts";
+import { LISTENABLE_LOPHN_EVENTS } from "../../../protocol/events/lophn.ts";
 import type {
   AgentAddress,
   AgentAtWorkspace,
@@ -634,6 +634,9 @@ export function createFlowHost(deps: FlowHostDeps): FlowHost {
                   ...(request.credential !== undefined
                     ? { credential: request.credential }
                     : {}),
+                  ...(request.harness_choice === undefined
+                    ? {}
+                    : { harness_choice: request.harness_choice }),
                   ...(request.harness_account !== undefined
                     ? { harness_account: request.harness_account }
                     : {}),

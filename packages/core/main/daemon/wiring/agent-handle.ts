@@ -2,6 +2,7 @@ import { agentAvatarStep } from "../../../lophn-agent/agents/avatar-step.ts";
 import { agentDropAppsPermissionsStep } from "../../../lophn-agent/agents/drop-apps-permissions-step.ts";
 import { agentDropRemoteAppsStep } from "../../../lophn-agent/agents/drop-remote-apps-step.ts";
 import { agentHandleStep } from "../../../lophn-agent/agents/handle-step.ts";
+import { agentHarnessLaunchStep } from "../../../lophn-agent/agents/harness-launch-step.ts";
 import { agentPermissionModeStep } from "../../../lophn-agent/agents/mod.ts";
 import { agentRuntimeCustomStep } from "../../../lophn-agent/agents/runtime-custom-step.ts";
 import { agentToolsNoCommandsStep } from "../../../lophn-agent/agents/tools-no-commands-step.ts";
@@ -21,5 +22,6 @@ export const agentHandleWiring: WiringFactory = () => ({
     agentToolsNoVisualStep,
     agentAvatarStep,
     agentPermissionModeStep,
+    agentHarnessLaunchStep,
   ],
 });

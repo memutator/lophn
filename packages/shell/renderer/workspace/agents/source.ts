@@ -16,7 +16,9 @@ import type {
   AgentCounts,
   AgentRuntime,
   AgentWorkspace,
+  HarnessChoices,
   HarnessConfig,
+  HarnessLaunch,
   McpOff,
   Modality,
   SessionOpenMode,
@@ -65,6 +67,8 @@ export interface AgentListRow {
   readonly name: string;
   readonly avatar: AgentAvatar;
   readonly runtime?: AgentRuntime;
+  readonly harness_launches?: readonly HarnessLaunch[];
+  readonly default_harness_choice?: string;
   readonly description?: string;
   readonly model: {
     readonly provider: string;
@@ -148,6 +152,8 @@ export interface AgentDraft {
   readonly model?: ModelChoice;
   /** harness runtime이 CLI를 띄울 때 쓰는 model과 축 값(effort 등). */
   readonly harness_config?: HarnessConfig;
+  readonly harness_choices?: HarnessChoices;
+  readonly default_harness_choice?: string;
   /** session을 여는 기본 방식(tab | background). 없으면 내장 기본을 따른다. */
   readonly open?: SessionOpenMode;
   readonly skills_off?: readonly string[];

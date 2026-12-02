@@ -305,6 +305,7 @@ export const workflow = {
   "workflow.label.step-permission-mode-of": "Permission mode for {step}",
   "workflow.note.step-permission-mode":
     "Permission mode for this step's lophn agent. Defaults are saved in your settings, not in workflow.yaml.",
+  "workflow.label.participant-runtime": "Runtime for {participant}",
   "workflow.note.flow-permission-mode":
     "Permission mode for this lophn agent. Defaults are saved in your settings, not in workflow.yaml.",
   "workflow.error.open-editor-failed":

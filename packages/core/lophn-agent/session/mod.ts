@@ -1,4 +1,8 @@
 export {
+  AGENT_SESSION_SCHEMA_STEP_ID,
+  agentSessionSchemaSteps,
+} from "./agent-session-schema.ts";
+export {
   bodyContentOf,
   type MessageBodyEnvironment,
   messageBodyRead,
@@ -6,12 +10,7 @@ export {
 } from "./body-read.ts";
 export { createConversationCommands } from "./commands.ts";
 export { isFinishedSummaryCall } from "./compact.ts";
-export {
-  AGENT_SESSION_SCHEMA_STEP_ID,
-  agentSessionSchemaSteps,
-} from "./agent-session-schema.ts";
 export { guiMemberSchemaSteps } from "./gui-member-schema.ts";
-export { openHarnessSchemaSteps } from "./open-harness-schema.ts";
 export {
   createHarnessCommands,
   createHarnessInputTransport,
@@ -26,9 +25,11 @@ export {
   conversationSchemaSteps,
   loadMessage,
   messageBodyFields,
+  readHarnessLaunch,
   type SessionRow,
   takeSteering,
 } from "./model.ts";
+export { openHarnessSchemaSteps } from "./open-harness-schema.ts";
 export {
   SESSION_PERMISSION_MODE_SCHEMA_STEP_ID,
   sessionPermissionModeSchemaSteps,

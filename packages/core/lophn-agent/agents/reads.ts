@@ -1,14 +1,14 @@
 import { err, ok, type Result } from "../../../base/mod.ts";
 import {
   type AgentRow,
-  type AgentValueLayer,
   agentCard,
   agentCards,
   agentList,
   agentRead,
+  harnessLaunchesOf,
+  harnessLaunchOf,
   isLophn,
   LOPHN_AGENT_NAME,
-  type ModelChoice,
   type Workspace,
 } from "../../../protocol/lophn-agent/mod.ts";
 import type {
@@ -106,13 +106,20 @@ function rowOf(
   const workspace = workspaceOfAgent(loaded);
   const model = effectiveModel(context, loaded, workspace);
   const definition = loaded.definition;
+  const launch = definition === null ? undefined : harnessLaunchOf(definition);
   return {
     agent: loaded.agent,
     handle: handleOf(loaded),
     name: nameOf(loaded),
     workspace,
     avatar: avatarOf(loaded),
-    runtime: definition?.runtime ?? "lophn",
+    runtime: launch?.harness ?? definition?.runtime ?? "lophn",
+    ...(definition?.harness_choices === undefined
+      ? {}
+      : {
+          harness_launches: harnessLaunchesOf(definition),
+          default_harness_choice: launch?.key,
+        }),
     ...(definition?.description === undefined
       ? {}
       : { description: definition.description }),

@@ -1,26 +1,19 @@
-import { SESSION_TURN_STATE_SCHEMA_STEP } from "../run-loop/turn-failure-schema.ts";
 import assert from "node:assert/strict";
-import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
 import type { RequestContext, Sql, Tx } from "../../../protocol/server/mod.ts";
-import { createConversationCommands } from "./commands.ts";
-import { createConversationReads } from "./reads.ts";
 import { currentHarnessId } from "../../agent-sessions/mod.ts";
+import { createConversationCommands } from "./commands.ts";
 import { createHarnessCommands, harnessOf } from "./harness.ts";
 import { loadSession } from "./model.ts";
-import { agentSessionSchemaSteps } from "./agent-session-schema.ts";
-import { conversationBaseTestSteps } from "./test-steps.ts";
+import { createConversationReads } from "./reads.ts";
+import { conversationHarnessTestSteps } from "./test-steps.ts";
 
 // host route는 runtime이 harness인 session만 고친다. 아니면 session 행이 그대로여야 한다.
 test("harness host link cannot change a session whose runtime is not a harness", () => {
   const db = new DatabaseSync(":memory:");
   try {
-    for (const step of [
-      ...conversationBaseTestSteps,
-      ...agentSessionSchemaSteps,
-      SESSION_TURN_STATE_SCHEMA_STEP,
-    ])
-      db.exec(step.sql);
+    for (const step of conversationHarnessTestSteps) db.exec(step.sql);
     db.exec(`
       insert into sessions (id, agent, harness, lifecycle, created_seq, state_seq)
         values ('ses_plain', 'lophn', null, 'open', 1, 1),
@@ -101,12 +94,7 @@ test("only core opens or fails a harness session; a person or an agent is forbid
 test("core fails a call back for any harness session and refuses non-harness sessions", () => {
   const db = new DatabaseSync(":memory:");
   try {
-    for (const step of [
-      ...conversationBaseTestSteps,
-      ...agentSessionSchemaSteps,
-      SESSION_TURN_STATE_SCHEMA_STEP,
-    ])
-      db.exec(step.sql);
+    for (const step of conversationHarnessTestSteps) db.exec(step.sql);
     db.exec(`
       insert into sessions (id, agent, harness, in_tab, lifecycle, created_seq, state_seq)
         values ('ses_00000000000000000000000000', 'lophn', null, 0, 'open', 1, 1),
@@ -161,12 +149,7 @@ test("core fails a call back for any harness session and refuses non-harness ses
 test("a GUI tab member session is not in the person's session list, and a background one of the same agent is", () => {
   const db = new DatabaseSync(":memory:");
   try {
-    for (const step of [
-      ...conversationBaseTestSteps,
-      ...agentSessionSchemaSteps,
-      SESSION_TURN_STATE_SCHEMA_STEP,
-    ])
-      db.exec(step.sql);
+    for (const step of conversationHarnessTestSteps) db.exec(step.sql);
     db.exec(`
       insert into sessions (id, agent, harness, in_tab, lifecycle, created_seq, state_seq)
         values ('ses_00000000000000000000000001', 'coding_claude', 'claude-code', 0, 'open', 1, 1),
@@ -197,12 +180,7 @@ test("a GUI tab member session is not in the person's session list, and a backgr
 test("open_member returns the existing record of a CLI session and refuses another worktree's", () => {
   const db = new DatabaseSync(":memory:");
   try {
-    for (const step of [
-      ...conversationBaseTestSteps,
-      ...agentSessionSchemaSteps,
-      SESSION_TURN_STATE_SCHEMA_STEP,
-    ])
-      db.exec(step.sql);
+    for (const step of conversationHarnessTestSteps) db.exec(step.sql);
     const project = "prj_00000000000000000000000001";
     db.exec(`
       insert into sessions (id, agent, harness, in_tab, project, workspace_kind, workspace_id, lifecycle, created_seq, state_seq)

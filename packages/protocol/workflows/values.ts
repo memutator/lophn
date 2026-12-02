@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { accountRefSchema } from "../lophn-agent/agent-sessions.ts";
 import { idSchema } from "../base/ids.ts";
+import { accountRefSchema } from "../lophn-agent/agent-sessions.ts";
 import {
+  harnessChoiceKeySchema,
   SESSION_OPEN_MODES,
   type SessionOpenMode,
   sessionOpenModeSchema,
@@ -89,6 +90,7 @@ export const participantSchema = z.union([
     // workflow로 짠다. 없으면 그때의 active다.
     credential: accountRefSchema.optional(),
     harness_account: accountRefSchema.optional(),
+    harness_choice: harnessChoiceKeySchema.optional(),
   }),
   z.strictObject({ kind: z.literal("human") }),
 ]);

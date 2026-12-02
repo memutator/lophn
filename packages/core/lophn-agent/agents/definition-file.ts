@@ -10,6 +10,7 @@ import {
   type AgentRuntime,
   agentDefinitionSchema,
   codingBuiltinOf,
+  harnessLaunchOf,
   isHarnessRuntime,
   isLophn,
   isReservedHandle,
@@ -194,6 +195,16 @@ function checkDefinition(
     addIssue(issues, "harness_config", "not_allowed");
   }
 
+  for (const key of ["harness_choices", "default_harness_choice"]) {
+    if (
+      fields[key] !== undefined &&
+      (coding !== null ||
+        !isHarnessRuntime(fields.runtime as AgentRuntime | undefined))
+    ) {
+      addIssue(issues, key, "not_allowed");
+    }
+  }
+
   const shaped = agentDefinitionSchema.safeParse({ ...fields, body: text });
   if (!shaped.success) {
     for (const issue of schemaIssues(shaped.error)) {
@@ -218,6 +229,13 @@ function checkDefinition(
     addIssue(issues, "handle", "reserved_name");
   }
 
+  if (
+    shaped.success &&
+    shaped.data.default_harness_choice !== undefined &&
+    harnessLaunchOf(shaped.data) === undefined
+  ) {
+    addIssue(issues, "default_harness_choice", "invalid_value");
+  }
   if (issues.length > 0 || !shaped.success) return refuse(issues);
   return ok(shaped.data);
 }
@@ -288,6 +306,30 @@ function orderedFrontmatter(value: Plain): Plain {
     value.harness_config as Plain | undefined,
   );
   if (harness !== undefined) out.harness_config = harness;
+  if (value.harness_choices !== undefined) {
+    const choices = Object.entries(
+      value.harness_choices as Record<string, Plain>,
+    );
+    if (choices.length > 0) {
+      out.harness_choices = Object.fromEntries(
+        choices.map(([key, choice]) => {
+          const config = orderedHarnessConfig(
+            choice.config as Plain | undefined,
+          );
+          return [
+            key,
+            {
+              harness: choice.harness,
+              ...(config === undefined ? {} : { config }),
+            },
+          ];
+        }),
+      );
+    }
+  }
+  if (value.default_harness_choice !== undefined) {
+    out.default_harness_choice = value.default_harness_choice;
+  }
   if (value.open !== undefined) out.open = value.open;
   for (const key of EMPTY_DEFAULT_LISTS) {
     const list = value[key] as Plain[] | undefined;

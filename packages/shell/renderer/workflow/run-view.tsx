@@ -8,13 +8,16 @@ import { Tooltip } from "@lophn/ui/overlay";
 import { Button, CopyButton, Icon, IconButton } from "@lophn/ui/primitives";
 import { iconPixels, systemClipboard } from "@lophn/ui/shared";
 import { useEffect, useRef, useState } from "react";
-
+import { DEFAULT_HARNESS_CHOICE } from "../../../protocol/lophn-agent/agent-values.ts";
 import { actionIcons, commonIcons, editorIcons } from "../icons/mod.ts";
 import type { SessionDot } from "../parts/agent-session/activity.ts";
+import { RuntimeName } from "../workspace/agents/agent-glance.tsx";
+import { formatHarnessModel } from "../workspace/agents/model-picker-data.ts";
 import type {
   WorkflowInstanceDetailView,
   WorkflowSessionNodeView,
 } from "../workspace/source.ts";
+import { type TaskAccount, useAccountText } from "./account-text.ts";
 import { Fold } from "./fold.tsx";
 import { lineBy, textOf } from "./lines.ts";
 import {
@@ -33,7 +36,6 @@ import {
   type TaskShown,
   whenOf,
 } from "./model.ts";
-import { type TaskAccount, useAccountText } from "./account-text.ts";
 import { NowCard } from "./now-card.tsx";
 import { Rail, RailStage, type RailTone } from "./rail.tsx";
 import styles from "./run-view.module.css";
@@ -270,6 +272,17 @@ function TaskCard({ entry, shared }: { entry: TaskEntry; shared: Shared }) {
         {waits === null ? null : (
           <span className={styles.stepBadge} data-waits-for="">
             {waits}
+          </span>
+        )}
+        {task.harness_launch === undefined ? null : (
+          <span className={styles.stepBadge} data-task-runtime="">
+            {task.harness_launch.key === DEFAULT_HARNESS_CHOICE
+              ? null
+              : `${task.harness_launch.key} · `}
+            <RuntimeName runtime={task.harness_launch.harness} />
+            {task.harness_launch.config === undefined ? null : (
+              <> · {formatHarnessModel(task.harness_launch.config)}</>
+            )}
           </span>
         )}
         {entry.account === null ? null : (

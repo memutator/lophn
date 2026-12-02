@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   agentHandleKey,
   HARNESS_RUNTIMES,
+  type HarnessLaunch,
   isHarnessRuntime,
 } from "../../../protocol/lophn-agent/agent-values.ts";
 import {
@@ -15,7 +16,6 @@ import {
 } from "../../../protocol/lophn-agent/turn-values.ts";
 import { CODING_BUILTINS } from "../../../protocol/lophn-agent/workspaces.ts";
 import { useFollowedRead } from "../desktop/connection/core-read.ts";
-import { isWorkflowId } from "./model.ts";
 import type {
   CallableAgentOptionView,
   WorkflowEntryView,
@@ -23,6 +23,7 @@ import type {
   WorkflowInstanceSummaryView,
   WorkspaceSource,
 } from "../workspace/source.ts";
+import { isWorkflowId } from "./model.ts";
 
 function isBuiltinHarnessAgent(agent: string): boolean {
   const key = agentHandleKey(agent);
@@ -36,6 +37,12 @@ export interface ParticipantModeSpec {
   readonly key: string;
   readonly label: string;
   readonly mode: PermissionMode;
+}
+
+export interface ParticipantHarnessSpec {
+  readonly key: string;
+  readonly choices: readonly HarnessLaunch[];
+  readonly configured: string;
 }
 
 export interface WorkflowNotice {
@@ -62,6 +69,7 @@ export interface UseWorkflow {
   readonly stepModes: Readonly<Record<string, PermissionMode>>;
   /** flow workflow의 lophn agent 참가자별 기본 권한 단계. harness·사람은 제외한다. */
   readonly participantModes: readonly ParticipantModeSpec[];
+  readonly participantHarnesses: readonly ParticipantHarnessSpec[];
   closeNotice(): void;
   refresh(): void;
   /** 성공하면 true. 실패하면 알림을 띄우고 false다. */
@@ -75,6 +83,7 @@ export interface UseWorkflow {
       readonly stepOpen?: Record<string, "tab" | "background">;
       readonly stepModes?: Record<string, PermissionMode>;
       readonly participantModes?: Record<string, PermissionMode>;
+      readonly participantHarnessChoices?: Record<string, string>;
     },
   ): Promise<boolean>;
   stop(): void;
@@ -137,6 +146,9 @@ export function useWorkflow({
   const [stepModes, setStepModes] = useState<
     Readonly<Record<string, PermissionMode>>
   >({});
+  const [participantHarnesses, setParticipantHarnesses] = useState<
+    readonly ParticipantHarnessSpec[]
+  >([]);
   const [participantModes, setParticipantModes] = useState<
     readonly ParticipantModeSpec[]
   >([]);
@@ -223,6 +235,7 @@ export function useWorkflow({
     if (entry === null || entry.participants === null) {
       setStepModes({});
       setParticipantModes([]);
+      setParticipantHarnesses([]);
       return;
     }
     const participants = entry.participants;
@@ -248,6 +261,31 @@ export function useWorkflow({
         ? defaultRead.value
         : DEFAULT_PERMISSION_MODE;
       const agentRows = agentsRead.ok ? agentsRead.value : [];
+      setParticipantHarnesses(
+        Object.entries(participants).flatMap(([key, participant]) => {
+          if ("kind" in participant || participant.on !== undefined) return [];
+          const row = agentRows.find(
+            (item) =>
+              item.assignment === participant.agent ||
+              agentHandleKey(item.handle) === agentHandleKey(participant.agent),
+          );
+          if (
+            row?.harness_launches === undefined ||
+            row.harness_launches.length < 2
+          )
+            return [];
+          return [
+            {
+              key,
+              choices: row.harness_launches,
+              configured:
+                participant.harness_choice ??
+                row.default_harness_choice ??
+                row.harness_launches[0]!.key,
+            },
+          ];
+        }),
+      );
       const agentModeById = new Map<string, PermissionMode>();
       const lophnEntries = Object.entries(participants).filter(
         ([, participant]) => {
@@ -361,6 +399,7 @@ export function useWorkflow({
     notice,
     stepModes,
     participantModes,
+    participantHarnesses,
     closeNotice: () => setNotice(null),
     refresh() {
       setDefinitionReads((count) => count + 1);
@@ -384,6 +423,9 @@ export function useWorkflow({
         ...(options?.participantModes === undefined
           ? {}
           : { participant_modes: options.participantModes }),
+        ...(options?.participantHarnessChoices === undefined
+          ? {}
+          : { participant_harness_choices: options.participantHarnessChoices }),
       });
       if (!result.ok) {
         setNotice({

@@ -15,6 +15,7 @@ import { Tooltip } from "@lophn/ui/overlay";
 import { Button } from "@lophn/ui/primitives";
 import { type MouseEvent, type ReactNode, useState } from "react";
 
+import { DEFAULT_HARNESS_CHOICE } from "../../../protocol/lophn-agent/agent-values.ts";
 import {
   PERMISSION_MODES,
   type PermissionMode,
@@ -25,6 +26,9 @@ import {
   type WorkflowInputField,
 } from "../../../protocol/workflows/inputs.ts";
 import { actionIcons, commonIcons } from "../icons/mod.ts";
+import { useHarnesses } from "../parts/harnesses/use-harnesses.tsx";
+import { runtimeLabel } from "../workspace/agents/agent-glance.tsx";
+import { formatHarnessModel } from "../workspace/agents/model-picker-data.ts";
 import type {
   CallableAgentOptionView,
   WorkflowEntryView,
@@ -41,7 +45,10 @@ import {
 } from "./model.ts";
 import { Rail, RailStage } from "./rail.tsx";
 import styles from "./start-box.module.css";
-import type { ParticipantModeSpec } from "./use-workflow.ts";
+import type {
+  ParticipantHarnessSpec,
+  ParticipantModeSpec,
+} from "./use-workflow.ts";
 import { WhoMark } from "./who.tsx";
 
 type SessionOpenMode = "tab" | "background";
@@ -167,6 +174,7 @@ export function StartBox({
   callableAgents = [],
   stepModes = {},
   participantModes = [],
+  participantHarnesses = [],
   faceOf,
   onStart,
   onCustomize,
@@ -180,6 +188,7 @@ export function StartBox({
   stepModes?: Readonly<Record<string, PermissionMode>>;
   /** flow workflow의 lophn agent 참가자별 기본 권한 단계. */
   participantModes?: readonly ParticipantModeSpec[];
+  participantHarnesses?: readonly ParticipantHarnessSpec[];
   faceOf?: FaceOf;
   /** 성공하면 true. */
   onStart: (
@@ -192,6 +201,7 @@ export function StartBox({
       readonly stepOpen?: Record<string, SessionOpenMode>;
       readonly stepModes?: Record<string, PermissionMode>;
       readonly participantModes?: Record<string, PermissionMode>;
+      readonly participantHarnessChoices?: Record<string, string>;
     },
   ) => Promise<boolean>;
   /** 이번 run에 한해 대화로 수정해 시작할 lophn 세션을 split으로 연다. 없으면 단추를 그리지 않는다. */
@@ -214,6 +224,10 @@ export function StartBox({
     mode: PermissionMode,
   ) => Promise<boolean>;
 }) {
+  const [harnessOverrides, setHarnessOverrides] = useState<
+    Record<string, string>
+  >({});
+  const harnesses = useHarnesses();
   const isFlow = entry.kind === "flow";
   const steps = entry.steps ?? [];
   const cells = cellsOfEntry(entry);
@@ -483,6 +497,15 @@ export function StartBox({
       !isFlow && Object.keys(stepModeOverrides).length > 0
         ? stepModeOverrides
         : undefined;
+    const harnessChoices = Object.fromEntries(
+      participantHarnesses.flatMap((item) => {
+        const picked = harnessOverrides[item.key];
+        return picked !== undefined &&
+          item.choices.some((choice) => choice.key === picked)
+          ? [[item.key, picked]]
+          : [];
+      }),
+    );
     const participantModesOption =
       isFlow && Object.keys(participantModeOverrides).length > 0
         ? participantModeOverrides
@@ -492,7 +515,8 @@ export function StartBox({
       openOption !== undefined ||
       stepOpenOption !== undefined ||
       stepModesOption !== undefined ||
-      participantModesOption !== undefined
+      participantModesOption !== undefined ||
+      Object.keys(harnessChoices).length > 0
         ? {
             ...(titleOption === undefined ? {} : { title: titleOption }),
             ...(openOption === undefined ? {} : { open: openOption }),
@@ -505,6 +529,9 @@ export function StartBox({
             ...(participantModesOption === undefined
               ? {}
               : { participantModes: participantModesOption }),
+            ...(Object.keys(harnessChoices).length === 0
+              ? {}
+              : { participantHarnessChoices: harnessChoices }),
           }
         : undefined;
     setStarting(true);
@@ -523,6 +550,7 @@ export function StartBox({
           setStepOpenOverrides({});
           setStepModeOverrides({});
           setParticipantModeOverrides({});
+          setHarnessOverrides({});
           setValues(resolveInputDefaults(declarations));
           setErrors({});
           setOpenPanels(new Set());
@@ -537,9 +565,15 @@ export function StartBox({
   const hasRunSettings =
     isFlow ||
     runKeys.some((key) => visible.has(key)) ||
-    participantModes.length > 0;
+    participantModes.length > 0 ||
+    participantHarnesses.length > 0;
   const runSummary = [
     ...inputsSummary(runKeys),
+    ...participantHarnesses.flatMap((item) =>
+      harnessOverrides[item.key] === undefined
+        ? []
+        : [`${item.key} · ${harnessOverrides[item.key]}`],
+    ),
     ...(isFlow && flowOpen !== "default" ? [openLabel(flowOpen)] : []),
     ...(isFlow && participantModes.length === 1
       ? [
@@ -907,6 +941,37 @@ export function StartBox({
           {runPanelOpen ? (
             <div className={styles.panel} data-settings-panel={RUN_PANEL}>
               {inputsForm(runKeys)}
+              {participantHarnesses.map(({ key, choices, configured }) => (
+                <Field
+                  key={key}
+                  label={t("workflow.label.participant-runtime", {
+                    participant: key,
+                  })}
+                >
+                  <Select
+                    disabled={locked}
+                    value={harnessOverrides[key] ?? configured}
+                    options={choices.map((choice) => ({
+                      value: choice.key,
+                      label: [
+                        choice.key === DEFAULT_HARNESS_CHOICE
+                          ? t("agents.label.primary-harness-choice")
+                          : choice.key,
+                        runtimeLabel(choice.harness, harnesses),
+                        formatHarnessModel(choice.config),
+                      ]
+                        .filter(Boolean)
+                        .join(" · "),
+                    }))}
+                    onValueChange={(picked) =>
+                      setHarnessOverrides((current) => ({
+                        ...current,
+                        [key]: picked,
+                      }))
+                    }
+                  />
+                </Field>
+              ))}
               {isFlow ? (
                 <div data-session-open-mode="">
                   <Field

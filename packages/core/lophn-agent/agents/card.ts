@@ -2,6 +2,8 @@ import { err, ok, type Result } from "../../../base/mod.ts";
 import {
   type AgentCard,
   agentHandleKey,
+  harnessLaunchesOf,
+  harnessLaunchOf,
   isHarnessRuntime,
   MODALITIES,
   type Workspace,
@@ -22,7 +24,8 @@ import {
 // 차이는 그 agent 층에 배포받은 앱 skill(`deployed_skills`)로 계산한다: 전역·workspace 층의 배포는 그 agent의 차이가 아니다.
 function cardOf(context: AgentContext, loaded: Loaded): AgentCard {
   const definition = loaded.definition;
-  const runtime = definition?.runtime ?? "lophn";
+  const launch = definition === null ? undefined : harnessLaunchOf(definition);
+  const runtime = launch?.harness ?? definition?.runtime ?? "lophn";
   const input = definition?.modality?.input ?? [...MODALITIES];
   const output = definition?.modality?.output ?? [...MODALITIES];
   const deployed = definition?.deployed_skills ?? [];
@@ -68,7 +71,7 @@ function cardOf(context: AgentContext, loaded: Loaded): AgentCard {
   }
 
   // harness runtime이 정의에 model을 고정했으면 명함에 보여 같은 harness의 설정만 다른 agent를 구분하게 한다. 가격은 알 수 없다.
-  const harnessConfig = definition?.harness_config;
+  const harnessConfig = launch?.config;
   const harnessModel =
     isHarnessRuntime(runtime) && harnessConfig?.model !== undefined
       ? {
@@ -90,6 +93,12 @@ function cardOf(context: AgentContext, loaded: Loaded): AgentCard {
       ? {}
       : { description: definition.description }),
     runtime,
+    ...(definition?.harness_choices === undefined
+      ? {}
+      : {
+          harness_launches: harnessLaunchesOf(definition),
+          default_harness_choice: launch?.key,
+        }),
     ...(harnessModel !== undefined
       ? { model: harnessModel }
       : chosen === null || info === null

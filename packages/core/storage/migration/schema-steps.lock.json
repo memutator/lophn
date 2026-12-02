@@ -582,5 +582,9 @@
   {
     "id": "projects.registry.allow-delete",
     "sha256": "0388c3b51a6eb09bc6b557d0542f065242d1e392e0093ab4e971d8d855b57f0d"
+  },
+  {
+    "id": "lophn-agent.sessions.harness-launch",
+    "sha256": "fcb0b8af79bf50d3d49e433df3d1b9665c8379121d27ce8892a4fbbf94c5e973"
   }
 ]

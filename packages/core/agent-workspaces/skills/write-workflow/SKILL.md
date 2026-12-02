@@ -204,7 +204,9 @@ if (!draft.ok) {
 }
 ```
 
-`@lophn/flow` (v2.7.1) exports:
+A local harness participant or step can select a named runtime from its agent profile with `harness_choice`. Flow code can pass the same field to `agent()` for a new session.
+
+`@lophn/flow` (v2.8.0) exports:
 
 - `input: string`: the start text.
 - `inputs: Readonly<Record<string, unknown>>`: frozen validated values from

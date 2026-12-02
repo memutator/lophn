@@ -5,8 +5,8 @@
 import { t } from "@lophn/i18n";
 import { Button } from "@lophn/ui/primitives";
 import type { ReactNode } from "react";
-
 import type { Modality } from "../../../../../protocol/lophn-agent/agent-values.ts";
+import { harnessLaunchOf } from "../../../../../protocol/lophn-agent/agent-values.ts";
 import { workspaceOfLophn } from "../../../../../protocol/lophn-agent/workspaces.ts";
 import { ProfileMark } from "../../../browser/browser-chrome.tsx";
 import { useBrowserProfiles } from "../../../browser/profiles.tsx";
@@ -123,7 +123,7 @@ export function OverviewTab(props: OverviewTabProps) {
   // 지금 model: 이 agent가 고른 것이 아니면 위 층이 준 것이다.
   const model = definition.model ?? detail.inheritedModel?.value ?? null;
   const harnessModel = harness
-    ? formatHarnessModel(definition.harness_config)
+    ? formatHarnessModel(harnessLaunchOf(definition)?.config)
     : null;
   const layer =
     definition.model !== undefined
@@ -207,7 +207,9 @@ export function OverviewTab(props: OverviewTabProps) {
       <Section group="runs" onEdit={onEdit}>
         <dl className={`${glance.glance} ${styles.overviewRows}`}>
           <GlanceRow name="runtime" label={t("agents.label.field-runtime")}>
-            <RuntimeName runtime={facts.runtime} />
+            <RuntimeName
+              runtime={harnessLaunchOf(definition)?.harness ?? facts.runtime}
+            />
           </GlanceRow>
           {harness ? (
             <GlanceRow name="open" label={t("agents.label.field-session-open")}>

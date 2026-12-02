@@ -2,6 +2,7 @@ import { z } from "zod";
 import { idSchema } from "../base/ids.ts";
 import { defineCommand } from "../base/route.ts";
 import { seqSchema } from "../base/values.ts";
+import { harnessChoiceKeySchema } from "../lophn-agent/agent-values.ts";
 import { remoteAddressSchema } from "../lophn-agent/calls.ts";
 import { mailSchema } from "../lophn-agent/mail.ts";
 import { permissionModeSchema } from "../lophn-agent/turn-values.ts";
@@ -65,6 +66,7 @@ export const handoffPlanSchema = z
     worktree_id: idSchema("wkt").optional(),
     credential: z.string().min(1).max(200).optional(),
     harness_account: z.string().min(1).max(200).optional(),
+    harness_choice: harnessChoiceKeySchema.optional(),
     // 이 컴퓨터의 받는 곳(to)이거나, 다른 컴퓨터의 받는 곳(remote: 명단의 그 컴퓨터와 기계를 건너는 주소)이다.
     delivery: z
       .union([

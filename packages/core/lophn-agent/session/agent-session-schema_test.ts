@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -12,7 +12,9 @@ import {
 import { TEAMS, WIRINGS } from "../../main/daemon/assembly.ts";
 import { assemble } from "../../main/daemon/registration.ts";
 import { applyMigrations } from "../../storage/migration/mod.ts";
+import { agentHarnessLaunchStep } from "../agents/harness-launch-step.ts";
 import { AGENT_SESSION_SCHEMA_STEP_ID } from "./agent-session-schema.ts";
+import { readHarnessLaunch } from "./model.ts";
 
 // session 행과 그 harness session id는 사람의 data다. 표를 다시 짓는 step이 id를 잃거나, 같은 id를 가진 행이 둘이라고 기동이 막히면 안 된다.
 test("harness-ids step은 member 행의 harness_session을 사슬 첫 고리로 옮기고 그 id로 기록을 찾는다", async () => {
@@ -29,7 +31,7 @@ test("harness-ids step은 member 행의 harness_session을 사슬 첫 고리로 
   );
   assert.ok(mine >= 0);
   const root = await mkdtemp(join(tmpdir(), "harness-ids-"));
-  const path = join(root, "ledger.db");
+  const path = join(root, "lophn.db");
   const clock = manualClock(Date.UTC(2026, 0, 1));
   try {
     const before = await applyMigrations(path, steps.slice(0, mine), { clock });
@@ -59,7 +61,34 @@ test("harness-ids step은 member 행의 harness_session을 사슬 첫 고리로 
 
     const after = await applyMigrations(path, steps, { clock });
     assert.ok(after.ok);
+    await mkdir(join(root, "agents"));
+    await writeFile(
+      join(root, "agents", "coding_claude.md"),
+      "---\n" +
+        "harness_config:\n" +
+        "  model: configured-model\n" +
+        "  options: {effort: high}\n" +
+        "---\n",
+    );
+    const migrated = await agentHarnessLaunchStep.run(root, {} as never);
+    assert.ok(migrated.ok);
     const next = new DatabaseSync(path);
+    const launchFor = (session: string) =>
+      readHarnessLaunch(
+        next
+          .prepare("select harness_launch from sessions where id = ?")
+          .get(session)?.harness_launch,
+      );
+    assert.deepEqual(launchFor("ses_member"), {
+      key: "default",
+      harness: "claude-code",
+      config: { model: "configured-model", options: { effort: "high" } },
+    });
+    assert.deepEqual(launchFor("ses_old"), {
+      key: "default",
+      harness: "codex",
+    });
+    assert.equal(launchFor("ses_plain"), null);
     const sql = {
       get: (query: string, params: readonly (string | number)[]) =>
         next.prepare(query).get(...params) as never,

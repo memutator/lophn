@@ -39,6 +39,7 @@ export type TargetSession = {
   session: Id<"ses">;
   // lophn은 queue를 run-loop가 가져가고, harness는 runtime이 harness인 session의 queue를 core 안 extension host의 `harness` extension이 가져간다.
   transport: "lophn" | "harness";
+  harnessChoice?: string;
   agent: AgentAtWorkspace;
   // archive, 지움, workspace 보관이면 false(새 입력을 받지 않는다).
   accepting: boolean;
@@ -143,6 +144,7 @@ export interface SessionDirectory {
       // 새 session이 쓸 provider 계정과 harness 계정(지정 값).
       credential?: string;
       harnessAccount?: string;
+      harnessChoice?: string;
       // 팀 상한(인원, 깊이)을 세지 않는다.
       unlimited?: boolean;
     },

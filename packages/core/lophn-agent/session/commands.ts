@@ -6,8 +6,8 @@ import {
   type adoptHarnessSession,
   archiveSession,
   CODING_BUILTINS,
-  changeSessionMode,
   changeSessionCredential,
+  changeSessionMode,
   changeSessionModel,
   type compactSession,
   deleteSession,
@@ -20,8 +20,8 @@ import {
   openHarnessMember,
   type recordMessage,
   type recordShellMessage,
-  renameSession,
   type renameHarnessSession,
+  renameSession,
   type requestSessionCompact,
   type sendMessage,
   setSessionAiTitle,
@@ -36,10 +36,17 @@ import type {
 } from "../../../protocol/server/mod.ts";
 import { appendHarnessId, resolveHarnessId } from "../../agent-sessions/mod.ts";
 import { objectGraph } from "../../object-graph/ports.ts";
+import { launchOfAgent } from "../agents/directory.ts";
 import { defaultIfUnset, showChosen } from "../models/store.ts";
 import { endSession, startSession } from "../workspaces/lifecycle.ts";
 import type { EndDeps, OpenDeps } from "../workspaces/ports.ts";
 import { createCompactCommands } from "./compact.ts";
+import {
+  pinsOf,
+  pinsText,
+  resolveCredentialRef,
+  sessionCredentialsOf,
+} from "./credential-pin.ts";
 import { createForkCommand } from "./fork.ts";
 import {
   reject,
@@ -62,12 +69,6 @@ import {
 } from "./model.ts";
 import { createSessionEnd } from "./session-end.ts";
 import { checkSessionModel } from "./session-model.ts";
-import {
-  pinsOf,
-  pinsText,
-  resolveCredentialRef,
-  sessionCredentialsOf,
-} from "./credential-pin.ts";
 import { renameSessionTitle } from "./session-title.ts";
 
 // 세션 command. 등록 순서와 transaction 규칙은 message-commands.ts와 같다.
@@ -259,7 +260,7 @@ export function createConversationCommands(deps: ConversationDeps): {
           if (definition === null) {
             return reject("not_found", "agent not found");
           }
-          if (definition.runtime !== input.harness) {
+          if (launchOfAgent(definition)?.harness !== input.harness) {
             return reject(
               "invalid_input",
               "agent runtime does not match harness",

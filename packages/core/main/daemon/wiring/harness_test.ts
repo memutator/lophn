@@ -2,7 +2,6 @@
 // 깨지면 background handle이 살아 있는데 TUI가 같은 CLI session을 열거나, 한 탭이 남의 session을 가져가거나,
 // 자격이 그 session·project 밖에 닿는다. harness wiring을 임시 ledger file과 가짜 writer로 세운다(core를 띄우지 않는다).
 
-import { SESSION_TURN_STATE_SCHEMA_STEP } from "../../../lophn-agent/run-loop/turn-failure-schema.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,9 +16,8 @@ import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
 import { createSessionActivities } from "../../../agent-sessions/activity.ts";
 import { harnessRoutes } from "../../../agent-workspaces/credentials.ts";
 import type { HarnessHold } from "../../../host-queue/mod.ts";
-import { agentSessionSchemaSteps } from "../../../lophn-agent/session/agent-session-schema.ts";
 import { HARNESS_QUEUE_PUT_TOPIC } from "../../../lophn-agent/session/mod.ts";
-import { conversationBaseTestSteps } from "../../../lophn-agent/session/test-steps.ts";
+import { conversationHarnessTestSteps } from "../../../lophn-agent/session/test-steps.ts";
 import { installWorkspaceEnvironment } from "../../../lophn-agent/workspaces/environment.ts";
 import { UNWIRED_WORKSPACE_DEPS } from "../../../lophn-agent/workspaces/unwired.ts";
 import { CredentialRegistry } from "../../../server/identity/registry.ts";
@@ -45,12 +43,7 @@ async function setup() {
   const root = mkdtempSync(join(tmpdir(), "lophn-harness-wiring-"));
   const ledgerPath = join(root, "lophn.db");
   const db = new DatabaseSync(ledgerPath);
-  for (const step of [
-    ...conversationBaseTestSteps,
-    ...agentSessionSchemaSteps,
-    SESSION_TURN_STATE_SCHEMA_STEP,
-  ])
-    db.exec(step.sql);
+  for (const step of conversationHarnessTestSteps) db.exec(step.sql);
   db.exec(`
     insert into sessions (id, agent, harness, in_tab, project, workspace_kind, workspace_id, lifecycle, created_seq, state_seq)
       values ('${BACKGROUND}', 'coding_claude', 'claude-code', 0, null, null, null, 'open', 1, 1),

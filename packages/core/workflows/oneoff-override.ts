@@ -26,6 +26,7 @@ export type InlineStepInput = {
   readonly join?: StepJoinMode;
   readonly open?: SessionOpenMode;
   readonly worktree?: WorktreePolicy;
+  readonly harness_choice?: string;
 };
 
 export function normalizeInlineSteps(
@@ -54,6 +55,9 @@ export function normalizeInlineSteps(
       ...(s.join !== undefined ? { join: s.join } : {}),
       ...(s.open !== undefined ? { open: s.open } : {}),
       ...(s.worktree !== undefined ? { worktree: s.worktree } : {}),
+      ...(s.harness_choice === undefined
+        ? {}
+        : { harness_choice: s.harness_choice }),
     });
   }
   return ok(out);
@@ -72,6 +76,8 @@ function describeParticipant(p: Participant): string {
     );
   }
   if (p.on !== undefined) parts.push(`on: ${p.on}`);
+  if (p.harness_choice !== undefined)
+    parts.push(`runtime: ${p.harness_choice}`);
   return parts.join(", ");
 }
 
@@ -188,6 +194,9 @@ export function applyRunOverrides(input: {
         const updated = { ...steps[idx]!, ...filtered };
         if (patch.open === null) delete updated.open;
         if (patch.worktree === null) delete updated.worktree;
+        if (patch.harness_choice === null) delete updated.harness_choice;
+        else if (patch.harness_choice !== undefined)
+          updated.harness_choice = patch.harness_choice;
         if (patch.parallel === null) delete updated.parallel;
         if (patch.needs === null) delete updated.needs;
         if (patch.join === null) delete updated.join;
@@ -411,6 +420,9 @@ export function serializeInstanceToYaml(input: {
           ...(s.open !== undefined ? { open: s.open } : {}),
           ...(s.worktree !== undefined ? { worktree: s.worktree } : {}),
           ...(s.credential !== undefined ? { credential: s.credential } : {}),
+          ...(s.harness_choice !== undefined
+            ? { harness_choice: s.harness_choice }
+            : {}),
           ...(s.harness_account !== undefined
             ? { harness_account: s.harness_account }
             : {}),

@@ -288,7 +288,7 @@ files:
     note: "schema step lophn-agent.turns.failure: 끝난 turn의 결과는 그대로이고, 옛 원인 한 줄(result_facts.failure_detail)은 turns.failure로 옮겨지며, session마다 가장 늦게 끝난 turn이 last_turn이 되고, 끝난 turn은 여전히 바뀌지 않는다"
 
   - path: packages/core/lophn-agent/session/agent-session-schema_test.ts
-    covers: []
+    covers: [agent-session-harness-launch-migrate:migrated]
     note: "schema step lophn-agent.sessions.harness-ids: 기존 member 행의 harness_session이 사슬 첫 고리(created)로 남고 그 id로 기록을 찾으며, 행·trigger가 그대로다. 같은 id를 가진 행이 둘이면 열린 새 행이 id를 갖고 옛 행은 id 없이 남는다"
 
   - path: packages/core/lophn-agent/session/open-harness-schema_test.ts

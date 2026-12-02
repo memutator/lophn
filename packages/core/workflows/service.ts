@@ -33,9 +33,11 @@ import {
   type InstanceStep,
   type LineBy,
   type SessionChoice,
-  type TaskOutcome,
   type SessionOpenMode,
   type StartedBy,
+  stepNameSchema,
+  type stepNextSchema,
+  type TaskOutcome,
   validateWorkflowInputs,
   WORKFLOW_DECLARATION_FILE,
   WORKFLOW_FLOW_FILE,
@@ -45,7 +47,6 @@ import {
   type WorkflowTask,
   type WorkflowTitleRequest,
   type WorktreePolicy,
-  type stepNextSchema,
   type workflowCheckpointUpsert,
   type workflowDataSchema,
   type workflowDelete,
@@ -64,8 +65,8 @@ import {
   type workflowSetDefaults,
   type workflowStart,
   type workflowStop,
-  stepNameSchema,
 } from "../../protocol/workflows/mod.ts";
+import type { ObjectGraphMain } from "../object-graph/ports.ts";
 import {
   type AgentHandOffInput,
   type AgentPrimitivePorts,
@@ -112,16 +113,9 @@ import type {
   WorkflowTurns,
   WorkflowWorktrees,
 } from "./ports.ts";
-import type { ObjectGraphMain } from "../object-graph/ports.ts";
 import { deriveWorkflowStatus } from "./reads.ts";
 import { mergeWorkflowFiles } from "./snapshot.ts";
 import { STATUS_LINE_KINDS, type StatusLineKind } from "./store.ts";
-import { autoWorkflowTitle, renameWorkflowTitle } from "./title-schema.ts";
-import {
-  parentPermissionCeiling,
-  runSubWorkflowCall,
-  type SubWorkflowRequest,
-} from "./workflow-call.ts";
 import {
   chooseAssignee,
   isFlowInstance,
@@ -136,6 +130,12 @@ import {
   type TaskPlan,
   taskByKey,
 } from "./tasks.ts";
+import { autoWorkflowTitle, renameWorkflowTitle } from "./title-schema.ts";
+import {
+  parentPermissionCeiling,
+  runSubWorkflowCall,
+  type SubWorkflowRequest,
+} from "./workflow-call.ts";
 
 type State = Output<typeof workflowInstanceRead>;
 type ApplyInput = Input<typeof workflowInstanceApply>;
@@ -336,6 +336,7 @@ export type RunAgentCallRequest = {
   worktree?: WorktreePolicy;
   credential?: string;
   harness_account?: string;
+  harness_choice?: string;
   on?: string;
   signal?: AbortSignal;
 };
@@ -1228,6 +1229,24 @@ export function createWorkflowService(
     }
 
     const participants = participantsOf(parsed.declaration);
+    for (const [role, choice] of Object.entries(
+      input.participant_harness_choices ?? {},
+    )) {
+      const participant = Object.hasOwn(participants, role)
+        ? participants[role]
+        : undefined;
+      if (
+        participant === undefined ||
+        "kind" in participant ||
+        participant.on !== undefined
+      ) {
+        return fail(
+          "invalid_input",
+          `harness choice requires a local agent participant: ${role}`,
+        );
+      }
+      participants[role] = { ...participant, harness_choice: choice };
+    }
     const declaredSteps = file.flow ? undefined : stepsOf(parsed.declaration);
     const modesResolved = await resolveParticipantModes({
       project: project.value.id,
@@ -1582,6 +1601,10 @@ export function createWorkflowService(
     // 계정은 호출에 적은 것, 선언의 step, 참가자 순이다. task 행에 적어 Run 화면이 보인다.
     const credential =
       req.credential ?? declaredStep?.credential ?? declaredAgent?.credential;
+    const harnessChoice =
+      req.harness_choice ??
+      declaredStep?.harness_choice ??
+      declaredAgent?.harness_choice;
     const harnessAccount =
       req.harness_account ??
       declaredStep?.harness_account ??
@@ -1593,13 +1616,18 @@ export function createWorkflowService(
       kind: "agent",
       state: "started",
       handle_ref: null,
-      ...(credential !== undefined || harnessAccount !== undefined
+      ...(credential !== undefined ||
+      harnessAccount !== undefined ||
+      harnessChoice !== undefined
         ? {
             assignee: {
               role: req.participant ?? targetAgent.agent,
               participant: {
                 agent: targetAgent.agent,
                 ...(credential !== undefined ? { credential } : {}),
+                ...(harnessChoice === undefined
+                  ? {}
+                  : { harness_choice: harnessChoice }),
                 ...(harnessAccount !== undefined
                   ? { harness_account: harnessAccount }
                   : {}),
@@ -1816,6 +1844,7 @@ export function createWorkflowService(
           : {}),
         ...(credential !== undefined ? { credential } : {}),
         ...(harnessAccount !== undefined ? { harnessAccount } : {}),
+        ...(harnessChoice === undefined ? {} : { harnessChoice }),
         sameSession,
         origin: {
           project: state.instance.project as Id<"prj">,
@@ -2119,9 +2148,18 @@ export function createWorkflowService(
         : {}),
     };
 
-    const declaredStepOpen = state.instance.steps.find(
-      (s) => s.name === req.step,
-    )?.open;
+    const declaredStep = state.instance.steps.find((s) => s.name === req.step);
+    const role = req.participant ?? declaredStep?.with;
+    const participant =
+      role == null ? undefined : state.instance.participants[role];
+    const harnessChoice =
+      declaredStep?.harness_choice ??
+      (participant !== undefined &&
+      !("kind" in participant) &&
+      participant.agent === targetAgent.agent
+        ? participant.harness_choice
+        : undefined);
+    const declaredStepOpen = declaredStep?.open;
     const effectiveOpen: SessionOpenMode =
       state.instance.open_mode ?? declaredStepOpen ?? req.open ?? "tab";
     const participantMode =
@@ -2135,6 +2173,7 @@ export function createWorkflowService(
         mode: "report",
         ...(req.session !== undefined ? { session: req.session } : {}),
         open: effectiveOpen,
+        ...(harnessChoice === undefined ? {} : { harnessChoice }),
         ...(participantMode !== undefined
           ? { permissionMode: participantMode }
           : {}),

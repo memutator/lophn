@@ -474,12 +474,12 @@ export const terminalAgentsWiring: WiringFactory = () => {
         },
         memberLaunch: (harness, session) => {
           const config = ledgerSnapshot(ctx.ledgerPath, (lookup) => {
-            const agentId =
-              (session != null
-                ? (loadSession(lookup, session)?.agent as AgentId | undefined)
-                : undefined) ?? (`coding_${harness}` as AgentId);
-            return workspaceDepsOf(lookup.sql).agents.agent(agentId)
-              ?.harnessConfig;
+            if (session != null) {
+              return loadSession(lookup, session)?.harness_launch?.config;
+            }
+            return workspaceDepsOf(lookup.sql).agents.agent(
+              `coding_${harness}` as AgentId,
+            )?.harnessConfig;
           });
           return config.ok ? config.value : undefined;
         },

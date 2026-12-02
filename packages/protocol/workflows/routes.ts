@@ -4,6 +4,7 @@ import { cleanUpModeSchema, followUpItemSchema } from "../base/follow-ups.ts";
 import { idSchema } from "../base/ids.ts";
 import { defineMemory, defineRead } from "../base/route.ts";
 import { readCursorSchema, seqSchema } from "../base/values.ts";
+import { harnessChoiceKeySchema } from "../lophn-agent/agent-values.ts";
 import { permissionModeSchema } from "../lophn-agent/turn-values.ts";
 import { workflowInputValuesSchema } from "./inputs.ts";
 import {
@@ -74,6 +75,9 @@ export const workflowStart = defineMemory({
     open: sessionOpenModeSchema.optional(),
     step_open: z.record(stepNameSchema, sessionOpenModeSchema).optional(),
     step_modes: z.record(stepNameSchema, permissionModeSchema).optional(),
+    participant_harness_choices: z
+      .record(participantKeySchema, harnessChoiceKeySchema)
+      .optional(),
     participant_modes: z
       .record(participantKeySchema, permissionModeSchema)
       .optional(),
@@ -369,6 +373,7 @@ const inlineStepInputSchema = z.strictObject({
   join: stepJoinModeSchema.optional(),
   open: sessionOpenModeSchema.optional(),
   worktree: worktreePolicySchema.optional(),
+  harness_choice: harnessChoiceKeySchema.optional(),
 });
 
 const overrideStepPatchSchema = z.strictObject({
@@ -383,6 +388,7 @@ const overrideStepPatchSchema = z.strictObject({
   join: stepJoinModeSchema.nullable().optional(),
   open: sessionOpenModeSchema.nullable().optional(),
   worktree: worktreePolicySchema.nullable().optional(),
+  harness_choice: harnessChoiceKeySchema.nullable().optional(),
 });
 
 const workflowFilesMapSchema = z

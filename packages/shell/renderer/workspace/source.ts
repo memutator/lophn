@@ -7,6 +7,7 @@ import type {
   SettingsExportDependency,
   SettingsExportKind,
 } from "../../../protocol/folder/settings-export.ts";
+import type { HarnessLaunch } from "../../../protocol/lophn-agent/agent-values.ts";
 import type { PermissionMode } from "../../../protocol/lophn-agent/turn-values.ts";
 import type {
   WorkflowInputsDeclaration,
@@ -107,6 +108,7 @@ export interface WorkflowEntryView {
             | { readonly app: string };
           /** 그 agent가 도는 다른 컴퓨터(명단의 이름이나 id). 없으면 이 컴퓨터다. */
           readonly on?: string;
+          readonly harness_choice?: string;
           readonly open?: "tab" | "background";
         }
       | { readonly kind: "human" }
@@ -212,6 +214,7 @@ export interface WorkflowTaskView {
   readonly wait: "all" | "any";
   readonly state: WorkflowTaskState;
   readonly handle_ref: string | null;
+  readonly harness_launch?: HarnessLaunch;
   readonly input: string | null;
   readonly output: unknown | null;
   readonly error: WorkflowOutcomeErrorView | null;
@@ -541,6 +544,7 @@ export interface WorkspaceSource {
     step_open?: Record<string, "tab" | "background">;
     step_modes?: Record<string, PermissionMode>;
     participant_modes?: Record<string, PermissionMode>;
+    participant_harness_choices?: Record<string, string>;
   }): Promise<ReadResult<{ instance: string; title?: string | null }>>;
   /** core 설정 `approvals.workflow_modes`에 기억해 둔 workflow 권한 단계를 읽는다. */
   readWorkflowModes?(

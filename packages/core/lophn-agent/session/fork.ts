@@ -1,5 +1,6 @@
 import { ok, type Result } from "../../../base/mod.ts";
 import {
+  DEFAULT_HARNESS_CHOICE,
   forkSession,
   MESSAGE_BODY_FIELD,
   MESSAGE_BODY_OWNER_KIND,
@@ -10,22 +11,22 @@ import type {
   Input,
   Tx,
 } from "../../../protocol/server/mod.ts";
-import { startSession } from "../workspaces/lifecycle.ts";
 import { copySurfacesForFork } from "../surfaces/store.ts";
+import { startSession } from "../workspaces/lifecycle.ts";
 import type { OpenDeps } from "../workspaces/ports.ts";
-import { hiddenRanges, inHiddenRange } from "./rewind/mod.ts";
 import { reject, requireUser } from "./guards.ts";
 import { imageRefsOf } from "./message-images.ts";
 import {
+  calledFromOf,
   loadLocalSession,
   loadSession,
   MESSAGE_COLUMNS,
   messageRowOf,
   nextMessageSeq,
-  calledFromOf,
-  workspaceOf,
   type SessionRow,
+  workspaceOf,
 } from "./model.ts";
+import { hiddenRanges, inHiddenRange } from "./rewind/mod.ts";
 
 // Fork. 같은 agent와 같은 workspace의 새 session을 만들고 고른 지점까지의 확정
 // 메시지를 복사한다. rewind가 숨긴 구간의 메시지는 복사하지 않는다. 이력만 가져간다: 허락, 대기 요청과 질문,
@@ -117,6 +118,11 @@ export function createForkCommand(
           // 같은 계정이어야 이어받은 맥락의 prompt cache가 산다.
           credentials: source.credentials,
           harness_account: source.harness_account,
+          harness_launch:
+            source.harness_launch ??
+            (source.harness === null
+              ? null
+              : { key: DEFAULT_HARNESS_CHOICE, harness: source.harness }),
         },
       });
       if (!started.ok) return started;

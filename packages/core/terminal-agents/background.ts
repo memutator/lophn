@@ -4,8 +4,6 @@
 // - 안전: 사람 탭이 없는 실행이라 승인·질문은 자동으로 거절/취소하고 이유를 남긴다.
 // - 수명: turn이 끝나고 queue가 비면 짧은 linger 뒤 handle을 닫는다. TUI hold 요청 시 유휴 handle은 즉시 내보낸다(evict).
 
-import type { TurnFailure } from "../../protocol/lophn-agent/turn-failure.ts";
-import { canonicalize } from "../../base/canonical-json.ts";
 import { ok } from "../../base/mod.ts";
 import type {
   AcpState,
@@ -18,6 +16,7 @@ import type { AcpApprovalSubject } from "../../protocol/approvals/gate-call.ts";
 import { harnessOfRuntime } from "../../protocol/coding-agent/harness-adapter.ts";
 import type { HarnessRecordPart } from "../../protocol/lophn-agent/mod.ts";
 import { SESSION_ENV_NAME } from "../../protocol/lophn-agent/session-tag.ts";
+import type { TurnFailure } from "../../protocol/lophn-agent/turn-failure.ts";
 import {
   acpChangesActivity,
   activityOfAcp,
@@ -75,7 +74,6 @@ type Runner = {
   session: string;
   harness: GuiHarness;
   cwd: string;
-  launchKey: string;
   cli: string | null;
   handle: AcpHandle | null;
   detach: (() => void) | null;
@@ -693,15 +691,8 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
         return;
       }
 
-      const launchKey = canonicalize(def.value.harness_config ?? null);
       let runner = runners.get(session);
-      // 정의의 model/option이 바뀌었으면 기존 유휴 handle을 닫고 새 launch 설정으로 띄운다.
-      if (
-        runner !== undefined &&
-        (runner.handle === null ||
-          runner.closing ||
-          runner.launchKey !== launchKey)
-      ) {
+      if (runner !== undefined && (runner.handle === null || runner.closing)) {
         closeRunner(runner);
         runner = undefined;
       }
@@ -762,7 +753,6 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
           session,
           harness: guiHarness,
           cwd,
-          launchKey,
           cli: info.cli_session,
           handle: null,
           detach: null,

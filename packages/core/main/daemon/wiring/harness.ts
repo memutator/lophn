@@ -1,9 +1,3 @@
-import { callCancel } from "../../../../protocol/lophn-agent/calls.ts";
-import { messageRemoveQueued } from "../../../lophn-agent/session/queued-remove.ts";
-import { REMOVED_FROM_QUEUE_TEXT } from "../../../router/mod.ts";
-import { callStillOpen } from "../../../router/mod.ts";
-import { heldSessions } from "../../../lophn-agent/run-loop/hold.ts";
-import type { TurnFailure } from "../../../../protocol/lophn-agent/turn-failure.ts";
 import { mkdir } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import {
@@ -17,6 +11,7 @@ import {
 import type { Id } from "../../../../protocol/base/ids.ts";
 import { harnessOfRuntime } from "../../../../protocol/coding-agent/harness-adapter.ts";
 import { harnessHomeName } from "../../../../protocol/coding-agent/harness-home.ts";
+import { callCancel } from "../../../../protocol/lophn-agent/calls.ts";
 import {
   type AgentId,
   adoptHarnessSession,
@@ -25,11 +20,11 @@ import {
   type ContentBlock,
   failHarnessMemberCall,
   finishTurn,
+  holdSessionInputs,
   linkHarnessSession,
   messageBody,
   noteHarnessSession,
   noteHarnessTurnEnd,
-  holdSessionInputs,
   openHarnessMember,
   recordMessage,
   renameHarnessSession,
@@ -37,6 +32,7 @@ import {
   type TurnOutcome,
   turnRead,
 } from "../../../../protocol/lophn-agent/mod.ts";
+import type { TurnFailure } from "../../../../protocol/lophn-agent/turn-failure.ts";
 import type {
   AuthenticatedContext,
   Output,
@@ -53,6 +49,7 @@ import {
 import { appFolderPaths, appSourcePath } from "../../../apps/lookups.ts";
 import { accountHarnessOf } from "../../../harness-accounts/store.ts";
 import { createHold } from "../../../host-queue/mod.ts";
+import { heldSessions } from "../../../lophn-agent/run-loop/hold.ts";
 import {
   createQueue,
   createQueueApplier,
@@ -76,12 +73,14 @@ import {
   loadSession,
   workspaceOf,
 } from "../../../lophn-agent/session/model.ts";
+import { messageRemoveQueued } from "../../../lophn-agent/session/queued-remove.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
 import {
   createSessionDirectory,
   workspaceDepsOf,
 } from "../../../lophn-agent/workspaces/mod.ts";
 import { projectFolderPaths } from "../../../projects/lookups.ts";
+import { callStillOpen, REMOVED_FROM_QUEUE_TEXT } from "../../../router/mod.ts";
 import {
   openConnection,
   withAfterCommit,
@@ -781,22 +780,8 @@ export const harnessWiring: WiringFactory = () => {
         async definition(session) {
           const found = harnessSession(session);
           if (!found.ok) return found;
-          const agent = found.value.row.agent as AgentId;
-          const info = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
-            workspaceDepsOf(lookup.sql).agents.agent(agent),
-          );
-          if (!info.ok) return info;
-          if (info.value === null) {
-            return err({
-              code: "not_found",
-              message: "The agent definition could not be read.",
-            });
-          }
-          return ok({
-            ...(info.value.harnessConfig === undefined
-              ? {}
-              : { harness_config: info.value.harnessConfig }),
-          });
+          const config = found.value.row.harness_launch?.config;
+          return ok(config === undefined ? {} : { harness_config: config });
         },
         async approve(session, subject) {
           const reject = (reason = "no one is watching this background run") =>

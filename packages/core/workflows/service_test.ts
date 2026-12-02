@@ -238,6 +238,7 @@ function makeHarness(options?: {
   applyWorkflowSchema(db);
   const sql = createSql(db, () => true);
   const delivered: { session: string; input: RoutedInput }[] = [];
+  const openedHarnessChoices: (string | undefined)[] = [];
   let openedCount = 0;
   let openCalls = options?.openCalls ?? (() => 0);
   let stepTurn = options?.stepTurn ?? (() => null);
@@ -280,7 +281,8 @@ function makeHarness(options?: {
       membersUnder: () => [],
       setWorkflowOrigin: () => {},
       openMember: () => err({ code: "forbidden", message: "not in this test" }),
-      open: () => {
+      open: (_tx, _agent, _from, _parent, options) => {
+        openedHarnessChoices.push(options?.harnessChoice);
         openedCount += 1;
         return ok({
           session: openedCount === 1 ? SES_A : SES_B,
@@ -387,6 +389,7 @@ function makeHarness(options?: {
     commands,
     service,
     delivered,
+    openedHarnessChoices,
     linesOf,
     get openedCount() {
       return openedCount;
@@ -562,7 +565,7 @@ test("StartWorkflow validates inputs (required, when-hidden, callable agent), in
       "    type: multiselect",
       "    options: [smoke, perf]",
       "participants:",
-      "  worker: { agent: lophn }",
+      "  worker: { agent: reviewer, harness_choice: fast }",
       "steps:",
       "  plan:",
       "    by: worker",
@@ -736,6 +739,7 @@ test("StartWorkflow validates inputs (required, when-hidden, callable agent), in
       {
         workflow: "demo/agent-wf",
         text: "Check latency",
+        participant_harness_choices: { worker: "deep" },
         inputs: {
           reviewer: "coding_codex",
           tags: ["smoke", "perf"],
@@ -745,6 +749,11 @@ test("StartWorkflow validates inputs (required, when-hidden, callable agent), in
       { kind: "user" },
     );
     assert.ok(startedAgent.ok);
+    assert.deepEqual(startedAgent.value.instance.participants.worker, {
+      agent: "reviewer",
+      harness_choice: "deep",
+    });
+    assert.deepEqual(h.openedHarnessChoices, ["deep"]);
     assert.deepStrictEqual(startedAgent.value.instance.inputs, {
       mode: "fast",
       reviewer: "coding_codex",

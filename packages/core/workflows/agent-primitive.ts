@@ -86,6 +86,7 @@ export type AgentHandOffInput = {
   worktreeId?: Id<"wkt">;
   credential?: string;
   harnessAccount?: string;
+  harnessChoice?: string;
 };
 
 export type AgentHandOffResult =
@@ -183,6 +184,7 @@ export type AgentPrimitiveRequest = {
   // 새 session이 쓸 provider 계정과 harness 계정(지정 값).
   credential?: string;
   harnessAccount?: string;
+  harnessChoice?: string;
   // mode: "report"에서 stall이 났을 때 stalled Outcome으로 바로 끝낼지(true), 결과/cancel을 계속 기다릴지(false, 기본).
   stalledResolves?: boolean;
   signal?: AbortSignal;
@@ -264,6 +266,14 @@ function runRemote(
   const signal = req.signal;
   if (signal?.aborted) {
     return Promise.resolve(failedOutcome("cancelled", abortMessage(signal)));
+  }
+  if (req.harnessChoice !== undefined) {
+    return Promise.resolve(
+      failedOutcome(
+        "invalid_input",
+        "harness choices require a local participant",
+      ),
+    );
   }
   if (ports.handOffRemote === undefined) {
     return Promise.resolve(
@@ -731,6 +741,9 @@ export function runAgentPrimitive(
         : {}),
       ...(req.worktreeId !== undefined ? { worktreeId: req.worktreeId } : {}),
       ...(req.credential !== undefined ? { credential: req.credential } : {}),
+      ...(req.harnessChoice === undefined
+        ? {}
+        : { harnessChoice: req.harnessChoice }),
       ...(req.harnessAccount !== undefined
         ? { harnessAccount: req.harnessAccount }
         : {}),

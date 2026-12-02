@@ -3,7 +3,7 @@ import type { Id } from "../../../protocol/base/ids.ts";
 import {
   type AgentId,
   DEFAULT_PERMISSION_MODE,
-  isHarnessRuntime,
+  type HarnessLaunch,
   isLophn,
   minPermissionMode,
   type PermissionMode,
@@ -16,6 +16,13 @@ import {
   workflowOriginSchema,
 } from "../../../protocol/workflows/values.ts";
 import {
+  activeHarnessAccount,
+  loadHarnessAccount,
+  resolveHarnessAccountRef,
+} from "../../harness-accounts/store.ts";
+import { launchOfAgent } from "../agents/directory.ts";
+import { pinsText, resolveCredentialRef } from "../session/credential-pin.ts";
+import {
   type AgentSessionRow,
   loadSession,
   nextSessionSeq,
@@ -23,12 +30,6 @@ import {
 } from "../session/model.ts";
 import type { SessionOpener } from "../session/opener-column-schema.ts";
 import type { EndDeps, OpenDeps, WorkspaceDeps } from "./ports.ts";
-import { pinsText, resolveCredentialRef } from "../session/credential-pin.ts";
-import {
-  activeHarnessAccount,
-  loadHarnessAccount,
-  resolveHarnessAccountRef,
-} from "../../harness-accounts/store.ts";
 
 // session을 열고 끝내는 규칙. command(`OpenSession`, `ArchiveSession`, `DeleteSession`)와 Router의
 // SessionDirectory가 같이 쓴다.
@@ -130,6 +131,7 @@ export function startSession(
     credential?: string;
     // Claude Code·Codex session이 쓸 그 harness 계정(지정 값, `default`는 사람의 기본 로그인). 없으면 그 harness의 active다.
     harnessAccount?: string;
+    harnessChoice?: string;
     // fork는 출처의 제목, model 선택, 출처 표시, 고정한 계정을 이어받는다(같은 계정이어야 prompt cache가 산다).
     // permission_mode는 가져가지 않고 정의·전역 기본값으로 시작한다.
     inherit?: {
@@ -138,6 +140,7 @@ export function startSession(
       forked_from: { session: string; through_seq: bigint } | null;
       credentials?: string | null;
       harness_account?: string | null;
+      harness_launch?: HarnessLaunch | null;
     };
   },
 ): Result<AgentSessionRow> {
@@ -153,9 +156,18 @@ export function startSession(
     return fail("not_found", "agent not found");
   }
   // harness runtime의 session은 열 때 그 harness로 정해 바뀌지 않는다.
-  const harness = isHarnessRuntime(definition.runtime)
-    ? definition.runtime
-    : null;
+  const launch =
+    input.inherit?.harness_launch !== undefined
+      ? input.inherit.harness_launch
+      : (launchOfAgent(definition, input.harnessChoice) ?? null);
+  if (input.harnessChoice !== undefined && launch === null) {
+    return err({
+      code: "invalid_input",
+      message: `unknown harness choice "${input.harnessChoice}" for ${definition.handle}`,
+      details: { field: "harness_choice" },
+    });
+  }
+  const harness = launch?.harness ?? null;
   const workspace = input.workspace;
   if (workspace !== null) {
     const usable = workspaceUsable(deps, workspace);
@@ -256,9 +268,9 @@ export function startSession(
     `insert into sessions (id, agent, project, app, workspace_kind,
        workspace_id, title, lifecycle, forked_from_session, forked_from_through_seq,
        model_selection, permission_mode, harness, in_tab, called_from_kind, called_from_id, spawned_by, opened_by_app, opened_by_machine,
-       opener, workflow_origin, worktree_id, credentials, harness_account, created_seq, state_seq)
+       opener, workflow_origin, worktree_id, credentials, harness_account, harness_launch, created_seq, state_seq)
      values (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-       ?, coalesce(?, (select workflow_origin from sessions where id = ?)), ?, ?, ?, ?, ?)`,
+       ?, coalesce(?, (select workflow_origin from sessions where id = ?)), ?, ?, ?, ?, ?, ?)`,
     [
       input.id,
       input.agent,
@@ -285,6 +297,7 @@ export function startSession(
       worktreeId,
       credentials,
       harnessAccount,
+      launch === null ? null : JSON.stringify(launch),
       seq,
       seq,
     ],

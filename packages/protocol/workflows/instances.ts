@@ -1,7 +1,11 @@
 import { z } from "zod";
-import { accountRefSchema } from "../lophn-agent/agent-sessions.ts";
 import { idSchema } from "../base/ids.ts";
 import { atSchema, seqSchema } from "../base/values.ts";
+import { accountRefSchema } from "../lophn-agent/agent-sessions.ts";
+import {
+  harnessChoiceKeySchema,
+  harnessLaunchSchema,
+} from "../lophn-agent/agent-values.ts";
 import {
   callFailReasonSchema,
   callStateSchema,
@@ -29,12 +33,12 @@ import {
   taskKeySchema,
   workflowCheckpointKindSchema,
   workflowCheckpointStateSchema,
-  workflowTaskStateSchema,
   workflowDataSchema,
   workflowNameSchema,
   workflowOutcomeErrorSchema,
   workflowRefsSchema,
   workflowStateSchema,
+  workflowTaskStateSchema,
   workflowTextSchema,
   worktreePolicySchema,
 } from "./values.ts";
@@ -91,6 +95,7 @@ export const instanceStepSchema = z.strictObject({
   // workflow로 짠다. 없으면 그때의 active다.
   credential: accountRefSchema.optional(),
   harness_account: accountRefSchema.optional(),
+  harness_choice: harnessChoiceKeySchema.optional(),
 });
 export type InstanceStep = z.infer<typeof instanceStepSchema>;
 
@@ -156,6 +161,7 @@ export const taskAssigneeSchema = z.strictObject({
     // 이 task의 session이 쓰는 계정(지정 값). Run 화면과 task 행이 보인다.
     credential: accountRefSchema.optional(),
     harness_account: accountRefSchema.optional(),
+    harness_choice: harnessChoiceKeySchema.optional(),
   }),
   human: z.boolean(),
   override: z.boolean(),
@@ -178,6 +184,7 @@ export const workflowTaskSchema = z.object({
   state: workflowTaskStateSchema,
   // session id, 다른 컴퓨터로 보낸 call id, 자식 instance id.
   handle_ref: z.string().nullable(),
+  harness_launch: harnessLaunchSchema.optional(),
   // 더할 때 준 글(redaction 뒤).
   input: z.string().nullable(),
   output: z.unknown().nullable(),

@@ -8,9 +8,9 @@ import {
 } from "../../../protocol/lophn-agent/mod.ts";
 import { DEFAULT_TEAM_LIMITS } from "../../../protocol/lophn-agent/team.ts";
 import type { Sql, Tx } from "../../../protocol/server/mod.ts";
-import { objectGraph } from "../../object-graph/ports.ts";
 import { workflowOriginSchema } from "../../../protocol/workflows/values.ts";
 import { teamLimitsAt } from "../../config/setting-declarations.ts";
+import { objectGraph } from "../../object-graph/ports.ts";
 import type {
   SessionDirectory,
   TargetSession,
@@ -111,6 +111,9 @@ export function createSessionDirectory(
     return {
       session: row.id as Id<"ses">,
       transport: row.harness === null ? "lophn" : "harness",
+      ...(row.harness_launch === null
+        ? {}
+        : { harnessChoice: row.harness_launch.key }),
       agent: { agent: row.agent, workspace: workspaceOf(row) },
       // 다른 컴퓨터에서 도는 팀원은 이 기계의 queue로 받지 않는다.
       accepting:
@@ -365,6 +368,9 @@ export function createSessionDirectory(
         ...(options?.harnessAccount === undefined
           ? {}
           : { harnessAccount: options.harnessAccount }),
+        ...(options?.harnessChoice === undefined
+          ? {}
+          : { harnessChoice: options.harnessChoice }),
       });
       return started.ok ? ok(targetOf(started.value)) : started;
     },

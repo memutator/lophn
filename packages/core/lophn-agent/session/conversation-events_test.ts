@@ -7,6 +7,7 @@ import {
   type LophnEventName,
   lophnEventScope,
 } from "../../../protocol/events/lophn.ts";
+import { HARNESS_LAUNCH_SCHEMA_STEP } from "./harness-launch-schema.ts";
 import { createSessionLifecycle } from "./lifecycle.ts";
 
 const id = (prefix: string, suffix: string) =>
@@ -20,6 +21,7 @@ test("session에서 난 대화 event는 schema에 맞고 본문을 싣지 않으
     "CREATE TABLE sessions (id TEXT, agent TEXT, project TEXT, app TEXT, workspace_kind TEXT, workspace_id TEXT, title TEXT, lifecycle TEXT, forked_from_session TEXT, forked_from_through_seq TEXT, model_selection TEXT, compaction_through_seq TEXT, compaction_summary_call TEXT, skip INTEGER DEFAULT 0, permission_mode TEXT DEFAULT 'workspace', harness TEXT, in_tab INTEGER DEFAULT 0, called_from_kind TEXT, called_from_id TEXT, spawned_by TEXT, opened_by_app TEXT, opened_by_machine TEXT, runs_on TEXT, workflow_origin TEXT, opener TEXT, worktree_id TEXT, credentials TEXT, harness_account TEXT, dispatch_held INTEGER DEFAULT 0, created_seq TEXT, state_seq TEXT);" +
       "CREATE TABLE turns (id TEXT, session TEXT, state TEXT, state_seq TEXT, started_at TEXT, finished_at TEXT);",
   );
+  db.exec(HARNESS_LAUNCH_SCHEMA_STEP.sql);
   const open = id("ses", "a1");
   db.prepare(
     "insert into sessions (id, agent, project, workspace_kind, workspace_id, lifecycle, created_seq, state_seq) values (?1, 'agt_00000000000000000000000001', ?2, 'project', ?2, 'open', '1', '1')",

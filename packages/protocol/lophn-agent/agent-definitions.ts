@@ -25,6 +25,7 @@ import {
   agentWorkspaceOutputSchema,
   avatarImageOutputSchema,
   avatarOutputSchema,
+  harnessLaunchSchema,
   modalitySchema,
 } from "./agent-values.ts";
 import { callReplySchema } from "./calls.ts";
@@ -98,6 +99,8 @@ export const agentRowSchema = z.object({
   workspace: agentWorkspaceOutputSchema.nullable(),
   avatar: avatarOutputSchema,
   runtime: agentRuntimeSchema.optional(),
+  harness_launches: z.array(harnessLaunchSchema).optional(),
+  default_harness_choice: z.string().optional(),
   description: z.string().optional(),
   model: z
     .object({
@@ -163,6 +166,8 @@ export const agentCardSchema = z.object({
   workspace: agentWorkspaceOutputSchema.nullable(),
   description: z.string().optional(),
   runtime: agentRuntimeSchema,
+  harness_launches: z.array(harnessLaunchSchema).optional(),
+  default_harness_choice: z.string().optional(),
   // 쓰는 model(정의 → workspace → 전역 순으로 정해진 것)과 가격(USD, 1000000 token당). harness runtime은 정의의 `harness_config.model`이 있을 때만 있고(provider는 runtime, price는 null) 없으면 자기 model을 쓴다.
   // provider는 사람이 붙인 이름이다. price는 catalog가 가격을 모르면 null이다.
   model: z

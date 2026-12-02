@@ -139,6 +139,66 @@ export const harnessConfigSchema = z.strictObject({
 });
 export type HarnessConfig = z.infer<typeof harnessConfigSchema>;
 
+export const DEFAULT_HARNESS_CHOICE = "default";
+export const harnessChoiceKeySchema = z
+  .string()
+  .regex(/^[a-z][a-z0-9-]{0,47}$/);
+export const harnessChoiceSchema = z.strictObject({
+  harness: harnessRuntimeSchema.refine(isHarnessRuntime),
+  config: harnessConfigSchema.optional(),
+});
+export const harnessChoicesSchema = z.record(
+  harnessChoiceKeySchema.refine((key) => key !== DEFAULT_HARNESS_CHOICE),
+  harnessChoiceSchema,
+);
+export const harnessLaunchSchema = harnessChoiceSchema.extend({
+  key: harnessChoiceKeySchema,
+});
+export type HarnessLaunch = z.infer<typeof harnessLaunchSchema>;
+export type HarnessChoices = z.infer<typeof harnessChoicesSchema>;
+
+export function harnessLaunchOf(
+  profile: {
+    runtime?: AgentRuntime;
+    harness_config?: HarnessConfig;
+    harness_choices?: HarnessChoices;
+    default_harness_choice?: string;
+  },
+  key = profile.default_harness_choice ?? DEFAULT_HARNESS_CHOICE,
+): HarnessLaunch | undefined {
+  if (!isHarnessRuntime(profile.runtime)) return undefined;
+  if (key === DEFAULT_HARNESS_CHOICE) {
+    return {
+      key,
+      harness: profile.runtime,
+      ...(profile.harness_config === undefined
+        ? {}
+        : { config: profile.harness_config }),
+    };
+  }
+  const choices = profile.harness_choices;
+  const choice =
+    choices !== undefined && Object.hasOwn(choices, key)
+      ? choices[key]
+      : undefined;
+  return choice === undefined ? undefined : { key, ...choice };
+}
+
+export function harnessLaunchesOf(
+  profile: Parameters<typeof harnessLaunchOf>[0] | null,
+): HarnessLaunch[] {
+  if (profile === null) return [];
+  const primary = harnessLaunchOf(profile, DEFAULT_HARNESS_CHOICE);
+  return primary === undefined
+    ? []
+    : [
+        primary,
+        ...Object.entries(profile.harness_choices ?? {}).map(
+          ([key, choice]) => ({ key, ...choice }),
+        ),
+      ];
+}
+
 // session을 여는 방식. tab은 보이는 탭(project의 harness는 GUI 터미널 탭, lophn/custom은 workflow desk의 Agent 탭)으로 열고,
 // background는 탭을 자동으로 열지 않고 뒤에서 돌린다(harness는 headless background ACP). 없으면 기본 규칙을 따른다.
 export const SESSION_OPEN_MODES = ["tab", "background"] as const;
@@ -188,6 +248,10 @@ const frontmatterFields = {
   modality: modalityFieldSchema.optional(),
   model: modelChoiceSchema.optional(),
   harness_config: harnessConfigSchema.optional(),
+  harness_choices: harnessChoicesSchema.optional(),
+  default_harness_choice: harnessChoiceKeySchema
+    .refine((key) => key !== DEFAULT_HARNESS_CHOICE)
+    .optional(),
   open: sessionOpenModeSchema.optional(),
   skills_off: skillsSchema.optional(),
   mcp_off: mcpOffListSchema.optional(),
@@ -208,6 +272,10 @@ const frontmatterOutputFields = {
   modality: modalityFieldSchema.optional(),
   model: modelChoiceOutputSchema.optional(),
   harness_config: harnessConfigSchema.optional(),
+  harness_choices: harnessChoicesSchema.optional(),
+  default_harness_choice: harnessChoiceKeySchema
+    .refine((key) => key !== DEFAULT_HARNESS_CHOICE)
+    .optional(),
   open: sessionOpenModeSchema.optional(),
   skills_off: skillsSchema.optional(),
   mcp_off: mcpOffListOutputSchema.optional(),

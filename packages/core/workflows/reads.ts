@@ -24,13 +24,17 @@ import {
   workflowInstanceRead,
 } from "../../protocol/workflows/mod.ts";
 import { dataRootOf } from "../lophn-agent/agents/mod.ts";
-import { bodyContentOf } from "../lophn-agent/session/mod.ts";
+import {
+  bodyContentOf,
+  readHarnessLaunch,
+} from "../lophn-agent/session/mod.ts";
 import { sessionStateOf } from "../lophn-agent/session/state.ts";
 import { objectPathFor } from "../storage/blobs/mod.ts";
 import { KNOWN_SECRETS, type KnownSecretMatch } from "../storage/ledger/mod.ts";
 import { remoteStepsOf } from "./remote.ts";
 import {
   hasActivity,
+  hasColumn,
   hasTable,
   type InstanceSessionRow,
   isYamlInstance,
@@ -365,6 +369,20 @@ export function createWorkflowReads(deps: WorkflowReadDeps = {}): {
         if (!loaded.ok) return loaded;
         const tasksLoaded = loadTasks(snapshot.sql, input.instance);
         if (!tasksLoaded.ok) return tasksLoaded;
+        const launches = new Map(
+          (hasColumn(snapshot.sql, "sessions", "harness_launch")
+            ? snapshot.sql.all(
+                `select t.key, s.harness_launch
+             from workflow_tasks t join sessions s on s.id = t.handle_ref
+             where t.instance = ? and s.harness_launch is not null`,
+                [input.instance],
+              )
+            : []
+          ).map((row) => [
+            String(row.key),
+            readHarnessLaunch(row.harness_launch),
+          ]),
+        );
         const childInstancesLoaded = loadChildInstances(
           snapshot.sql,
           input.instance,
@@ -413,7 +431,10 @@ export function createWorkflowReads(deps: WorkflowReadDeps = {}): {
           derived_status: derivedStatus,
           sessions,
           refs,
-          tasks: tasksLoaded.value,
+          tasks: tasksLoaded.value.map((task) => {
+            const launch = launches.get(task.key);
+            return launch == null ? task : { ...task, harness_launch: launch };
+          }),
           children,
           as_of_seq: snapshot.as_of_seq,
           next_cursor:

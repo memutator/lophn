@@ -1,6 +1,4 @@
 import { err, ok, type Result } from "../../../base/mod.ts";
-import type { SessionOpener } from "./opener-column-schema.ts";
-import { sessionCredentialsOf } from "./credential-pin.ts";
 import {
   type CallFrom,
   type CallRef,
@@ -9,7 +7,9 @@ import {
 import {
   type AgentId,
   DEFAULT_PERMISSION_MODE,
+  type HarnessLaunch,
   type HarnessRuntime,
+  harnessLaunchSchema,
   MESSAGE_BODY_FIELD,
   MESSAGE_BODY_OWNER_KIND,
   MESSAGE_IMAGE_FIELD,
@@ -28,6 +28,8 @@ import {
   type BlobFieldDefinition,
   defineBlobField,
 } from "../../../protocol/storage/mod.ts";
+import { sessionCredentialsOf } from "./credential-pin.ts";
+import type { SessionOpener } from "./opener-column-schema.ts";
 
 // 본문 blob은 영구 보존이다. 일반 blob.read로는 열지 않는다: 읽는 쪽 범위(사람,
 // 그 session의 agent, machine)는 ReadMessageBody가 판정한다. 이미지도 같다. 그 session의 메시지가 참조하는 것만
@@ -305,6 +307,7 @@ export type AgentSessionRow = {
   credentials: string | null;
   // Claude Code·Codex session의 그 harness 계정(`hac_`). null이면 사람의 기본 로그인이다. 열 때 정해 바뀌지 않는다.
   harness_account: string | null;
+  harness_launch: HarnessLaunch | null;
   created_seq: string;
   state_seq: string;
 };
@@ -314,7 +317,17 @@ export type SessionRow = AgentSessionRow;
 export const SESSION_COLUMNS = `id, agent, project, app, workspace_kind,
   workspace_id, title, lifecycle, forked_from_session, forked_from_through_seq,
   model_selection, compaction_through_seq,
-  compaction_summary_call, permission_mode, harness, in_tab, called_from_kind, called_from_id, spawned_by, opened_by_app, opened_by_machine, runs_on, opener, workflow_origin, worktree_id, credentials, harness_account, dispatch_held, created_seq, state_seq`;
+  compaction_summary_call, permission_mode, harness, in_tab, called_from_kind, called_from_id, spawned_by, opened_by_app, opened_by_machine, runs_on, opener, workflow_origin, worktree_id, credentials, harness_account, harness_launch, dispatch_held, created_seq, state_seq`;
+
+export function readHarnessLaunch(value: unknown): HarnessLaunch | null {
+  if (typeof value !== "string") return null;
+  try {
+    const parsed = harnessLaunchSchema.safeParse(JSON.parse(value));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
 
 export function sessionRowOf(row: SqlRow): AgentSessionRow {
   return {
@@ -351,6 +364,7 @@ export function sessionRowOf(row: SqlRow): AgentSessionRow {
     worktree_id: text(row["worktree_id"]),
     credentials: text(row["credentials"]),
     harness_account: text(row["harness_account"]),
+    harness_launch: readHarnessLaunch(row["harness_launch"]),
     created_seq: String(row["created_seq"]),
     state_seq: String(row["state_seq"]),
   };

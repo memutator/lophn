@@ -127,6 +127,15 @@ export const agents = {
   "agents.notice.extensions-help":
     "Tools of an assigned extension are available to this agent. Only extensions installed and turned on are listed. A custom agent still picks the ones it uses under Tools.",
   "agents.heading.runtime": "Runtime",
+  "agents.heading.harness-choices": "Additional runtimes",
+  "agents.label.harness": "Harness",
+  "agents.label.primary-harness-choice": "Primary runtime",
+  "agents.label.default-harness-choice": "Default runtime",
+  "agents.label.harness-choice-name": "Runtime name",
+  "agents.notice.harness-choice-name":
+    "Start with a lowercase letter and use letters, numbers, or hyphens.",
+  "agents.button.add-harness-choice": "Add runtime",
+  "agents.button.remove-harness-choice": "Remove runtime",
   "agents.heading.session-open": "Open sessions in",
   "agents.label.field-session-open": "Sessions",
   "agents.label.session-open": "Open sessions in",

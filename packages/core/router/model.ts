@@ -82,6 +82,7 @@ export type RouteInput = {
   // 새 session이 쓸 provider 계정과 harness 계정(지정 값). 없으면 그때의 active다.
   credential?: string;
   harnessAccount?: string;
+  harnessChoice?: string;
 };
 
 export type RouteResult = {

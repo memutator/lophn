@@ -181,7 +181,7 @@ function endWhenClosed(scope: Scope): void {
   if (open === undefined) endDraft(scope);
 }
 
-// create·report·edit·retry가 같이 쓴다. Router가 err를 주면 그대로 올려 tx를 되돌린다.
+// 하네스 선택 오류는 session을 열기 전에 생긴다. YAML은 그 task만 막고 다른 Router 오류는 tx를 되돌린다.
 function handOff(
   scope: Scope,
   router: (tx: Tx) => Result<Router>,
@@ -222,6 +222,12 @@ function handOff(
   const made = router(scope.tx);
   if (!made.ok) return made;
   if ("remote" in delivery) {
+    if (plan.harness_choice !== undefined) {
+      return notHanded(
+        "unresolved",
+        "harness choices require a local participant",
+      );
+    }
     // 다른 컴퓨터의 참가자: call mail로 낸다. 받은 session은 그 컴퓨터가 받은 뒤에 안다.
     const sent = made.value.sendStep(scope.tx, {
       instance: scope.instance,
@@ -289,10 +295,19 @@ function handOff(
       ? { harnessAccount: plan.harness_account }
       : {}),
     // 사람 step(by: me / human())은 사람이 바로 대화·질문(ask)·승인에 답하는 자리이므로 attended turn으로 연다.
+    ...(plan.harness_choice === undefined
+      ? {}
+      : { harnessChoice: plan.harness_choice }),
     unattended: !plan.human_turn,
   };
   const routed = made.value.route(scope.tx, routeInput);
-  if (!routed.ok) return routed;
+  if (!routed.ok) {
+    return scope.tracksTasks &&
+      routed.error.code === "invalid_input" &&
+      routed.error.details?.field === "harness_choice"
+      ? notHanded("unresolved", routed.error.message)
+      : routed;
+  }
   if (routed.value.state === "failed") {
     return notHanded("unresolved", FAILURE_TEXTS[routed.value.fail_reason!]);
   }

@@ -19,6 +19,7 @@ import {
   TURN_FAILURE_SCHEMA_STEP,
 } from "../../../lophn-agent/run-loop/turn-failure-schema.ts";
 import { agentSessionSchemaSteps } from "../../../lophn-agent/session/agent-session-schema.ts";
+import { HARNESS_LAUNCH_SCHEMA_STEP } from "../../../lophn-agent/session/harness-launch-schema.ts";
 import { openHarnessSchemaSteps } from "../../../lophn-agent/session/open-harness-schema.ts";
 import { workflowCallMessagesSchemaSteps } from "../../../lophn-agent/session/workflow-call-schema.ts";
 import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../../object-graph/schema.ts";
@@ -75,6 +76,7 @@ export const agentMemoryWiring: WiringFactory = () => ({
     WORKTREES_FOLDER_SCHEMA_STEP,
     HARNESS_ACCOUNT_DEFAULTS_SCHEMA_STEP,
     PROJECT_DELETE_SCHEMA_STEP,
+    HARNESS_LAUNCH_SCHEMA_STEP,
   ],
   dataSteps: [memoryFilesToEntriesStep],
 });

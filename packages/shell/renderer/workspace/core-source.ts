@@ -4,12 +4,12 @@
 // 옮긴 것이다. layout 저장·복원은 preload의 lophnLayout이 있을 때만 main 통로를 쓴다.
 // bridge가 없으면 읽지 못함으로 답하고 작업대는 빈 배치로 시작한다.
 
+import type { z } from "zod";
 import {
   DEFAULT_MODE_SETTING_KEY,
   WORKFLOW_MODES_SETTING_KEY,
   workflowModesSettingSchema,
 } from "../../../protocol/approvals/permission-rules.ts";
-import type { z } from "zod";
 import { settingsExportSend } from "../../../protocol/folder/settings-export.ts";
 import { jobList } from "../../../protocol/jobs/jobs.ts";
 import {
@@ -46,7 +46,6 @@ import type {
   FileRow,
   ProjectView,
   ReadResult,
-  WorkflowTaskView,
   WorkflowChildSummaryView,
   WorkflowDerivedStatus,
   WorkflowEntryView,
@@ -57,6 +56,7 @@ import type {
   WorkflowRemoteStepView,
   WorkflowSessionNodeView,
   WorkflowStartedBy,
+  WorkflowTaskView,
   WorkspaceSource,
 } from "./source.ts";
 
@@ -534,6 +534,7 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
       step_open,
       step_modes,
       participant_modes,
+      participant_harness_choices,
     }) {
       const reply = await core.call({
         kind: workflowStart.kind,
@@ -549,6 +550,9 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
           ...(step_open === undefined ? {} : { step_open }),
           ...(step_modes === undefined ? {} : { step_modes }),
           ...(participant_modes === undefined ? {} : { participant_modes }),
+          ...(participant_harness_choices === undefined
+            ? {}
+            : { participant_harness_choices }),
         },
       });
       if (!reply.ok) {

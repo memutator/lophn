@@ -1,4 +1,3 @@
-import type { TurnFailure } from "../../protocol/lophn-agent/turn-failure.ts";
 import { err, ok, type Result } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
 import {
@@ -34,6 +33,7 @@ import {
   mailBodySchema,
   type TurnEndedKind,
 } from "../../protocol/lophn-agent/mail.ts";
+import type { TurnFailure } from "../../protocol/lophn-agent/turn-failure.ts";
 import {
   type AgentAddress,
   type AgentAtWorkspace,
@@ -326,6 +326,7 @@ export function createRouter(deps: RouterDeps): Router {
       | "unlimited"
       | "credential"
       | "harnessAccount"
+      | "harnessChoice"
     >,
   ): Result<Resolved> {
     const opened = directory.open(
@@ -352,6 +353,9 @@ export function createRouter(deps: RouterDeps): Router {
         ...(input.harnessAccount === undefined
           ? {}
           : { harnessAccount: input.harnessAccount }),
+        ...(input.harnessChoice === undefined
+          ? {}
+          : { harnessChoice: input.harnessChoice }),
         ...(input.unlimited === true ? { unlimited: true } : {}),
       },
     );
@@ -440,6 +444,18 @@ export function createRouter(deps: RouterDeps): Router {
       target !== null &&
       (target.accepting || (target.runs_on !== null && target.open))
     ) {
+      if (
+        input.harnessChoice !== undefined &&
+        (target.agent.agent !== agent.agent ||
+          target.harnessChoice !== input.harnessChoice)
+      ) {
+        return err({
+          code: "invalid_input",
+          message:
+            "the existing session has a different harness choice; open a new session",
+          details: { field: "harness_choice" },
+        });
+      }
       return ok({ ok: true, to, target });
     }
     return open(tx, from, agent, to, spawn, input);

@@ -1,7 +1,6 @@
-import type { AgentAddress } from "../../protocol/lophn-agent/mod.ts";
-import type { RemoteAddress } from "../../protocol/lophn-agent/calls.ts";
 import type { Id } from "../../protocol/base/mod.ts";
-import type { WorkflowRemote } from "./ports.ts";
+import type { RemoteAddress } from "../../protocol/lophn-agent/calls.ts";
+import type { AgentAddress } from "../../protocol/lophn-agent/mod.ts";
 import type {
   HandoffPlan,
   InstanceStep,
@@ -9,6 +8,7 @@ import type {
   TaskAssignee,
   WorkflowInstance,
 } from "../../protocol/workflows/mod.ts";
+import type { WorkflowRemote } from "./ports.ts";
 
 // 상태를 읽은 값으로 HandoffPlan을 만드는 순수 함수다. command는 tx 안에서 blob을 만들 수 없어서
 // 본문과 받는 곳을 앞에서 정해 받은 대로 넣는다.
@@ -128,9 +128,11 @@ export function planHandoff(input: {
   const permissionMode = step.permission_mode;
   const credential = step.credential ?? participant.credential;
   const harnessAccount = step.harness_account ?? participant.harness_account;
+  const harnessChoice = step.harness_choice ?? participant.harness_choice;
   const common = {
     ...base,
     ...(credential !== undefined ? { credential } : {}),
+    ...(harnessChoice === undefined ? {} : { harness_choice: harnessChoice }),
     ...(harnessAccount !== undefined
       ? { harness_account: harnessAccount }
       : {}),

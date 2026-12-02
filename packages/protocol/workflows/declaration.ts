@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { harnessChoiceKeySchema } from "../lophn-agent/agent-values.ts";
 import { workspaceNameSchema } from "../lophn-agent/workspaces.ts";
 import { workflowInputsSchema, workflowOutputsSchema } from "./inputs.ts";
 import {
@@ -25,6 +26,7 @@ export const declarationParticipantSchema = z.union([
     worktree: worktreePolicySchema.optional(),
     credential: z.string().trim().min(1).max(200).optional(),
     harness_account: z.string().trim().min(1).max(200).optional(),
+    harness_choice: harnessChoiceKeySchema.optional(),
   }),
 ]);
 
@@ -45,6 +47,7 @@ export const declarationStepSchema = z.looseObject({
   // 이 step의 session이 쓸 provider 계정과 Claude Code·Codex 계정. participant의 것보다 앞선다.
   credential: z.string().trim().min(1).max(200).optional(),
   harness_account: z.string().trim().min(1).max(200).optional(),
+  harness_choice: harnessChoiceKeySchema.optional(),
 });
 
 // 통합 선언 schema다. `kind`는 제거하되 기존 YAML에 남아 있으면 보존·무시하고,

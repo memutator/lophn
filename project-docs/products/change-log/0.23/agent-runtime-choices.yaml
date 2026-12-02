@@ -1,0 +1,19 @@
+id: agent-runtime-choices
+version: 0.23.284
+platform_note: none
+title: Choose a harness runtime for each workflow run
+modules:
+  - packages/protocol
+  - packages/core/lophn-agent
+  - packages/core/router
+  - packages/core/main
+  - packages/core/workflows
+  - packages/core/terminal-agents
+  - packages/core/agent-workspaces
+  - packages/core/storage
+  - packages/design
+  - packages/shell/renderer
+change: |
+  Harness agent profiles can save named harness, model, and option combinations and choose a default. The workflow start screen can override a local participant's runtime for that instance. YAML participants and steps and @lophn/flow 2.8.0 agent calls accept harness_choice. A session records its chosen configuration at launch and the Run screen displays it.
+why: |
+  Builders, reviewers, and researchers can keep one profile across workflows that need different harnesses, models, or effort levels.

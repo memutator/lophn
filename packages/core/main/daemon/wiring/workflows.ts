@@ -1,4 +1,3 @@
-import { turnOfCredential } from "../../../server/identity/model.ts";
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
 import {
   type ToolGateResult,
@@ -29,6 +28,7 @@ import {
   type HandoffPlan,
   type LineBy,
   type StartedBy,
+  WORKFLOW_TEXT_MAX_BYTES,
   type WorkflowSoftOutput,
   type WorkflowTitleRequest,
   workflowCheck,
@@ -53,7 +53,6 @@ import {
   workflowSave,
   workflowSetDefaults,
   workflowStart,
-  WORKFLOW_TEXT_MAX_BYTES,
   workflowStop,
   workflowTitleRequestTake,
 } from "../../../../protocol/workflows/mod.ts";
@@ -72,13 +71,14 @@ import { countActiveWaits } from "../../../lophn-agent/waits/mod.ts";
 import { workspaceDepsOf } from "../../../lophn-agent/workspaces/mod.ts";
 import {
   AGENT_CALL_SETTLED_TOPIC,
-  WORKFLOW_CALL_SETTLED_TOPIC,
-  type WorkflowCallSettledNotice,
   type AgentCallSettledNotice,
   callsWorkflowAdopt,
   countOpenOutgoingCalls,
   remoteWorkspaceOf,
+  WORKFLOW_CALL_SETTLED_TOPIC,
+  type WorkflowCallSettledNotice,
 } from "../../../router/mod.ts";
+import { turnOfCredential } from "../../../server/identity/model.ts";
 import type { MemoryHandler } from "../../../server/mod.ts";
 import {
   type CommandEnvelope,
@@ -121,10 +121,10 @@ import {
   createWorkflowDefinitions,
   createWorkflowFiles,
   removeWorkflowFromLayouts,
+  withWorkflowDirectory,
   workflowDefinitionIdsStep,
   workflowLayoutIdsStep,
   workflowLedgerIdsStep,
-  withWorkflowDirectory,
 } from "./workflows-files.ts";
 
 // workflow service가 상태를 읽고 쓰고 turn을 멈추는 core 안 machine 자격이다. step 메시지 본문 blob은 command를 부른
@@ -1048,6 +1048,9 @@ export const workflowsWiring: WiringFactory = () => {
             ...(input.credential !== undefined
               ? { credential: input.credential }
               : {}),
+            ...(input.harnessChoice === undefined
+              ? {}
+              : { harness_choice: input.harnessChoice }),
             ...(input.harnessAccount !== undefined
               ? { harness_account: input.harnessAccount }
               : {}),

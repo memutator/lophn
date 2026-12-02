@@ -155,6 +155,9 @@ export function participantsOf(
             ...(p.open !== undefined && { open: p.open }),
             ...(p.worktree !== undefined && { worktree: p.worktree }),
             ...(p.credential !== undefined && { credential: p.credential }),
+            ...(p.harness_choice !== undefined && {
+              harness_choice: p.harness_choice,
+            }),
             ...(p.harness_account !== undefined && {
               harness_account: p.harness_account,
             }),
@@ -180,6 +183,9 @@ export function stepsOf(declaration: WorkflowDeclaration): InstanceStep[] {
       ...(s.open !== undefined ? { open: s.open } : {}),
       ...(s.worktree !== undefined ? { worktree: s.worktree } : {}),
       ...(s.credential !== undefined ? { credential: s.credential } : {}),
+      ...(s.harness_choice === undefined
+        ? {}
+        : { harness_choice: s.harness_choice }),
       ...(s.harness_account !== undefined
         ? { harness_account: s.harness_account }
         : {}),
@@ -212,6 +218,9 @@ export function flowStepsOf(declaration: WorkflowDeclaration): InstanceStep[] {
       in: "",
       out: "",
       next: [],
+      ...(s.harness_choice === undefined
+        ? {}
+        : { harness_choice: s.harness_choice }),
     };
   });
 }

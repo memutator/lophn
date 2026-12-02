@@ -4,7 +4,6 @@
 // avatar 이미지는 byte route(upload·file)로 올리고 읽는다. 읽은 이미지는 blob URL로 기억하고, 목록과 상세를
 // 읽을 때 미리 받아 두어 imageSrc는 기다리지 않고 답한다.
 import { t } from "@lophn/i18n";
-
 import type { HarnessCatalogView } from "../../../../protocol/acp/harness-catalog.ts";
 import type { HarnessSettingsView } from "../../../../protocol/coding-agent/coding-agents.ts";
 import {
@@ -14,7 +13,10 @@ import {
   agentCreate,
   agentDelete,
 } from "../../../../protocol/lophn-agent/agent-definitions.ts";
-import { LOPHN_AGENT_HANDLE } from "../../../../protocol/lophn-agent/agent-values.ts";
+import {
+  harnessLaunchOf,
+  LOPHN_AGENT_HANDLE,
+} from "../../../../protocol/lophn-agent/agent-values.ts";
 import type { McpServer } from "../../../../protocol/lophn-agent/mcp-settings.ts";
 import {
   type MemoryEntry,
@@ -186,6 +188,12 @@ function toRow(row: AgentRow): AgentListRow {
     name: row.name,
     avatar: row.avatar,
     ...(row.runtime === undefined ? {} : { runtime: row.runtime }),
+    ...(row.harness_launches === undefined
+      ? {}
+      : { harness_launches: row.harness_launches }),
+    ...(row.default_harness_choice === undefined
+      ? {}
+      : { default_harness_choice: row.default_harness_choice }),
     ...(row.description === undefined ? {} : { description: row.description }),
     model:
       row.model === null
@@ -538,9 +546,7 @@ export function coreAgentsSource(
     const definition = read.value.definition ?? { body: "" };
     const glance: AgentGlance = {
       model: read.value.effective.model?.value ?? global,
-      ...(definition.harness_config === undefined
-        ? {}
-        : { harnessConfig: definition.harness_config }),
+      harnessConfig: harnessLaunchOf(definition)?.config,
       instructions: definition.body.trim() !== "",
       apps: definition.deployed_skills?.length ?? 0,
       tools: definition.tools ?? [],

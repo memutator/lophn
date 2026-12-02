@@ -39,7 +39,7 @@ flows:
       - Agents 화면이 정의 전체(handle, name, workspace, avatar, runtime 등과 본문)를 agents/create로 보낸다. 복제는 화면이 저장된 정의를 옮기고 name(`<name> copy`)과 겹치지 않는 handle만 새로 지어 같은 길로 보낸다(올린 이미지 avatar는 옮기지 않는다)
       - agent 자격이 부르면 mcp_servers, skip, deployed_skills, remote_apps, extensions를 거절하고, 범위는 부른 session의 workspace로 정한다(home이면 전역)
       - 사람이 낸 id가 이미 있으면 거절하고, id가 없으면 core가 새로 정한다
-      - checkAgent가 파일 모양, 도구 이름, handle 중복과 예약 이름, 새 handle 모양, 범위 workspace의 존재를 검사한다
+      - checkAgent가 파일 모양, 도구 이름, handle 중복과 예약 이름, 새 handle 모양, 범위 workspace의 존재와 기본 하네스 실행 설정 이름을 검사한다
       - 통과하면 agents/<id>.md를 쓰고 저장하지 않은 옛 avatar 이미지를 지운다
     outcomes:
       - id: created
@@ -2102,6 +2102,26 @@ flows:
     docs: [architecture/agent-definition.md]
     unclear:
       - data step 실행기(기동 거절, 적용 기록)는 core-platform area의 것이다. 여기서는 step 내용만 적었다
+
+  - id: agent-session-harness-launch-migrate
+    title: 기존 세션의 하네스 실행 설정을 보존한다
+    actor: system
+    entries: [system:agent-session-harness-launch-migrate]
+    boundary: [agents, agent-sessions, storage]
+    code: [packages/core/lophn-agent/agents/harness-launch-step.ts, packages/core/lophn-agent/session/harness-launch-schema.ts]
+    steps:
+      - ledger에 session의 실행 설정 칸을 추가한다
+      - 실행 설정이 비어 있는 harness session에는 기존 하네스를 기록한다. 그 하네스와 profile의 하네스가 같으면 model·options도 기록한다
+    outcomes:
+      - id: migrated
+        observe: [ledger:sessions]
+      - id: unavailable
+        code: unavailable
+        when: 기존 설정을 읽거나 ledger에 쓸 수 없다
+        observe: [log:core]
+    risk: [data-loss]
+    crosses_process: false
+    docs: [architecture/agent-definition.md, architecture/coding-agent.md]
 
   - id: memory-list
     title: 범위 하나의 memory 항목을 싣는 순서로 읽는다

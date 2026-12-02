@@ -218,6 +218,16 @@ export class CredentialRegistry {
         operations: operationCeiling(input.actor, this.#options.operations),
         targets: {},
       };
+      // 상한 밖 operation의 이름을 적어 어느 목록이 뒤처졌는지 로그에서 바로 보이게 한다(code는 그대로 invalid_input).
+      const outside = context.scope.operations.filter(
+        (name) => !ceiling.operations.includes(name),
+      );
+      if (outside.length > 0) {
+        return err({
+          code: "invalid_input",
+          message: `credential scope has operations outside its ceiling: ${outside.join(", ")}`,
+        });
+      }
       if (!scopeWithin(context.scope, ceiling)) return invalid();
       const restrict = this.#options.current ?? this.#options.live;
       if (restrict) {

@@ -1,5 +1,5 @@
-// `lophn agent memory`: 한 범위(global, workspace, agent)의 memory 항목을 읽는다. 사람의 명령이다: agent는 자기 memory를 첫 turn의
-// Memory 칸에서 이미 보고, `memoryList`의 actors가 사람(`user`)과 machine이라 agent가 부르면 forbidden이다.
+// `lophn agent memory`: 한 범위(global, workspace, agent)의 memory 항목을 읽는다. 사람과 agent가 부른다. agent가 부르면 입력의 범위는
+// 무시되고 부른 session의 agent 범위를 준다(`memory/reads.ts`). harness는 고치기 전에 항목 id를 이 목록으로 본다.
 // 항목을 더하고 고치고 지우는 명령(`add`, `update`, `remove`)은 harness agent의 것이다: lophn agent는 native `agent.memory` tool로,
 // 사람은 Agents 탭에서 쓴다. 어느 범위인지는 core가 부른 session의 agent로 정하므로 flag가 없고(내장 coding agent는 session의
 // workspace, 사람이 만든 agent는 자기 agent), 읽는 `agent memory`도 harness가 부르면 그 범위의 목록이다.

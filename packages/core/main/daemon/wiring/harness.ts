@@ -15,6 +15,7 @@ import {
   sha256Hex,
 } from "../../../../base/mod.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
+import { harnessOperations } from "../../../agent-workspaces/credentials.ts";
 import { harnessOfRuntime } from "../../../../protocol/coding-agent/harness-adapter.ts";
 import { harnessHomeName } from "../../../../protocol/coding-agent/harness-home.ts";
 import {
@@ -36,6 +37,7 @@ import {
   startTurn,
   type TurnOutcome,
   turnRead,
+  WORKSPACE_KINDS,
 } from "../../../../protocol/lophn-agent/mod.ts";
 import type {
   AuthenticatedContext,
@@ -81,6 +83,7 @@ import {
   createSessionDirectory,
   workspaceDepsOf,
 } from "../../../lophn-agent/workspaces/mod.ts";
+import type { OperationPolicy } from "../../../server/identity/mod.ts";
 import { projectFolderPaths } from "../../../projects/lookups.ts";
 import {
   openConnection,
@@ -219,6 +222,23 @@ export const harnessWiring: WiringFactory = () => {
   return {
     name: "harness",
     records: () => [HARNESS_CONTEXT],
+    // harness turn 자격(`harness-credential.ts`)의 상한이다. 발급이 쓰는 목록(`harnessOperations`)을 그대로 상한으로 올린다.
+    // 따로 적어 두면 목록에 route를 더할 때 상한이 뒤처져, 발급이 `invalid_input`으로 막혀 `lophn` 명령이 전부 실패한다.
+    operations(ctx) {
+      const kinds = new Map(
+        ctx.allRoutes.map((route) => [route.name, route.kind]),
+      );
+      const names = new Set(
+        WORKSPACE_KINDS.flatMap((kind) => harnessOperations(kind)),
+      );
+      return [...names].map(
+        (name): OperationPolicy => ({
+          name,
+          actors: ["agent"],
+          kind: kinds.get(name) === "read" ? "read" : "command",
+        }),
+      );
+    },
     build(ctx) {
       const ids = createIdSource({ clock: ctx.clock, random: ctx.random });
       const sessions = agentSessionsOf(ctx);

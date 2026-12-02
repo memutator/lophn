@@ -1,5 +1,5 @@
 id: sse-event-byte-limits
-version: 0.23.264
+version: 0.23.265
 title: 모델 SSE 응답 크기를 event와 전체 응답 단위로 제한한다
 platform_note: none
 modules: [packages/core/lophn-agent]

@@ -125,10 +125,14 @@ kit does the job, and style it with the token variables.
 - A hover hint is `Tooltip` from `@lophn/ui/overlay`. Never the HTML `title`
   attribute: the browser draws its own tooltip, and release prepare rejects it
   (`<iframe title>` is the one exception).
-- Get spacing, type size and color from the token variables. Import the app
-  template's `src/surface.css` so the host paints the screen canvas. For
-  surfaces you draw, use the kit or pick a matching `--role-*-background`.
-  Use `--state-*-layer` for interaction states.
+- Get spacing, type size and color from the token variables. Do not paint the
+  screen canvas (`html`, `body`, `AppShell`): the host paints it, and a painted
+  canvas stays the same when the person changes theme. For surfaces you draw,
+  use the kit or pick a matching `--role-*-background`. Use `--state-*-layer`
+  for interaction states.
+- Keep a fixed header outside the scrolling area and scroll only the body
+  below it. A sticky header that paints over scrolled content shows as a
+  darker band on translucent themes.
 - A panel or a card shows less, not the same screen squeezed.
 
 ## Where screens open

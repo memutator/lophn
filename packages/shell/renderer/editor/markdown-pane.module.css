@@ -1,3 +1,24 @@
+.pane {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: var(--space-0);
+  min-height: var(--space-0);
+}
+
+/* 찾기 줄 자리. 본문과 같은 gutter라 기둥이 맞는다. 비어 있으면 높이가 없다. */
+.findSlot {
+  box-sizing: border-box;
+  flex: none;
+  overflow: hidden;
+  scrollbar-gutter: stable;
+  padding-inline: var(--layout-pane-padding-wide);
+}
+
+.findSlot:has([data-find-bar]) {
+  padding-block-start: var(--space-3);
+}
+
 /* md 편집기의 scroll 칸·기둥·배경. */
 .main {
   box-sizing: border-box;
@@ -5,6 +26,7 @@
   min-width: var(--space-0);
   min-height: var(--space-0);
   overflow: auto;
+  scrollbar-gutter: stable;
   padding: var(--space-6) var(--layout-pane-padding-wide);
 }
 

@@ -167,14 +167,14 @@ import {
 | `react`              | 19.3.0  |
 | `lucide-react`       | 1.51.0  |
 | `@lophn/declaration` | 7.2.0   |
-| `@lophn/ui`          | 3.0.0   |
+| `@lophn/ui`          | 3.1.0   |
 | `@lophn/i18n`        | 1.1.1   |
 
 ## 사용
 
-lophn이 그리는 tab·panel의 바탕을 쓰려면 앱 template의 `src/surface.css`를
-화면마다 import한다. host가 있는 화면에서 투명한 canvas를 두면 선택한 theme의
-card의 gradient, 질감, glass가 보인다. 직접 칠하는 표면에는
+화면 바탕은 칠하지 않는다. lophn 안에서는 host가 tab·tray·panel의 바탕을 칠하고
+`@lophn/ui`의 `base.css`·`AppShell`이 그 바탕을 비추므로 선택한 theme의 card
+gradient, 질감, glass가 보인다. 고정 머리는 scroll 칸 밖에 둔다. 직접 칠하는 표면에는
 `--role-field-background`, `--role-inset-background`, `--role-chip-background`처럼
 용도에 맞는 role을 쓴다. hover·pressed·selected·disabled는 `--state-*-layer`를
 바탕 위에 얹는다.

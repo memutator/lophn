@@ -20,6 +20,12 @@
   overflow: auto;
 }
 
+.scroll[data-own-scroll] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 /* project의 Agents 탭. 카드 목록 위에 구역이 쌓이고, 구역 머리는 제목과 오른쪽 끝 단추 하나다. 본문은 최대 폭 기둥을 가로 가운데에 둔다. */
 .page {
   box-sizing: border-box;

@@ -11,6 +11,7 @@ import {
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { t } from "@lophn/i18n";
+import { createPortal } from "react-dom";
 
 import {
   defaultResolveImage,
@@ -49,6 +50,8 @@ interface MarkdownEditorProps {
   /** 문서 상대 경로를 이 창에서 그릴 수 있는 주소로 바꾼다. 없으면 상대 경로는 그리지 않는다. */
   resolveImage?: (src: string) => string | null;
   ref?: Ref<MarkdownEditorHandle>;
+  /** scroll 밖의 찾기 줄 자리. 없으면 찾기 줄은 편집기 위에 그대로 선다. */
+  findSlot?: HTMLElement | null;
 }
 
 export function MarkdownEditor({
@@ -59,6 +62,7 @@ export function MarkdownEditor({
   onPasteImage,
   resolveImage,
   ref,
+  findSlot,
 }: MarkdownEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -184,7 +188,11 @@ export function MarkdownEditor({
       onKeyDownCapture={find.onKeyDown}
       data-markdown-editor=""
     >
-      {find.open ? <FindBar {...find.bar} /> : null}
+      {!find.open ? null : findSlot ? (
+        createPortal(<FindBar {...find.bar} />, findSlot)
+      ) : (
+        <FindBar {...find.bar} />
+      )}
       <div className={styles.area}>
         <div className={styles.host} ref={host} />
       </div>

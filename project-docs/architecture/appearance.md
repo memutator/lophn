@@ -62,7 +62,7 @@ theme 하나는 한 모드(light 또는 dark)의 palette와 표면별 모양을 
 | `window` | 창 바탕과 wallpaper | `color.surface.shell` |
 | `chrome` | sidebar, title bar, 탭 줄 | 투명, window가 비침 |
 | `card` | content host, float, 앱·artifact host, 활성 탭 | `color.surface.base` |
-| `card-header` | sticky 머리와 card 안 bar | card의 색과 blur. 반투명 card 위에는 blur |
+| `card-header` | scroll 칸 밖의 머리와 card 안 bar | 비어 있다. card가 비친다 |
 | `inset` | code, tool 출력, 안쪽 block | `color.surface.subtle` |
 | `field` | 입력칸, select trigger | `color.surface.base` |
 | `raised` | secondary 버튼 | `color.surface.base` |
@@ -71,7 +71,7 @@ theme 하나는 한 모드(light 또는 dark)의 palette와 표면별 모양을 
 | `floating` | menu, popover, palette, tooltip, toast | `floating.surface` |
 | `panel` | Status·permissions panel, dialog | `floating.surface` |
 
-role마다 `color`(hex), `opacity`(0.4~1), `blur`(0~40 px), `fill`(hex gradient 2~4색과 angle), `texture`(그림 또는 scanlines, opacity, blend), `border`(0~4 px 안쪽, 변별 hex), `elevation`(최대 6개 shadow)을 받는다. shadow의 x·y·spread는 -32~32 px이고 blur는 0~48 px다. `field`, `floating`, `panel`은 hex의 alpha를 반영한 최종 채우기에 각각 0.85, 0.85, 0.95의 opacity 하한을 적용한다. 반투명 card 위의 sticky header는 기본으로 바탕을 비우고 뒤의 내용에 blur를 적용한다. Header에 명시한 색·opacity·fill·texture는 그 header의 바탕으로 쓴다. floating과 panel은 card와 독립적으로 적용된다.
+role마다 `color`(hex), `opacity`(0.4~1), `blur`(0~40 px), `fill`(hex gradient 2~4색과 angle), `texture`(그림 또는 scanlines, opacity, blend), `border`(0~4 px 안쪽, 변별 hex), `elevation`(최대 6개 shadow)을 받는다. shadow의 x·y·spread는 -32~32 px이고 blur는 0~48 px다. `field`, `floating`, `panel`은 hex의 alpha를 반영한 최종 채우기에 각각 0.85, 0.85, 0.95의 opacity 하한을 적용한다. `card-header`는 기본으로 아무것도 칠하지 않아 card가 그대로 비친다. Header에 명시한 색·opacity·fill·texture·blur는 그 header의 바탕으로 쓴다. floating과 panel은 card와 독립적으로 적용된다.
 
 `states`의 `hover`, `pressed`, `selected`, `disabled`는 현재 글자색을 아래 표면에 얹는 layer의 세기(0~1)다. 기본 세기는 각각 0.07, 0.13, 0.10, 0.05다. primary·danger 등 의미를 가진 action 색은 palette에서 고른다.
 
@@ -136,13 +136,13 @@ html[data-theme="dark"] { dark 값 }
 - desktop 창은 `data-theme`으로, overlay·보호 입력 창·앱 화면·artifact 화면 guest는 `data-theme`이 없어 `prefers-color-scheme`으로 theme을 따른다. main이 `nativeTheme.themeSource`를 맞춰 그 문서들이 desktop 창과 같은 theme이 된다.
 - 활성 탭의 바탕과 양쪽 아래 곡선은 한 표면으로 그린다. 반투명 tint, gradient, blur가 곡선에서 끊기지 않는다.
 - card 바탕은 host(content card, float, detached·앱 창)가 한 번만 칠한다. 안에 서는 화면(대화 화면 등)은 그 host의 바탕을 비춘다. 대화 칸을 덮는 층(권한·자식 대화)은 덮인 대화를 숨긴다(`visibility: hidden`과 `inert`, unmount하지 않는다).
-- 대화 위의 panel은 `panel`, 입력칸은 `field`, sticky 머리는 `card-header`를 쓴다. host의 backdrop은 본문 뒤에 놓여 sticky 머리가 뒤로 스크롤된 내용을 흐리게 할 수 있다.
+- 대화 위의 panel은 `panel`, 입력칸은 `field`, 머리는 `card-header`를 쓴다. 고정 머리(편집 화면 머리, 찾기 줄, 표 머리, 비교 머리)는 scroll 칸 밖에 서고 본문만 scroll한다. 머리 아래로 내용이 지나가지 않는다.
 - xterm의 기본 배경, 패딩과 하단 상태 줄은 host 바탕이 비친다. 활성 탭은 공통 card 표면을 쓴다. xterm의 기본 배경은 대비 계산·반전 글자·OSC 색 조회에 쓰는 card role 색의 RGB를 유지한다. 프로그램이 칠한 cell 색은 그대로 그리며 alternate buffer에서 가장자리의 명시적인 배경색과 반전 cell 색은 패딩까지 잇는다.
 - xterm은 색을 option으로 받는다. 숨은 요소에서 바탕·글자·선택·ANSI 16색의 변화를 감지해 이미 열린 터미널의 palette를 갱신한다. 숨은 탭은 다시 보일 때 값을 읽는다. 글꼴과 굵기는 새 터미널부터 바뀐다.
 
 ### 사용자 앱에 닿는 길
 
-앱은 `@lophn/ui/tokens.css`의 같은 변수를 쓰므로 main의 insertCSS가 앱 화면 guest에도 같은 변수를 덮는다. 새 앱 template은 lophn 안에서 canvas를 투명하게 두므로 host card의 색, gradient, 질감, blur가 이어진다. artifact 문서도 host 카드의 바탕을 사용할 수 있다. 앱이 직접 그린 불투명 표면은 그 CSS를 따른다.
+앱은 `@lophn/ui/tokens.css`의 같은 변수를 쓰므로 main의 insertCSS가 앱 화면 guest에도 같은 변수를 덮는다. 화면 바탕은 host(tab의 card, tray popup, panel)가 칠한다. main은 앱 guest에 `--surface-app-canvas: transparent`를 넣고, `@lophn/ui`의 `base.css`(`body`)와 `AppShell`은 그 값이 있으면 바탕을 칠하지 않는다. 그래서 바탕을 따로 칠하지 않은 앱은 theme이 바뀌어도 host card의 색, gradient, 질감, blur를 그대로 비춘다. lophn 밖에서 연 앱은 window 바탕을 칠한다. artifact 문서도 host 카드의 바탕을 사용할 수 있다. 앱이 직접 그린 불투명 표면은 그 CSS를 따른다.
 
 같은 dom-ready에서 main은 앱 화면 guest(`lophn-app://`) 문서의 `<html>`에 `data-lophn-locale`(lophn 화면의 언어)을 `executeJavaScript`로 적는다. CSP가 페이지 script를 막아도 main이 넣는 script는 돈다. 값은 상수라 페이지 입력이 섞이지 않는다. `@lophn/app-ui`가 이 속성을 보고 자기 문구의 언어를 고르고, 값이 바뀌면 다시 그린다.
 
@@ -201,6 +201,8 @@ html[data-theme="dark"] { dark 값 }
 - 되돌릴 수 없는 일에만 danger 단추를 쓴다. 이유: 줄마다 채운 빨강이 서면 과하다(bookmark 줄의 Remove는 바로 지워도 secondary다). 앱이 되돌릴 수 있는 Deny·Skip도 secondary다. (agent, 0.13.0)
 - 앱 화면의 언어는 appearance가 이미 앱 화면에 닿는 dom-ready 길로 보낸다. 새 preload API를 만들지 않는다. (사람, 0.10.2)
 - 새 설정 key는 기본 값이 있어 data root를 옮기지 않는다. 저장 모양(`shell.font`의 custom과 `shell.font_custom` 이름)은 그대로라 예전에 쓴 이름은 목록에서 고른 값으로 이어진다. (agent, 0.17.0)
+- 고정 머리는 scroll 칸 밖에 두고 `card-header`는 기본으로 칠하지 않는다. 2026-11의 "반투명 card 위 sticky 머리는 바탕을 비우고 뒤 내용에 blur"를 뒤집는다. 이유: 투명 창(Linux glass, vibrancy)에서는 Chromium이 backdrop-filter 결과를 아래 그림 위에 다시 합성해(SrcOver) 이미 반투명한 card의 alpha가 머리 자리에서만 커진다. KDE X11 mac-glass-dark에서 머리가 rgb(40,37,38), 카드가 rgb(69,46,44)인 띠가 되었다. 내용을 가리면서 같은 alpha를 지키는 합성은 CSS에 없다. 버린 안: 카드 paint를 머리 backdrop에서 빼기(띠는 사라지지만 머리 아래 글이 그대로 보인다), 머리 backdrop을 보정하기(alpha는 줄일 수 없다), scroll에 맞춘 mask(scroll 위치를 CSS로 읽는 장치가 필요하다). (agent, 2026-12-02)
+- 앱 화면 바탕은 template이 복사하는 `src/surface.css`가 아니라 `@lophn/ui`의 `base.css`·`AppShell`이 host 신호(`--surface-app-canvas`)를 보고 정한다. 이유: 앱마다 복사한 파일이 그때의 정책(`--color-surface-base`)을 굳혀, 사람이 theme을 바꾸면 앱 화면만 따로 놀았다(사람이 가진 앱 열 개 모두). 앱이 바탕을 직접 칠하면 그 앱의 선택으로 둔다. (사람: 앱이 칠하지 않으면 lophn이 칠한다 / agent: 자리, 2026-12-02)
 
 ## 열린 것
 

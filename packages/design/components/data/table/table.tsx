@@ -138,7 +138,7 @@ function cell<Row>(
   }
 }
 
-// 행 36/44px, sticky 머리, 1px subtle 구분선, 줄무늬 없음.
+// 행 36/44px, scroll 밖 머리, 1px subtle 구분선, 줄무늬 없음.
 export function Table<Row>({
   columns,
   rows,
@@ -174,65 +174,72 @@ export function Table<Row>({
           setScrollTop(viewport.scrollTop(scroller.current));
       }
     : undefined;
+  const headRow = (
+    <tr>
+      {shown.map((column) => (
+        <th
+          key={column.id}
+          scope="col"
+          data-kind={column.kind}
+          className={column.kind === "number" ? styles.numberHead : styles.head}
+        >
+          {column.unit === undefined
+            ? column.header
+            : t("common.heading.column-unit", {
+                header: column.header,
+                unit: column.unit,
+              })}
+        </th>
+      ))}
+    </tr>
+  );
+  // 머리는 scroll 밖의 table이라 반투명 card에서 행을 덮지 않는다(appearance.md). 본문 table은 같은 머리를
+  // 높이 없이 가져 screen reader가 칸 이름을 읽는다. 두 table은 칸 수와 폭(fixed layout)이 같다.
   return (
-    <div
-      ref={scroller}
-      className={styles.scroller}
-      data-virtual={virtual || undefined}
-      onScroll={onScroll}
-      {...componentMark("Table")}
-    >
-      <table className={styles.table} data-density={density}>
-        <thead>
-          <tr>
-            {shown.map((column) => (
-              <th
-                key={column.id}
-                scope="col"
-                data-kind={column.kind}
-                className={
-                  column.kind === "number" ? styles.numberHead : styles.head
-                }
-              >
-                {column.unit === undefined
-                  ? column.header
-                  : t("common.heading.column-unit", {
-                      header: column.header,
-                      unit: column.unit,
-                    })}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {virtual && (
-            <Spacer
-              edge="before"
-              rows={range.before}
-              density={density}
-              columns={shown.length}
-              viewport={viewport}
-            />
-          )}
-          {rows.slice(range.start, range.end).map((row) => {
-            const key = rowKey(row);
-            return (
-              <tr key={key} data-key={key} className={styles.row}>
-                {shown.map((column) => cell(column, row, format))}
-              </tr>
-            );
-          })}
-          {virtual && (
-            <Spacer
-              edge="after"
-              rows={range.after}
-              density={density}
-              columns={shown.length}
-              viewport={viewport}
-            />
-          )}
-        </tbody>
-      </table>
+    <div className={styles.frame} {...componentMark("Table")}>
+      <div className={styles.headBox} aria-hidden="true">
+        <table className={styles.table} data-density={density}>
+          <thead>{headRow}</thead>
+        </table>
+      </div>
+      <div
+        ref={scroller}
+        className={styles.scroller}
+        data-virtual={virtual || undefined}
+        onScroll={onScroll}
+      >
+        <table className={styles.table} data-density={density}>
+          <thead className={styles.hiddenHead}>{headRow}</thead>
+          <tbody>
+            {virtual && (
+              <Spacer
+                edge="before"
+                rows={range.before}
+                density={density}
+                columns={shown.length}
+                viewport={viewport}
+              />
+            )}
+            {rows.slice(range.start, range.end).map((row) => {
+              const key = rowKey(row);
+              return (
+                <tr key={key} data-key={key} className={styles.row}>
+                  {shown.map((column) => cell(column, row, format))}
+                </tr>
+              );
+            })}
+            {virtual && (
+              <Spacer
+                edge="after"
+                rows={range.after}
+                density={density}
+                columns={shown.length}
+                viewport={viewport}
+              />
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

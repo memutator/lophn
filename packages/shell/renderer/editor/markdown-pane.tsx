@@ -1,5 +1,5 @@
 // md 본문 칸. live preview 편집기가 scroll 칸과 읽기 기둥 안에 놓인다.
-import { type Ref, type RefObject, useMemo } from "react";
+import { type Ref, type RefObject, useMemo, useState } from "react";
 import { ReadingFrame, type ReadingWidth } from "@lophn/ui/layout";
 
 import {
@@ -43,28 +43,40 @@ export function MarkdownPane({
   const openLink = windowLinkOpener();
   const editorFiles = useMemo(() => files ?? windowEditorFiles(), [files]);
   const resolveImage = useDocumentImages(editorFiles, path);
+  const [findSlot, setFindSlot] = useState<HTMLDivElement | null>(null);
+  // 찾기 줄은 scroll 밖 같은 기둥에 선다. 반투명 card에서 글 위에 떠서 칠하면 띠로 보인다(appearance.md).
   return (
-    <div
-      ref={scrollRef}
-      className={styles.main}
-      data-reading-width={width}
-      onScroll={onScroll}
-    >
-      <ReadingFrame width={width}>
-        <div className={styles.article} data-document-body="">
-          <MarkdownEditor
-            ref={editorRef}
-            initialText={text}
-            label={label}
-            onChange={onChange}
-            onPasteImage={onPasteImage}
-            resolveImage={resolveImage}
-            onOpenLink={
-              openLink === undefined ? undefined : (href) => void openLink(href)
-            }
-          />
-        </div>
-      </ReadingFrame>
+    <div className={styles.pane}>
+      <div className={styles.findSlot}>
+        <ReadingFrame width={width}>
+          <div ref={setFindSlot} />
+        </ReadingFrame>
+      </div>
+      <div
+        ref={scrollRef}
+        className={styles.main}
+        data-reading-width={width}
+        onScroll={onScroll}
+      >
+        <ReadingFrame width={width}>
+          <div className={styles.article} data-document-body="">
+            <MarkdownEditor
+              findSlot={findSlot}
+              ref={editorRef}
+              initialText={text}
+              label={label}
+              onChange={onChange}
+              onPasteImage={onPasteImage}
+              resolveImage={resolveImage}
+              onOpenLink={
+                openLink === undefined
+                  ? undefined
+                  : (href) => void openLink(href)
+              }
+            />
+          </div>
+        </ReadingFrame>
+      </div>
     </div>
   );
 }

@@ -292,13 +292,13 @@
   --role-card-border: initial;
   --role-card-elevation: initial;
   --role-card-header-color: var(--role-card-color);
-  --role-card-header-opacity: 1;
+  --role-card-header-opacity: 0;
   --role-card-header-paint: color-mix(in srgb, var(--role-card-header-color) calc(var(--role-card-header-opacity) * 100%), transparent);
   --role-card-header-background: var(--role-card-header-texture), var(--role-card-header-fill) var(--role-card-header-paint);
-  --role-card-header-backdrop: var(--role-card-backdrop);
-  --role-card-header-fill: var(--role-card-fill);
-  --role-card-header-texture: var(--role-card-texture);
-  --role-card-header-blend: var(--role-card-blend);
+  --role-card-header-backdrop: none;
+  --role-card-header-fill: none;
+  --role-card-header-texture: none;
+  --role-card-header-blend: normal;
   --role-card-header-border: initial;
   --role-card-header-elevation: initial;
   --role-inset-color: var(--color-surface-subtle);
@@ -600,7 +600,7 @@
     --role-chrome-backdrop: none !important;
     --role-card-paint: rgb(from var(--role-card-color) r g b / 1);
     --role-card-backdrop: none !important;
-    --role-card-header-paint: rgb(from var(--role-card-header-color) r g b / 1);
+    --role-card-header-paint: rgb(from var(--role-card-header-color) r g b / var(--role-card-header-opacity));
     --role-card-header-backdrop: none !important;
     --role-inset-paint: rgb(from var(--role-inset-color) r g b / 1);
     --role-inset-backdrop: none !important;

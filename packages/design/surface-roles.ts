@@ -37,16 +37,17 @@ function roleToken(key: keyof typeof SURFACE_ROLES) {
   const opacity = `var(${prefix}-opacity)`;
   return {
     color,
-    opacity: key === "chrome" ? "0" : "1",
+    // card-header는 scroll 밖에 서서 card를 그대로 비춘다. 칠하면 반투명 card 위에서 한 겹 더 쌓인다.
+    opacity: key === "chrome" || key === "cardHeader" ? "0" : "1",
     paint:
       minimum > 0
         ? `rgb(from ${source} r g b / max(alpha * ${opacity}, ${minimum}))`
         : `color-mix(in srgb, ${source} calc(${opacity} * 100%), transparent)`,
     background: `var(${prefix}-texture), var(${prefix}-fill) var(${prefix}-paint)`,
-    backdrop: key === "cardHeader" ? "var(--role-card-backdrop)" : "none",
-    fill: key === "cardHeader" ? "var(--role-card-fill)" : "none",
-    texture: key === "cardHeader" ? "var(--role-card-texture)" : "none",
-    blend: key === "cardHeader" ? "var(--role-card-blend)" : "normal",
+    backdrop: "none",
+    fill: "none",
+    texture: "none",
+    blend: "normal",
     border: "initial",
     elevation:
       key === "floating"
@@ -93,12 +94,11 @@ export function reducedTransparencyCss(): string[] {
   return [
     "@media (prefers-reduced-transparency: reduce) {",
     "  :root {",
-    ...surfaceRoleKeys
-      .map(roleName)
-      .flatMap((role) => [
-        `    --role-${role}-paint: rgb(from var(--role-${role}-color) r g b / ${role === "chrome" ? "var(--role-chrome-opacity)" : "1"});`,
-        `    --role-${role}-backdrop: none !important;`,
-      ]),
+    ...surfaceRoleKeys.map(roleName).flatMap((role) => [
+      // chrome과 card-header는 기본으로 비어 있어 아래 표면이 비친다. 비어 있는 것은 그대로 둔다.
+      `    --role-${role}-paint: rgb(from var(--role-${role}-color) r g b / ${role === "chrome" || role === "card-header" ? `var(--role-${role}-opacity)` : "1"});`,
+      `    --role-${role}-backdrop: none !important;`,
+    ]),
     "    --role-segment-thumb: rgb(from var(--role-segment-thumb-color) r g b / 1);",
     "  }",
     "}",

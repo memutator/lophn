@@ -1,7 +1,0 @@
-/* lophn 안에서는 host가 tab·card의 바탕을 그린다. 문서도 같은 색을 칠하면 유리 효과가 가려진다.
-   앱을 따로 열면 host가 없으므로 기본 색을 쓴다. AppShell은 body보다 구체적으로 지정해 기본 바탕을 덮는다. */
-html,
-body,
-body [data-lophn-component="AppShell"] {
-  background: var(--surface-app-canvas, var(--role-card-paint));
-}

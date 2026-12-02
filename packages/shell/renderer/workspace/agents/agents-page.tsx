@@ -409,7 +409,13 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
           />
         </div>
       )}
-      <div className={styles.scroll}>{body()}</div>
+      {/* editor는 머리를 scroll 밖에 두려고 scroll을 스스로 맡는다. */}
+      <div
+        className={styles.scroll}
+        data-own-scroll={place.kind === "list" ? undefined : ""}
+      >
+        {body()}
+      </div>
     </div>
   );
 }

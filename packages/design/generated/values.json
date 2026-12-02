@@ -759,13 +759,13 @@
       },
       "cardHeader": {
         "color": "var(--role-card-color)",
-        "opacity": "1",
+        "opacity": "0",
         "paint": "color-mix(in srgb, var(--role-card-header-color) calc(var(--role-card-header-opacity) * 100%), transparent)",
         "background": "var(--role-card-header-texture), var(--role-card-header-fill) var(--role-card-header-paint)",
-        "backdrop": "var(--role-card-backdrop)",
-        "fill": "var(--role-card-fill)",
-        "texture": "var(--role-card-texture)",
-        "blend": "var(--role-card-blend)",
+        "backdrop": "none",
+        "fill": "none",
+        "texture": "none",
+        "blend": "normal",
         "border": "initial",
         "elevation": "initial"
       },

@@ -454,15 +454,10 @@ export function themeSurfaceVars(
   rawSurfaces: ThemeSurfaces,
   rawStates: ThemeStates,
   mode: "light" | "dark",
-  paletteCardColor: string,
   images: WallpaperImages | undefined,
 ): Record<string, string> {
   const surfaces = parseThemeSurfaces(rawSurfaces);
   const states = parseThemeStates(rawStates);
-  const cardColor = surfaces.card?.color ?? paletteCardColor;
-  const glassCard =
-    (surfaces.card?.opacity ?? 1) < 1 ||
-    (cardColor.length === 9 && cardColor.slice(-2).toLowerCase() !== "ff");
   const vars: Record<string, string> = {};
 
   for (const key of surfaceRoleKeys) {
@@ -470,10 +465,8 @@ export function themeSurfaceVars(
     const prefix = `--role-${role}`;
     const surface = surfaces[role];
     const defaults = roleTokens[key];
-    // The host already paints a translucent card underneath its sticky header.
-    const glassHeader = role === "card-header" && glassCard;
     const defaultOpacity =
-      surface?.color !== undefined ? "1" : glassHeader ? "0" : defaults.opacity;
+      surface?.color !== undefined ? "1" : defaults.opacity;
     const drop =
       role === "floating"
         ? tokens.shadow.popover[mode]
@@ -499,12 +492,9 @@ export function themeSurfaceVars(
         : surface.blur === 0
           ? "none"
           : `blur(${surface.blur}px)`;
-    vars[`${prefix}-fill`] =
-      gradientValue(surface?.fill) ?? (glassHeader ? "none" : defaults.fill);
+    vars[`${prefix}-fill`] = gradientValue(surface?.fill) ?? defaults.fill;
     vars[`${prefix}-texture`] =
-      surface?.texture === undefined && !glassHeader
-        ? defaults.texture
-        : (texture ?? "none");
+      surface?.texture === undefined ? defaults.texture : (texture ?? "none");
     vars[`${prefix}-blend`] = surface?.texture?.blend ?? defaults.blend;
     vars[`${prefix}-border`] =
       surface?.border === undefined ? defaults.border : "transparent";

@@ -1,30 +1,48 @@
-/* 디스크와 내 것을 나란히 비교 */
+/* 디스크와 내 것을 나란히 비교. 머리 줄은 scroll 밖에 서서 아래 줄을 덮지 않는다(appearance.md). */
 .compare {
-  display: grid;
+  display: flex;
   flex: 1;
-  grid-template-columns: 1fr 1fr;
+  flex-direction: column;
   min-height: var(--space-0);
-  overflow: auto;
 }
 
-.column {
-  min-width: var(--space-0);
-  border-right: var(--border-width) solid var(--color-border-subtle);
+/* 두 칸이 같은 gutter를 가져 막대가 생겨도 머리와 줄의 칸 경계가 맞는다. */
+.heads,
+.lines {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  scrollbar-gutter: stable;
 }
 
-.column:last-child {
-  border-right: none;
-}
-
-.head {
-  position: sticky;
-  top: var(--space-0);
-  padding: var(--space-3) var(--space-5);
+.heads {
+  flex: none;
+  overflow: hidden;
   border-bottom: var(--border-width) solid var(--color-border-subtle);
   background: var(--role-card-header-background);
   backdrop-filter: var(--role-card-header-backdrop);
   background-repeat: repeat, no-repeat;
   background-blend-mode: var(--role-card-header-blend), normal;
+}
+
+.lines {
+  flex: 1;
+  min-height: var(--space-0);
+  overflow: auto;
+}
+
+.column,
+.head {
+  min-width: var(--space-0);
+  border-right: var(--border-width) solid var(--color-border-subtle);
+}
+
+.column:last-child,
+.head:last-child {
+  border-right: none;
+}
+
+.head {
+  padding: var(--space-3) var(--space-5);
   font-size: var(--type-small-size);
   font-weight: var(--font-weight-medium);
 }

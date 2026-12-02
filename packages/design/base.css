@@ -15,9 +15,11 @@
   src: url("./fonts/JetBrainsMonoVariable.woff2") format("woff2");
 }
 
+/* lophn이 tab·tray·panel에 띄운 앱 화면에서는 host가 card 바탕을 칠하고 --surface-app-canvas를 transparent로 준다.
+   앱이 바탕을 따로 칠하지 않으면 theme이 바뀌어도 host 바탕이 그대로 비친다. */
 body {
   margin: var(--space-0);
-  background: var(--role-window-background);
+  background: var(--surface-app-canvas, var(--role-window-background));
   background-blend-mode: var(--role-window-blend), normal;
   color: var(--color-text-primary);
   font-family: var(--font-sans);

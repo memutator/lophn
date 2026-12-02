@@ -1,8 +1,5 @@
-/* 찾기 줄 36px·입력 28px. 편집 칸 위에 붙어 scroll해도 남는다. */
+/* 찾기 줄 36px·입력 28px. 편집 칸의 scroll 밖 위에 서서 scroll해도 남는다. */
 .bar {
-  position: sticky;
-  top: var(--space-0);
-  z-index: var(--z-sticky);
   display: flex;
   flex-direction: column;
   margin-bottom: var(--space-5);

@@ -1,0 +1,24 @@
+id: glass-surface-overlap
+version: 0.23.279
+title: 고정 머리를 scroll 밖에 두고 앱 화면 바탕을 host가 정한다
+platform_note: none
+modules: [packages/design, packages/sdk, packages/shell/renderer, packages/core/apps, packages/core/agent-workspaces, packages/core/config]
+change: |
+  전: 반투명 card 위의 sticky 머리(agent 편집 머리, markdown 찾기 줄, 표 머리, 충돌 비교 머리)는 바탕을 비우고 `--role-card-backdrop`으로 뒤를 흐렸다. 투명 창에서 그 자리만 card가 한 겹 더 쌓여 진한 띠가 되었고, 스크롤하면 내용이 머리 아래로 비쳤다. 앱 template은 `src/surface.css`를 복사해 화면 바탕을 정했고 base.css·AppShell은 window 바탕을 칠했다.
+  후: 이 머리들은 scroll 칸 밖에 서고 본문만 scroll한다. `card-header`의 기본은 아무것도 칠하지 않는다(theme이 적은 색·opacity·fill·texture·blur만 칠한다). `@lophn/ui` 3.1.0의 base.css `body`와 AppShell은 host가 준 `--surface-app-canvas`(lophn 안에서 transparent)가 있으면 칠하지 않는다. 앱 template에서 `src/surface.css`를 지웠다. `@lophn/app-ui` 3.3.0은 `@lophn/ui` 3.1.0을 고정하고 guide가 화면 바탕을 칠하지 말라고 한다. `design-app` skill과 AGENTS template도 같다.
+  띠는 투명 창(Linux glass, macOS vibrancy, Windows acrylic)에서만 보였다.
+  확인: KDE X11, mac-glass-dark에서 agent 편집 화면을 같은 자리에 두고 찍었다. 전 머리 rgb(40,36,37)·카드 rgb(69,46,44). 후 머리 rgb(69.4,46.1,44.4)·카드 rgb(69.4,45.8,44.0), 스크롤 150px 뒤에도 같고 내용이 머리 아래로 지나가지 않는다.
+why: |
+  사람이 유리 theme에서 머리가 띠로 보이고, 앱 화면·tray가 theme과 따로 논다고 알렸다. 사람이 가진 앱 열 개 모두 옛 template의 surface.css로 불투명 바탕을 칠하고 있었다.
+decisions:
+  - text: 앱이 바탕을 칠하지 않으면 lophn이 칠한다. 앱이 칠하면 그 앱의 선택으로 둔다.
+    by: person
+  - text: 고정 머리를 scroll 밖에 둔다. 투명 창에서 backdrop-filter는 반투명 바탕 위에 다시 합성되어 alpha를 늘리므로, 내용을 가리면서 card와 같은 색인 머리는 CSS로 만들 수 없다. 머리 아래로 지나가는 내용을 흐리는 효과는 버린다.
+    by: agent
+  - text: 표는 머리 table과 본문 table로 나누고 본문 table에 높이 없는 머리를 남겨 screen reader가 칸 이름을 읽게 한다.
+    by: agent
+  - text: 이미 만든 앱은 lophn이 고치지 않는다. migrate-sdk 메모(app-ui 3.3.0)가 그 앱 agent에게 surface.css를 지우게 한다.
+    by: agent
+checklist:
+  - "사람의 앱(Clipboard 등)을 @lophn/app-ui 3.3.0으로 옮긴 뒤 유리 theme에서 tab·tray·sidebar 화면이 host 바탕을 비추는지 본다"
+  - "markdown 문서에서 Ctrl+F로 찾기 줄이 본문 기둥과 같은 폭으로 scroll 밖에 서는지 본다"

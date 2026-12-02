@@ -28,6 +28,7 @@ description: lophn SDK 판(`packages/sdk/*`, 지원 소스 `packages/design` 등
 ```
 grep -rn '"@lophn/<part>"\|@lophn/<part>@\|sdk/<part>/' \
   packages/sdk packages/core/apps/packages/template tests/support tools/wireframes/package.json \
+  packages/shell/renderer/package.json \
   project-docs/architecture/app-call.md packages/sdk/*/guide.md
 ```
 

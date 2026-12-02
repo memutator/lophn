@@ -477,17 +477,7 @@ export function AgentEditor(props: AgentEditorProps): ReactElement {
       : source.imageSrc(workspace, detail.assignment, image);
 
   return (
-    <div className={styles.page} data-agent-editor="ready">
-      {notice === null ? null : (
-        <div className={styles.toastSlot}>
-          <Toast
-            tone="error"
-            title={t(notice.title)}
-            body={t(notice.body)}
-            onClose={() => setNotice(null)}
-          />
-        </div>
-      )}
+    <div className={styles.frame} data-agent-editor="ready">
       <Tabs value={tab} onValueChange={(value) => setTab(value as EditorTab)}>
         <div className={styles.head}>
           <div className={styles.headRow}>
@@ -546,65 +536,79 @@ export function AgentEditor(props: AgentEditorProps): ReactElement {
             ))}
           </TabList>
         </div>
-        <TabPanel value="overview">
-          <OverviewTab
-            {...form}
-            facts={facts}
-            face={shownAvatar}
-            name={name}
-            models={models}
-            catalog={skillCatalog}
-            copyOf={state.copyOf}
-            onEdit={setTab}
-          />
-        </TabPanel>
-        <TabPanel value="who">
-          <WhoTab
-            {...form}
-            facts={facts}
-            copyOf={state.copyOf}
-            imageSrc={imageSrc}
-            onUpload={upload}
-            onDelete={remove}
-          />
-        </TabPanel>
-        <TabPanel value="runs">
-          <RunsTab
-            {...form}
-            facts={facts}
-            models={models}
-            workspace={workspace}
-            source={source}
-          />
-        </TabPanel>
-        <TabPanel value="sees">
-          <SeesTab
-            {...form}
-            facts={facts}
-            catalog={skillCatalog}
-            onSignIn={signIn}
-            onCancelSignIn={cancelSignIn}
-            onSetSecret={setSecret}
-            signingIn={signingIn}
-          />
-        </TabPanel>
-        <TabPanel value="works">
-          <WorksTab
-            {...form}
-            workspace={workspace ?? undefined}
-            facts={facts}
-            workspaceInstructions={{
-              read: () => source.readInstructions(workspace ?? ""),
-              write: (text, hash) =>
-                source.writeInstructions(workspace ?? "", text, hash),
-            }}
-            memoryPort={
-              detail.assignment === null
-                ? null
-                : memoryPortOf(source, detail.assignment)
-            }
-          />
-        </TabPanel>
+        <div className={styles.scroll}>
+          <div className={styles.page}>
+            {notice === null ? null : (
+              <div className={styles.toastSlot}>
+                <Toast
+                  tone="error"
+                  title={t(notice.title)}
+                  body={t(notice.body)}
+                  onClose={() => setNotice(null)}
+                />
+              </div>
+            )}
+            <TabPanel value="overview">
+              <OverviewTab
+                {...form}
+                facts={facts}
+                face={shownAvatar}
+                name={name}
+                models={models}
+                catalog={skillCatalog}
+                copyOf={state.copyOf}
+                onEdit={setTab}
+              />
+            </TabPanel>
+            <TabPanel value="who">
+              <WhoTab
+                {...form}
+                facts={facts}
+                copyOf={state.copyOf}
+                imageSrc={imageSrc}
+                onUpload={upload}
+                onDelete={remove}
+              />
+            </TabPanel>
+            <TabPanel value="runs">
+              <RunsTab
+                {...form}
+                facts={facts}
+                models={models}
+                workspace={workspace}
+                source={source}
+              />
+            </TabPanel>
+            <TabPanel value="sees">
+              <SeesTab
+                {...form}
+                facts={facts}
+                catalog={skillCatalog}
+                onSignIn={signIn}
+                onCancelSignIn={cancelSignIn}
+                onSetSecret={setSecret}
+                signingIn={signingIn}
+              />
+            </TabPanel>
+            <TabPanel value="works">
+              <WorksTab
+                {...form}
+                workspace={workspace ?? undefined}
+                facts={facts}
+                workspaceInstructions={{
+                  read: () => source.readInstructions(workspace ?? ""),
+                  write: (text, hash) =>
+                    source.writeInstructions(workspace ?? "", text, hash),
+                }}
+                memoryPort={
+                  detail.assignment === null
+                    ? null
+                    : memoryPortOf(source, detail.assignment)
+                }
+              />
+            </TabPanel>
+          </div>
+        </div>
       </Tabs>
     </div>
   );

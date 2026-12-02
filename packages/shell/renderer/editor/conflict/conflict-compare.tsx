@@ -34,11 +34,6 @@ export function ConflictCompare({ disk, mine }: ConflictCompareProps) {
   );
   const column = (side: "disk" | "mine") => (
     <div className={styles.column}>
-      <div className={styles.head}>
-        {side === "disk"
-          ? t("document.label.compare-disk")
-          : t("document.label.compare-mine")}
-      </div>
       {rows.map((row, index) => {
         const text = row[side];
         const kind = side === "disk" ? "delete" : "add";
@@ -63,8 +58,14 @@ export function ConflictCompare({ disk, mine }: ConflictCompareProps) {
       aria-label={t("document.title.compare-disk")}
       data-conflict-compare=""
     >
-      {column("disk")}
-      {column("mine")}
+      <div className={styles.heads}>
+        <div className={styles.head}>{t("document.label.compare-disk")}</div>
+        <div className={styles.head}>{t("document.label.compare-mine")}</div>
+      </div>
+      <div className={styles.lines}>
+        {column("disk")}
+        {column("mine")}
+      </div>
     </div>
   );
 }

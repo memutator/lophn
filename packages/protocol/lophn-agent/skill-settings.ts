@@ -367,11 +367,13 @@ export const skillDocumentRead = defineRead({
   method: "document",
   name: "ReadSkillDocument",
   input: z.strictObject(skillDocumentInput),
-  output: z.object({
-    text: z.string(),
-    files: z.array(z.string()),
-    revision: sha256Schema.nullable(),
-  }),
+  output: withReadCommon(
+    z.object({
+      text: z.string(),
+      files: z.array(z.string()),
+      revision: sha256Schema.nullable(),
+    }),
+  ),
   actors: ["user"],
   errors: [...skillDocumentErrors],
 });

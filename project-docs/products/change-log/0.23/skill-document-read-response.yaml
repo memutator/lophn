@@ -1,0 +1,9 @@
+id: skill-document-read-response
+version: 0.23.284
+title: skill 목록에서 본문이 열리지 않는 오류를 고친다
+modules: [packages/protocol, packages/core/lophn-agent]
+platform_note: none
+change: |
+  - skill 문서 응답에 ledger reader가 요구하는 공통 read 필드를 넣는다. 프로젝트 data 폴더의 SKILL.md가 실제 reader 검증을 통과하는지 테스트한다.
+why: |
+  목록에서 skill을 열면 core가 공통 read 필드가 빠진 응답을 500으로 거절해 본문을 읽거나 편집할 수 없었다.

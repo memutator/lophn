@@ -285,7 +285,13 @@ export function createSkillsRead(deps: SkillsReadDeps): {
                 deps.skillFiles.kind(joinPath(bundle, file)) === "file",
             )
             .sort();
-          return ok({ text, revision, files: [SKILL_MANIFEST, ...companions] });
+          return ok({
+            text,
+            revision,
+            files: [SKILL_MANIFEST, ...companions],
+            as_of_seq: snapshot.as_of_seq,
+            next_cursor: null,
+          });
         } catch {
           return err({
             code: "unavailable",

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
+import { skillDocumentRead } from "../../../protocol/lophn-agent/skill-settings.ts";
 import type { ReadSnapshot } from "../../../protocol/server/mod.ts";
 import { appsSchemaSteps } from "../../apps/registration/schema.ts";
 import { modelSchemaSteps } from "../../lophn-agent/models/schema.ts";
@@ -22,6 +23,8 @@ import {
   composeReaderReads,
   readerModulesOf,
 } from "../../storage/ledger/mod.ts";
+import { openReaderConnection } from "../../storage/ledger/reader-connection.ts";
+import { executeRead } from "../../storage/ledger/reads.ts";
 import { TEAM_MODULES } from "./assembly.ts";
 
 const PRJ = "prj_00000000000000000000000001";
@@ -220,4 +223,69 @@ test("reader에서 project의 팀원은 session list에서 부모와 형제를 h
       [W2, "child"],
     ],
   );
+});
+
+test("reader returns a project skill document through the read response contract", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "lophn-reader-skill-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const path = join(root, "lophn.db");
+  {
+    using db = new DatabaseSync(path);
+    db.exec(
+      "pragma journal_mode = WAL; create table events (seq integer); insert into events values (7);",
+    );
+    for (const step of projectsSchemaSteps) db.exec(step.sql);
+    db.prepare(
+      "insert into projects (id, name, title, purpose, revision, status) values (?, 'site', 'Site', '', '1', 'active')",
+    ).run(PRJ);
+  }
+
+  const bundle = join(root, "projects", PRJ, "skills", "reader-guide");
+  mkdirSync(bundle, { recursive: true });
+  const text =
+    "---\nname: reader-guide\ndescription: Reader guide\n---\nProject instructions.\n";
+  writeFileSync(join(bundle, "SKILL.md"), text);
+  const reads = await composeReaderReads(
+    (await readerModulesOf(TEAM_MODULES)).map((url) => url.href),
+    new Map(),
+  );
+  const registered = reads.get("skills.document");
+  assert.ok(registered);
+  const connection = openReaderConnection(path);
+  assert.ok(connection.ok);
+  try {
+    const result = executeRead(
+      connection.value,
+      registered.read,
+      registered.ports,
+      {
+        actor: "user",
+        principal: "usr_1",
+        credential_ref: "test-user",
+        scope: { operations: [], targets: {} },
+        conditions: {},
+      },
+      {
+        workspace: PRJ,
+        name: "reader-guide",
+        source: "workspace-data",
+        file: "SKILL.md",
+      },
+    );
+    if (!result.ok)
+      assert.fail(`${result.error.code}: ${result.error.message}`);
+    const { revision, ...document } = skillDocumentRead.output.parse(
+      result.value,
+    );
+    assert.deepEqual(document, {
+      text,
+      files: ["SKILL.md"],
+      as_of_seq: "7",
+      next_cursor: null,
+    });
+    assert.ok(revision);
+    assert.match(revision, /^[0-9a-f]{64}$/);
+  } finally {
+    connection.value.close();
+  }
 });

@@ -1,5 +1,5 @@
 id: terminal-theme-surface
-version: 0.23.262
+version: 0.23.263
 title: 터미널의 출력과 주변 배경 색을 맞춘다
 modules: [packages/shell/renderer, packages/design]
 change: |

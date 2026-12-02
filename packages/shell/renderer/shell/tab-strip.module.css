@@ -130,12 +130,6 @@
   );
 }
 
-.tab[data-terminal-surface] > .activeSurface {
-  background-color: rgb(from var(--color-surface-base) r g b / 1);
-  background-image: none;
-  backdrop-filter: none;
-}
-
 /* 아래로 뻗는 shadow는 잘라 card 위 변과 이어진다. */
 .tab > .activeShadow {
   position: absolute;

@@ -1,0 +1,11 @@
+id: terminal-glass
+version: 0.23.269
+title: 대화와 xterm이 같은 카드 투명도를 따른다
+modules: [packages/shell/renderer]
+change: |
+  xterm의 기본 배경과 여백은 host 표면을 비춘다. 명시적인 cell 배경과 반전, alternate buffer의 배경 확장, 기본 배경 RGB와 live theme 갱신은 이어진다.
+why: |
+  xterm과 터미널 전용 카드 배경이 불투명해서 같은 분할 화면에서 터미널만 desktop이 비치지 않았다.
+checklist:
+  - KDE X11에서 shape.opacity와 window.tint가 0.45일 때 분할한 대화와 xterm의 기본 배경 및 여백에 같은 투명도가 보인다
+  - 터미널을 float나 detached 창으로 열어 바탕을 확인하고, 자체 배경을 쓰는 전체 화면 TUI의 cell과 여백도 확인한다

@@ -110,7 +110,7 @@ function imageType(path: string): string {
 }
 
 /** 탭이 그리는 GUI. core의 coding session이 GUI view일 때만 있다. */
-export function terminalGuiOf(
+function terminalGuiOf(
   store: TerminalStore,
   key: string,
 ): CodingSession | null {

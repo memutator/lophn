@@ -58,7 +58,6 @@ const DEFAULT_MENU: TabMenuState = {
 export interface CardPane {
   /** tab key. */
   readonly key: string;
-  readonly terminalSurface?: boolean;
   /** 머리 줄의 경로. 마지막이 강조된다. */
   readonly crumbs: readonly string[];
   /** 주면 crumbs[i]를 눌러 dirs[i] 폴더를 둘러보는 popover가 뜬다(길이는 crumbs와 같다). panel이 popover 안을 그린다. */
@@ -174,9 +173,6 @@ export function ContentCard({
   return (
     <div
       className={styles.card}
-      data-terminal-surface={
-        (panes.length === 1 && panes[0]?.terminalSurface) || undefined
-      }
       data-drop={dropping || undefined}
       onDragOver={(event) => {
         // 안쪽(prompt 칸)이 받은 drag는 칸의 drop이 아니다.
@@ -230,7 +226,6 @@ export function ContentCard({
                 className={styles.pane}
                 style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
                 data-pane={pane.key}
-                data-terminal-surface={pane.terminalSurface || undefined}
                 data-dim={(split && focus !== pane.key) || undefined}
                 data-focused={(split && focus === pane.key) || undefined}
                 onPointerDown={() => {

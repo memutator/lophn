@@ -1,0 +1,8 @@
+id: claude-background-resume
+version: 0.23.269
+title: 이전 대화를 복원한 Claude Code agent가 후속 요청을 끝까지 실행한다
+modules: [packages/core/harness-gui]
+change: |
+  Claude Code transcript replay를 ACP snapshot 한 번으로 반영한다. background 실행기가 기록하고 완료 처리하는 turn은 실제 새 요청의 turn이다.
+why: |
+  이전 turn의 출력과 종료 이벤트가 live update로 들어와 새 call이 미리 완료됐고, idle 타이머가 아직 실행 중인 Claude Code를 닫았다.

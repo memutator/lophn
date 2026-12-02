@@ -1,0 +1,13 @@
+id: claude-background-replay-completes-follow-up
+title: Claude Code가 이전 대화를 복원할 때 새 background call이 끝난다
+kind: bug
+status: fixed
+topic: harness-gui
+modules: [packages/core/harness-gui, packages/core/terminal-agents]
+now: |
+  idle 상태에서 닫힌 Claude Code agent에 다시 일을 보내면 packages/core/harness-gui/claude.ts의 replay가 이전 turn의 완료를 live update로 보냈다. packages/core/terminal-agents/background.ts의 onUpdate가 그 이벤트를 새 ledger turn에 붙였다.
+impact: |
+  보낸 session은 결과 없는 완료를 받고, 실제 작업이 도는 동안 idle 타이머가 Claude Code 실행을 끊었다.
+closed: |
+  replay update를 snapshot 한 번으로 반영해 이전 turn이 live 구독자에게 닿지 않게 했다.
+guard: resume은 앞 turn을 live update 없이 snapshot으로 복원하고 다음 입력을 보낸다

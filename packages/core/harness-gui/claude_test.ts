@@ -256,11 +256,18 @@ async function setup(
   } as unknown as ClaudeSdk;
 
   let state: AcpState = EMPTY_ACP_STATE;
+  const published: AcpUpdate[] = [];
+  const commits: (readonly AcpUpdate[])[] = [];
   let listener: ((input: AcpInput) => void) | undefined;
   const session: AcpSessionHandle = {
     id: "win_test",
-    publish(update: AcpUpdate) {
+    publish(update) {
+      published.push(update);
       state = reduceAcp(state, update);
+    },
+    commit(updates) {
+      commits.push(updates);
+      for (const update of updates) state = reduceAcp(state, update);
     },
     onInput: (fn) => void (listener = fn),
     onClose() {},
@@ -289,6 +296,8 @@ async function setup(
     spawn,
     started,
     queries,
+    published,
+    commits,
     processes,
     calls,
     backgrounded,
@@ -625,7 +634,7 @@ test("도는 중 보낸 메시지는 CLI 줄에 서고 순서대로 turn이 되�
   contiguous(t.state);
 });
 
-test("resume은 SDK resume으로 넘기고 앞 대화를 transcript로 다시 그린다", async () => {
+test("resume은 앞 turn을 live update 없이 snapshot으로 복원하고 다음 입력을 보낸다", async () => {
   const history = JSON.parse(
     readFileSync(`${fixtures}resume-history.json`, "utf8"),
   );
@@ -634,6 +643,18 @@ test("resume은 SDK resume으로 넘기고 앞 대화를 transcript로 다시 �
     resume: "92f4aba9-f419-4338-aaa4-a04f5146a533",
   });
   await flush();
+  assert.deepEqual(
+    t.published.filter(
+      (update) =>
+        update.type === "turn_started" ||
+        update.type === "turn_ended" ||
+        update.type === "message_recorded" ||
+        update.type === "tool_ended",
+    ),
+    [],
+  );
+  assert.equal(t.commits.length, 1);
+  assert.ok(t.commits[0]?.some((update) => update.type === "turn_ended"));
   assert.equal(t.queryOptions?.resume, "92f4aba9-f419-4338-aaa4-a04f5146a533");
   const texts = t.state.items.flatMap((item) =>
     item.kind === "message" ? [[item.actor, item.content[0]]] : [],
@@ -651,6 +672,16 @@ test("resume은 SDK resume으로 넘기고 앞 대화를 transcript로 다시 �
   assert.equal(t.state.turn?.phase, "ended");
   assert.equal(t.state.reread, false);
   contiguous(t.state);
+
+  await t.input(t.send("follow-up", "Continue with the next task."));
+  assert.equal(
+    t.queries[0]?.sent[0]?.message.content,
+    "Continue with the next task.",
+  );
+  assert.equal(
+    t.published.filter((update) => update.type === "turn_started").length,
+    1,
+  );
 });
 
 for (const mode of ["default", "acceptEdits", "auto"]) {

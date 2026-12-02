@@ -273,18 +273,18 @@ const ANSI_TOKENS = ANSI.flatMap((name) => [
   },
 ]);
 
-// 바탕은 탭 본문과 같은 surface다. 글자·선택·ANSI 색도 token에서 읽어 light/dark와 Appearance를 따른다.
 function themeOf(element: HTMLElement): Record<string, string | undefined> {
   const base = token(element, "--color-surface-base");
-  const background = isHexColor(base) ? toHex(parseHex(base)) : base;
+  const background = isHexColor(base) ? toHex(parseHex(base)) : "#000000";
   const theme: Record<string, string | undefined> = {
-    background,
+    // RGB는 xterm의 대비 계산·반전 글자·OSC 11 응답에 쓰고, 표시는 host의 바탕이 비치게 한다.
+    background: `${background}00`,
     foreground: token(element, "--color-text-primary"),
     cursor: token(element, "--color-text-primary"),
     cursorAccent: background,
     selectionBackground: token(element, "--color-selection"),
-    // scrollbar 자리(overview ruler)를 만들면 xterm이 그 왼쪽에 foreground색 1px 줄을 긋는다. 바탕색으로 감춘다.
-    overviewRulerBorder: background,
+    // xterm overview ruler가 그리는 왼쪽 1px 줄을 비워 host 바탕을 잇는다.
+    overviewRulerBorder: `${background}00`,
   };
   for (const color of ANSI_TOKENS) {
     theme[color.option] = token(element, color.token);
@@ -362,7 +362,7 @@ function cellBackground(
   }
   if (cell.isBgRGB()) return rgb(cell.getBgColor());
   if (cell.isBgPalette()) return paletteColor(cell.getBgColor(), theme);
-  return theme.background;
+  return undefined;
 }
 
 /**
@@ -495,6 +495,7 @@ export function createXtermView(
     fontWeight: monoWeight(host),
     fontSize: Number.parseFloat(token(host, "--type-small-size") ?? "") || 13,
     cursorBlink: true,
+    allowTransparency: true,
     scrollback: 10_000,
     // xterm 6.0은 scrollbar 폭을 overviewRuler.width로만 정하고, addon-fit도 그 폭(없으면 14px)만큼 오른쪽을
     // 비워 둔다. 기본 14px 자리는 alternate buffer(scrollback 없음)에서 영영 비어 TUI 배경이 오른쪽에서 크게

@@ -32,11 +32,7 @@ import {
   type TerminalResume,
   type TerminalStore,
 } from "../../terminal/store.ts";
-import {
-  GuiSwitch,
-  guiTitleOf,
-  terminalGuiOf,
-} from "../../terminal/terminal-gui.tsx";
+import { GuiSwitch, guiTitleOf } from "../../terminal/terminal-gui.tsx";
 import { TerminalTab } from "../../terminal/terminal-tab.tsx";
 import { takeBack } from "../hand.ts";
 import type { TabItem } from "../model.ts";
@@ -55,15 +51,6 @@ function terminalOf(
   host: TabHost,
 ): TerminalDeps | undefined {
   return host.machineData(tab?.machine ?? host.machine).terminal;
-}
-
-export function showsTerminalSurface(tab: TabItem, host: TabHost): boolean {
-  if (tab.kind !== "terminal") return false;
-  const terminal = terminalOf(tab, host);
-  return (
-    terminal !== undefined &&
-    (terminal.core === null || terminalGuiOf(terminal.store, tab.key) === null)
-  );
 }
 
 /** 터미널이 속하는 core의 project 값. project는 그 id, Home은 `home`이다. 앱 workspace에는 터미널이 없어 null이다. */

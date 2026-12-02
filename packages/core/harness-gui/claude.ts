@@ -1168,10 +1168,12 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
     const now = () => clock.now();
     // 숨긴 구간(rewind·fork)을 만들 항목은 reducer가 접은 사본에서 읽는다.
     let mirror: AcpState = EMPTY_ACP_STATE;
+    let replayUpdates: AcpUpdate[] | null = null;
     const publish = (update: AcpUpdate) => {
       if (closed) return;
       mirror = reduceAcp(mirror, update);
-      session.publish(update);
+      if (replayUpdates === null) session.publish(update);
+      else replayUpdates.push(update);
     };
 
     const newLane = (child: string | null): Lane => ({
@@ -1195,7 +1197,6 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
     // Agent tool_use id → 그 subagent의 줄기. 자식 메시지는 `parent_tool_use_id`로 찾는다.
     const lanes = new Map<string, Lane>();
     let stopping = false;
-    let replaying = false;
     // Agent tool 줄 → 그 호출. background subagent는 turn이 끝난 뒤에 알림이 오므로 turn이 끝나도 남긴다.
     const agentCalls = new Map<string, Call>();
     // subagent 안에서 띄운 task의 id. task_notification에는 부모 단서가 없어 started 때 적어 둔다.
@@ -1575,7 +1576,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       lane.emit({ type: "turn_started", turn, at: now() });
       // CLI는 AI 제목을 첫 prompt 뒤 몇 초 안에 transcript에만 쓰고 stream으로 알리지 않는다. turn 끝만 기다리면 workflow step처럼
       // 첫 turn이 긴 session은 끝날 때까지 제목이 없다.
-      if (lane === root && !replaying) void refreshTitle(0);
+      if (lane === root && replayUpdates === null) void refreshTitle(0);
       return turn;
     }
     const ensureTurn = (lane: Lane) => lane.turn ?? startTurn(lane);
@@ -1790,12 +1791,12 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
         cwd,
         name,
         toolInput,
-        AGENT_TOOLS.includes(name) && !replaying ? useId : null,
+        AGENT_TOOLS.includes(name) && replayUpdates === null ? useId : null,
       );
       if (detail.kind === "subagent") {
         const child = newLane(useId);
         // replay는 자식 대화를 다시 그리지 않아 child가 null이다.
-        if (!replaying) lanes.set(useId, child);
+        if (replayUpdates === null) lanes.set(useId, child);
         call.agent = {
           detail,
           taskId: null,
@@ -1827,7 +1828,8 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
         });
       // subagent 줄은 SDK가 tool을 돌리기 시작했다고(task_started) 알릴 때 낸다. tool_use 블록은 긴 prompt를 쓰는 동안 먼저
       // 오고, 줄의 시간(`at`)은 낸 뒤에 못 고치므로(protocol에 갱신이 없다) 그때 낸 줄은 다른 subagent보다 몇 초 앞선다.
-      if (call.agent !== undefined && !replaying) call.startRow = publishRow;
+      if (call.agent !== undefined && replayUpdates === null)
+        call.startRow = publishRow;
       else publishRow();
       return call;
     }
@@ -1869,7 +1871,10 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       });
       // 앞에서 도는 subagent는 tool 줄이 끝나면 끝난 것이다. background는 task 알림이 끝낸다(replay에는 알림이 없다).
       const agent = call.agent;
-      if (agent?.detail.state === "running" && (replaying || !agent.background))
+      if (
+        agent?.detail.state === "running" &&
+        (replayUpdates !== null || !agent.background)
+      )
         setAgent(call, {
           state:
             state === "ok"
@@ -2904,9 +2909,11 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
     }
 
     // 앞 대화는 resume이 다시 흘리지 않아 transcript를 읽어 같은 길로 그린다. 사람 메시지마다 turn 하나다.
+    // 옛 turn의 갱신은 실행기가 새 turn의 출력과 완료로 받지 않도록 snapshot으로 한 번에 반영한다.
     // subagent의 대화는 다시 그리지 않는다(Agent tool 줄만 남고 `child`는 null이다).
     async function replay(id: string) {
-      replaying = true;
+      const updates: AcpUpdate[] = [];
+      replayUpdates = updates;
       try {
         const list = await sdk.getSessionMessages(id, { dir: cwd });
         // getSessionMessages는 줄의 origin을 주지 않아 원본 줄에서 uuid로 찾는다.
@@ -3056,8 +3063,13 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
           code: "internal",
           message: `Could not read the earlier conversation: ${cause instanceof Error ? cause.message : String(cause)}`,
         });
+      } finally {
+        replayUpdates = null;
+        if (!closed && updates.length > 0) {
+          if (session.commit !== undefined) session.commit(updates);
+          else for (const update of updates) session.publish(update);
+        }
       }
-      replaying = false;
       void refreshTitle();
     }
 

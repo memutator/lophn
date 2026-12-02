@@ -1,5 +1,5 @@
 id: terminal-cell-background-opacity
-version: 0.23.284
+version: 0.23.287
 title: 터미널의 SGR 칸 배경이 카드와 같은 투명도를 따른다
 modules: [packages/shell/renderer]
 change: |

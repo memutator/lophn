@@ -1,0 +1,8 @@
+id: harness-composer-send
+version: 0.23.268
+title: background harness 대화에 모델을 다시 고르지 않고 메시지를 보낸다
+modules: [packages/shell/renderer]
+change: |
+  desktop에서 완료된 background harness 대화를 열어도 후속 메시지를 보낼 수 있다. model picker가 있는 열린 session에서만 현재 model이 비어 있을 때 선택을 요구한다.
+why: |
+  background harness는 자체 model 설정으로 실행하고 picker capability를 끈다. composer는 현재 model 값이 비어 있는 것만 보고 picker가 없는 대화에서도 전송을 막았다.

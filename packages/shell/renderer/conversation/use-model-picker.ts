@@ -70,7 +70,7 @@ function labelOf(
   return [current.label, ...parts].join(" · ");
 }
 
-/** picker props와, 읽어 보니 model이 없다는 사실. 없으면 보내도 turn이 시작하지 못한다. */
+/** picker props와, 보내기 전에 picker에서 model을 골라야 하는지. */
 export function useModelPicker(input: ModelPickerInput): {
   readonly props: ModelPickerProps;
   readonly noModel: boolean;
@@ -121,8 +121,9 @@ export function useModelPicker(input: ModelPickerInput): {
   };
 
   return {
-    // 새 session은 고른 model이 없는 것이 아니라 아직 고르지 않은 것이다.
-    noModel: session !== null && meta !== null && current === null,
+    // background harness는 실행할 때 자체 model을 정하므로 picker가 없는 동안에도 보낼 수 있다.
+    noModel:
+      session !== null && meta?.capabilities.model === true && current === null,
     props: {
       open,
       onOpenChange: (next) => {

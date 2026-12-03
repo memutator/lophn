@@ -1,5 +1,5 @@
 id: model-redesign
-version: 0.23.292
+version: 0.23.293
 title: 5개 핵심 영역(Agent Profile, Workflow, Workspace Layout, Multi-Machine, Inbox)의 사용자 노출 모델 단순화 및 일관화
 modules:
   - packages/protocol

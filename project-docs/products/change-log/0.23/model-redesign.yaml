@@ -1,0 +1,42 @@
+id: model-redesign
+version: 0.23.292
+title: 5개 핵심 영역(Agent Profile, Workflow, Workspace Layout, Multi-Machine, Inbox)의 사용자 노출 모델 단순화 및 일관화
+modules:
+  - packages/protocol
+  - packages/protocol/folder
+  - packages/cli
+  - packages/design
+  - packages/core/follow-ups
+  - packages/core/apps
+  - packages/core/lophn-agent
+  - packages/core/workflows
+  - packages/core/folder
+  - packages/core/secrets
+  - packages/core/main
+  - packages/shell/ipc
+  - packages/shell/main
+  - packages/shell/renderer
+  - packages/mobile
+platform_note: none
+change: |
+  - Inbox & Follow-up: `follow_up_items`를 동일 `(kind, subject_id)` 기준으로 upsert하고 `release_activated` 시 앱 SDK 후속 조치를 자동 종료한다. 일상 시스템 공지(`lophn_updated`, `release_activated`, `app_data_migrated`)는 생성 시 `read_at`을 채워 `History`에만 남기고, Inbox에서 `finished` 중복 행을 제거하며 `Follow-ups` 전용 탭 분리 및 멀티머신 중복 공지 병합을 적용했다.
+  - Agent Profile: 5탭 `AgentEditor`를 Lophn Agent 단일 시트(`Isolated context` 고급 토글 포함)와 Coding Preset 5필드 런처 시트(`harness_account` 기본 계정 지원)로 분리했다. `agents.harness-choices` `dataStep`으로 기존 `harness_choices`를 독립 `<handle>-<key>.md` 프리셋으로 이관하고, 숨은 별표 즐겨찾기(`coding_*`) 의존성과 `+` 메뉴 중복을 제거했다.
+  - Workflow: `flow.ts` + 선언형 `workflow.yaml` 헤더 + `workflow.md` 단일 모델로 통합하고 `workflows.yaml-to-flow` `dataStep`을 추가했다. `ListWorkflows`가 `doc`·`flow_code`를 노출해 Playbook 및 코드 인스펙터를 제공하고, 구조화 `inputs`가 있을 때 `StartWorkflow`의 `text`를 선택값으로 바꿨다. `[Retry]`/`[Resume]`을 스마트 `[Continue]`(`code_changed`일 때만 `[Continue with updated code]`)로 합치고, `One-off`/`Overridden` 실행에 `[Save to project]` 승격, `One-off`의 `[← All runs]` 숨김, `derived_status` 사이드바 상태 점을 맞췄다.
+  - Workspace Layout & Recovery: Arc식 탭별 독립 Split은 유지하면서 Agent Workspace Gravity(에이전트 작업 탭·로그인 URL이 현재 가시 Split/Float를 추종), 멀티 leaf Split 안 `Pane Stack`(`‹ 1/3 ›`) 제거(1-leaf bundle 유지 및 기존 파일 손실 없는 언스택), 수동 Float 기본 `pinned: true`, Detached `×` 닫기 vs `[Dock]`, 종료된 Workflow desk `[Clear finished]`, Paseo/Orca/T3 참고 2단계 세션·터미널 복구(Tier 1 Hot Reattach + Tier 2 콜드 `Sleeping` 지연 복구)를 구현했다.
+  - Multi-Machine & Transfers: 모바일 `ComputerScreen`에 `Keep running`·`Prevent sleep`·`Act as hub` 대칭 제어와 대상 컴퓨터별 Custodian 보관 내역을 추가했다. `transfers/send`에 `target_project`·`suggested_path`와 `transfers/place`(경로·symlink 탈출 차단)를 추가하고, 데스크톱 `Transfers & Share` 모달·대화 `TransferToolCard`·체크리스트 기반 설정 내보내기·오프라인 E2EE `browser_vault` carry(`machines/<mch>/vault.json`)·`Home` `WorkspacesPanel` 컴퓨터별 분리·원격 `Project Settings`·`My computers` `Advanced` 접기를 구현했다.
+why: |
+  사용자가 `lophn`의 내부 구현 세부(`runtime` 7종, YAML vs flow 이중 엔진, 숨은 `Pane Stack`, VM Hub vs 모바일 Carry 비대칭, 중복 Follow-up)를 이해하지 않고도 직관적으로 다룰 수 있도록 5개 영역의 사용자 모델을 단순화·일관화하면서, Arc식 탭별 독립 Split과 머신별 프로젝트 분리 같은 핵심 제품 의도는 유지하기 위함이다.
+decisions:
+  - text: "Agent Profile을 Lophn Agent 단일 시트와 Coding Preset 5필드 런처 시트로 분리하고 harness_choices를 독립 프리셋 파일로 이관한다. 버린 길: 5탭 편집기 유지 또는 harness runtime에 빈 지침/권한/MCP 칸 노출."
+    by: person
+  - text: "Arc식 탭별 독립 Split, 크로스 워크스페이스 드래그 시 cwd 유지, Left Sidebar 및 Home의 컴퓨터별 프로젝트 분리는 의도된 제품 UX로 유지한다. 버린 길: VS Code 식 전역 고정 pane 회귀 또는 서로 다른 머신 프로젝트 강제 병합."
+    by: person
+  - text: "콜드 재시작 시 Agent·터미널 탭을 즉시 스폰하지 않고 Sleeping 슬롯으로 복원해 클릭·포커스 시 지연 재개하며 최신 cliSessionId와 초안을 보존한다. 버린 길: 부팅 시 모든 PTY 일괄 재스폰 또는 터미널·Agent 탭 전면 미복원."
+    by: person
+  - text: "5개 영역 모두 기존 SQLite 표 또는 디스크 파일·dataStep으로 해결해 ledger schemaStep을 추가하지 않는다."
+    by: agent
+checklist:
+  - "확인: Agents 화면에서 Lophn Agent와 Coding Preset이 각자 단일 시트로 열리고 기존 `harness_choices`가 개별 프리셋으로 분리되었는지 본다"
+  - "확인: Workflow 화면에서 Playbook(`workflow.md`)과 `[Inspect workflow]`(`flow.ts`), 스마트 `[Continue]`, `One-off`의 `[Save to project]`가 동작하는지 본다"
+  - "확인: Split 안에서 에이전트가 연 터미널·로그인 브라우저 탭이 같은 Split/Float을 따라 열리고, 앱 콜드 재시작 후 코딩 에이전트 탭이 `Sleeping` 슬롯에서 `[Resume session]`으로 이어지는지 본다"
+  - "확인: 왼쪽 sidebar의 `Transfers & Share` 모달과 모바일 `ComputerScreen`의 `Act as hub` 및 컴퓨터별 보관 내역이 보이는지 본다"

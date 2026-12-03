@@ -7,5 +7,5 @@ lead만 고친다. `tools/status.py model-redesign build`가 `tasks/*.md`에서 
 | `mr-agent` | mr-agent | 1 | 없음 | merged | refactor/mr-agent | ecf35f660 | merged (106 tests + 527 wireframes pass) |
 | `mr-inbox` | mr-inbox | 1 | 없음 | merged | refactor/mr-inbox | 584dc3407 | merged (49 test files pass) |
 | `mr-layout` | mr-layout | 1 | 없음 | merged | refactor/mr-layout | e2d5fa51b | merged (432 shell tests pass) |
-| `mr-machine` | mr-machine | 1 | 없음 | running | refactor/mr-machine | - | core·CLI·mobile·vault 완료, 데스크톱 Transfers UI 마무리 중 |
+| `mr-machine` | mr-machine | 1 | 없음 | merged | refactor/mr-machine | cc0e01be2 | merged (core + renderer + mobile pass) |
 | `mr-workflow` | mr-workflow | 1 | 없음 | merged | refactor/mr-workflow | e3deab281 | merged (63 tests pass) |

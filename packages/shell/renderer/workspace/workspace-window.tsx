@@ -1771,9 +1771,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   // App details는 다른 기계의 앱도 연다(읽기만 하는 source다). Project settings는 이 컴퓨터의 것만이다.
   const openSettingsHere =
     projectId !== null
-      ? data.here
-        ? () => openProjectSettings(host)
-        : undefined
+      ? () => openProjectSettings(host)
       : isApp && props.appDetail !== undefined
         ? () => openAppDetail(host)
         : undefined;

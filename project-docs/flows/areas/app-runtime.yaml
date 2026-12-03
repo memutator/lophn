@@ -3217,19 +3217,19 @@ flows:
     docs: [architecture/multi-computer.md, architecture/app-sync.md]
 
   - id: transfers-send
-    title: "사람이나 agent가 다른 컴퓨터로 file을 보낸다(꺼져 있으면 hub가 맡는다)"
+    title: "사람이나 agent가 다른 컴퓨터로 file을 보내고(꺼져 있으면 custodian이 맡는다) 받은 file을 project에 배치한다"
     actor: agent
-    entries: [route:transfers/send, route:transfers/list, route:transfers/status, route:transfers/clear]
+    entries: [route:transfers/send, route:transfers/list, route:transfers/status, route:transfers/clear, route:transfers/place]
     boundary: [folder, remote, core-api]
     code:
       - packages/protocol/folder/transfers.ts
       - packages/core/folder/transfers.ts
       - packages/core/main/daemon/wiring/folder.ts
     steps:
-      - "`transfers/send`가 대상 컴퓨터를 풀고 파일 크기·개수를 검사한다. agent 호출은 `allow_outside_workspace`가 true여도 workspace 경계 밖 경로와 symlink 탈출을 차단한다"
-      - "`<dataRoot>/computers/machines/<this>/transfers/<trf>/`에 `meta.json`과 파일 조각을 기록해 carry를 깨운다. 대상이 온라인이면 즉시 전달을 추적하고, offline이지만 온라인 hub가 있으면 `held_at_hub`(+ `held_by`), 없으면 `queued`를 돌려준다"
+      - "`transfers/send`가 대상 컴퓨터를 풀고 파일 크기·개수·선택적 `target_project`·`suggested_path`를 검사한다. agent 호출은 `allow_outside_workspace`가 true여도 workspace 경계 밖 경로와 symlink 탈출을 차단한다"
+      - "`<dataRoot>/computers/machines/<this>/transfers/<trf>/`에 `meta.json`과 파일 조각을 기록해 carry를 깨운다. 대상이 온라인이면 즉시 전달을 추적하고, offline이면 Hub 컴퓨터·폰 carry·공유 폴더를 통합한 `at_custodian`(`custodians`, 하위 호환 `at_hub`·`held_by`)으로 보관 상태를 돌려준다"
       - "받는 컴퓨터는 carry로 받은 뒤 크기·sha256을 검증해 `<dataRoot>/inbox/<trf>/`에 실행 비트 없는 `0644`로 원자적 배치(충돌 시 안전한 접미사)하고 `acks.json`을 써 보낸 쪽·hub를 정리한다. 7일(`TRANSFER_TTL_MS`)이 지난 보관 파일은 GC한다"
-      - "`transfers/list`, `transfers/status`, `transfers/clear`로 송수신 목록·상태를 읽고 정리한다"
+      - "`transfers/list`, `transfers/status`, `transfers/clear`로 송수신 목록·상태를 읽고 정리하며, 사람 전용 `transfers/place`가 inbox의 file을 대상 project 폴더 안으로 `0644`로 안전하게 복사·이동한다(경로 탈출·symlink 차단)"
     outcomes:
       - id: ok
         when: "전송이 접수(`delivered` / `held_at_hub` / `queued`)되거나 목록·상태 조회·정리가 완료됐다"

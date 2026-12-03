@@ -49,10 +49,12 @@ import {
 } from "../../../../protocol/remote/grants.ts";
 import {
   createRelay,
+  decryptVaultCarry,
   devicesClearPush,
   devicesConnected,
   devicesList,
   devicesPushTargets,
+  encryptVaultCarry,
   machinesAppTools,
   machinesCall,
   machinesList,
@@ -1212,6 +1214,67 @@ export function remoteWiring(
         "deviceKind",
         (principal) => deviceOf(principal)?.kind ?? null,
       );
+      ctx.provide("phoneDevices", () =>
+        roster
+          .view()
+          .devices.filter((each) => each.body.kind === "phone")
+          .map((each) => ({
+            id: each.body.id as Id<"dev">,
+            name: each.body.name,
+          })),
+      );
+      ctx.provide("vaultCarryCrypto", {
+        recipients: () => {
+          if (keys === undefined || roster.self() === undefined) return [];
+          return roster
+            .view()
+            .devices.filter(
+              (each) =>
+                each.body.kind === "computer" &&
+                each.body.machine !== ctx.machine.id,
+            )
+            .map((each) => ({
+              device: each.body.id as Id<"dev">,
+              key: each.body.key,
+            }));
+        },
+        encrypt(machine, writtenAt, payload) {
+          if (keys === undefined || roster.self() === undefined) return null;
+          const recipients = roster
+            .view()
+            .devices.filter(
+              (each) =>
+                each.body.kind === "computer" && each.body.machine !== machine,
+            )
+            .map((each) => ({
+              device: each.body.id as Id<"dev">,
+              key: each.body.key,
+            }));
+          return encryptVaultCarry({
+            machine,
+            writtenAt,
+            payload,
+            recipients,
+            random: ctx.random,
+          });
+        },
+        decrypt(origin, text) {
+          if (keys === undefined || roster.self() === undefined) return null;
+          const trusted = roster
+            .view()
+            .devices.some(
+              (each) =>
+                each.body.kind === "computer" && each.body.machine === origin,
+            );
+          if (!trusted) return null;
+          return decryptVaultCarry({
+            expectedMachine: origin,
+            text,
+            secretKey: keys.host.secretKey,
+            device: roster.self()?.id as Id<"dev"> | undefined,
+          });
+        },
+      });
       // 폴더·link·폰으로 옮기는 file(carry). 명단 file은 remote가 켜져 있고 자기 항목이 있을 때만 싣고 주소는 싣지 않는다.
       ctx.provide("rosterCarry", {
         statements: () =>

@@ -121,6 +121,7 @@ import {
   settingsExportStaged,
   transfersClear,
   transfersList,
+  transfersPlace,
   transfersSend,
   transfersStatus,
 } from "../folder/mod.ts";
@@ -342,7 +343,7 @@ import {
   workflowStop,
 } from "../workflows/routes.ts";
 import { CARRY_ROUTES } from "./carry.ts";
-import { devicesSetPush, rosterLeave } from "./routes.ts";
+import { devicesSetPush, remoteRelayStatus, rosterLeave } from "./routes.ts";
 
 // 기기가 부를 수 있는 route는 두 목록이다. 기기 자격의 scope는 두 목록의 합이고, 밖의 route는 `forbidden`이다.
 // - REMOTE_ALLOWED_ROUTES(아래): 모든 기기의 목록. 폰은 일하는 창이다: 보고, 말하고, 답하고, 켜고 끄고, 시작하는 route만 둔다.
@@ -719,8 +720,9 @@ export const REMOTE_PERSON_ROUTES = [
   sourceControlBranchDelete,
   sourceControlSuggestMessage,
   sourceControlSuggestCancel,
-  // 받은 transfer 정리는 허락받은 기기만
+  // 받은 transfer 정리와 project 폴더로 옮기기는 허락받은 기기만
   transfersClear,
+  transfersPlace,
   // workflow·설정 정의 넘기기와 적용(허락받은 기기만)
   settingsExportSend,
   settingsExportStaged,
@@ -728,9 +730,10 @@ export const REMOTE_PERSON_ROUTES = [
   settingsExportDismiss,
   workflowImport,
   workflowSetDefaults,
-  // 늘 켜 두기(다른 컴퓨터의 Settings › Remote › Keep running). 화면 없는 기계는 가서 켤 곳이 없다
+  // 늘 켜 두기·Hub 수신 상태(다른 컴퓨터의 Settings › Remote › Keep running / Mobile Setup). 화면 없는 기계는 가서 켤 곳이 없다
   alwaysOnStatus,
   alwaysOnSet,
+  remoteRelayStatus,
 ] as const;
 
 // 다른 컴퓨터의 agent와 앱이 요청한 call이 받는 기계에서 닿는 route다(scope가 아니라 거르기용이다. 모두 REMOTE_ALLOWED_ROUTES에도 있다):

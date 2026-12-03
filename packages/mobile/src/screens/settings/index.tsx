@@ -17,6 +17,7 @@ import {
   Screen,
   SegmentedControl,
   Sheet,
+  Switch,
   Text,
   TopBar,
   UserBubble,
@@ -37,8 +38,21 @@ import {
   Smartphone,
   Trash2,
 } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
+import {
+  alwaysOnSet,
+  alwaysOnStatus,
+} from "../../../../protocol/always-on/mod.ts";
+import { settingsList, settingsUpdate } from "../../../../protocol/config/file.ts";
+import { remoteRelayStatus } from "../../../../protocol/remote/routes.ts";
+import type { CoreSource } from "../../../../shell/renderer/desktop/connection/connection.ts";
+import {
+  followRead,
+  type Loaded,
+  type Read,
+  readsOf,
+} from "../../../../shell/renderer/desktop/connection/core-read.ts";
 import {
   type TextSize,
   type ThemeChoice,
@@ -50,6 +64,8 @@ import { CARRY_LIMITS } from "../../apps/carry/carry.ts";
 import { useCarry } from "../../apps/carry/native.ts";
 import { type PlaceOf, useNav } from "../../app/nav.ts";
 import { Gallery } from "../../gallery/gallery.tsx";
+import { ask } from "../../data/ask.ts";
+import { useComputerData } from "../../data/hooks.tsx";
 import { type ComputerItem, useComputers } from "../../data/mod.ts";
 import { useRemoteLog } from "../../data/remote-log.ts";
 import { Face, LOPHN } from "../../parts/mod.ts";
@@ -127,6 +143,9 @@ const LIMIT_LABEL = [
 // Files the phone carries between the computers, and the biggest it carries over mobile data (apps/carry).
 function Carrying() {
   const carry = useCarry();
+  const { computers } = useComputers();
+  const nameOf = (machine: string) =>
+    computers.find((one) => one.machine === machine)?.name ?? machine;
   return (
     <>
       <Label>{t("mobile.carry.heading")}</Label>
@@ -143,6 +162,45 @@ function Carrying() {
             </Value>
           }
         />
+        {carry.forTargets.map((item) => (
+          <View key={`to:${item.machine}`}>
+            <Divider />
+            <Row
+              lead={<Lead icon={Monitor} />}
+              title={t("mobile.carry.label.ready-for", {
+                computer: nameOf(item.machine),
+              })}
+              end={
+                <Value>
+                  {t("mobile.carry.value.holding", {
+                    files: item.files,
+                    size: formatSize(item.bytes),
+                  })}
+                </Value>
+              }
+            />
+          </View>
+        ))}
+        {carry.forTargets.length === 0 &&
+          carry.fromSources.map((item) => (
+            <View key={`from:${item.machine}`}>
+              <Divider />
+              <Row
+                lead={<Lead icon={Monitor} />}
+                title={t("mobile.carry.label.held-from", {
+                  computer: nameOf(item.machine),
+                })}
+                end={
+                  <Value>
+                    {t("mobile.carry.value.holding", {
+                      files: item.files,
+                      size: formatSize(item.bytes),
+                    })}
+                  </Value>
+                }
+              />
+            </View>
+          ))}
       </Group>
       <Label>{t("mobile.carry.label.limit")}</Label>
       <View style={{ paddingHorizontal: 20 }}>
@@ -396,6 +454,235 @@ function RemoveButton({ onPress }: { onPress: () => void }) {
   );
 }
 
+type HostControlsView =
+  | {
+      readonly keepRunning: boolean;
+      readonly keepAwake: boolean;
+      readonly hub: boolean;
+      readonly port: number;
+      readonly hubListening: boolean;
+    }
+  | "forbidden";
+
+const HOST_HUB_KEY = "remote.hub";
+const HOST_PORT_KEY = "remote.port";
+const HOST_DEFAULT_PORT = 7432;
+
+async function readHostControls(core: CoreSource): Read<HostControlsView> {
+  const [alwaysRes, settingsRes, relayRes] = await Promise.all([
+    ask(core, alwaysOnStatus, {}),
+    ask(core, settingsList, { keys: [HOST_HUB_KEY, HOST_PORT_KEY] }),
+    ask(core, remoteRelayStatus, {}),
+  ]);
+  if (!alwaysRes.ok) {
+    return alwaysRes.code === "forbidden"
+      ? { ok: true, value: "forbidden" }
+      : { ok: false };
+  }
+  if (!settingsRes.ok) {
+    return settingsRes.code === "forbidden"
+      ? { ok: true, value: "forbidden" }
+      : { ok: false };
+  }
+  const hubEntry = settingsRes.value.settings.find(
+    (s) => s.key === HOST_HUB_KEY,
+  );
+  const portEntry = settingsRes.value.settings.find(
+    (s) => s.key === HOST_PORT_KEY,
+  );
+  const effectiveHub =
+    (hubEntry?.chosen ?? hubEntry?.default ?? false) === true;
+  const rawPort = portEntry?.chosen ?? portEntry?.default;
+  const effectivePort =
+    typeof rawPort === "number" ? rawPort : HOST_DEFAULT_PORT;
+  const hubListening = relayRes.ok ? relayRes.value.hub_listening === true : false;
+  return {
+    ok: true,
+    value: {
+      keepRunning: alwaysRes.value.keep_running,
+      keepAwake: alwaysRes.value.keep_awake,
+      hub: effectiveHub,
+      port: effectivePort,
+      hubListening,
+    },
+  };
+}
+
+function ComputerHostControls({ computer }: { computer: ComputerItem }) {
+  const data = useComputerData(computer.key);
+  const client = data?.client ?? null;
+  const [loaded, setLoaded] = useState<Loaded<HostControlsView>>({
+    state: "loading",
+  });
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (computer.status !== "connected" || client === null) {
+      setLoaded({ state: "loading" });
+      return;
+    }
+    const follow = followRead(
+      client,
+      readHostControls,
+      [
+        ...readsOf(alwaysOnStatus, {}),
+        ...readsOf(settingsList, { keys: [HOST_HUB_KEY, HOST_PORT_KEY] }),
+        ...readsOf(remoteRelayStatus, {}),
+      ],
+      setLoaded,
+      () => new Date(),
+    );
+    return () => follow.stop();
+  }, [client, computer.status]);
+
+  if (computer.status !== "connected" || client === null) {
+    return (
+      <Text
+        variant="note"
+        tone="muted"
+        style={{ marginTop: 8, marginHorizontal: 20 }}
+      >
+        {t("mobile.carry.host.offline-note", { computer: computer.name })}
+      </Text>
+    );
+  }
+  if (loaded.state !== "ready") return null;
+  if (loaded.value === "forbidden") {
+    return (
+      <Text
+        variant="note"
+        tone="muted"
+        style={{ marginTop: 8, marginHorizontal: 20 }}
+      >
+        {t("mobile.setup.notice.not-allowed", { computer: computer.name })}
+      </Text>
+    );
+  }
+
+  const state = loaded.value;
+  const toggleKeepRunning = async (next: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const done = await ask(client.core, alwaysOnSet, { keep_running: next });
+      if (done.ok) {
+        setLoaded({
+          state: "ready",
+          value: {
+            ...state,
+            keepRunning: done.value.keep_running,
+            keepAwake: done.value.keep_awake,
+          },
+          staleSince: null,
+        });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleKeepAwake = async (next: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const done = await ask(client.core, alwaysOnSet, { keep_awake: next });
+      if (done.ok) {
+        setLoaded({
+          state: "ready",
+          value: {
+            ...state,
+            keepRunning: done.value.keep_running,
+            keepAwake: done.value.keep_awake,
+          },
+          staleSince: null,
+        });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleHub = async (next: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const done = await ask(client.core, settingsUpdate, {
+        changes: [{ key: HOST_HUB_KEY, action: "set", value: next }],
+      });
+      if (done.ok && done.value.rejected.length === 0) {
+        const refreshed = await readHostControls(client.core);
+        if (refreshed.ok) {
+          setLoaded({
+            state: "ready",
+            value: refreshed.value,
+            staleSince: null,
+          });
+        }
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <View style={{ marginTop: 10 }}>
+      <Group>
+        <Row
+          title={t("mobile.carry.host.keep-running")}
+          sub={t("mobile.carry.host.keep-running-sub")}
+          end={
+            <Switch
+              label={t("mobile.carry.host.keep-running")}
+              on={state.keepRunning}
+              onChange={(on) => void toggleKeepRunning(on)}
+            />
+          }
+        />
+        {state.keepRunning && (
+          <>
+            <Divider />
+            <Row
+              title={t("mobile.carry.host.prevent-sleep")}
+              end={
+                <Switch
+                  label={t("mobile.carry.host.prevent-sleep")}
+                  on={state.keepAwake}
+                  onChange={(on) => void toggleKeepAwake(on)}
+                />
+              }
+            />
+          </>
+        )}
+        <Divider />
+        <Row
+          title={t("mobile.carry.host.act-as-hub")}
+          sub={t("mobile.carry.host.act-as-hub-sub")}
+          end={
+            <Switch
+              label={t("mobile.carry.host.act-as-hub")}
+              on={state.hub}
+              onChange={(on) => void toggleHub(on)}
+            />
+          }
+        />
+        {state.hub && (
+          <>
+            <Divider />
+            <Row
+              title={
+                state.hubListening
+                  ? t("mobile.carry.host.hub-listening", { port: state.port })
+                  : t("mobile.carry.host.hub-not-listening")
+              }
+              end={<Dot tone={state.hubListening ? "good" : "warning"} />}
+            />
+          </>
+        )}
+      </Group>
+    </View>
+  );
+}
+
 export function ComputerScreen({ place }: { place: PlaceOf<"computer"> }) {
   const nav = useNav();
   const { computers, disputed, rename, remove } = useComputers();
@@ -487,6 +774,7 @@ export function ComputerScreen({ place }: { place: PlaceOf<"computer"> }) {
           onPress={() => nav.open({ name: "providers", key: computer.key })}
         />
       </Group>
+      {!computer.sample && <ComputerHostControls computer={computer} />}
       <Label>{t("mobile.computer.heading.on-phone")}</Label>
       <Group>
         <Row

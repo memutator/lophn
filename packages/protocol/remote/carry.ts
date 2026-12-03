@@ -36,6 +36,13 @@ import {
   sourceMetaSchema,
 } from "../folder/records.ts";
 import { destinationStateSchema } from "../folder/status.ts";
+import {
+  VAULT_CARRY_MAX_BYTES,
+  vaultCarryPath,
+  vaultCarryPathMachine,
+} from "./vault-carry.ts";
+
+export { VAULT_CARRY_MAX_BYTES, vaultCarryPath, vaultCarryPathMachine };
 
 const KIB = 1024;
 const MIB = 1024 * KIB;
@@ -229,7 +236,9 @@ export function parseCarryPath(
   if (!isMachineDirName(machine)) return null;
   const top = { machine, coveredBy: null };
   if (parts.length === 3) {
-    return parts[2] === "record.json" || parts[2] === "roster.json"
+    return parts[2] === "record.json" ||
+      parts[2] === "roster.json" ||
+      parts[2] === "vault.json"
       ? top
       : null;
   }
@@ -308,6 +317,7 @@ export const manifestBodySchema = z
     transfers: z.array(fileEntrySchema).optional(),
     custody: z.array(fileEntrySchema).optional(),
     staged_settings: z.array(fileEntrySchema).optional(),
+    vault: z.array(fileEntrySchema).max(1).optional(),
   })
   .refine(
     (body) =>
@@ -323,7 +333,8 @@ export const manifestBodySchema = z
           notePathMachine(file.path) === null &&
           transferPathMachine(file.path) === null &&
           custodyPathMachine(file.path) === null &&
-          stagedSettingsPathMachine(file.path) === null
+          stagedSettingsPathMachine(file.path) === null &&
+          vaultCarryPathMachine(file.path) === null
         );
       }) &&
       (body.packages === undefined ||
@@ -355,12 +366,19 @@ export const manifestBodySchema = z
         (distinctPaths(body.staged_settings) &&
           body.staged_settings.every(
             (file) => stagedSettingsPathMachine(file.path) === body.machine,
+          ))) &&
+      (body.vault === undefined ||
+        (distinctPaths(body.vault) &&
+          body.vault.every(
+            (file) =>
+              vaultCarryPathMachine(file.path) === body.machine &&
+              file.size <= VAULT_CARRY_MAX_BYTES,
           ))),
     { message: "manifest files must be distinct top paths of its machine" },
   );
 export type ManifestBody = z.infer<typeof manifestBodySchema>;
 
-/** manifest가 직접 싣는 file 모두(`files`와 선택 칸 `packages`·`mail`·`notes`·`transfers`·`custody`·`staged_settings`). */
+/** manifest가 직접 싣는 file 모두(`files`와 선택 칸 `packages`·`mail`·`notes`·`transfers`·`custody`·`staged_settings`·`vault`). */
 export function manifestEntries(body: ManifestBody): CarryFileEntry[] {
   return [
     ...body.files,
@@ -370,6 +388,7 @@ export function manifestEntries(body: ManifestBody): CarryFileEntry[] {
     ...(body.transfers ?? []),
     ...(body.custody ?? []),
     ...(body.staged_settings ?? []),
+    ...(body.vault ?? []),
   ];
 }
 

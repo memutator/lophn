@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import {
   chmod,
+  lstat,
   mkdir,
   open,
   readdir,
@@ -43,6 +44,7 @@ import {
   TRANSFER_MAX_FILE_BYTES,
   TRANSFER_MAX_FILES,
   TRANSFER_TTL_MS,
+  type TransferCustodian,
   type TransferDeliveryState,
   type TransferFileEntry,
   type TransferRecord,
@@ -50,6 +52,7 @@ import {
   transferRecordSchema,
   type transfersClear,
   type transfersList,
+  type transfersPlace,
   type transfersSend,
   type transfersStatus,
 } from "../../protocol/folder/transfers.ts";
@@ -165,6 +168,8 @@ const transferMetaSchema = z.strictObject({
   to_machine: idSchema("mch"),
   to_name: z.string().min(1).max(128),
   note: z.string().nullable(),
+  target_project: z.string().min(1).max(256).nullable().optional(),
+  suggested_path: z.string().min(1).max(512).nullable().optional(),
   files: z.array(transferCarryFileSchema).min(1).max(TRANSFER_MAX_FILES),
   created_at: atSchema,
   expires_at: atSchema,
@@ -198,6 +203,28 @@ export function safeFileName(raw: string): string | null {
     return null;
   }
   return base.slice(0, 255);
+}
+
+/** 상대 하위 경로(`docs/sub` 또는 `file.txt`)를 검증한다. 절대 경로·`..`·드라이브 문자는 null이다. */
+export function safeSubdirPath(raw: string): string | null {
+  const cleaned = raw
+    .replace(/\\/g, "/")
+    .replace(CONTROLS, "")
+    .trim()
+    .replace(/^\/+|\/+$/g, "");
+  if (raw.trim().startsWith("/") || raw.trim().startsWith("\\")) return null;
+  if (cleaned === "" || /^[A-Za-z]:/.test(cleaned)) return null;
+  const parts = cleaned.split("/");
+  const safeParts: string[] = [];
+  for (const part of parts) {
+    if (part === "" || part === "." || part === ".." || part.includes("\0")) {
+      return null;
+    }
+    const checked = safeFileName(part);
+    if (checked === null || checked !== part) return null;
+    safeParts.push(checked);
+  }
+  return safeParts.join("/");
 }
 
 /** 첨부 객체에서 inbox 아래로 안전하게 붙일 상대 파일 경로를 구한다. 경로 탈출은 차단한다. */
@@ -343,6 +370,16 @@ export type TransfersDeps = {
     machine: Id<"mch">,
     paths: readonly string[],
   ): Promise<number | null>;
+  // 폰이 `carry/file`로 가져간 이 컴퓨터의 carry file 수.
+  phoneHeldBy?(
+    paths: readonly string[],
+  ): Promise<{ id: string; name: string; held: number }[]>;
+  // 공유 폴더(`folder.shared`) 거울에 이미 놓인 이 컴퓨터의 carry file 수.
+  sharedFolderHeld?(
+    paths: readonly string[],
+  ): Promise<{ path: string; held: number } | null>;
+  // 받은 file을 놓을 project의 첫 폴더 경로를 찾는다.
+  resolveProjectFolder?(projectRef: string): Promise<Result<string>>;
   // 이 컴퓨터가 믿는 다른 컴퓨터의 manifest가 싣는 transfer file의 path.
   listedTransferFiles(): Promise<{ machine: Id<"mch">; paths: string[] }[]>;
   /**
@@ -457,23 +494,91 @@ export function createTransfersService(deps: TransfersDeps) {
     );
   }
 
-  // 대상이 꺼져 있는 동안 보낸 transfer: 붙은 Hub가 그 carry file을 다 들었는지 물어 붙인다. 보낸 컴퓨터를 꺼도 되는지 사람이 안다.
-  async function withHubProgress(rec: TransferRecord): Promise<TransferRecord> {
-    if (rec.direction !== "outgoing" || rec.state !== "held_at_hub") return rec;
+  // 대상이 꺼져 있는 동안 보낸 transfer: Hub 컴퓨터·폰 carry·공유 폴더 가운데 어디가 carry file을 들었는지 모아 붙인다.
+  async function withCustodianProgress(
+    rec: TransferRecord,
+  ): Promise<TransferRecord> {
+    if (
+      rec.direction !== "outgoing" ||
+      (rec.state !== "queued" && rec.state !== "held_at_hub")
+    ) {
+      return rec;
+    }
     const me = deps.me().id;
     const id = rec.id as Id<"trf">;
     const paths = [
       ...rec.files.map((_, index) => transferBinPath(me, id, index)),
       transferMetaPath(me, id),
     ];
-    let held: number | null = null;
-    for (const hub of hubInfo(rec.to_machine as Id<"mch">).held_by ?? []) {
+    const total = paths.length;
+    const custodians: TransferCustodian[] = [];
+
+    let hubHeld: number | null = null;
+    const hubCandidates = new Set<Id<"mch">>([
+      ...((rec.held_by ?? []) as Id<"mch">[]),
+      ...(hubInfo(rec.to_machine as Id<"mch">).held_by ?? []),
+    ]);
+    for (const hub of hubCandidates) {
       const count = await deps.carryHeldBy(hub, paths);
-      if (count !== null) held = Math.max(held ?? 0, count);
+      if (count !== null) {
+        hubHeld = Math.max(hubHeld ?? 0, count);
+        const resolved = deps.resolveMachine(hub);
+        custodians.push({
+          kind: "hub",
+          id: hub,
+          name: resolved.ok ? resolved.value.name : hub,
+          held: Math.min(count, total),
+          total,
+        });
+      }
     }
-    return held === null
-      ? rec
-      : { ...rec, at_hub: { held, total: paths.length } };
+
+    if (deps.phoneHeldBy !== undefined) {
+      for (const phone of await deps.phoneHeldBy(paths)) {
+        if (phone.held <= 0) continue;
+        custodians.push({
+          kind: "phone",
+          id: phone.id,
+          name: phone.name,
+          held: Math.min(phone.held, total),
+          total,
+        });
+      }
+    }
+
+    if (deps.sharedFolderHeld !== undefined) {
+      const shared = await deps.sharedFolderHeld(paths);
+      if (shared !== null && shared.held > 0) {
+        custodians.push({
+          kind: "shared_folder",
+          id: shared.path,
+          name: basename(shared.path) || shared.path,
+          held: Math.min(shared.held, total),
+          total,
+        });
+      }
+    }
+
+    const kindRank = (kind: TransferCustodian["kind"]) =>
+      kind === "hub" ? 0 : kind === "phone" ? 1 : 2;
+    custodians.sort((a, b) => {
+      const aDone = a.held >= a.total ? 1 : 0;
+      const bDone = b.held >= b.total ? 1 : 0;
+      if (aDone !== bDone) return bDone - aDone;
+      if (a.held !== b.held) return b.held - a.held;
+      return kindRank(a.kind) - kindRank(b.kind);
+    });
+
+    const next: TransferRecord = {
+      ...rec,
+      ...(rec.state === "held_at_hub" && hubHeld !== null
+        ? { at_hub: { held: hubHeld, total } }
+        : {}),
+      ...(custodians.length > 0
+        ? { at_custodian: custodians[0]!, custodians }
+        : {}),
+    };
+    return next;
   }
 
   // 보낸 컴퓨터의 manifest가 싣지만 아직 내려놓지 않은 transfer. 몇 조각이 여기 왔는지 알려 준다.
@@ -545,6 +650,25 @@ export function createTransfersService(deps: TransfersDeps) {
           code: "invalid_input",
           message: `transfers must contain 1 to ${TRANSFER_MAX_FILES} files`,
         });
+      }
+
+      const targetProject =
+        input.target_project !== undefined && input.target_project.trim() !== ""
+          ? input.target_project.trim()
+          : null;
+      let suggestedPath: string | null = null;
+      if (
+        input.suggested_path !== undefined &&
+        input.suggested_path.trim() !== ""
+      ) {
+        suggestedPath = safeSubdirPath(input.suggested_path);
+        if (suggestedPath === null) {
+          return err({
+            code: "invalid_input",
+            message:
+              "suggested_path must be a clean relative path without '..'",
+          });
+        }
       }
 
       const checkedSources: {
@@ -664,6 +788,8 @@ export function createTransfersService(deps: TransfersDeps) {
         to_machine: target.value.machine,
         to_name: target.value.name,
         note: input.note ?? null,
+        ...(targetProject !== null ? { target_project: targetProject } : {}),
+        ...(suggestedPath !== null ? { suggested_path: suggestedPath } : {}),
         files: carryFiles,
         created_at: createdAt,
         expires_at: expiresAt,
@@ -686,6 +812,8 @@ export function createTransfersService(deps: TransfersDeps) {
         to_name: target.value.name,
         direction: "outgoing",
         note: input.note ?? null,
+        ...(targetProject !== null ? { target_project: targetProject } : {}),
+        ...(suggestedPath !== null ? { suggested_path: suggestedPath } : {}),
         files: publicFiles,
         state: delivery.state,
         ...(delivery.held_by !== undefined
@@ -698,13 +826,24 @@ export function createTransfersService(deps: TransfersDeps) {
       };
       await saveRecord(outgoingDir, record);
       deps.carryKick();
+      const enriched = await withCustodianProgress(record);
 
       return ok({
         transfer: id,
         to_machine: target.value.machine,
         to_name: target.value.name,
-        state: record.state,
-        ...(record.held_by !== undefined ? { held_by: record.held_by } : {}),
+        state: enriched.state,
+        ...(enriched.held_by !== undefined
+          ? { held_by: enriched.held_by }
+          : {}),
+        ...(enriched.at_custodian !== undefined
+          ? { at_custodian: enriched.at_custodian }
+          : {}),
+        ...(enriched.custodians !== undefined
+          ? { custodians: enriched.custodians }
+          : {}),
+        ...(targetProject !== null ? { target_project: targetProject } : {}),
+        ...(suggestedPath !== null ? { suggested_path: suggestedPath } : {}),
         files: publicFiles,
         created_at: createdAt,
         expires_at: expiresAt,
@@ -735,7 +874,7 @@ export function createTransfersService(deps: TransfersDeps) {
       );
       const shown = [];
       for (const row of rows.slice(0, limit)) {
-        shown.push(await withHubProgress(row));
+        shown.push(await withCustodianProgress(row));
       }
       return ok({ transfers: shown });
     },
@@ -749,7 +888,7 @@ export function createTransfersService(deps: TransfersDeps) {
         (await readRecordFile(recordPath(outgoingDir, id))) ??
         (await readRecordFile(recordPath(incomingDir, id)));
       if (found === null) return await arriving(id);
-      return ok({ transfer: await withHubProgress(found) });
+      return ok({ transfer: await withCustodianProgress(found) });
     },
 
     async clear(
@@ -791,6 +930,329 @@ export function createTransfersService(deps: TransfersDeps) {
         }
       }
       return ok({ cleared: true });
+    },
+
+    async place(
+      auth: AuthenticatedContext,
+      input: z.infer<typeof transfersPlace.input>,
+    ): Promise<Result<z.infer<typeof transfersPlace.output>>> {
+      if (parseActor(auth.actor)?.kind !== "user") {
+        return err({
+          code: "forbidden",
+          message: "only the person can place incoming transfers",
+        });
+      }
+      const id = input.transfer as Id<"trf">;
+      const rec = await readRecordFile(recordPath(incomingDir, id));
+      if (rec === null) {
+        return err({ code: "not_found", message: `transfer ${id} not found` });
+      }
+      if (rec.state !== "delivered" || rec.inbox_dir === null) {
+        return err({
+          code: "conflict",
+          message: `transfer ${id} is not available in inbox`,
+        });
+      }
+
+      let rawBaseDir: string | null = null;
+      if (
+        input.destination_dir !== undefined &&
+        input.destination_dir.trim() !== ""
+      ) {
+        rawBaseDir = input.destination_dir.trim();
+      } else {
+        const projectRef =
+          input.project !== undefined && input.project.trim() !== ""
+            ? input.project.trim()
+            : (rec.target_project ?? null);
+        if (projectRef === null) {
+          return err({
+            code: "invalid_input",
+            message: "specify project or destination_dir",
+          });
+        }
+        if (deps.resolveProjectFolder === undefined) {
+          return err({
+            code: "unavailable",
+            message: "project folder resolution is not available",
+          });
+        }
+        const resolved = await deps.resolveProjectFolder(projectRef);
+        if (!resolved.ok) return resolved;
+        rawBaseDir = resolved.value;
+      }
+
+      let realBase: string;
+      try {
+        realBase = await realpath(rawBaseDir);
+        const info = await stat(realBase);
+        if (!info.isDirectory()) {
+          return err({
+            code: "invalid_input",
+            message: "destination_dir is not a directory",
+          });
+        }
+      } catch (thrown) {
+        const code = errorCode(thrown);
+        return err({
+          code: code === "ENOENT" ? "not_found" : "forbidden",
+          message: `destination folder is not accessible: ${rawBaseDir}`,
+        });
+      }
+
+      let subdirParts: string[] = [];
+      if (input.subdir !== undefined && input.subdir.trim() !== "") {
+        const safeSub = safeSubdirPath(input.subdir);
+        if (safeSub === null) {
+          return err({
+            code: "forbidden",
+            message: "subdir must stay inside the destination folder",
+          });
+        }
+        subdirParts = safeSub.split("/");
+      } else if (
+        input.subdir === undefined &&
+        input.destination_dir === undefined &&
+        rec.suggested_path
+      ) {
+        const safeSub = safeSubdirPath(rec.suggested_path);
+        if (safeSub !== null) subdirParts = safeSub.split("/");
+      }
+
+      async function verifyNoSymlinkChain(
+        rootReal: string,
+        parts: readonly string[],
+      ): Promise<Result<void>> {
+        let cur = rootReal;
+        for (const seg of parts) {
+          const next = join(cur, seg);
+          try {
+            const st = await lstat(next);
+            if (st.isSymbolicLink()) {
+              return err({
+                code: "forbidden",
+                message: "refusing to traverse symlink inside destination",
+              });
+            }
+            if (!st.isDirectory()) {
+              return err({
+                code: "conflict",
+                message: `path segment is not a directory: ${seg}`,
+              });
+            }
+            const nextReal = await realpath(next);
+            if (!insideRoot(nextReal, rootReal)) {
+              return err({
+                code: "forbidden",
+                message: "destination escapes target folder",
+              });
+            }
+            cur = nextReal;
+          } catch (thrown) {
+            if (errorCode(thrown) === "ENOENT") return ok(undefined);
+            return err({
+              code: "forbidden",
+              message: "cannot inspect destination folder",
+            });
+          }
+        }
+        return ok(undefined);
+      }
+
+      const subdirCheck = await verifyNoSymlinkChain(realBase, subdirParts);
+      if (!subdirCheck.ok) return subdirCheck;
+
+      let realInbox: string;
+      try {
+        realInbox = await realpath(rec.inbox_dir);
+      } catch {
+        return err({
+          code: "not_found",
+          message: "inbox directory is missing",
+        });
+      }
+
+      const wanted =
+        input.files && input.files.length > 0 ? new Set(input.files) : null;
+      const selected =
+        wanted === null
+          ? rec.files
+          : rec.files.filter(
+              (f) => wanted.has(f.rel_path) || wanted.has(f.name),
+            );
+      if (
+        selected.length === 0 ||
+        (wanted !== null && selected.length < wanted.size)
+      ) {
+        return err({
+          code: "not_found",
+          message: "one or more requested transfer files were not found",
+        });
+      }
+
+      const planned: {
+        entry: TransferFileEntry;
+        srcReal: string;
+        relParts: string[];
+      }[] = [];
+      for (const entry of selected) {
+        const cleanRel = safeSubdirPath(entry.rel_path);
+        if (cleanRel === null) {
+          return err({
+            code: "forbidden",
+            message: `unsafe relative path in transfer: ${entry.rel_path}`,
+          });
+        }
+        const relParts = cleanRel.split("/");
+        const srcCandidate = join(realInbox, ...relParts);
+        let srcReal: string;
+        try {
+          const st = await lstat(srcCandidate);
+          if (st.isSymbolicLink() || !st.isFile()) {
+            return err({
+              code: "forbidden",
+              message: `inbox file is not a regular file: ${entry.rel_path}`,
+            });
+          }
+          srcReal = await realpath(srcCandidate);
+        } catch {
+          return err({
+            code: "not_found",
+            message: `inbox file is missing: ${entry.rel_path}`,
+          });
+        }
+        if (!insideRoot(srcReal, realInbox)) {
+          return err({
+            code: "forbidden",
+            message: "inbox file escaped inbox root",
+          });
+        }
+
+        const fullParentParts = [...subdirParts, ...relParts.slice(0, -1)];
+        const parentCheck = await verifyNoSymlinkChain(
+          realBase,
+          fullParentParts,
+        );
+        if (!parentCheck.ok) return parentCheck;
+
+        const targetCandidate = join(realBase, ...subdirParts, ...relParts);
+        try {
+          const dstStat = await lstat(targetCandidate);
+          if (dstStat.isSymbolicLink()) {
+            return err({
+              code: "forbidden",
+              message: `refusing to overwrite symlink: ${cleanRel}`,
+            });
+          }
+          if (dstStat.isDirectory()) {
+            return err({
+              code: "conflict",
+              message: `destination path is a directory: ${cleanRel}`,
+            });
+          }
+          if (input.overwrite !== true) {
+            return err({
+              code: "conflict",
+              message: `file already exists: ${cleanRel}`,
+            });
+          }
+        } catch (thrown) {
+          if (errorCode(thrown) !== "ENOENT") {
+            return err({
+              code: "forbidden",
+              message: `cannot inspect destination file: ${cleanRel}`,
+            });
+          }
+        }
+        planned.push({ entry, srcReal, relParts });
+      }
+
+      async function ensureDirInside(
+        rootReal: string,
+        parts: readonly string[],
+      ): Promise<Result<string>> {
+        let cur = rootReal;
+        for (const seg of parts) {
+          const next = join(cur, seg);
+          try {
+            const st = await lstat(next);
+            if (st.isSymbolicLink()) {
+              return err({
+                code: "forbidden",
+                message: "refusing to traverse symlink inside destination",
+              });
+            }
+            if (!st.isDirectory()) {
+              return err({
+                code: "conflict",
+                message: `path segment is not a directory: ${seg}`,
+              });
+            }
+          } catch (thrown) {
+            if (errorCode(thrown) !== "ENOENT") {
+              return err({
+                code: "forbidden",
+                message: "cannot create destination subfolder",
+              });
+            }
+            await mkdir(next);
+          }
+          const nextReal = await realpath(next);
+          if (!insideRoot(nextReal, rootReal)) {
+            return err({
+              code: "forbidden",
+              message: "destination escapes target folder",
+            });
+          }
+          cur = nextReal;
+        }
+        return ok(cur);
+      }
+
+      const targetDirRes = await ensureDirInside(realBase, subdirParts);
+      if (!targetDirRes.ok) return targetDirRes;
+      const targetDirReal = targetDirRes.value;
+
+      const placed: z.infer<typeof transfersPlace.output>["placed"] = [];
+      for (const item of planned) {
+        const parentRes = await ensureDirInside(
+          targetDirReal,
+          item.relParts.slice(0, -1),
+        );
+        if (!parentRes.ok) return parentRes;
+        const fileName = item.relParts[item.relParts.length - 1]!;
+        const destPath = join(parentRes.value, fileName);
+        const written = await atomicWriteStream(
+          destPath,
+          item.srcReal,
+          INBOX_FILE_MODE,
+          deps.random,
+        );
+        if (
+          written.size !== item.entry.size ||
+          (input.move !== true && written.sha256 !== item.entry.sha256)
+        ) {
+          await rm(destPath, { force: true });
+          return err({
+            code: "unavailable",
+            message: `failed integrity check while placing ${item.entry.rel_path}`,
+          });
+        }
+        if (input.move === true) {
+          await rm(item.srcReal, { force: true });
+        }
+        placed.push({
+          rel_path: item.relParts.join("/"),
+          path: destPath,
+          size: written.size,
+        });
+      }
+
+      return ok({
+        transfer: id,
+        destination_dir: targetDirReal,
+        placed,
+      });
     },
 
     /**
@@ -947,6 +1409,12 @@ export function createTransfersService(deps: TransfersDeps) {
             to_name: meta.to_name,
             direction: "incoming",
             note: meta.note,
+            ...(meta.target_project
+              ? { target_project: meta.target_project }
+              : {}),
+            ...(meta.suggested_path
+              ? { suggested_path: meta.suggested_path }
+              : {}),
             files: materialized,
             state: "delivered",
             inbox_dir: targetDir,

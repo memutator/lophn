@@ -15,6 +15,8 @@ import type { SourceResult, ToolCallBodyView } from "../agent-tab-source.ts";
 import { elapsedText, useSecondTick } from "./elapsed.ts";
 import { inputText, outputText } from "./tool-body-text.ts";
 import type { ToolCallState, ToolCallView, ToolLineDetail } from "./model.ts";
+import { isTransferSendCall } from "./tool-groups.ts";
+import { TransferToolCard } from "./transfer-card.tsx";
 import styles from "./activity.module.css";
 
 interface ToolLineProps {
@@ -86,8 +88,11 @@ export function ToolLine({
 }: ToolLineProps): ReactElement | null {
   // 눌러 둔 값은 hidden이나 expanded를 지나 collapsed로 돌아와도 남는다.
   const [pressed, setPressed] = useOpen(useContext(ToolDetailsContext));
-  if (detail === "hidden") return null;
   const first = calls[0]!;
+  if (calls.length === 1 && isTransferSendCall(first)) {
+    return <TransferToolCard call={first} readBody={readBody} />;
+  }
+  if (detail === "hidden") return null;
   if (calls.length === 1) {
     return <ToolCallLine call={first} now={now} readBody={readBody} />;
   }

@@ -297,6 +297,8 @@ type Late = {
   browserVault: BrowserVault;
   // secrets가 낸다. 다른 컴퓨터가 낸 vault(`browser_vault/exchange`의 답)를 login 값 쓰기와 한 줄로 합친다.
   mergeBrowserVault: (answer: unknown) => Promise<Result<boolean>>;
+  // secrets가 낸다. 이 컴퓨터의 browser vault(값 포함)를 carry 암호화 봉투용으로 읽는다.
+  exportBrowserVault: () => Promise<Result<unknown>>;
   // events가 낸다.
   bus: Bus;
   // Bus 밖 frame을 연결된 Gateway client 하나에 보낸다.
@@ -351,6 +353,18 @@ type Late = {
   terminalInputGrant: (principal: string) => boolean;
   // remote가 낸다. 기기 principal의 kind
   deviceKind: (principal: string) => "phone" | "computer" | null;
+  // remote가 낸다. 명단에 있는 폰 목록(폰 carry custodian 표시용).
+  phoneDevices: () => { id: Id<"dev">; name: string }[];
+  // remote가 낸다. 오프라인 custodian 너머로 browser vault를 옮기는 종단간 암호화·복호화.
+  vaultCarryCrypto: {
+    recipients(): { device: Id<"dev">; key: string }[];
+    encrypt(
+      machine: Id<"mch">,
+      writtenAt: string,
+      payload: unknown,
+    ): string | null;
+    decrypt(origin: Id<"mch">, text: string): unknown | null;
+  };
   // remote가 낸다. 기기에 `request`를 보내고 답을 기다린다. `primary()`는 기준 폰의 기기 id(없으면 null)다.
   phoneLink: {
     call: PhoneLink["call"];
@@ -506,6 +520,9 @@ const LATE_KEYS: Record<keyof Late, true> = {
   secretAttach: true,
   browserVault: true,
   mergeBrowserVault: true,
+  exportBrowserVault: true,
+  phoneDevices: true,
+  vaultCarryCrypto: true,
   bus: true,
   gateway: true,
   approvals: true,

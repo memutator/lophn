@@ -1068,4 +1068,16 @@ export const workspaceSettings = {
   "jobs.label.paused-mode-escalated":
     "Paused · needs re-approval (mode raised to Full auto)",
   "jobs.label.paused-mode-escalated-badge": "Re-approval needed",
+  "workflow.dialog.export-checklist-agents": "Additional agents",
+  "workflow.dialog.export-checklist-skills": "Additional skills",
+  "workflow.dialog.export-checklist-commands": "Project commands",
+  "workflow.dialog.export-auto-included": "Included with workflow",
+  "workflow.dialog.export-checklist-empty": "None in this project",
+  "workspaces-panel.heading.computer-offline": "{name} (offline)",
+  "workspaces-panel.label.kind-project": "Project",
+  "workspaces-panel.label.kind-app": "App",
+  "project-settings.notice.remote-computer":
+    "Editing project settings on {computer}. OS folder pickers and custom icons stay on that computer.",
+  "project-settings.notice.remote-forbidden":
+    "Control permission is turned off for this computer, so project settings are read-only.",
 } as const;

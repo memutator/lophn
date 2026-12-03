@@ -12,4 +12,17 @@ export const mobileCarry = {
   "mobile.carry.limit.any": "Any size",
   "mobile.carry.note":
     "While lophn is open here, your phone takes what one of your computers made to the others it meets. Bigger files wait for Wi-Fi.",
+  "mobile.carry.label.ready-for": "Ready to deliver to {computer}",
+  "mobile.carry.label.held-from": "Held from {computer}",
+  "mobile.carry.host.keep-running": "Keep running",
+  "mobile.carry.host.keep-running-sub":
+    "Start at login and stay reachable when windows close",
+  "mobile.carry.host.prevent-sleep": "Prevent sleep while running",
+  "mobile.carry.host.act-as-hub": "Act as hub",
+  "mobile.carry.host.act-as-hub-sub":
+    "Hold files and sync data for offline computers",
+  "mobile.carry.host.hub-listening": "Hub listening on port {port}",
+  "mobile.carry.host.hub-not-listening": "Hub waiting for listener",
+  "mobile.carry.host.offline-note":
+    "Connect to {computer} to change Keep running or Hub settings.",
 } as const;

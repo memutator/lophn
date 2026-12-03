@@ -172,10 +172,171 @@ function drop(deps: CarryDeps, file: { machine: string; path: string }) {
   deps.files.remove(fileAt(file.path));
 }
 
-/** What the phone holds now, for Settings. */
-export function holding(db: SyncDb): { files: number; bytes: number } {
-  const row = db.all("select count(*) as files, coalesce(sum(size), 0) as bytes from carry_files")[0]!;
-  return { files: Number(row.files), bytes: Number(row.bytes) };
+export type CarryMachineCount = {
+  readonly machine: string;
+  readonly files: number;
+  readonly bytes: number;
+};
+
+export type CarryHolding = {
+  readonly files: number;
+  readonly bytes: number;
+  readonly forTargets: readonly CarryMachineCount[];
+  readonly fromSources: readonly CarryMachineCount[];
+};
+
+const TRANSFER_FILE_PATH =
+  /^machines\/([^/]+)\/transfers\/(trf_[^/]+)\/(?:meta\.json|files\/[0-9]{4}\.bin)$/;
+const STAGED_SETTINGS_PATH =
+  /^machines\/([^/]+)\/staged-settings\/(stg_[^/]+\.json)$/;
+
+function directedTargetOf(
+  path: string,
+  files: CarryDeps["files"] | undefined,
+  cache: Map<string, string | null>,
+): string | null {
+  if (files === undefined) return null;
+  const transferMatch = TRANSFER_FILE_PATH.exec(path);
+  if (transferMatch !== null) {
+    const metaPath = `machines/${transferMatch[1]}/transfers/${transferMatch[2]}/meta.json`;
+    if (cache.has(metaPath)) return cache.get(metaPath)!;
+    let target: string | null = null;
+    try {
+      const bytes = files.read(fileAt(metaPath));
+      if (bytes !== null) {
+        const parsed = JSON.parse(new TextDecoder().decode(bytes)) as {
+          to_machine?: unknown;
+        };
+        if (typeof parsed.to_machine === "string") target = parsed.to_machine;
+      }
+    } catch {
+      target = null;
+    }
+    cache.set(metaPath, target);
+    return target;
+  }
+  const stagedMatch = STAGED_SETTINGS_PATH.exec(path);
+  if (stagedMatch !== null) {
+    if (cache.has(path)) return cache.get(path)!;
+    let target: string | null = null;
+    try {
+      const bytes = files.read(fileAt(path));
+      if (bytes !== null) {
+        const parsed = JSON.parse(new TextDecoder().decode(bytes)) as {
+          to_machine?: unknown;
+        };
+        if (typeof parsed.to_machine === "string") target = parsed.to_machine;
+      }
+    } catch {
+      target = null;
+    }
+    cache.set(path, target);
+    return target;
+  }
+  return null;
+}
+
+/** What the phone holds now, including per-target and per-source breakdown for Settings. */
+export function holding(
+  db: SyncDb,
+  roster?: readonly string[],
+  files?: CarryDeps["files"],
+): CarryHolding {
+  const row = db.all(
+    "select count(*) as files, coalesce(sum(size), 0) as bytes from carry_files",
+  )[0]!;
+  const totalFiles = Number(row.files);
+  const totalBytes = Number(row.bytes);
+  if (totalFiles === 0) {
+    return { files: 0, bytes: 0, forTargets: [], fromSources: [] };
+  }
+
+  const knownTargets =
+    roster !== undefined
+      ? [...new Set(roster)]
+      : db.all("select machine from carry_computers").map((r) => String(r.machine));
+  const computerState = new Map(
+    knownTargets.map((machine) => {
+      const state = readComputer(db, machine);
+      return [
+        machine,
+        {
+          revisions: state.revisions,
+          wants: new Set(state.wants.map(keyOf)),
+        },
+      ] as const;
+    }),
+  );
+
+  const bySource = new Map<string, { files: number; bytes: number }>();
+  const byTarget = new Map<string, { files: number; bytes: number }>();
+  const directedCache = new Map<string, string | null>();
+  const add = (
+    map: Map<string, { files: number; bytes: number }>,
+    machine: string,
+    bytes: number,
+  ) => {
+    const cur = map.get(machine);
+    if (cur === undefined) map.set(machine, { files: 1, bytes });
+    else {
+      cur.files += 1;
+      cur.bytes += bytes;
+    }
+  };
+
+  for (const item of db.all(
+    "select machine, path, size, revision from carry_files",
+  )) {
+    const origin = String(item.machine);
+    const path = String(item.path);
+    const size = Number(item.size);
+    const revision = Number(item.revision);
+    add(bySource, origin, size);
+    if (isCover(path)) continue;
+
+    const directed = directedTargetOf(path, files, directedCache);
+    if (directed !== null && directed !== origin) {
+      const state = computerState.get(directed);
+      const needs =
+        state === undefined ||
+        (state.revisions[origin] ?? 0) < revision ||
+        state.wants.has(keyOf({ machine: origin, path }));
+      if (needs) add(byTarget, directed, size);
+      continue;
+    }
+
+    for (const target of knownTargets) {
+      if (target === origin) continue;
+      const state = computerState.get(target);
+      const needs =
+        state === undefined ||
+        (state.revisions[origin] ?? 0) < revision ||
+        state.wants.has(keyOf({ machine: origin, path }));
+      if (needs) add(byTarget, target, size);
+    }
+  }
+
+  const sortCounts = (
+    map: Map<string, { files: number; bytes: number }>,
+  ): CarryMachineCount[] =>
+    [...map.entries()]
+      .map(([machine, v]) => ({ machine, files: v.files, bytes: v.bytes }))
+      .sort((a, b) =>
+        a.bytes !== b.bytes
+          ? b.bytes - a.bytes
+          : a.machine < b.machine
+            ? -1
+            : a.machine > b.machine
+              ? 1
+              : 0,
+      );
+
+  return {
+    files: totalFiles,
+    bytes: totalBytes,
+    forTargets: sortCounts(byTarget),
+    fromSources: sortCounts(bySource),
+  };
 }
 
 // Reads a file of the computer in chunks into `sink`. False when the computer does not hold it or the bytes are not

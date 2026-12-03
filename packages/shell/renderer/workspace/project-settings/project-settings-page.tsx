@@ -29,6 +29,8 @@ export interface ProjectSettingsPageProps {
   readonly onArchived: () => void;
   /** General 맨 위의 project 아이콘 필드 자리. */
   readonly iconField?: ReactNode;
+  /** 원격 컴퓨터의 project일 때 그 컴퓨터 이름(로컬이면 null/undefined). */
+  readonly remoteComputerName?: string | null;
 }
 
 function GeneralSection({
@@ -37,12 +39,14 @@ function GeneralSection({
   onProjectChanged,
   onArchived,
   iconField,
+  remoteComputerName,
 }: {
   projectId: string;
   projects: ProjectsSource;
   onProjectChanged: () => void;
   onArchived: () => void;
   iconField?: ReactNode;
+  remoteComputerName?: string | null;
 }) {
   // 저장한 값은 core의 변경 알림으로 다시 읽는다. 다른 창이나 CLI가 고친 것도 같은 길로 온다.
   const { loaded, reload } = useCoreRead(projectApi.get, {
@@ -50,6 +54,7 @@ function GeneralSection({
   });
   const [saved, setSaved] = useState(false);
   const [archiveFailed, setArchiveFailed] = useState(false);
+  const [forbiddenWrite, setForbiddenWrite] = useState(false);
   const showLoading = useDelayedLoading(loaded.state === "loading");
 
   if (loaded.state === "loading") {
@@ -64,29 +69,56 @@ function GeneralSection({
     );
   }
   const project = projectItemOf(loaded.value.project);
+  const wrappedSource: ProjectsSource = {
+    ...projects,
+    async save(target, change) {
+      const res = await projects.save(target, change);
+      if (!res.ok && res.code === "forbidden") setForbiddenWrite(true);
+      else if (res.ok) setForbiddenWrite(false);
+      return res;
+    },
+    async setArchived(target, archived) {
+      const res = await projects.setArchived(target, archived);
+      if (!res.ok && res.code === "forbidden") setForbiddenWrite(true);
+      else if (res.ok) setForbiddenWrite(false);
+      return res;
+    },
+  };
   // 보관은 Home의 Workspaces panel에서 되살리므로 확인 없이 한다.
   const archive = async () => {
-    const reply = await projects.setArchived(project, true);
+    const reply = await wrappedSource.setArchived(project, true);
     setArchiveFailed(!reply.ok);
     if (reply.ok) onArchived();
   };
   return (
     <>
+      {remoteComputerName ? (
+        <p className={styles.note} data-remote-project-note="">
+          {t("project-settings.notice.remote-computer", {
+            computer: remoteComputerName,
+          })}
+        </p>
+      ) : null}
+      {forbiddenWrite ? (
+        <p className={styles.error} role="alert">
+          {t("project-settings.notice.remote-forbidden")}
+        </p>
+      ) : null}
       <ProjectForm
         // 저장하거나 다른 창이 고치면 revision이 바뀌어 초안이 새 값에서 다시 시작한다.
         key={`${project.id}:${project.revision}`}
-        source={projects}
+        source={wrappedSource}
         project={project}
         saved={saved}
         iconField={iconField}
-        identityRow={<IdentityRow source={projects} project={project} />}
+        identityRow={<IdentityRow source={wrappedSource} project={project} />}
         onChanged={() => {
           setSaved(true);
           onProjectChanged();
         }}
         onLatest={reload}
         onRelocate={async (target, folder) =>
-          (await projects.relocate(target, folder)).ok
+          (await wrappedSource.relocate(target, folder)).ok
         }
       />
       <ul className={settings.lines}>
@@ -183,6 +215,7 @@ export function ProjectSettingsPage(props: ProjectSettingsPageProps) {
             onProjectChanged={props.onProjectChanged}
             onArchived={props.onArchived}
             iconField={props.iconField}
+            remoteComputerName={props.remoteComputerName}
           />
         ),
       )}

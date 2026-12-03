@@ -12,12 +12,21 @@
 // 따로 돌고 따로 물러난다(한 destination이 막혀도 다른 destination은 나간다). 결과가 `more`면 바로 이어 돌고, 실패한 일은 1분부터 두 배씩 1시간까지
 // 물러난다(읽기의 data stream은 import가 stream마다 따로 물러난다). 이 일들은 idle-exit를 막지 않는다.
 import { createHash } from "node:crypto";
-import { type FSWatcher, readdirSync, watch } from "node:fs";
+import {
+  existsSync,
+  type FSWatcher,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  watch,
+  writeFileSync,
+} from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Buffer } from "node:buffer";
 import {
+  canonicalize,
   createIdSource,
   err,
   errorCode,
@@ -56,6 +65,7 @@ import {
   takeInInputSchema,
   transfersClear,
   transfersList,
+  transfersPlace,
   transfersSend,
   transfersStatus,
 } from "../../../../protocol/folder/mod.ts";
@@ -107,6 +117,7 @@ import {
   type SyncLogRow,
 } from "../../../apps/sync/log.ts";
 import {
+  browserShareSetting,
   remoteAddressesSetting,
   remoteEnabledSetting,
   remoteHubSetting,
@@ -167,7 +178,10 @@ import {
   parseManifestText,
 } from "../../../folder/replica.ts";
 import { createSettingsExportService } from "../../../folder/settings-export.ts";
-import { createTransfersService } from "../../../folder/transfers.ts";
+import {
+  createTransfersService,
+  transfersDir,
+} from "../../../folder/transfers.ts";
 import {
   MAIL_FILE_AFTER_MS,
   writeMailFiles,
@@ -199,7 +213,7 @@ import {
   noteFilePath,
   noteFileSession,
 } from "../../../../protocol/remote/carry.ts";
-import { createFolderReader } from "../../../folder/fs.ts";
+import { createFolderReader, createFolderWriter } from "../../../folder/fs.ts";
 import {
   callsMailRefuse,
   callsMailSent,
@@ -216,6 +230,8 @@ import {
   COMPUTERS_DIR,
   manifestPath,
   SHARED_FOLDER_KEY,
+  VAULT_CARRY_MAX_BYTES,
+  vaultCarryPath,
 } from "../../../../protocol/remote/carry.ts";
 import { openWriteLink, type WriteLink } from "../../../apps/write-link.ts";
 import type { WiringContext, WiringFactory } from "./context.ts";
@@ -1066,7 +1082,129 @@ export const folderWiring: WiringFactory = () => {
             (each) => each.machine === peer && each.status === "connected",
           ) ?? false;
 
-      // `computers` 폴더의 자기 하위 폴더: 옛 event file 지우기, 명단 file, 앱 목록과 manifest, 그리고 사람의 폴더에 거울.
+      let lastVaultCarryFingerprint: string | null = null;
+      const appliedVaultShas = new Map<Id<"mch">, string>();
+
+      async function writeVaultCarryFile(): Promise<void> {
+        const sharing = ctx.settings.get(browserShareSetting) ?? true;
+        const crypto = ctx.peek.vaultCarryCrypto;
+        const exportVault = ctx.peek.exportBrowserVault;
+        const writer = createFolderWriter({
+          root: computersRoot,
+          machine: me(),
+          random: ctx.random,
+        });
+        const rel = vaultCarryPath(me());
+        const abs = join(computersRoot, ...rel.split("/"));
+
+        if (!sharing) {
+          if (existsSync(abs)) {
+            const removed = await writer.remove(rel);
+            if (!removed.ok)
+              log("vault_carry_not_removed", removed.error.message);
+          }
+          lastVaultCarryFingerprint = null;
+          return;
+        }
+        if (crypto === undefined || exportVault === undefined) return;
+        const recipients = [...crypto.recipients()].sort((a, b) =>
+          a.device < b.device ? -1 : a.device > b.device ? 1 : 0,
+        );
+        if (recipients.length === 0) {
+          if (existsSync(abs)) {
+            const removed = await writer.remove(rel);
+            if (!removed.ok)
+              log("vault_carry_not_removed", removed.error.message);
+          }
+          lastVaultCarryFingerprint = null;
+          return;
+        }
+        const exported = await exportVault();
+        if (!exported.ok) return;
+        const payload = exported.value as {
+          profiles?: unknown[];
+          logins?: unknown[];
+          removed?: unknown[];
+        };
+        const isEmpty =
+          (payload.profiles?.length ?? 0) === 0 &&
+          (payload.logins?.length ?? 0) === 0 &&
+          (payload.removed?.length ?? 0) === 0;
+        if (isEmpty) {
+          if (existsSync(abs)) {
+            const removed = await writer.remove(rel);
+            if (!removed.ok)
+              log("vault_carry_not_removed", removed.error.message);
+          }
+          lastVaultCarryFingerprint = null;
+          return;
+        }
+        const fp = createHash("sha256")
+          .update(canonicalize({ recipients, payload }))
+          .digest("hex");
+        if (fp === lastVaultCarryFingerprint && existsSync(abs)) return;
+        const encrypted = crypto.encrypt(me(), ctx.clock.now(), payload);
+        if (encrypted === null) return;
+        const written = await writer.writeFile(
+          rel,
+          new TextEncoder().encode(encrypted),
+        );
+        if (!written.ok) {
+          log("vault_carry_not_written", written.error.message);
+          return;
+        }
+        lastVaultCarryFingerprint = fp;
+      }
+
+      async function processIncomingVaultCarry(): Promise<void> {
+        if ((ctx.settings.get(browserShareSetting) ?? true) !== true) return;
+        const crypto = ctx.peek.vaultCarryCrypto;
+        const merge = ctx.peek.mergeBrowserVault;
+        if (crypto === undefined || merge === undefined) return;
+        const reader = createFolderReader(computersRoot);
+        const machines = await reader.listMachines();
+        if (!machines.ok) return;
+        let anyMerged = false;
+        for (const origin of machines.value) {
+          if (origin === me()) continue;
+          const rel = vaultCarryPath(origin);
+          if (!(await replica.holds(origin, rel))) continue;
+          const expected = replica.expected(origin, rel);
+          if (
+            expected !== null &&
+            appliedVaultShas.get(origin) === expected.sha256
+          ) {
+            continue;
+          }
+          const read = await reader.read(rel, VAULT_CARRY_MAX_BYTES);
+          if (!read.ok) continue;
+          let text: string;
+          try {
+            text = new TextDecoder("utf-8", { fatal: true }).decode(read.value);
+          } catch {
+            continue;
+          }
+          const decrypted = crypto.decrypt(origin, text);
+          if (decrypted === null) continue;
+          const merged = await merge(decrypted);
+          if (!merged.ok) {
+            log("vault_carry_merge_failed", merged.error.message);
+            continue;
+          }
+          if (expected !== null) {
+            appliedVaultShas.set(origin, expected.sha256);
+          }
+          if (merged.value) anyMerged = true;
+        }
+        if (anyMerged) {
+          publishStateChanged(ctx.bus, ctx.clock.now(), [
+            { name: "browser_profiles", id: null },
+            { name: "logins", id: null },
+          ]);
+        }
+      }
+
+      // `computers` 폴더의 자기 하위 폴더: 옛 event file 지우기, 명단 file, vault 봉투, 앱 목록과 manifest, 그리고 사람의 폴더에 거울.
       async function carryOut(): Promise<RunOutcome> {
         const pruned = await pruneEventFiles({
           me: me(),
@@ -1085,6 +1223,7 @@ export const folderWiring: WiringFactory = () => {
           random: ctx.random,
         });
         if (!roster.ok) log("roster_file_not_written", roster.error.message);
+        await writeVaultCarryFile();
         const mail = await writeMailFiles({
           me: me(),
           root: computersRoot,
@@ -1367,6 +1506,7 @@ export const folderWiring: WiringFactory = () => {
         await runStage("settings_export_ack", () =>
           settingsExport.processAcks(),
         );
+        await runStage("vault_carry_in", () => processIncomingVaultCarry());
         return { ok: true, more: false };
       }
 
@@ -1712,6 +1852,97 @@ export const folderWiring: WiringFactory = () => {
         return found.length === 1 ? found[0]!.body.signing_key : null;
       };
 
+      const phonePullsFile = join(dataRoot, "transfers", "phone-pulls.json");
+      const phonePulls = new Map<string, Set<string>>();
+      try {
+        const raw = JSON.parse(readFileSync(phonePullsFile, "utf8")) as {
+          devices?: Record<string, unknown>;
+        };
+        if (raw.devices && typeof raw.devices === "object") {
+          for (const [dev, paths] of Object.entries(raw.devices)) {
+            if (Array.isArray(paths)) {
+              phonePulls.set(
+                dev,
+                new Set(
+                  paths.filter((p): p is string => typeof p === "string"),
+                ),
+              );
+            }
+          }
+        }
+      } catch {
+        // 아직 없거나 읽을 수 없으면 빈 표에서 시작한다.
+      }
+
+      const savePhonePulls = () => {
+        try {
+          mkdirSync(join(dataRoot, "transfers"), {
+            recursive: true,
+            mode: 0o700,
+          });
+          const devicesObj: Record<string, string[]> = {};
+          for (const [dev, set] of phonePulls) {
+            const recent = [...set].slice(-2048);
+            if (recent.length > 0) devicesObj[dev] = recent;
+          }
+          writeFileSync(
+            phonePullsFile,
+            `${JSON.stringify({ format: 1, devices: devicesObj })}\n`,
+            { mode: 0o600 },
+          );
+        } catch (thrown) {
+          log("phone_pulls_not_saved", thrown);
+        }
+      };
+
+      const recordPhonePull = (
+        principal: string,
+        machine: Id<"mch">,
+        path: string,
+      ) => {
+        if (
+          machine !== me() ||
+          !principal.startsWith("device:") ||
+          ctx.peek.deviceKind?.(principal) !== "phone" ||
+          !path.startsWith(`${transfersDir(me())}/`)
+        ) {
+          return;
+        }
+        const dev = principal.slice("device:".length);
+        let set = phonePulls.get(dev);
+        if (set === undefined) {
+          set = new Set();
+          phonePulls.set(dev, set);
+        }
+        if (set.has(path)) return;
+        set.add(path);
+        savePhonePulls();
+        carryChanged();
+      };
+
+      const resolveProjectRef = (ref: string) => {
+        let projectId: string | null = null;
+        if (ref.startsWith("pri_")) {
+          projectId = projectHoldingIdentity(sql, ref);
+        } else if (ref.startsWith("prj_")) {
+          projectId = ref;
+        } else {
+          const all = loadProjects(sql);
+          if (all.ok) {
+            const match = all.value.find((p) => p.name === ref);
+            if (match) projectId = match.id;
+          }
+        }
+        if (projectId === null) return null;
+        const loaded = loadProject(sql, projectId);
+        if (!loaded.ok || loaded.value === null) return null;
+        return {
+          id: loaded.value.id as Id<"prj">,
+          identity: loaded.value.identity as Id<"pri">,
+          folder: loaded.value.folders[0]?.path ?? null,
+        };
+      };
+
       const transfers = createTransfersService({
         dataRoot,
         computersRoot,
@@ -1721,6 +1952,52 @@ export const folderWiring: WiringFactory = () => {
         holds: (machine, path) => replica.holds(machine, path),
         carryHeldBy: async (machine, paths) =>
           (await ctx.peek.carryHeldBy?.(machine, paths)) ?? null,
+        phoneHeldBy: async (paths) => {
+          const phones = ctx.peek.phoneDevices?.() ?? [];
+          const out: { id: string; name: string; held: number }[] = [];
+          for (const phone of phones) {
+            const pulled = phonePulls.get(phone.id);
+            if (pulled === undefined) continue;
+            let held = 0;
+            for (const path of paths) {
+              if (pulled.has(path)) held += 1;
+            }
+            if (held > 0) out.push({ id: phone.id, name: phone.name, held });
+          }
+          return out;
+        },
+        sharedFolderHeld: async (paths) => {
+          const shared = sharedFolder();
+          if (shared === null) return null;
+          let held = 0;
+          for (const path of paths) {
+            if (existsSync(join(shared, ...path.split("/")))) held += 1;
+          }
+          if (held === 0) return null;
+          if (
+            held >= paths.length &&
+            !existsSync(join(shared, ...manifestPath(me()).split("/")))
+          ) {
+            held = Math.max(0, paths.length - 1);
+          }
+          return held > 0 ? { path: shared, held } : null;
+        },
+        resolveProjectFolder: async (ref) => {
+          const found = resolveProjectRef(ref);
+          if (found === null) {
+            return err({
+              code: "not_found",
+              message: `project not found: ${ref}`,
+            });
+          }
+          if (found.folder === null) {
+            return err({
+              code: "conflict",
+              message: `project has no registered folder: ${ref}`,
+            });
+          }
+          return ok(found.folder);
+        },
         async listedTransferFiles() {
           const listed = await replica.manifests();
           if (!listed.ok) return [];
@@ -1950,29 +2227,6 @@ export const folderWiring: WiringFactory = () => {
         carryKick: () => scheduleCarry(),
         log,
       });
-
-      const resolveProjectRef = (ref: string) => {
-        let projectId: string | null = null;
-        if (ref.startsWith("pri_")) {
-          projectId = projectHoldingIdentity(sql, ref);
-        } else if (ref.startsWith("prj_")) {
-          projectId = ref;
-        } else {
-          const all = loadProjects(sql);
-          if (all.ok) {
-            const match = all.value.find((p) => p.name === ref);
-            if (match) projectId = match.id;
-          }
-        }
-        if (projectId === null) return null;
-        const loaded = loadProject(sql, projectId);
-        if (!loaded.ok || loaded.value === null) return null;
-        return {
-          id: loaded.value.id as Id<"prj">,
-          identity: loaded.value.identity as Id<"pri">,
-          folder: loaded.value.folders[0]?.path ?? null,
-        };
-      };
 
       const settingsExport = createSettingsExportService({
         dataRoot,
@@ -2373,6 +2627,28 @@ export const folderWiring: WiringFactory = () => {
                 if (
                   changes.some(
                     (change) =>
+                      change.name === "browser_profiles" ||
+                      change.name === "logins" ||
+                      (change.name === "settings" &&
+                        (change.id === null ||
+                          change.id === browserShareSetting.key)),
+                  )
+                ) {
+                  scheduleCarry();
+                  if (
+                    changes.some(
+                      (change) =>
+                        change.name === "settings" &&
+                        (change.id === null ||
+                          change.id === browserShareSetting.key),
+                    )
+                  ) {
+                    kick("scan", scan);
+                  }
+                }
+                if (
+                  changes.some(
+                    (change) =>
                       change.name === "settings" &&
                       (change.id === null ||
                         change.id === remoteEnabledSetting.key ||
@@ -2447,6 +2723,7 @@ export const folderWiring: WiringFactory = () => {
         known,
         replica,
         clock: ctx.clock,
+        onFilePulled: recordPhonePull,
       });
       return ok({
         memory: [
@@ -2474,6 +2751,10 @@ export const folderWiring: WiringFactory = () => {
           [
             key(transfersClear),
             (auth, input) => transfers.clear(auth, input as never),
+          ],
+          [
+            key(transfersPlace),
+            (auth, input) => transfers.place(auth, input as never),
           ],
           [
             key(settingsExportSend),

@@ -55,6 +55,7 @@ import { browserShareSetting } from "../../../config/shell-settings.ts";
 import {
   applyRemoteVault,
   browserVaultExchangeHandler,
+  exportLocalVault,
 } from "../../../secrets/vault-sync.ts";
 import type { MemoryHandler } from "../../../server/mod.ts";
 import { browserVaultStep } from "./browser-vault-step.ts";
@@ -117,6 +118,9 @@ export const secretsWiring: WiringFactory = () => {
       const merging = { vault, secrets: store };
       ctx.provide("mergeBrowserVault", (answer) =>
         serial(() => applyRemoteVault(merging, answer)),
+      );
+      ctx.provide("exportBrowserVault", () =>
+        serial(async () => exportLocalVault(merging)),
       );
       // 값을 다 알기 전(open 전, 못 읽는 동안)에는 ready가 false라서 redactor가 막는다.
       ctx.provide("knownSecrets", store.known);

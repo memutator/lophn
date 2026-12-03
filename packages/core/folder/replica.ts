@@ -173,7 +173,9 @@ function carryPathRank(path: string): number {
   if (parts[2] === "mail") return 0;
   if (
     parts.length === 3 &&
-    (parts[2] === "record.json" || parts[2] === "roster.json")
+    (parts[2] === "record.json" ||
+      parts[2] === "roster.json" ||
+      parts[2] === "vault.json")
   ) {
     return 1;
   }

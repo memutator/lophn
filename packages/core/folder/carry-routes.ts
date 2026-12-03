@@ -54,6 +54,12 @@ export function carryRoutes(deps: {
   known(machine: Id<"mch">): boolean;
   replica: Replica;
   clock: Clock;
+  /** 기기가 `carry/file`로 file 끝까지 읽어 갔을 때 알린다(폰 carry custodian 추적). */
+  onFilePulled?(
+    principal: string,
+    machine: Id<"mch">,
+    path: string,
+  ): void | Promise<void>;
 }): {
   reads: [string, ReadHandler][];
   memory: [string, MemoryHandler][];
@@ -244,7 +250,7 @@ export function carryRoutes(deps: {
     fileStreams: [
       [
         key(carryFile),
-        async (_auth: AuthenticatedContext, input: unknown) => {
+        async (auth: AuthenticatedContext, input: unknown) => {
           const { machine, path, offset, length } = input as {
             machine: Id<"mch">;
             path: string;
@@ -252,9 +258,20 @@ export function carryRoutes(deps: {
             length: number;
           };
           const read = await replica.read(machine, path, offset, length);
-          return read.ok
-            ? ok(bytesFileStream(read.value, "application/octet-stream"))
-            : read;
+          if (!read.ok) return read;
+          if (
+            deps.onFilePulled !== undefined &&
+            manifestPathMachine(path) !== machine
+          ) {
+            const expected = replica.expected(machine, path);
+            if (
+              expected !== null &&
+              offset + read.value.byteLength >= expected.size
+            ) {
+              await deps.onFilePulled(auth.principal, machine, path);
+            }
+          }
+          return ok(bytesFileStream(read.value, "application/octet-stream"));
         },
       ],
     ],

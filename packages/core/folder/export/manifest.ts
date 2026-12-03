@@ -35,6 +35,8 @@ import {
   parseCarryPath,
   ROSTER_FILE_MAX_BYTES,
   rosterFilePath,
+  VAULT_CARRY_MAX_BYTES,
+  vaultCarryPath,
 } from "../../../protocol/remote/carry.ts";
 import {
   decodeRecord,
@@ -264,6 +266,14 @@ export async function publishManifest(
     stagedSettingsDir(me),
     () => STAGED_SETTINGS_FILE_MAX_BYTES,
   );
+  const vaultEntries: CarryFileEntry[] = [];
+  const vaultRead = await reader.read(
+    vaultCarryPath(me),
+    VAULT_CARRY_MAX_BYTES,
+  );
+  if (vaultRead.ok) {
+    vaultEntries.push(await entryOf(vaultCarryPath(me), vaultRead.value));
+  }
 
   const rows = sql
     .all(
@@ -351,6 +361,7 @@ export async function publishManifest(
     canonicalize(before.custody ?? []) === canonicalize(custodyEntries) &&
     canonicalize(before.staged_settings ?? []) ===
       canonicalize(stagedSettingsEntries) &&
+    canonicalize(before.vault ?? []) === canonicalize(vaultEntries) &&
     mark <= before.revision
   ) {
     return ok(false);
@@ -373,6 +384,7 @@ export async function publishManifest(
     ...(stagedSettingsEntries.length > 0
       ? { staged_settings: stagedSettingsEntries }
       : {}),
+    ...(vaultEntries.length > 0 ? { vault: vaultEntries } : {}),
   });
   if (text === null) return ok(false);
   const bytes = encoder.encode(text);

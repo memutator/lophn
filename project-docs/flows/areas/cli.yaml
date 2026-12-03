@@ -604,6 +604,7 @@ links:
   - {entry: "cli:send.list", flow: transfers-send}
   - {entry: "cli:send.status", flow: transfers-send}
   - {entry: "cli:send.clear", flow: transfers-send}
+  - {entry: "cli:send.place", flow: transfers-send}
   - {entry: "cli:session.list", flow: session-list}
   - {entry: "cli:session.end", flow: session-end}
   - {entry: "cli:settings.get", flow: settings-read}

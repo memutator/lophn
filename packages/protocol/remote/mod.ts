@@ -98,3 +98,15 @@ export {
   rosterStatements,
   rosterStore,
 } from "./routes.ts";
+export {
+  decryptVaultCarry,
+  encryptVaultCarry,
+  VAULT_CARRY_MAX_BYTES,
+  type VaultCarryEnvelope,
+  type VaultCarryRecipient,
+  type VaultCarryRecipientInput,
+  vaultCarryEnvelopeSchema,
+  vaultCarryPath,
+  vaultCarryPathMachine,
+  vaultCarryRecipientSchema,
+} from "./vault-carry.ts";

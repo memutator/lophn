@@ -27,6 +27,22 @@ export const transferDeliveryStateSchema = z.enum([
 ]);
 export type TransferDeliveryState = z.infer<typeof transferDeliveryStateSchema>;
 
+export const transferCustodianKindSchema = z.enum([
+  "hub",
+  "phone",
+  "shared_folder",
+]);
+export type TransferCustodianKind = z.infer<typeof transferCustodianKindSchema>;
+
+export const transferCustodianSchema = z.strictObject({
+  kind: transferCustodianKindSchema,
+  id: z.string().min(1).max(256),
+  name: z.string().min(1).max(256),
+  held: z.number().int().min(0),
+  total: z.number().int().min(1),
+});
+export type TransferCustodian = z.infer<typeof transferCustodianSchema>;
+
 export const transferRecordSchema = z.strictObject({
   id: idSchema("trf"),
   from_machine: idSchema("mch"),
@@ -35,6 +51,8 @@ export const transferRecordSchema = z.strictObject({
   to_name: z.string().min(1).max(128),
   direction: z.enum(["outgoing", "incoming"]),
   note: z.string().nullable(),
+  target_project: z.string().min(1).max(256).nullable().optional(),
+  suggested_path: z.string().min(1).max(512).nullable().optional(),
   files: z.array(transferFileEntrySchema),
   state: transferDeliveryStateSchema,
   held_by: z.array(idSchema("mch")).optional(),
@@ -46,6 +64,9 @@ export const transferRecordSchema = z.strictObject({
       total: z.number().int().min(1),
     })
     .optional(),
+  // Hub 컴퓨터·연결된 폰·공유 폴더를 통합한 custodian 진행 상태. held === total인 custodian이 하나라도 있으면 이 컴퓨터를 꺼도 된다.
+  at_custodian: transferCustodianSchema.optional(),
+  custodians: z.array(transferCustodianSchema).optional(),
   inbox_dir: z.string().nullable(),
   created_at: atSchema,
   updated_at: atSchema,
@@ -61,6 +82,8 @@ export const transfersSend = defineMemory({
     to: z.string().min(1).max(128),
     paths: z.array(z.string().min(1)).min(1).max(TRANSFER_MAX_FILES),
     note: z.string().max(TRANSFER_NOTE_MAX_CHARS).optional(),
+    target_project: z.string().min(1).max(256).optional(),
+    suggested_path: z.string().min(1).max(512).optional(),
     allow_outside_workspace: z.boolean().optional(),
   }),
   output: z.strictObject({
@@ -69,6 +92,10 @@ export const transfersSend = defineMemory({
     to_name: z.string(),
     state: transferDeliveryStateSchema,
     held_by: z.array(idSchema("mch")).optional(),
+    at_custodian: transferCustodianSchema.optional(),
+    custodians: z.array(transferCustodianSchema).optional(),
+    target_project: z.string().min(1).max(256).nullable().optional(),
+    suggested_path: z.string().min(1).max(512).nullable().optional(),
     files: z.array(transferFileEntrySchema),
     created_at: atSchema,
     expires_at: atSchema,
@@ -127,9 +154,47 @@ export const transfersClear = defineMemory({
   errors: ["invalid_input", "not_found", "forbidden", "unavailable"],
 });
 
+export const transfersPlace = defineMemory({
+  resource: "transfers",
+  method: "place",
+  name: "transfers.place",
+  input: z.strictObject({
+    transfer: idSchema("trf"),
+    project: z.string().min(1).max(256).optional(),
+    destination_dir: z.string().min(1).max(2048).optional(),
+    subdir: z.string().max(512).optional(),
+    files: z
+      .array(z.string().min(1).max(512))
+      .max(TRANSFER_MAX_FILES)
+      .optional(),
+    overwrite: z.boolean().optional(),
+    move: z.boolean().optional(),
+  }),
+  output: z.strictObject({
+    transfer: idSchema("trf"),
+    destination_dir: z.string(),
+    placed: z.array(
+      z.strictObject({
+        rel_path: z.string(),
+        path: z.string(),
+        size: z.number().int().min(0),
+      }),
+    ),
+  }),
+  actors: ["user"],
+  errors: [
+    "invalid_input",
+    "not_found",
+    "forbidden",
+    "conflict",
+    "unavailable",
+  ],
+});
+
 export const TRANSFER_ROUTES = [
   transfersSend,
   transfersList,
   transfersStatus,
   transfersClear,
+  transfersPlace,
 ] as const;

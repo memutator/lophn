@@ -145,37 +145,41 @@ export function WorkspacesPanel({
   onNewApp,
   elsewhere,
 }: WorkspacesPanelProps) {
-  // 다른 기계에도 있는 이 컴퓨터의 project(id → 그 기계 이름들)와 이 컴퓨터에 없는 project·앱 줄.
+  // 다른 기계의 줄은 LeftSidebar와 같게 컴퓨터마다 구역 하나로 묶는다(같은 pri_ project도 이 컴퓨터 줄에 합치지 않는다).
   const nameOf = (machine: string | null) =>
-    machine === null ? "" : (elsewhere?.names.get(machine) ?? "");
-  const alsoOn = new Map(
-    (elsewhere?.rows ?? []).flatMap((row) =>
-      row.ref.kind === "project" && row.ref.machine === undefined
-        ? [
-            [
-              row.ref.id,
-              row.also
-                .filter((copy) => copy.machine !== null)
-                .map((copy) => nameOf(copy.machine)),
-            ] as const,
-          ]
-        : [],
-    ),
+    machine === null ? "" : (elsewhere?.names.get(machine) ?? machine);
+  const remoteMachineGroups: {
+    machine: string;
+    name: string;
+    offline: boolean;
+    rows: MachineWorkspace[];
+  }[] = [];
+  for (const row of elsewhere?.rows ?? []) {
+    if (row.ref.kind === "home" || row.ref.machine === undefined) continue;
+    const machine = row.ref.machine;
+    const existing = remoteMachineGroups.find((g) => g.machine === machine);
+    if (existing === undefined) {
+      remoteMachineGroups.push({
+        machine,
+        name: nameOf(machine),
+        offline: row.offline,
+        rows: [row],
+      });
+    } else {
+      if (!row.offline) existing.offline = false;
+      existing.rows.push(row);
+    }
+  }
+  const [foldedMachines, setFoldedMachines] = useState<ReadonlySet<string>>(
+    new Set(),
   );
-  // 다른 기계의 줄. 앱은 이 컴퓨터에 같은 앱이 있어도 기계마다 한 줄이다(그 기계의 것이 열린다). project는 이 컴퓨터에 같은
-  // project가 있으면 이 컴퓨터의 줄이 이미 있고, 기계가 여럿이면 처음 나온 기계의 줄 하나다.
-  const away = (kind: "project" | "app") => {
-    const seen = new Set<string>();
-    return (elsewhere?.rows ?? []).filter((row) => {
-      if (row.ref.kind !== kind || row.ref.machine === undefined) return false;
-      if (row.ref.kind === "app") return true;
-      if (row.also.some((copy) => copy.machine === null)) return false;
-      const same = row.listed?.identity ?? null;
-      if (same !== null && seen.has(same)) return false;
-      if (same !== null) seen.add(same);
-      return true;
+  const toggleMachineFold = (machine: string) =>
+    setFoldedMachines((prev) => {
+      const next = new Set(prev);
+      if (next.has(machine)) next.delete(machine);
+      else next.add(machine);
+      return next;
     });
-  };
   const awayRow = (row: MachineWorkspace) => {
     const { ref } = row;
     if (ref.kind === "home" || ref.machine === undefined) return null;
@@ -199,7 +203,11 @@ export function WorkspacesPanel({
         title={row.name}
         trailing={<MachineTag name={nameOf(ref.machine)} />}
         meta={t(
-          row.offline ? "machines.panel.off" : "machines.panel.app-there",
+          row.offline
+            ? "machines.panel.off"
+            : ref.kind === "project"
+              ? "workspaces-panel.label.kind-project"
+              : "workspaces-panel.label.kind-app",
           { name: nameOf(ref.machine) },
         )}
         onClick={row.offline ? undefined : () => elsewhere?.onOpen(ref)}
@@ -340,12 +348,7 @@ export function WorkspacesPanel({
         meta={
           missing !== undefined
             ? t("home.label.folder-missing")
-            : (alsoOn.get(card.id)?.length ?? 0) > 0
-              ? t("machines.panel.also-on", {
-                  path: first?.path ?? "",
-                  names: alsoOn.get(card.id)!.join(", "),
-                })
-              : (first?.path ?? t("home.label.folder-count", { count: 0 }))
+            : (first?.path ?? t("home.label.folder-count", { count: 0 }))
         }
         metaTone={missing === undefined ? undefined : "warning"}
         hoverTrailing
@@ -443,7 +446,7 @@ export function WorkspacesPanel({
         <PanelSection
           data-section="projects"
           title={t("home.heading.projects")}
-          count={activeProjects.length + away("project").length}
+          count={activeProjects.length}
           actions={
             <Tooltip content={register}>
               <IconButton
@@ -458,14 +461,13 @@ export function WorkspacesPanel({
         >
           <Body
             state={cards.loaded}
-            items={[...activeProjects, ...away("project")]}
+            items={activeProjects}
             target={t("home.label.projects")}
             empty={t("home.empty.no-projects")}
             onRetry={cards.reload}
           >
             <PanelRows label={t("home.heading.projects")}>
               {activeProjects.map(projectRow)}
-              {away("project").map(awayRow)}
             </PanelRows>
           </Body>
         </PanelSection>
@@ -474,7 +476,7 @@ export function WorkspacesPanel({
         <PanelSection
           data-section="apps"
           title={t("home.heading.apps")}
-          count={activeApps.length + away("app").length}
+          count={activeApps.length}
           actions={
             appWrites ? (
               <Tooltip content={newApp}>
@@ -491,18 +493,37 @@ export function WorkspacesPanel({
         >
           <Body
             state={rows.loaded}
-            items={[...activeApps, ...away("app")]}
+            items={activeApps}
             target={t("home.label.apps")}
             empty={t("home.empty.no-apps")}
             onRetry={rows.reload}
           >
             <PanelRows label={t("home.heading.apps")}>
               {activeApps.map(appRowOf)}
-              {away("app").map(awayRow)}
             </PanelRows>
           </Body>
         </PanelSection>
       ) : null}
+      {remoteMachineGroups.map((group) => {
+        const folded = foldedMachines.has(group.machine);
+        const sectionTitle = group.offline
+          ? t("workspaces-panel.heading.computer-offline", { name: group.name })
+          : group.name;
+        return (
+          <PanelSection
+            key={group.machine}
+            data-section={`machine:${group.machine}`}
+            title={sectionTitle}
+            count={group.rows.length}
+            folded={folded}
+            onToggle={() => toggleMachineFold(group.machine)}
+          >
+            <PanelRows label={sectionTitle}>
+              {group.rows.map(awayRow)}
+            </PanelRows>
+          </PanelSection>
+        );
+      })}
       {archivedCount === 0 ? null : (
         <PanelSection
           data-section="archived"

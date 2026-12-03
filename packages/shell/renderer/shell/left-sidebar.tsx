@@ -27,6 +27,7 @@ import {
 import { AppTabIcon } from "../app-frame/app-icon.tsx";
 import { useKeyLabel } from "../commands/react.tsx";
 import { WaitingLayer } from "../desktop/connection/waiting/waiting-layer.tsx";
+import { TransfersSidebarEntry } from "../desktop/transfers/transfers-modal.tsx";
 import { JobsLayer } from "../desktop/jobs/jobs-layer.tsx";
 import type { JobsSource } from "../desktop/jobs/source.ts";
 import {
@@ -972,10 +973,9 @@ export function LeftSidebar({
                 : workspace.name}
             </span>
           </button>
-          {/* Project settings는 이 컴퓨터만, App details는 다른 기계의 앱도 연다(오프라인 제외). */}
-          {((workspace.ref.kind === "project" &&
-            workspace.ref.machine === undefined) ||
-            (workspace.ref.kind === "app" && !workspace.offline)) &&
+          {/* Project settings와 App details 모두 오프라인이 아니면 다른 기계의 것도 연다. */}
+          {(workspace.ref.kind === "project" || workspace.ref.kind === "app") &&
+          !workspace.offline &&
           onWorkspaceSettings !== undefined ? (
             <span className={styles.workspaceSettings}>
               <Tooltip
@@ -1314,6 +1314,11 @@ export function LeftSidebar({
             data-nav="agents"
           />
         )}
+        <TransfersSidebarEntry
+          navRowClass={styles.navRow!}
+          rowLabelClass={styles.rowLabel!}
+          badgeClass={styles.badge!}
+        />
       </div>
 
       <div className={styles.sectionHead}>

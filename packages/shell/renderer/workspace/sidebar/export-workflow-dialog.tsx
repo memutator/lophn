@@ -13,11 +13,16 @@ import type {
   SettingsExportDependency,
   SettingsExportKind,
 } from "../../../../protocol/folder/settings-export.ts";
+import { useOptionalEventClient } from "../../desktop/connection/events/hooks.tsx";
 import {
   useMachinesView,
   useScopeMachine,
 } from "../../desktop/machines/context.tsx";
 import type { MachineRef } from "../../desktop/machines/scope.tsx";
+import {
+  useAutoDependencies,
+  useExportableCatalog,
+} from "../../desktop/transfers/export-catalog.ts";
 import type { WorkspaceSource } from "../source.ts";
 import styles from "./workflow-panel.module.css";
 
@@ -75,14 +80,6 @@ function ExportNotes({
   );
 }
 
-type ExtraKind = "agent" | "skill" | "project_command";
-
-const EXTRA_KIND_LABEL: Record<ExtraKind, MessageKey> = {
-  agent: "settings-sync.label.staged-kind-agent",
-  skill: "settings-sync.label.staged-kind-skill",
-  project_command: "settings-sync.label.staged-kind-project_command",
-};
-
 export interface ExportTargetMachine {
   readonly key: string;
   readonly ref: MachineRef;
@@ -135,13 +132,21 @@ export function ExportWorkflowDialog({
   targets: readonly ExportTargetMachine[];
   onClose: () => void;
 }) {
+  const client = useOptionalEventClient();
+  const catalog = useExportableCatalog(client?.core ?? null, project);
   const [targetKey, setTargetKey] = useState(() => targets[0]?.key ?? "");
   const [includePermissions, setIncludePermissions] = useState(false);
-  const [extraKind, setExtraKind] = useState<ExtraKind>("agent");
-  const [extraId, setExtraId] = useState("");
-  const [extraItems, setExtraItems] = useState<
-    readonly { readonly kind: ExtraKind; readonly id: string }[]
-  >([]);
+  const [checkedAgents, setCheckedAgents] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
+  const [checkedSkills, setCheckedSkills] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
+  const [checkedCommands, setCheckedCommands] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
+  const workflowSet = useMemo(() => new Set([workflow]), [workflow]);
+  const autoDeps = useAutoDependencies(catalog, workflowSet, checkedAgents);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -158,15 +163,17 @@ export function ExportWorkflowDialog({
     [targets, targetKey],
   );
 
-  const addExtra = () => {
-    const id = extraId.trim();
-    if (id === "") return;
-    if (extraItems.some((one) => one.kind === extraKind && one.id === id)) {
-      setExtraId("");
-      return;
-    }
-    setExtraItems((prev) => [...prev, { kind: extraKind, id }]);
-    setExtraId("");
+  const toggleChecked = (
+    setter: (fn: (prev: ReadonlySet<string>) => ReadonlySet<string>) => void,
+    id: string,
+    checked: boolean,
+  ) => {
+    setter((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
     setError(null);
   };
 
@@ -176,7 +183,12 @@ export function ExportWorkflowDialog({
     }
     const items: { kind: SettingsExportKind; id: string }[] = [
       { kind: "workflow", id: workflow },
-      ...extraItems,
+      ...[...checkedAgents].map((id) => ({ kind: "agent" as const, id })),
+      ...[...checkedSkills].map((id) => ({ kind: "skill" as const, id })),
+      ...[...checkedCommands].map((id) => ({
+        kind: "project_command" as const,
+        id,
+      })),
       ...(includePermissions
         ? [{ kind: "permission_rules" as const, id: "permission_rules" }]
         : []),
@@ -302,61 +314,92 @@ export function ExportWorkflowDialog({
                 setError(null);
               }}
             />
-            <Field label={t("workflow.dialog.export-extra-label")}>
-              <div className={styles.dialogBody}>
-                <Select
-                  value={extraKind}
-                  disabled={busy}
-                  options={(["agent", "skill", "project_command"] as const).map(
-                    (kind) => ({
-                      value: kind,
-                      label: t(EXTRA_KIND_LABEL[kind]),
-                    }),
-                  )}
-                  onValueChange={(next) => setExtraKind(next as ExtraKind)}
-                />
-                <Input
-                  value={extraId}
-                  disabled={busy}
-                  placeholder={t("workflow.dialog.export-extra-id-placeholder")}
-                  onChange={(event) => setExtraId(event.currentTarget.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      addExtra();
-                    }
-                  }}
-                />
-                <Button
-                  size="sm"
-                  disabled={busy || extraId.trim() === ""}
-                  onClick={addExtra}
-                >
-                  {t("workflow.dialog.export-extra-add")}
-                </Button>
+            <Field label={t("workflow.dialog.export-checklist-agents")}>
+              <div className={styles.dialogBody} data-export-checklist="agents">
+                {catalog.agents.length === 0 ? (
+                  <span className={styles.dialogNote}>
+                    {t("workflow.dialog.export-checklist-empty")}
+                  </span>
+                ) : (
+                  catalog.agents.map((agent) => {
+                    const auto = autoDeps.autoAgentIds.has(agent.id);
+                    return (
+                      <Checkbox
+                        key={agent.id}
+                        label={
+                          auto
+                            ? `${agent.name} (@${agent.handle}) — ${t("workflow.dialog.export-auto-included")}`
+                            : `${agent.name} (@${agent.handle})`
+                        }
+                        checked={checkedAgents.has(agent.id) || auto}
+                        disabled={busy || auto}
+                        onCheckedChange={(checked) =>
+                          toggleChecked(setCheckedAgents, agent.id, checked)
+                        }
+                      />
+                    );
+                  })
+                )}
               </div>
             </Field>
-            {extraItems.length === 0 ? null : (
-              <div>
-                {extraItems.map((item) => (
-                  <Button
-                    key={`${item.kind}:${item.id}`}
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() =>
-                      setExtraItems((prev) =>
-                        prev.filter(
-                          (one) =>
-                            !(one.kind === item.kind && one.id === item.id),
-                        ),
-                      )
-                    }
-                  >
-                    {`${t(EXTRA_KIND_LABEL[item.kind])}: ${item.id} ×`}
-                  </Button>
-                ))}
+            <Field label={t("workflow.dialog.export-checklist-skills")}>
+              <div className={styles.dialogBody} data-export-checklist="skills">
+                {catalog.skills.length === 0 ? (
+                  <span className={styles.dialogNote}>
+                    {t("workflow.dialog.export-checklist-empty")}
+                  </span>
+                ) : (
+                  catalog.skills.map((skill) => {
+                    const auto = autoDeps.autoSkillIds.has(skill.id);
+                    return (
+                      <Checkbox
+                        key={skill.id}
+                        label={
+                          auto
+                            ? `${skill.id} — ${t("workflow.dialog.export-auto-included")}`
+                            : skill.id
+                        }
+                        checked={checkedSkills.has(skill.id) || auto}
+                        disabled={busy || auto}
+                        onCheckedChange={(checked) =>
+                          toggleChecked(setCheckedSkills, skill.id, checked)
+                        }
+                      />
+                    );
+                  })
+                )}
               </div>
+            </Field>
+            <Field label={t("workflow.dialog.export-checklist-commands")}>
+              <div
+                className={styles.dialogBody}
+                data-export-checklist="commands"
+              >
+                {catalog.commands.length === 0 ? (
+                  <span className={styles.dialogNote}>
+                    {t("workflow.dialog.export-checklist-empty")}
+                  </span>
+                ) : (
+                  catalog.commands.map((cmd) => (
+                    <Checkbox
+                      key={cmd.id}
+                      label={`${cmd.name} (${cmd.command})`}
+                      checked={checkedCommands.has(cmd.id)}
+                      disabled={busy}
+                      onCheckedChange={(checked) =>
+                        toggleChecked(setCheckedCommands, cmd.id, checked)
+                      }
+                    />
+                  ))
+                )}
+              </div>
+            </Field>
+            {autoDeps.summaryNames.length === 0 ? null : (
+              <p className={styles.dialogNote}>
+                {t("transfers.setup.auto-summary", {
+                  names: autoDeps.summaryNames.join(", "),
+                })}
+              </p>
             )}
             <Field label={t("workflow.dialog.export-note-label")}>
               <Input

@@ -106,4 +106,84 @@ export const settingsSync = {
   "settings-sync.label.attachments-count":
     "{count, plural, one {# file attached} other {# files attached}}",
   "settings-sync.label.attachment-inbox": "inbox/{transfer}/{path}",
+  "settings-sync.button.open-transfers-modal": "Send or review transfers…",
+  "settings-sync.button.place-in-project": "Place in project…",
+  "settings-sync.button.place-confirm": "Place files",
+  "settings-sync.heading.advanced": "Advanced network & sync folders",
+  "settings-sync.note.advanced-summary":
+    "Custom port, fallback relay URL, terminal clipboard, manual addresses, and named sync folders",
+  "settings-sync.state.custodian-ready-hub":
+    "Held at Hub @{name} ({held}/{total}) · safe to turn this computer off",
+  "settings-sync.state.custodian-partial-hub":
+    "Hub @{name} has {held} of {total} files · keep this computer on",
+  "settings-sync.state.custodian-ready-phone":
+    "Held on phone {name} ({held}/{total}) · safe to turn off or reboot",
+  "settings-sync.state.custodian-partial-phone":
+    "Phone {name} has {held} of {total} files · keep this computer on",
+  "settings-sync.state.custodian-ready-folder":
+    "Mirrored in shared folder {name} ({held}/{total}) · safe to turn off or reboot",
+  "settings-sync.state.custodian-partial-folder":
+    "Shared folder {name} has {held} of {total} files",
+  "transfers.nav.button": "Transfers",
+  "transfers.modal.title": "Transfers & Share",
+  "transfers.tab.send": "Send & Share",
+  "transfers.tab.activity": "Activity & Inbox",
+  "transfers.mode.files": "Files",
+  "transfers.mode.setup": "Agents, skills & workflows",
+  "transfers.field.to-computer": "Target computer",
+  "transfers.field.target-project": "Target project (optional)",
+  "transfers.field.target-project-none": "None (inbox only)",
+  "transfers.field.suggested-path": "Suggested subfolder in project (optional)",
+  "transfers.placeholder.suggested-path": "docs/incoming",
+  "transfers.field.note": "Note (optional)",
+  "transfers.placeholder.note": "Context for the receiving computer…",
+  "transfers.files.drop-hint":
+    "Drop files here, pick files or a folder, or add a file path.",
+  "transfers.files.pick-files": "Choose files…",
+  "transfers.files.pick-folder": "Pick folder…",
+  "transfers.files.add-path": "Add path",
+  "transfers.files.path-placeholder": "Absolute path to a local file…",
+  "transfers.files.folder-heading": "Files in {folder}",
+  "transfers.files.selected-heading":
+    "Selected files ({count, plural, one {# file} other {# files}})",
+  "transfers.files.remove": "Remove",
+  "transfers.button.send-files": "Send files",
+  "transfers.button.send-setup": "Share selected items",
+  "transfers.setup.project-scope": "Project for workflows & commands",
+  "transfers.setup.project-none": "Global only (no project)",
+  "transfers.setup.empty-kind": "None available",
+  "transfers.setup.auto-included": "Auto-included",
+  "transfers.setup.auto-summary": "Included automatically: {names}",
+  "transfers.status.sent-files":
+    "Queued {count, plural, one {# file} other {# files}} for {computer}.",
+  "transfers.status.sent-setup":
+    "Queued {count, plural, one {# item} other {# items}} for {computer}.",
+  "transfers.error.no-files": "Choose at least one file to send.",
+  "transfers.error.no-items": "Select at least one item to share.",
+  "transfers.error.file-path-unavailable":
+    "Could not read local disk path from dropped file. Use Pick folder or paste path.",
+  "transfers.error.send-failed": "Could not send: {message}",
+  "transfers.pipeline.sender": "Sender ({name})",
+  "transfers.pipeline.custodian-none": "Direct link / waiting for custodian",
+  "transfers.pipeline.custodian-hub": "Hub {name} ({held}/{total})",
+  "transfers.pipeline.custodian-phone": "Phone {name} ({held}/{total})",
+  "transfers.pipeline.custodian-folder":
+    "Shared folder {name} ({held}/{total})",
+  "transfers.pipeline.safe-badge": "Safe to turn off",
+  "transfers.pipeline.target": "{name}",
+  "transfers.place.heading": "Place into local project",
+  "transfers.place.project": "Local project",
+  "transfers.place.subdir": "Subfolder inside project (optional)",
+  "transfers.place.overwrite": "Overwrite existing files",
+  "transfers.place.move": "Move out of inbox after placing",
+  "transfers.place.done":
+    "Placed {count, plural, one {# file} other {# files}} into {dir}.",
+  "transfers.place.conflict":
+    "A file already exists in that destination. Enable Overwrite to replace it.",
+  "transfers.place.failed": "Could not place files: {message}",
+  "transfers.hint.target-project": "Suggested project: {project}",
+  "transfers.hint.suggested-path": "Suggested path: {path}",
+  "transfers.card.heading": "File transfer to {computer}",
+  "transfers.card.sending": "Sending files…",
+  "transfers.card.open-modal": "Open Transfers",
 } as const;

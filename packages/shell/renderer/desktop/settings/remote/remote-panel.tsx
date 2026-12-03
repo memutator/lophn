@@ -16,6 +16,7 @@ import {
 import { NamedControl } from "../general/named-control.tsx";
 import styles from "../settings.module.css";
 import type { SyncSettingsSource, SyncStatus } from "../sync/source.ts";
+import syncStyles from "../sync/sync.module.css";
 import { duplicateMachineIds, SyncSections } from "../sync/sync-panel.tsx";
 import { AddDevice } from "./add-device.tsx";
 import { AddressesSection } from "./addresses-section.tsx";
@@ -332,20 +333,78 @@ function ThisComputerMyComputers({
               </div>
             </li>
             {conn === null ? null : (
-              <>
-                <HubRow
-                  name={t("settings.label.remote-hub")}
-                  hub={conn.hub}
-                  status={
-                    enabled && conn.hub
-                      ? {
-                          listening: relay?.hubListening === true,
-                          port: conn.port,
-                        }
-                      : undefined
-                  }
-                  onChange={(on) => void chooseHub(on)}
+              <HubRow
+                name={t("settings.label.remote-hub")}
+                hub={conn.hub}
+                status={
+                  enabled && conn.hub
+                    ? {
+                        listening: relay?.hubListening === true,
+                        port: conn.port,
+                      }
+                    : undefined
+                }
+                onChange={(on) => void chooseHub(on)}
+              />
+            )}
+          </ul>
+          {saveFailed ? (
+            <p className={styles.rejected} role="alert">
+              {t("settings.error.value-not-saved")}
+            </p>
+          ) : null}
+          {enabled ? (
+            <>
+              <section className={styles.groupBlock}>
+                <h2 className={styles.groupTitle}>
+                  {t("settings.heading.remote-devices")}
+                </h2>
+                <MyDevices
+                  source={source}
+                  devices={devices}
+                  removedAt={removedAt}
+                  reload={() => void loadDevices()}
+                  receivedByMachine={receivedByMachine}
+                  hubMachines={hubMachines}
+                  versionByMachine={versionByMachine}
+                  duplicateMachines={duplicateMachines}
                 />
+              </section>
+              <section className={styles.groupBlock}>
+                <h2 className={styles.groupTitle}>
+                  {t("settings.heading.remote-add")}
+                </h2>
+                <AddDevice
+                  source={source}
+                  devices={devices}
+                  removedAt={removedAt}
+                  reload={loadDevices}
+                />
+              </section>
+            </>
+          ) : (
+            <p
+              className={`${styles.lineHelp} ${styles.groupBlock}`}
+              data-remote="off"
+            >
+              {t("settings.notice.remote-off")}
+            </p>
+          )}
+          {conn === null ? null : (
+            <details
+              className={styles.groupBlock}
+              data-remote-advanced=""
+              open={relay?.state === "connecting" ? true : undefined}
+            >
+              <summary
+                className={`${styles.groupTitle} ${syncStyles.advancedSummary}`}
+              >
+                {t("settings-sync.heading.advanced")}
+              </summary>
+              <p className={`${styles.lineHelp} ${syncStyles.advancedHelp}`}>
+                {t("settings-sync.note.advanced-summary")}
+              </p>
+              <ul className={styles.lines}>
                 <NamedControl
                   name={t("settings.label.remote-port")}
                   labelClass={styles.lineName}
@@ -452,56 +511,16 @@ function ThisComputerMyComputers({
                     />
                   </div>
                 </li>
-              </>
-            )}
-          </ul>
-          {saveFailed ? (
-            <p className={styles.rejected} role="alert">
-              {t("settings.error.value-not-saved")}
-            </p>
-          ) : null}
-          {enabled ? (
-            <>
-              <section className={styles.groupBlock}>
-                <h2 className={styles.groupTitle}>
-                  {t("settings.heading.remote-devices")}
-                </h2>
-                <MyDevices
-                  source={source}
-                  devices={devices}
-                  removedAt={removedAt}
-                  reload={() => void loadDevices()}
-                  receivedByMachine={receivedByMachine}
-                  hubMachines={hubMachines}
-                  versionByMachine={versionByMachine}
-                  duplicateMachines={duplicateMachines}
-                />
-              </section>
-              <section className={styles.groupBlock}>
-                <h2 className={styles.groupTitle}>
-                  {t("settings.heading.remote-addresses")}
-                </h2>
-                <AddressesSection source={source} />
-              </section>
-              <section className={styles.groupBlock}>
-                <h2 className={styles.groupTitle}>
-                  {t("settings.heading.remote-add")}
-                </h2>
-                <AddDevice
-                  source={source}
-                  devices={devices}
-                  removedAt={removedAt}
-                  reload={loadDevices}
-                />
-              </section>
-            </>
-          ) : (
-            <p
-              className={`${styles.lineHelp} ${styles.groupBlock}`}
-              data-remote="off"
-            >
-              {t("settings.notice.remote-off")}
-            </p>
+              </ul>
+              {enabled ? (
+                <section className={styles.groupBlock}>
+                  <h3 className={styles.groupTitle}>
+                    {t("settings.heading.remote-addresses")}
+                  </h3>
+                  <AddressesSection source={source} />
+                </section>
+              ) : null}
+            </details>
           )}
         </>
       )}

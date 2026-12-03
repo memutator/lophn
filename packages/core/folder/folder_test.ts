@@ -2653,3 +2653,291 @@ test("replica.wants는 mail을 record·roster·apps보다 먼저 돌려주고 af
     assert.deepEqual(paged, expectedOrder);
   });
 });
+
+test("transfers custodian 진행 상태는 Hub·폰 carry·공유 폴더를 통합하고 다 찬 쪽을 우선한다", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lophn-trf-custodian-"));
+  try {
+    const dataRoot = join(dir, "data");
+    const computersRoot = join(dataRoot, "computers");
+    const workspaceDir = join(dir, "ws");
+    mkdirSync(workspaceDir, { recursive: true });
+    const srcFile = join(workspaceDir, "build-report.txt");
+    writeFileSync(srcFile, "hello custodian\n");
+
+    const clock = manualClock(Date.parse(AT));
+    const random = seededRandom(11);
+    const ids = createIdSource({ clock, random });
+    const HUB = "mch_01jx00000000000000000000hh" as Id<"mch">;
+    const userAuth: AuthenticatedContext = {
+      principal: "user:me",
+      actor: "user",
+      scope: { operations: [], targets: {} },
+      conditions: {},
+      credential_ref: "user:test",
+    };
+
+    let phoneHeldCount = 0;
+    const hubHeldCount = 1;
+    let sharedHeldCount = 0;
+
+    const service = createTransfersService({
+      dataRoot,
+      computersRoot,
+      me: () => ({ id: ME, name: "Desk" }),
+      resolveMachine: (ref) => {
+        if (ref === OTHER) {
+          return ok({ machine: OTHER, name: "LinuxPartition", self: false });
+        }
+        if (ref === HUB) {
+          return ok({ machine: HUB, name: "CloudVM", self: false });
+        }
+        return err({ code: "not_found", message: "unknown" });
+      },
+      onlineMachines: () => [{ machine: HUB, status: "connected", hub: true }],
+      holds: async () => false,
+      carryHeldBy: async (machine) => (machine === HUB ? hubHeldCount : null),
+      phoneHeldBy: async () =>
+        phoneHeldCount > 0
+          ? [{ id: "dev_phone", name: "Pixel", held: phoneHeldCount }]
+          : [],
+      sharedFolderHeld: async () =>
+        sharedHeldCount > 0
+          ? { path: "/mnt/shared-drive", held: sharedHeldCount }
+          : null,
+      listedTransferFiles: async () => [],
+      workspaceRoots: async () => [workspaceDir],
+      clock,
+      random,
+      newTransferId: () => ids.newId("trf") as Id<"trf">,
+      carryKick: () => {},
+      log: () => {},
+      arrived: () => {},
+    });
+
+    const sent = await service.send(userAuth, {
+      to: OTHER,
+      paths: [srcFile],
+      target_project: "pri_demo",
+      suggested_path: "docs/reports",
+    });
+    assert.ok(sent.ok);
+    assert.equal(sent.value.target_project, "pri_demo");
+    assert.equal(sent.value.suggested_path, "docs/reports");
+    // 파일 1개 + meta.json = 총 2개 carry 파일. 처음엔 Hub가 1/2만 보유.
+    assert.deepEqual(sent.value.at_custodian, {
+      kind: "hub",
+      id: HUB,
+      name: "CloudVM",
+      held: 1,
+      total: 2,
+    });
+
+    // 폰이 2/2 모두 pull하면 다 찬 폰 custodian이 최우선으로 올라온다.
+    phoneHeldCount = 2;
+    sharedHeldCount = 1;
+    const status = await service.status(userAuth, {
+      transfer: sent.value.transfer,
+    });
+    assert.ok(status.ok);
+    assert.deepEqual(status.value.transfer.at_custodian, {
+      kind: "phone",
+      id: "dev_phone",
+      name: "Pixel",
+      held: 2,
+      total: 2,
+    });
+    assert.deepEqual(status.value.transfer.at_hub, { held: 1, total: 2 });
+    assert.equal(status.value.transfer.custodians?.length, 3);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("transfers/place는 실행 비트를 뺀 0644로 project 폴더에 놓고 경로 탈출·symlink·권한 없는 호출을 차단한다", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lophn-trf-place-"));
+  try {
+    const senderRoot = join(dir, "sender");
+    const targetRoot = join(dir, "target");
+    const senderComputers = join(senderRoot, "computers");
+    const targetComputers = join(targetRoot, "computers");
+    const senderWs = join(dir, "sender-ws");
+    const projectDir = join(dir, "target-project");
+    const outsideDir = join(dir, "outside");
+    mkdirSync(senderWs, { recursive: true });
+    mkdirSync(projectDir, { recursive: true });
+    mkdirSync(outsideDir, { recursive: true });
+
+    const scriptPath = join(senderWs, "deploy.sh");
+    writeFileSync(scriptPath, "#!/bin/sh\necho safe\n");
+    chmodSync(scriptPath, 0o755);
+
+    const clock = manualClock(Date.parse(AT));
+    const random = seededRandom(19);
+    const ids = createIdSource({ clock, random });
+    const userAuth: AuthenticatedContext = {
+      principal: "user:me",
+      actor: "user",
+      scope: { operations: [], targets: {} },
+      conditions: {},
+      credential_ref: "user:test",
+    };
+    const agentAuth: AuthenticatedContext = {
+      principal: "agent:ses_01hzzzzzzzzzzzzzzzzzzzzzzz",
+      actor: "agent:ses_01hzzzzzzzzzzzzzzzzzzzzzzz",
+      scope: { operations: [], targets: {} },
+      conditions: {},
+      credential_ref: "agent:test",
+    };
+
+    const sender = createTransfersService({
+      dataRoot: senderRoot,
+      computersRoot: senderComputers,
+      me: () => ({ id: ME, name: "Desk" }),
+      resolveMachine: () => ok({ machine: OTHER, name: "Laptop", self: false }),
+      onlineMachines: () => [
+        { machine: OTHER, status: "connected", hub: false },
+      ],
+      holds: async () => false,
+      carryHeldBy: async () => null,
+      listedTransferFiles: async () => [],
+      workspaceRoots: async () => [senderWs],
+      clock,
+      random,
+      newTransferId: () => ids.newId("trf") as Id<"trf">,
+      carryKick: () => {},
+      log: () => {},
+      arrived: () => {},
+    });
+
+    // 보내기 단계에서도 `..`가 든 suggested_path는 거절한다.
+    const badSuggest = await sender.send(userAuth, {
+      to: OTHER,
+      paths: [scriptPath],
+      suggested_path: "../escape",
+    });
+    assert.equal(badSuggest.ok, false);
+    assert.equal(!badSuggest.ok && badSuggest.error.code, "invalid_input");
+
+    const sent = await sender.send(userAuth, {
+      to: OTHER,
+      paths: [scriptPath],
+      target_project: "pri_myproj",
+      suggested_path: "incoming/scripts",
+    });
+    assert.ok(sent.ok);
+
+    // sender 컴퓨터 폴더를 target 컴퓨터로 복사한 뒤 수신 처리.
+    mkdirSync(dirname(join(targetComputers, "machines", ME)), {
+      recursive: true,
+    });
+    const copyTree = (from: string, to: string) => {
+      mkdirSync(to, { recursive: true });
+      for (const entry of readdirSync(from, { withFileTypes: true })) {
+        const s = join(from, entry.name);
+        const d = join(to, entry.name);
+        if (entry.isDirectory()) copyTree(s, d);
+        else writeFileSync(d, readFileSync(s));
+      }
+    };
+    copyTree(
+      join(senderComputers, "machines", ME),
+      join(targetComputers, "machines", ME),
+    );
+
+    const receiver = createTransfersService({
+      dataRoot: targetRoot,
+      computersRoot: targetComputers,
+      me: () => ({ id: OTHER, name: "Laptop" }),
+      resolveMachine: () => ok({ machine: ME, name: "Desk", self: false }),
+      onlineMachines: () => [],
+      holds: async (_m, rel) =>
+        existsSync(join(targetComputers, ...rel.split("/"))),
+      carryHeldBy: async () => null,
+      resolveProjectFolder: async (ref) =>
+        ref === "pri_myproj" || ref === "prj_local"
+          ? ok(projectDir)
+          : err({ code: "not_found", message: "no project" }),
+      listedTransferFiles: async () => [],
+      workspaceRoots: async () => null,
+      clock,
+      random,
+      newTransferId: () => ids.newId("trf") as Id<"trf">,
+      carryKick: () => {},
+      log: () => {},
+      arrived: () => {},
+    });
+
+    assert.equal(await receiver.processIncoming(), 1);
+
+    // agent 자격은 place를 호출할 수 없다.
+    const byAgent = await receiver.place(agentAuth, {
+      transfer: sent.value.transfer,
+      project: "prj_local",
+    });
+    assert.equal(byAgent.ok, false);
+    assert.equal(!byAgent.ok && byAgent.error.code, "forbidden");
+
+    // `..`와 절대 경로 subdir 탈출 시도 차단.
+    const dotDot = await receiver.place(userAuth, {
+      transfer: sent.value.transfer,
+      project: "prj_local",
+      subdir: "../../outside",
+    });
+    assert.equal(dotDot.ok, false);
+    assert.equal(!dotDot.ok && dotDot.error.code, "forbidden");
+
+    const absEscape = await receiver.place(userAuth, {
+      transfer: sent.value.transfer,
+      project: "prj_local",
+      subdir: "/etc",
+    });
+    assert.equal(absEscape.ok, false);
+    assert.equal(!absEscape.ok && absEscape.error.code, "forbidden");
+
+    // OS가 symlink 생성을 허용하는 환경이면 project 안 symlink 경유 탈출도 차단한다.
+    let symlinkCreated = false;
+    try {
+      symlinkSync(outsideDir, join(projectDir, "linked-out"), "dir");
+      symlinkCreated = true;
+    } catch {
+      symlinkCreated = false;
+    }
+    if (symlinkCreated) {
+      const symAttempt = await receiver.place(userAuth, {
+        transfer: sent.value.transfer,
+        project: "prj_local",
+        subdir: "linked-out/sub",
+      });
+      assert.equal(symAttempt.ok, false);
+      assert.equal(!symAttempt.ok && symAttempt.error.code, "forbidden");
+      assert.equal(existsSync(join(outsideDir, "sub", "deploy.sh")), false);
+    }
+
+    // 기본 호출은 기록된 target_project와 suggested_path로 안전하게 놓는다.
+    const placed = await receiver.place(userAuth, {
+      transfer: sent.value.transfer,
+    });
+    assert.ok(placed.ok);
+    assert.equal(placed.value.placed.length, 1);
+    const destFile = join(projectDir, "incoming", "scripts", "deploy.sh");
+    assert.equal(readFileSync(destFile, "utf8"), "#!/bin/sh\necho safe\n");
+    if (process.platform !== "win32") {
+      assert.equal(statSync(destFile).mode & 0o111, 0);
+    }
+
+    // 이미 있는 파일은 overwrite 없이는 conflict로 막히고 overwrite: true면 교체된다.
+    const duplicate = await receiver.place(userAuth, {
+      transfer: sent.value.transfer,
+    });
+    assert.equal(duplicate.ok, false);
+    assert.equal(!duplicate.ok && duplicate.error.code, "conflict");
+
+    const overwritten = await receiver.place(userAuth, {
+      transfer: sent.value.transfer,
+      overwrite: true,
+    });
+    assert.ok(overwritten.ok);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

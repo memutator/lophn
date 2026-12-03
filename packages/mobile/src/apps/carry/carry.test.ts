@@ -19,7 +19,14 @@ import {
   signRoster,
 } from "../../../../protocol/remote/roster.ts";
 import type { Remote } from "../local/ports.ts";
-import { CARRY_MAX_BYTES, carryRosterMachines, carryWith, ensureTables, prune } from "./carry.ts";
+import {
+  CARRY_MAX_BYTES,
+  carryRosterMachines,
+  carryWith,
+  ensureTables,
+  holding,
+  prune,
+} from "./carry.ts";
 import type { CarryDeps } from "./ports.ts";
 
 // The phone on node (the carry folder on disk, its database on node:sqlite) and fake computers that answer the four
@@ -37,7 +44,11 @@ const text = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
 const entry = (path: string, bytes: Uint8Array) => ({ path, size: bytes.byteLength, sha256: sha(bytes) });
 
 const root = mkdtempSync(join(tmpdir(), "lophn-carry-"));
-after(() => rmSync(root, { recursive: true, force: true }));
+const openDbs: DatabaseSync[] = [];
+after(() => {
+  for (const raw of openDbs) raw.close();
+  rmSync(root, { recursive: true, force: true });
+});
 let phones = 0;
 
 function phone(
@@ -52,6 +63,7 @@ function phone(
     return at(path);
   };
   const raw = new DatabaseSync(join(dir, "carry.db"));
+  openDbs.push(raw);
   const db = nodeSyncDb(raw);
   ensureTables(db);
   return {
@@ -440,4 +452,90 @@ test("carry retention counts trusted unsaved computers from roster.json and stil
   clock.now += 31 * DAY;
   prune(deps, roster);
   assert.ok(!deps.holds(two));
+});
+
+test("holding breaks down carried files per offline target computer and respects directed transfer targets", async () => {
+  const clock = { now: 1_000 };
+  const deps = phone(clock);
+  const roster = [A, B, C];
+  const [a, b] = [computer(A), computer(B)];
+  const meet = async (who: ReturnType<typeof computer>, machine: string) => {
+    clock.now += 1_000;
+    assert.deepEqual(await carryWith(deps, who.remote, machine, roster), {
+      ok: true,
+      value: undefined,
+    });
+    prune(deps, roster);
+  };
+
+  // Initial sync so A and B know each other, while C stays offline.
+  a.publish(made(A, 1, { "000000000001.changes": "init" }));
+  await meet(a, A);
+  await meet(b, B);
+
+  // Now A publishes app data AND a file transfer directed specifically to B.
+  const trfId = "trf_01JX0000000000000000000001";
+  const metaPath = `machines/${A}/transfers/${trfId}/meta.json`;
+  const binPath = `machines/${A}/transfers/${trfId}/files/0000.bin`;
+  const metaBytes = text({
+    format: 1,
+    id: trfId.toLowerCase(),
+    from_machine: A,
+    from_name: "Alpha",
+    to_machine: B,
+    to_name: "Beta",
+    note: null,
+    files: [{ name: "doc.txt", rel_path: "doc.txt", size: 5, sha256: sha("hello"), bin: "files/0000.bin" }],
+    created_at: AT,
+    expires_at: AT,
+  });
+  const binBytes = new TextEncoder().encode("hello");
+  const appChange = `machines/${A}/apps/${APP}/data/000000000002.changes`;
+  const appChangeBytes = new TextEncoder().encode("shared-change");
+  const listPath = `machines/${A}/apps/${APP}/files.json`;
+  const listBytes = text({
+    format: 1,
+    machine: A,
+    app: APP,
+    written_at: AT,
+    files: [entry(appChange, appChangeBytes)],
+  });
+  const manifest = `${JSON.stringify({
+    body: {
+      format: 1,
+      machine: A,
+      revision: 2,
+      written_at: AT,
+      files: [entry(listPath, listBytes)],
+      transfers: [entry(metaPath, metaBytes), entry(binPath, binBytes)],
+    },
+    signature: "not-checked-by-the-phone",
+  })}\n`;
+  a.publish({
+    manifest,
+    files: new Map([
+      [listPath, listBytes],
+      [appChange, appChangeBytes],
+      [metaPath, metaBytes],
+      [binPath, binBytes],
+    ]),
+  });
+
+  await meet(a, A);
+
+  const beforeDelivery = holding(deps.db, roster, deps.files);
+  const targetB = beforeDelivery.forTargets.find((t) => t.machine === B);
+  const targetC = beforeDelivery.forTargets.find((t) => t.machine === C);
+  // B needs the app change + the 2 directed transfer files (3 non-cover files).
+  assert.equal(targetB?.files, 3);
+  // C only needs the shared app change (1 file), NOT the transfer directed to B.
+  assert.equal(targetC?.files, 1);
+
+  // Once B meets the phone, B receives everything and only offline C remains in forTargets.
+  await meet(b, B);
+  const afterB = holding(deps.db, roster, deps.files);
+  assert.deepEqual(
+    afterB.forTargets.map((t) => [t.machine, t.files]),
+    [[C, 1]],
+  );
 });

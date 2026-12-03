@@ -1,6 +1,10 @@
 // project settings 탭 kind. project 창에 하나이고 값은 project 등록과 command·worktree 설정에 있어 탭은 열려 있다는 사실만 저장한다.
 import { t } from "@lophn/i18n";
+import { useMemo } from "react";
 
+import { useOptionalEventClient } from "../../desktop/connection/events/hooks.tsx";
+import { useScopeMachineItem } from "../../desktop/machines/context.tsx";
+import { coreProjectsSource } from "../../desktop/workspaces/projects/core-source.ts";
 import { commonIcons } from "../../icons/mod.ts";
 import { ProjectIconField } from "../../parts/project-icon/project-icon.tsx";
 import { PaddedTab } from "../padded-tab.tsx";
@@ -21,8 +25,47 @@ export function openProjectSettings(host: TabHost): void {
   });
 }
 
+function ProjectSettingsTabContent({
+  host,
+  project,
+}: {
+  host: TabHost;
+  project: string;
+}) {
+  const slice = host.projectSettings;
+  const scopeMachine = useScopeMachineItem();
+  const client = useOptionalEventClient();
+  const remoteProjects = useMemo(
+    () => (client ? coreProjectsSource(client.core, undefined) : undefined),
+    [client],
+  );
+  if (slice === null) return null;
+  const projects = slice.projects ?? remoteProjects;
+  const remoteName = scopeMachine === null ? null : scopeMachine.name;
+  return (
+    <PaddedTab bare>
+      <ProjectSettingsPage
+        projectId={project}
+        projects={projects}
+        onProjectChanged={slice.projectChanged}
+        // 보관한 project의 workspace에는 머물 까닭이 없다.
+        onArchived={host.props.onHome}
+        agents={slice.agents}
+        remoteComputerName={remoteName}
+        iconField={
+          scopeMachine === null ? (
+            <ProjectIconField
+              project={project}
+              name={host.projectTitle ?? project}
+            />
+          ) : undefined
+        }
+      />
+    </PaddedTab>
+  );
+}
+
 export const projectSettingsKind: TabKindDef = {
-  thisComputerOnly: true,
   kind: "project_settings",
   labelKey: "project-workspace.label.kind-project-settings",
   icon: commonIcons.settings,
@@ -37,26 +80,8 @@ export const projectSettingsKind: TabKindDef = {
       ? { kind: "project_settings", key: tab.key }
       : null,
   render(_tab, _active, host) {
-    const slice = host.projectSettings;
     const project = host.projectId;
-    if (slice === null || project === null) return null;
-    return (
-      <PaddedTab bare>
-        <ProjectSettingsPage
-          projectId={project}
-          projects={slice.projects}
-          onProjectChanged={slice.projectChanged}
-          // 보관한 project의 workspace에는 머물 까닭이 없다.
-          onArchived={host.props.onHome}
-          agents={slice.agents}
-          iconField={
-            <ProjectIconField
-              project={project}
-              name={host.projectTitle ?? project}
-            />
-          }
-        />
-      </PaddedTab>
-    );
+    if (host.projectSettings === null || project === null) return null;
+    return <ProjectSettingsTabContent host={host} project={project} />;
   },
 };

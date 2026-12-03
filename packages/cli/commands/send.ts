@@ -6,11 +6,13 @@ import { ok, type Result } from "../../base/mod.ts";
 import {
   TRANSFER_MAX_FILES,
   TRANSFER_NOTE_MAX_CHARS,
+  type TransferCustodian,
   type TransferDeliveryState,
   type TransferFileEntry,
   type TransferRecord,
   transfersClear,
   transfersList,
+  transfersPlace,
   transfersSend,
   transfersStatus,
 } from "../../protocol/folder/transfers.ts";
@@ -82,6 +84,20 @@ function formatFiles(files: readonly TransferFileEntry[]): string[] {
   );
 }
 
+function formatCustodian(custodian: TransferCustodian): string {
+  const kindLabel =
+    custodian.kind === "hub"
+      ? "Hub"
+      : custodian.kind === "phone"
+        ? "Phone"
+        : "Shared folder";
+  const ready =
+    custodian.held >= custodian.total
+      ? " (safe to turn this computer off)"
+      : " (keep this computer on until all files are held)";
+  return `${kindLabel} ${custodian.name}: ${custodian.held} of ${custodian.total} files${ready}`;
+}
+
 function formatRecord(record: TransferRecord): string {
   const lines = [
     `transfer: ${record.id}`,
@@ -89,11 +105,16 @@ function formatRecord(record: TransferRecord): string {
     `from: ${record.from_name} (${record.from_machine})`,
     `to: ${record.to_name} (${record.to_machine})`,
     `state: ${formatState(record.state, record.held_by)}`,
+    ...(record.at_custodian === undefined
+      ? []
+      : [`at custodian: ${formatCustodian(record.at_custodian)}`]),
     ...(record.at_hub === undefined
       ? []
       : [
           `at hub: ${record.at_hub.held} of ${record.at_hub.total} files${record.at_hub.held === record.at_hub.total ? " (safe to turn this computer off)" : " (keep this computer on until the Hub has them all)"}`,
         ]),
+    ...(record.target_project ? [`project: ${record.target_project}`] : []),
+    ...(record.suggested_path ? [`dest path: ${record.suggested_path}`] : []),
     `expires: ${record.expires_at}`,
   ];
   if (record.inbox_dir !== null) lines.push(`inbox: ${record.inbox_dir}`);
@@ -108,14 +129,16 @@ const send = defineCommand({
   description:
     "Send local files or folders to another computer of the person (`--on <computer>`, name or id from `lophn machine computers`). " +
     "Files arrive in that computer's inbox and are never auto-extracted or executed. " +
-    "If the target computer is offline while a Hub computer is online, the state is `held_at_hub`: the Hub picks the files up and delivers them when the target comes online (transfers expire after 7 days). " +
-    "`held_at_hub` does not confirm the Hub already has the files; on the target computer, `lophn send status <trf_...>` says how many files have arrived. " +
+    "Pass `--project <project>` and `--dest-path <rel-dir>` to suggest which project and subfolder on the target computer should receive the files. " +
+    "If the target computer is offline while a custodian (Hub computer, connected phone, or shared folder) holds all files, `at_custodian` reports that this computer is safe to turn off (transfers expire after 7 days). " +
     "Relative paths resolve from the current workspace folder (or current directory in a terminal). " +
-    "Use `lophn send list`, `lophn send status <trf_...>`, and `lophn send clear <trf_...>` to inspect or clean up transfers.",
+    "Use `lophn send list`, `lophn send status <trf_...>`, `lophn send place <trf_...>`, and `lophn send clear <trf_...>` to inspect, place, or clean up transfers.",
   input: z.strictObject({
     paths: z.array(z.string().min(1)).min(1).max(TRANSFER_MAX_FILES),
     on: z.string().min(1).max(128),
     note: z.string().max(TRANSFER_NOTE_MAX_CHARS).optional(),
+    project: z.string().min(1).max(256).optional(),
+    dest_path: z.string().min(1).max(512).optional(),
     allow_outside_workspace: z.boolean().optional(),
   }),
   positional: ["paths"],
@@ -129,18 +152,37 @@ const send = defineCommand({
       to: input.on,
       paths: resolved.value,
       ...(input.note === undefined ? {} : { note: input.note }),
+      ...(input.project === undefined ? {} : { target_project: input.project }),
+      ...(input.dest_path === undefined
+        ? {}
+        : { suggested_path: input.dest_path }),
       ...(input.allow_outside_workspace === undefined
         ? {}
         : { allow_outside_workspace: input.allow_outside_workspace }),
     });
     if (!sent.ok) return sent;
-    const { transfer, to_machine, to_name, state, held_by, files, expires_at } =
-      sent.value;
+    const {
+      transfer,
+      to_machine,
+      to_name,
+      state,
+      held_by,
+      at_custodian,
+      target_project,
+      suggested_path,
+      files,
+      expires_at,
+    } = sent.value;
     const stateText = formatState(state, held_by);
     const lines = [
       `transfer: ${transfer}`,
       `to: ${to_name} (${to_machine})`,
       `state: ${stateText}`,
+      ...(at_custodian === undefined
+        ? []
+        : [`at custodian: ${formatCustodian(at_custodian)}`]),
+      ...(target_project ? [`project: ${target_project}`] : []),
+      ...(suggested_path ? [`dest path: ${suggested_path}`] : []),
       `expires: ${expires_at}`,
       `files (${files.length}):`,
       ...formatFiles(files),
@@ -237,4 +279,31 @@ const clear = defineCommand({
   },
 });
 
-export const SEND_COMMANDS = [send, list, status, clear];
+const place = defineCommand({
+  name: "send.place",
+  summary: "Place received transfer files into a local project folder",
+  description:
+    "Copy or move files from a delivered incoming `trf_...` transfer into a registered local `--project <name-or-id>` (or `--destination-dir <path>`), with optional `--subdir <rel-dir>`, `--overwrite`, and `--move`.",
+  input: transfersPlace.input,
+  positional: ["transfer"],
+  effect: "write",
+  routes: [transfersPlace],
+  workspaces: [],
+  run: async (input, ctx) => {
+    const done = await ctx.core.read(transfersPlace, input);
+    if (!done.ok) return done;
+    const { destination_dir, placed } = done.value;
+    const lines = [
+      `placed ${placed.length} ${placed.length === 1 ? "file" : "files"} into ${destination_dir}:`,
+      ...placed.map((f) => `  ${f.rel_path} -> ${f.path} (${f.size} bytes)`),
+    ];
+    return ok({
+      summary: `placed ${placed.length} ${placed.length === 1 ? "file" : "files"} from ${input.transfer} into ${destination_dir}`,
+      content: done.value,
+      arrayKeys: ["placed"],
+      text: lines.join("\n"),
+    });
+  },
+});
+
+export const SEND_COMMANDS = [send, list, status, clear, place];

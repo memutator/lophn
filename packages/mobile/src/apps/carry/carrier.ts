@@ -2,7 +2,13 @@
 // (local-stores.ts), and Wi-Fi coming back (native.ts). One meeting at a time over all computers, so two never touch
 // the carry folder at once; a cue for a computer already waiting adds nothing.
 import type { Remote } from "../local/ports.ts";
-import { carryWith, ensureTables, holding, prune } from "./carry.ts";
+import {
+  type CarryHolding,
+  carryWith,
+  ensureTables,
+  holding,
+  prune,
+} from "./carry.ts";
 import type { CarryDeps } from "./ports.ts";
 
 export interface Carrier {
@@ -15,7 +21,7 @@ export interface Carrier {
   /** Every connected computer again. */
   all(): void;
   /** What the phone holds. */
-  holding(): { files: number; bytes: number };
+  holding(): CarryHolding;
   subscribe(listener: () => void): () => void;
 }
 
@@ -25,7 +31,7 @@ export function createCarrier(deps: CarryDeps): Carrier {
   const waiting = new Set<string>();
   const listeners = new Set<() => void>();
   let roster: readonly string[] | null = null;
-  let held = holding(deps.db);
+  let held = holding(deps.db, undefined, deps.files);
   let queue: Promise<void> = Promise.resolve();
 
   const enqueue = (work: () => Promise<void> | void) => {
@@ -33,7 +39,7 @@ export function createCarrier(deps: CarryDeps): Carrier {
     queue = queue.then(work).catch(() => {});
   };
   const publish = () => {
-    held = holding(deps.db);
+    held = holding(deps.db, roster ?? undefined, deps.files);
     for (const listener of listeners) listener();
   };
   const kick = (machine: string) => {

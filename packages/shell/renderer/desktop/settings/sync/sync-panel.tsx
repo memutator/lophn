@@ -8,10 +8,21 @@ import { Button } from "@lophn/ui/primitives";
 import { useCallback, useState } from "react";
 
 import { takeInText } from "../../../apps/take-in-note.ts";
-import { actionIcons, homeIcons } from "../../../icons/mod.ts";
+import { actionIcons, commonIcons, homeIcons } from "../../../icons/mod.ts";
 import { useStateChanged } from "../../connection/core-read.ts";
+import { useOptionalEventClient } from "../../connection/events/hooks.tsx";
 import { useMachinesView } from "../../machines/context.tsx";
 import type { MachinesView } from "../../machines/source.ts";
+import {
+  PlaceInProjectInline,
+  TransfersModal,
+} from "../../transfers/transfers-modal.tsx";
+import {
+  describeTransferState,
+  openTransfersModal,
+} from "../../transfers/transfers-store.ts";
+import { readProjects } from "../../workspaces/projects/core-source.ts";
+import type { ProjectItem } from "../../workspaces/projects/source.ts";
 import type { RemoteDevice } from "../remote/source.ts";
 import { NamedControl } from "../general/named-control.tsx";
 import styles from "../settings.module.css";
@@ -104,6 +115,10 @@ export function SyncSections({
   const [folders, setFolders] = useState<Loaded<SyncFolders>>(null);
   const [transfers, setTransfers] = useState<readonly TransferRecord[]>([]);
   const [staged, setStaged] = useState<readonly StagedSettingsBatch[]>([]);
+  const [projects, setProjects] = useState<readonly ProjectItem[]>([]);
+  const [placingId, setPlacingId] = useState<string | null>(null);
+  const client = useOptionalEventClient();
+  const core = client?.core ?? null;
   const [editing, setEditing] = useState<Editing | null>(null);
   const [failed, setFailed] = useState(false);
   const [heldFailed, setHeldFailed] = useState<string | null>(null);
@@ -143,7 +158,12 @@ export function SyncSections({
     void source.stagedSettings().then((read) => {
       if (read.ok) setStaged(read.value);
     });
-  }, [source]);
+    if (core !== null) {
+      void readProjects(core, "active").then((read) => {
+        if (read.ok) setProjects(read.value);
+      });
+    }
+  }, [core, source]);
   useStateChanged(
     ["settings", "remote_devices", "carry_files", "app_runtime", "apps"],
     load,
@@ -437,9 +457,20 @@ export function SyncSections({
       </section>
 
       <section className={styles.groupBlock} data-sync-section="transfers">
-        <h2 className={styles.groupTitle}>
-          {t("settings-sync.heading.transfers")}
-        </h2>
+        <div className={syncStyles.sectionHeadRow}>
+          <h2 className={`${styles.groupTitle} ${syncStyles.sectionHeadTitle}`}>
+            {t("settings-sync.heading.transfers")}
+          </h2>
+          <Button
+            size="sm"
+            icon={actionIcons.send}
+            data-sync-open-transfers=""
+            onClick={() => openTransfersModal({ tab: "send" })}
+          >
+            {t("settings-sync.button.open-transfers-modal")}
+          </Button>
+        </div>
+        <TransfersModal />
         {transfers.length === 0 ? (
           <p className={styles.lineHelp} data-sync="no-transfers">
             {t("settings-sync.note.transfers-empty")}
@@ -447,45 +478,8 @@ export function SyncSections({
         ) : (
           <ul className={styles.lines}>
             {transfers.map((transfer) => {
-              const hubName =
-                transfer.held_by !== undefined && transfer.held_by.length > 0
-                  ? machineName(transfer.held_by[0]!)
-                  : null;
-              const atHub = transfer.at_hub;
-              const statusTone =
-                transfer.state === "delivered" ||
-                (atHub !== undefined && atHub.held === atHub.total)
-                  ? "good"
-                  : transfer.state === "failed" || transfer.state === "expired"
-                    ? "critical"
-                    : transfer.state === "held_at_hub"
-                      ? "warning"
-                      : "neutral";
-              const statusLabel =
-                transfer.state === "delivered"
-                  ? t("settings-sync.state.transfer-delivered")
-                  : transfer.state === "held_at_hub"
-                    ? atHub !== undefined && hubName !== null
-                      ? atHub.held === atHub.total
-                        ? t("settings-sync.state.transfer-at-hub-all", {
-                            hub: hubName,
-                            total: atHub.total,
-                          })
-                        : t("settings-sync.state.transfer-at-hub-partial", {
-                            hub: hubName,
-                            held: atHub.held,
-                            total: atHub.total,
-                          })
-                      : hubName !== null
-                        ? t("settings-sync.state.transfer-held", {
-                            hub: hubName,
-                          })
-                        : t("settings-sync.state.transfer-held-generic")
-                    : transfer.state === "expired"
-                      ? t("settings-sync.state.transfer-expired")
-                      : transfer.state === "failed"
-                        ? t("settings-sync.state.transfer-failed")
-                        : t("settings-sync.state.transfer-queued");
+              const described = describeTransferState(transfer, machineName);
+              const placing = placingId === transfer.id;
               return (
                 <li
                   key={transfer.id}
@@ -509,8 +503,29 @@ export function SyncSections({
                       className={syncStyles.metaRow}
                       data-transfer-state={transfer.state}
                     >
-                      <StatusMark tone={statusTone} label={statusLabel} />
+                      <StatusMark
+                        tone={described.tone}
+                        label={described.label}
+                      />
                     </span>
+                    {transfer.target_project || transfer.suggested_path ? (
+                      <span className={syncStyles.metaRow}>
+                        {transfer.target_project ? (
+                          <span className={syncStyles.badge}>
+                            {t("transfers.hint.target-project", {
+                              project: transfer.target_project,
+                            })}
+                          </span>
+                        ) : null}
+                        {transfer.suggested_path ? (
+                          <span className={syncStyles.badge}>
+                            {t("transfers.hint.suggested-path", {
+                              path: transfer.suggested_path,
+                            })}
+                          </span>
+                        ) : null}
+                      </span>
+                    ) : null}
                     {transfer.note === null || transfer.note === "" ? null : (
                       <span className={styles.lineHelp}>{transfer.note}</span>
                     )}
@@ -536,9 +551,31 @@ export function SyncSections({
                         {`inbox/${transfer.id}/`}
                       </span>
                     )}
+                    {placing && core !== null ? (
+                      <PlaceInProjectInline
+                        core={core}
+                        transfer={transfer}
+                        projects={projects}
+                        onPlaced={load}
+                      />
+                    ) : null}
                   </div>
                   <div className={styles.lineControl}>
                     <div className={styles.actions}>
+                      {transfer.direction === "incoming" &&
+                      transfer.inbox_dir !== null &&
+                      core !== null ? (
+                        <Button
+                          size="sm"
+                          icon={commonIcons.projects}
+                          data-transfer-place=""
+                          onClick={() =>
+                            setPlacingId(placing ? null : transfer.id)
+                          }
+                        >
+                          {t("settings-sync.button.place-in-project")}
+                        </Button>
+                      ) : null}
                       {transfer.inbox_dir !== null &&
                       source.openInbox !== undefined ? (
                         <Button
@@ -882,15 +919,57 @@ export function SyncSections({
                 </div>
               </li>
             )}
-            {folders.named.map((folder) =>
-              editing?.kind === "named" && editing.was === folder.name ? (
+          </ul>
+          <details
+            className={syncStyles.advancedBlock}
+            data-sync-named-advanced=""
+            open={
+              editing?.kind === "named" || folders.named.length > 0
+                ? true
+                : undefined
+            }
+          >
+            <summary
+              className={`${styles.lineHelp} ${syncStyles.advancedSummary}`}
+            >
+              {t("settings-sync.heading.advanced")}
+            </summary>
+            <ul className={`${styles.lines} ${syncStyles.advancedList}`}>
+              {folders.named.map((folder) =>
+                editing?.kind === "named" && editing.was === folder.name ? (
+                  <FolderForm
+                    key={folder.name}
+                    source={source}
+                    name={folder.name}
+                    path={folder.path}
+                    save={(name, path) =>
+                      source.saveNamed({ name, path, was: folder.name })
+                    }
+                    onSaved={() => {
+                      setEditing(null);
+                      load();
+                      onReloadStatus();
+                    }}
+                    onCancel={() => setEditing(null)}
+                  />
+                ) : (
+                  <NamedRow
+                    key={folder.name}
+                    folder={folder}
+                    onEdit={() =>
+                      setEditing({ kind: "named", was: folder.name })
+                    }
+                    onRemove={() => void act(source.removeNamed(folder.name))}
+                  />
+                ),
+              )}
+              {editing?.kind === "named" && editing.was === null ? (
                 <FolderForm
-                  key={folder.name}
                   source={source}
-                  name={folder.name}
-                  path={folder.path}
+                  name=""
+                  path=""
                   save={(name, path) =>
-                    source.saveNamed({ name, path, was: folder.name })
+                    source.saveNamed({ name, path, was: null })
                   }
                   onSaved={() => {
                     setEditing(null);
@@ -900,50 +979,27 @@ export function SyncSections({
                   onCancel={() => setEditing(null)}
                 />
               ) : (
-                <NamedRow
-                  key={folder.name}
-                  folder={folder}
-                  onEdit={() => setEditing({ kind: "named", was: folder.name })}
-                  onRemove={() => void act(source.removeNamed(folder.name))}
-                />
-              ),
-            )}
-            {editing?.kind === "named" && editing.was === null ? (
-              <FolderForm
-                source={source}
-                name=""
-                path=""
-                save={(name, path) =>
-                  source.saveNamed({ name, path, was: null })
-                }
-                onSaved={() => {
-                  setEditing(null);
-                  load();
-                  onReloadStatus();
-                }}
-                onCancel={() => setEditing(null)}
-              />
-            ) : (
-              <li className={styles.line} data-sync-row="add">
-                <div className={styles.lineMain}>
-                  {folders.named.length === 0 ? (
-                    <span className={styles.lineHelp}>
-                      {t("settings-sync.note.named-empty")}
-                    </span>
-                  ) : null}
-                </div>
-                <div className={styles.lineControl}>
-                  <Button
-                    icon={actionIcons.add}
-                    data-sync-add=""
-                    onClick={() => setEditing({ kind: "named", was: null })}
-                  >
-                    {t("settings-sync.button.add")}
-                  </Button>
-                </div>
-              </li>
-            )}
-          </ul>
+                <li className={styles.line} data-sync-row="add">
+                  <div className={styles.lineMain}>
+                    {folders.named.length === 0 ? (
+                      <span className={styles.lineHelp}>
+                        {t("settings-sync.note.named-empty")}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className={styles.lineControl}>
+                    <Button
+                      icon={actionIcons.add}
+                      data-sync-add=""
+                      onClick={() => setEditing({ kind: "named", was: null })}
+                    >
+                      {t("settings-sync.button.add")}
+                    </Button>
+                  </div>
+                </li>
+              )}
+            </ul>
+          </details>
           {failed ? (
             <p className={styles.rejected} role="alert">
               {t("settings.error.value-not-saved")}

@@ -64,6 +64,21 @@ function readValues(
 }
 
 /**
+ * 이 컴퓨터의 browser vault(값 포함)를 읽는다. 값을 못 읽으면(secret store가 unavailable) 오류를 돌려
+ * 빈 값으로 덮어쓰지 않게 한다.
+ */
+export function exportLocalVault(deps: {
+  vault: BrowserVault;
+  secrets: Pick<Secrets, "get">;
+}): Result<ReturnType<typeof stateOf>> {
+  const read = deps.vault.read();
+  if (!read.ok) return read;
+  const values = readValues(deps.secrets, read.value);
+  if (!values.ok) return values;
+  return ok(stateOf(read.value, values.value));
+}
+
+/**
  * `browser_vault/exchange`. 부른 쪽이 지금 명단의 컴퓨터(기기 자격, kind computer)일 때만 vault와 값을 낸다. 요청한 쪽(`by`)이 있는
  * call과 폰은 기기 입구(core/remote/call.ts)가 먼저 막는다. 이 컴퓨터의 사람 token, agent, CLI는 기기가 아니라 막힌다.
  */

@@ -338,6 +338,10 @@ const COLOR_LABEL: Record<CharacterAvatar["color"], MessageKey> = {
 
 interface AvatarFieldProps {
   readonly value: AgentAvatar;
+  /** 미리보기에서 대신 보일 모습(예: Coding Preset의 기본 vendor 아이콘). */
+  readonly preview?: AvatarLook;
+  /** 처음 열 때 character 표를 펼쳐 둘지(기본 true, compact 시트는 false). */
+  readonly defaultExpanded?: boolean;
   /** 올린 이미지 파일 이름을 화면이 읽을 수 있는 주소로 푼다. */
   readonly imageSrc: (image: string) => string;
   /** 새 agent는 저장하기 전에는 이미지를 올릴 수 없다. */
@@ -348,19 +352,22 @@ interface AvatarFieldProps {
 
 export function AvatarField({
   value,
+  preview,
+  defaultExpanded = true,
   imageSrc,
   canUpload,
   onChange,
   onUpload,
 }: AvatarFieldProps) {
-  const [grid, setGrid] = useState(true);
+  const [grid, setGrid] = useState(defaultExpanded);
   const file = useRef<HTMLInputElement>(null);
   const character =
     value.kind === "character" ? value : DEFAULT_AGENT_CHARACTER;
   const shown: AvatarLook =
-    value.kind === "character"
+    preview ??
+    (value.kind === "character"
       ? value
-      : { kind: "image", src: imageSrc(value.image) };
+      : { kind: "image", src: imageSrc(value.image) });
   return (
     <fieldset className={styles.group} data-field="avatar">
       <legend className={styles.legend}>

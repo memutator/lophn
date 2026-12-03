@@ -24,6 +24,7 @@ import { DeleteAgentDialog } from "./delete-agent-dialog.tsx";
 import { AgentEditor } from "./editor/agent-editor.tsx";
 import type { Ready } from "./editor/editor-model.ts";
 import type { AgentListRow, AgentsSource } from "./source.ts";
+import type { McpRow, McpSecret } from "./views.ts";
 import {
   AgentsTabs,
   agentOfPlace,
@@ -97,6 +98,7 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
   const models = useAgentModels(source);
   const skillCatalog = useSkillCatalog();
   const [failed, setFailed] = useState(false);
+  const [signingInMcp, setSigningInMcp] = useState<readonly string[]>([]);
   const [deleting, setDeleting] = useState<{
     row: AgentListRow;
     hash: string;
@@ -206,8 +208,8 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
           },
     );
   };
-  // from이 있으면 그 agent를 본뜬 새 agent(복제)다. 만들기 전까지는 저장된 것이 없다.
-  const newAgent = (from?: string) => {
+  // from이 있으면 그 agent를 본뜬 새 agent(복제)다. preset이 참이면 Coding Preset 시트로 바로 연다.
+  const newAgent = (from?: string, preset?: boolean) => {
     const news = latest.current.places.flatMap((one) =>
       one.kind === "new" ? [one.n] : [],
     );
@@ -216,6 +218,7 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
         kind: "new",
         n: Math.max(0, ...news) + 1,
         ...(from === undefined ? {} : { from }),
+        ...(preset ? { preset: true } : {}),
       }),
     );
   };
@@ -260,6 +263,9 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
           workspace={own?.workspace?.id ?? workspace}
           workspaceName={own?.workspaceName ?? props.workspaceName}
           agent={agent}
+          initialKind={
+            place.kind === "new" && place.preset ? "coding" : "lophn"
+          }
           copyOf={from ?? null}
           takenHandles={rows.map((row) => row.handle)}
           restore={restore}
@@ -336,6 +342,7 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
           }
           onOpenAgent={openAgent}
           onNewAgent={() => newAgent()}
+          onNewCodingPreset={() => newAgent(undefined, true)}
           onDuplicateAgent={(assignment) => newAgent(assignment)}
           onDeleteAgent={askDelete}
           instructions={{
@@ -369,7 +376,38 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
           onToggleMcp={(name, on) =>
             change(() => source.setMcp(workspace, name, on))
           }
-          onAddServer={props.onAddExtension}
+          onAddWorkspaceServer={(server) =>
+            change(() => source.addWorkspaceMcp(workspace, server))
+          }
+          onSetWorkspaceMcpTrust={(name, trust) =>
+            change(() => source.setWorkspaceMcpTrust(workspace, name, trust))
+          }
+          signingInMcp={signingInMcp}
+          onSignInMcp={(row: McpRow) => {
+            if (row.login === undefined || signingInMcp.includes(row.name)) {
+              return;
+            }
+            setSigningInMcp((was) => [...was, row.name]);
+            void source.signInMcp(row.name, row.login).then((result) => {
+              setSigningInMcp((was) => was.filter((one) => one !== row.name));
+              if (!result.ok) setFailed(true);
+              reload();
+            });
+          }}
+          onCancelMcpSignIn={(row: McpRow) => {
+            void source
+              .cancelMcpSignIn(row.name, {
+                workspace: row.login?.workspace ?? null,
+                agent: row.login?.agent ?? null,
+              })
+              .then(() => {
+                setSigningInMcp((was) => was.filter((one) => one !== row.name));
+                reload();
+              });
+          }}
+          onSetMcpSecret={(row: McpRow, secret: McpSecret) => {
+            void source.enterMcpSecret(secret.name, row.name);
+          }}
         />
       </>
     );

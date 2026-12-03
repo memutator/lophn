@@ -31,7 +31,7 @@ function splitScopes(value: string): string[] {
 }
 
 interface ServerFormProps {
-  /** credential 이름 `mcp.<scope>.<server>`의 scope. 전역은 `global`, agent 정의 층은 그 agent의 id다. */
+  /** credential 이름 `mcp.<scope>.<server>`의 scope. 전역은 `global`, workspace 층은 그 workspace, agent 정의 층은 그 agent의 id다. */
   readonly scope: string;
   /** 이미 있는 이름. 같은 이름은 받지 않는다. */
   readonly taken: readonly string[];
@@ -41,6 +41,9 @@ interface ServerFormProps {
   readonly scrollIntoView?: boolean;
   /** OAuth 로그인 방식을 고르게 한다. agent 정의 층 server도 core가 정의 파일에서 찾아 로그인한다. */
   readonly oauth?: boolean;
+  /** form 머리 글과 이름 도움말(기본은 agent 전용). */
+  readonly title?: string;
+  readonly nameHelp?: string;
 }
 
 function serverOf(
@@ -113,6 +116,8 @@ export function ServerForm({
   onCancel,
   scrollIntoView = false,
   oauth = false,
+  title,
+  nameHelp,
 }: ServerFormProps) {
   const [name, setName] = useState("");
   const [transport, setTransport] = useState<Transport>("stdio");
@@ -176,11 +181,11 @@ export function ServerForm({
   return (
     <div ref={root} className={styles.serverForm} data-server-form="">
       <h3 className={styles.serverFormTitle}>
-        {t("agents.heading.server-form")}
+        {title ?? t("agents.heading.server-form")}
       </h3>
       <Field
         label={t("settings.label.server-name")}
-        help={t("agents.notice.server-name-help")}
+        help={nameHelp ?? t("agents.notice.server-name-help")}
         error={
           dup || (tried && nameError !== undefined) ? nameError : undefined
         }

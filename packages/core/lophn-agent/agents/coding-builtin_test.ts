@@ -158,3 +158,22 @@ test("every favorite coding agent is listed, and a pinned harness model shows on
     },
   );
 });
+
+test("detected coding harnesses are listed without requiring favorites", async () => {
+  await inRoot({}, (deps) => {
+    const withDetected: AgentDeps = {
+      ...deps,
+      lookups: () => ({
+        ...lookups,
+        detectedHarnesses: () => ["claude", "antigravity"],
+      }),
+    };
+    const directory = createAgentDirectory((sql) =>
+      openAgentContext(withDetected, sql),
+    )({} as never);
+    assert.deepEqual(
+      directory.agents().map((agent) => agent.handle),
+      ["lophn", "claude", "antigravity"],
+    );
+  });
+});

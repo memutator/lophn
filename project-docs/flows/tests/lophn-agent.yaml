@@ -48,6 +48,10 @@ files:
     covers: [agent-definition-data-steps:migrated, agent-definition-data-steps:untouched]
     note: "옛 skip: true -> permission_mode: full, skip: false -> 삭제로 옮기고 이미 옮긴 file은 건드리지 않는 멱등 data step"
 
+  - path: packages/core/lophn-agent/agents/harness-choices-step_test.ts
+    covers: [agent-definition-data-steps:migrated, agent-definition-data-steps:untouched]
+    note: "옛 harness_choices를 독립 Coding Preset 파일(<handle>-<key>)로 분리하고 default_harness_choice를 원본으로 승격하며 멱등하게 동작하는 data step"
+
   - path: packages/core/lophn-agent/extensions/mcp-auth-control_test.ts
     covers: [mcp-auth-begin:ok, mcp-auth-finish:completed, mcp-auth-state:none, mcp-auth-state:signed-in, secret-attach:sent, secret-attach:forbidden]
     note: "MCP 로그인이 발급자 metadata 끝점과 client secret으로 token을 받고, agent 층 token은 agent id 이름에 보관해 그 서버에만 붙는다"

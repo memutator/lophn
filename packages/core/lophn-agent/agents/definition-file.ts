@@ -188,11 +188,16 @@ function checkDefinition(
     }
   }
 
-  // harness_config는 harness runtime의 칸이고 lophn의 model은 lophn·custom runtime의 칸이다. 서로의 runtime에서는 뜻이 없어 거절한다.
+  // harness_config·harness_account는 harness runtime의 칸이고 lophn의 model은 lophn·custom runtime의 칸이다. 서로의 runtime에서는 뜻이 없어 거절한다.
   if (isHarnessRuntime(fields.runtime as AgentRuntime | undefined)) {
     if (fields.model !== undefined) addIssue(issues, "model", "not_allowed");
-  } else if (fields.harness_config !== undefined) {
-    addIssue(issues, "harness_config", "not_allowed");
+  } else {
+    if (fields.harness_config !== undefined) {
+      addIssue(issues, "harness_config", "not_allowed");
+    }
+    if (fields.harness_account !== undefined) {
+      addIssue(issues, "harness_account", "not_allowed");
+    }
   }
 
   for (const key of ["harness_choices", "default_harness_choice"]) {
@@ -306,6 +311,9 @@ function orderedFrontmatter(value: Plain): Plain {
     value.harness_config as Plain | undefined,
   );
   if (harness !== undefined) out.harness_config = harness;
+  if (value.harness_account !== undefined) {
+    out.harness_account = value.harness_account;
+  }
   if (value.harness_choices !== undefined) {
     const choices = Object.entries(
       value.harness_choices as Record<string, Plain>,

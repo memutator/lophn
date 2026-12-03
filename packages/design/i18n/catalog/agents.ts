@@ -651,4 +651,40 @@ export const agents = {
   "settings.title.rename-credential": "Rename account or key",
   "settings.title.connect-provider": "Connect {name}",
   "settings.title.custom-provider": "Custom provider",
+  "agents.label.kind": "Kind",
+  "agents.label.kind-lophn": "Lophn agent",
+  "agents.label.kind-coding-preset": "Coding preset",
+  "agents.heading.new-coding-preset": "New coding preset",
+  "agents.button.new-coding-preset": "New preset",
+  "agents.button.create-coding-preset": "Create preset",
+  "agents.button.delete-coding-preset": "Delete preset",
+  "agents.heading.identity": "Identity",
+  "agents.heading.skills-and-mcp": "Skills and MCP",
+  "agents.heading.access": "Access",
+  "agents.heading.advanced": "Advanced",
+  "agents.label.isolated-context":
+    "Isolated context (app helper mode \u2014 omit workspace instructions & memory, pick explicit tools/skills)",
+  "agents.heading.allowed-skills":
+    "Allowed skills (only checked skills are loaded)",
+  "agents.label.cli-harness": "CLI harness",
+  "agents.heading.model-and-effort": "Model and effort",
+  "agents.label.default-account": "Default account",
+  "agents.label.account-follow-active": "Follow active account",
+  "agents.label.account-follow-active-named":
+    "Follow active account \u2014 {account}",
+  "agents.notice.default-account-help":
+    "Account used when launching new sessions with this preset. Leave on active account to follow your current selection.",
+  "agents.label.when-to-use": "When to use",
+  "agents.notice.when-to-use-help":
+    "One-line note about when people or other agents should delegate to this preset.",
+  "agents.notice.coding-preset-external":
+    "Instructions, skills, and permissions come from your project's AGENTS.md / CLAUDE.md and the CLI's own settings.",
+  "agents.notice.coding-agents-detected":
+    "Installed coding CLIs and custom presets. lophn can hand work to them, and they run with your project's instructions and the CLI's own settings.",
+  "agents.heading.server-form-workspace": "Add a server for this workspace",
+  "agents.notice.workspace-server-name-help":
+    "Letters, numbers, dashes and underscores. Shared by every agent in this workspace.",
+  "agents.label.menu-new-conversation": "New conversation",
+  "agents.label.menu-manage-agents": "Manage agents",
+  "agents.label.glance-account": "Account: {account}",
 } as const;

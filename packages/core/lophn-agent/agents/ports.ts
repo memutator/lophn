@@ -58,6 +58,8 @@ export type AgentLookups = {
   modelDefault(): ModelChoice | null;
   // workspace(null은 Home)의 model 층. 값이 없으면 null.
   workspaceModel(workspace: Workspace | null): ModelChoice | null;
+  // 이 기계에서 감지된 coding harness id 목록. 주어지면 즐겨찾기 별표를 누르지 않아도 내장 coding agent 목록에 선다.
+  detectedHarnesses?(): readonly string[];
 };
 
 // project·앱 표를 가진 module이 내놓는 읽기다. 조립(core/main)이 그 module의 함수로 만들어 꽂는다.

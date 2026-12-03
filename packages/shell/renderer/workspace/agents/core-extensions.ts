@@ -5,6 +5,7 @@ import {
   type McpAuthStateName,
   type McpOwnerWorkspace,
   type McpServer,
+  type McpTrust,
   workspaceExtensionSettingsChange,
 } from "../../../../protocol/lophn-agent/mcp-settings.ts";
 import type { ModelChoice } from "../../../../protocol/lophn-agent/models.ts";
@@ -271,6 +272,91 @@ export async function readDeployed(
 ): Promise<ReadResult<SkillDeployment[]>> {
   const own = await readWorkspaceSettings(link, workspace);
   return own.ok ? { ok: true, value: [...own.value.deployed] } : own;
+}
+
+/** workspace 층에 MCP server를 더하고, 저장 전 목록을 함께 돌려준다. */
+export async function addWorkspaceMcpServer(
+  link: Link,
+  workspace: string,
+  server: McpServer,
+): Promise<ReadResult<{ readonly before: readonly McpServer[] }>> {
+  const current = await readWorkspaceSettings(link, workspace);
+  if (!current.ok) return current;
+  const changed = await link.command(workspaceExtensionSettingsChange, {
+    input: {
+      workspace,
+      mcp_servers: [...current.value.servers, server],
+      skills_off: current.value.skillsOff,
+      mcp_off: current.value.mcpOff,
+      deployed_skills: current.value.deployed,
+    },
+    compare: { hash: current.value.hash },
+  });
+  return changed.ok
+    ? { ok: true, value: { before: current.value.servers } }
+    : { ok: false, message: changed.code };
+}
+
+/** workspace 층 MCP server의 신뢰 수준을 바꾼다. */
+export async function setWorkspaceMcpServerTrust(
+  link: Link,
+  workspace: string,
+  name: string,
+  trust: McpTrust,
+): Promise<ReadResult<null>> {
+  return changeWorkspaceSettings(link, workspace, (current) => ({
+    ...current,
+    servers: current.servers.map((server) =>
+      server.name === name ? { ...server, trust } : server,
+    ),
+  }));
+}
+
+/** overview가 workspace 확장 설정을 한 번만 읽어 MCP 목록과 배포 skill을 함께 구한다. */
+export async function readWorkspaceExtensionBundle(
+  link: Link,
+  workspace: string,
+): Promise<
+  ReadResult<{
+    readonly servers: readonly McpRow[];
+    readonly deployed: readonly SkillDeployment[];
+  }>
+> {
+  const [global, own] = await Promise.all([
+    readGlobalServers(link),
+    readWorkspaceSettings(link, workspace),
+  ]);
+  if (!global.ok) return global;
+  if (!own.ok) return own;
+  const overridden = new Set(own.value.servers.map((one) => one.name));
+  const owner: McpOwnerWorkspace = workspaceOf(workspace) ?? { kind: "home" };
+  const servers = await rowsWithLogins(
+    link,
+    [
+      ...global.value
+        .filter((server) => !overridden.has(server.name))
+        .map((server) => ({
+          server,
+          layer: "global" as const,
+          workspace: null,
+          agent: null,
+        })),
+      ...own.value.servers.map((server) => ({
+        server,
+        layer: "workspace" as const,
+        workspace: owner,
+        agent: null,
+      })),
+    ],
+    (entry) =>
+      entry.server.enabled &&
+      (entry.layer !== "global" ||
+        !own.value.mcpOff.includes(entry.server.name)),
+  );
+  return {
+    ok: true,
+    value: { servers, deployed: [...own.value.deployed] },
+  };
 }
 
 /** 이 자리에서 보이는 MCP server: 전역과 workspace(Home, project, 앱) 층. 전역 server를 workspace에서 끈 것은 꺼진 것으로 보인다. */

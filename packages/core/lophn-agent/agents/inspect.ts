@@ -160,14 +160,20 @@ export function avatarOf(loaded: Loaded) {
   return loaded.definition?.avatar ?? AGENT_DEFAULT_AVATAR;
 }
 
-// 내장 coding agent는 그 harness가 coding agent 즐겨찾기에 있을 때만 목록에 선다. 끈 뒤에도 id로 읽는 길(`loadAgent`)은
-// 그대로다: 열린 session, harness host, GUI 탭의 팀원 session이 계속 돈다.
-function shownCodingIds(root: string): AgentId[] {
-  const settings = createFileSettingsReader(root);
+// 내장 coding agent는 그 harness가 감지됐거나 즐겨찾기에 있거나, 사용자가 설정 파일(`coding_<harness>.md`)을 두었을 때 목록에 선다.
+// 끈 뒤에도 id로 읽는 길(`loadAgent`)은 그대로다: 열린 session, harness host, GUI 탭의 팀원 session이 계속 돈다.
+function shownCodingIds(context: AgentContext): AgentId[] {
+  const settings = createFileSettingsReader(context.store.root);
   const favorites = settings.get(codingAgentsSetting)?.favorites ?? [];
-  return CODING_BUILTINS.filter((builtin) =>
-    favorites.includes(builtin.harness),
-  ).map((builtin) => builtin.id);
+  const detected = context.lookups.detectedHarnesses?.() ?? [];
+  const shown = new Set<string>([...favorites, ...detected]);
+  return CODING_BUILTINS.filter((builtin) => {
+    if (shown.has(builtin.harness)) return true;
+    const customized = context.store.read(
+      agentSlotOf(context.store.root, builtin.id),
+    );
+    return customized.ok && customized.value !== null;
+  }).map((builtin) => builtin.id);
 }
 
 // workspace마다의 lophn이 앞이고(Home, project, 앱 순) 그 뒤는 내장 coding agent, `agents/`의 사람이 만든 agent id 순서다.
@@ -177,7 +183,7 @@ export function listAgents(context: AgentContext): Result<Loaded[]> {
   const ids = [
     lophnIdOf(null),
     ...context.lookups.workspaces().map(lophnIdOf),
-    ...shownCodingIds(context.store.root),
+    ...shownCodingIds(context),
   ];
   for (const id of ids) {
     const lophn = loadAgent(context, id);

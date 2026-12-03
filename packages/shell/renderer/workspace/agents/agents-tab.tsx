@@ -7,7 +7,12 @@ import { t } from "@lophn/i18n";
 import { Card } from "@lophn/ui/layout";
 import { Menu, MenuIcon, type MenuItem } from "@lophn/ui/overlay";
 import { Button, IconButton } from "@lophn/ui/primitives";
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
+import { isHarnessRuntime } from "../../../../protocol/lophn-agent/agent-values.ts";
+import type {
+  McpServer,
+  McpTrust,
+} from "../../../../protocol/lophn-agent/mcp-settings.ts";
 import type { ModelChoice } from "../../../../protocol/lophn-agent/models.ts";
 import type { SkillDeployment } from "../../../../protocol/lophn-agent/skill-settings.ts";
 import {
@@ -30,9 +35,10 @@ import {
 } from "./editor/instructions-editor.tsx";
 import { ModelField, type ModelFieldSource } from "./editor/model-field.tsx";
 import { McpList, SkillList } from "./editor/parts.tsx";
+import { ServerForm } from "./editor/server-form.tsx";
 import { MemoryEntries, type MemoryPort } from "./memory-entries.tsx";
 import type { AgentListRow, AgentsOverview, ModelsView } from "./source.ts";
-import type { ImageSrc } from "./views.ts";
+import type { ImageSrc, McpRow, McpSecret } from "./views.ts";
 
 interface AgentsTabProps {
   /** 이 탭의 workspace 열쇠: "home", project id, 앱 id. */
@@ -48,6 +54,8 @@ interface AgentsTabProps {
   readonly onOpenAgent: (assignment: string) => void;
   /** [New agent]. */
   readonly onNewAgent: () => void;
+  /** [New preset]. Coding Preset 5칸 시트로 바로 연다. */
+  readonly onNewCodingPreset: () => void;
   /** 카드 menu의 [Duplicate]. 그 agent를 본뜬 새 agent를 같은 탭에서 연다. */
   readonly onDuplicateAgent: (assignment: string) => void;
   readonly onDeleteAgent: (row: AgentListRow) => void;
@@ -62,7 +70,13 @@ interface AgentsTabProps {
   /** 이 workspace에 배포한 skill을 새 목록으로 바꾼다. */
   readonly onDeployedChange: (next: readonly SkillDeployment[]) => void;
   readonly onToggleMcp: (name: string, on: boolean) => void;
-  readonly onAddServer: () => void;
+  /** 이 workspace 층에 MCP server를 그 자리에서 더한다. */
+  readonly onAddWorkspaceServer: (server: McpServer) => void;
+  readonly onSetWorkspaceMcpTrust?: (name: string, trust: McpTrust) => void;
+  readonly onSignInMcp?: (row: McpRow) => void;
+  readonly onCancelMcpSignIn?: (row: McpRow) => void;
+  readonly signingInMcp?: readonly string[];
+  readonly onSetMcpSecret?: (row: McpRow, secret: McpSecret) => void;
 }
 
 /** 미리보기로 보이는 지침 줄 수. */
@@ -233,15 +247,13 @@ function instructionsNote(kind: string, editable: boolean): string {
 
 export function AgentsTab(props: AgentsTabProps): ReactElement {
   const { overview } = props;
+  const [addingServer, setAddingServer] = useState(false);
   const kind = kindOfWorkspace(props.workspace);
   const inherited = overview.workspaceModel.inherited;
-  // 내장 coding agent는 lophn의 agent가 아니라 사람이 쓰는 제품이라 따로 묶는다.
-  const lophnAgents = overview.agents.filter(
-    (row) => !isCodingBuiltin(row.assignment),
-  );
-  const codingAgents = overview.agents.filter((row) =>
-    isCodingBuiltin(row.assignment),
-  );
+  const isCodingRow = (row: AgentListRow) =>
+    isCodingBuiltin(row.assignment) || isHarnessRuntime(row.runtime);
+  const lophnAgents = overview.agents.filter((row) => !isCodingRow(row));
+  const codingAgents = overview.agents.filter(isCodingRow);
   const card = (row: AgentListRow) => (
     <AgentCardView
       key={row.assignment}
@@ -281,15 +293,26 @@ export function AgentsTab(props: AgentsTabProps): ReactElement {
         <ul className={styles.cards}>{lophnAgents.map(card)}</ul>
       </Section>
 
-      {codingAgents.length === 0 ? null : (
-        <Section
-          name="coding-agents"
-          heading={t("agents.heading.coding-agents")}
-        >
-          <p className={styles.note}>{t("agents.notice.coding-agents")}</p>
+      <Section
+        name="coding-agents"
+        heading={t("agents.heading.coding-agents")}
+        action={
+          <Button
+            size="sm"
+            icon={actionIcons.add}
+            onClick={props.onNewCodingPreset}
+          >
+            {t("agents.button.new-coding-preset")}
+          </Button>
+        }
+      >
+        <p className={styles.note}>
+          {t("agents.notice.coding-agents-detected")}
+        </p>
+        {codingAgents.length === 0 ? null : (
           <ul className={styles.cards}>{codingAgents.map(card)}</ul>
-        </Section>
-      )}
+        )}
+      </Section>
 
       <ContactsPanel workspace={props.workspace} />
 
@@ -419,18 +442,53 @@ export function AgentsTab(props: AgentsTabProps): ReactElement {
         name="mcp"
         heading={t("project-workspace.heading.mcp-servers")}
         action={
-          <Button size="sm" icon={actionIcons.add} onClick={props.onAddServer}>
-            {t("project-workspace.button.add-server")}
-          </Button>
+          addingServer ? undefined : (
+            <Button
+              size="sm"
+              icon={actionIcons.add}
+              onClick={() => setAddingServer(true)}
+            >
+              {t("project-workspace.button.add-server")}
+            </Button>
+          )
         }
       >
-        {overview.mcpServers.length === 0 ? (
+        {overview.mcpServers.length === 0 && !addingServer ? (
           <p className={styles.note}>
             {t("project-workspace.empty.no-mcp-servers")}
           </p>
-        ) : (
-          <McpList items={overview.mcpServers} onToggle={props.onToggleMcp} />
+        ) : overview.mcpServers.length === 0 ? null : (
+          <McpList
+            items={overview.mcpServers}
+            onToggle={props.onToggleMcp}
+            onSignIn={props.onSignInMcp}
+            onCancelSignIn={props.onCancelMcpSignIn}
+            signingIn={props.signingInMcp}
+            onSetSecret={props.onSetMcpSecret}
+            canSetTrust={(row) => row.layer === "workspace"}
+            onSetTrust={
+              props.onSetWorkspaceMcpTrust === undefined
+                ? undefined
+                : (row, trust) =>
+                    props.onSetWorkspaceMcpTrust?.(row.name, trust)
+            }
+          />
         )}
+        {addingServer ? (
+          <ServerForm
+            scope={props.workspace}
+            oauth
+            scrollIntoView
+            title={t("agents.heading.server-form-workspace")}
+            nameHelp={t("agents.notice.workspace-server-name-help")}
+            taken={overview.mcpServers.map((row) => row.name)}
+            onCancel={() => setAddingServer(false)}
+            onAdd={(server) => {
+              props.onAddWorkspaceServer(server);
+              setAddingServer(false);
+            }}
+          />
+        ) : null}
       </Section>
 
       <p className={`${styles.note} ${styles.stored}`} data-stored-note="">

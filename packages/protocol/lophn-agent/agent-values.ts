@@ -234,6 +234,15 @@ const toolPicksSchema = z.array(nonblankSchema).refine(unique, {
 // 사람만 쓰는 칸이다. protocol/shell을 import하지 못해 id 꼴만 쓴다.
 const browserProfileSchema = idSchema("bpf");
 
+// Coding Preset이 기본으로 고정할 harness 계정(`default` 또는 계정 id·이름·이메일). 없으면 그 harness의 active 계정을 따른다.
+const harnessAccountRefSchema = nonblankSchema.refine(
+  (value) => value === value.trim() && value.length <= 200,
+  {
+    message:
+      "expected account reference up to 200 characters without surrounding whitespace",
+  },
+);
+
 // 정의 칸. 모든 agent가 같은 칸을 갖는다. lophn의 name·avatar·`runtime: custom` 잠금, `tools`·`skills`와 runtime의 짝, 사람만 쓰는 칸(`mcp_servers`, `browser_profile`, `permission_mode`)과 deploy 명령만 쓰는 칸(`deployed_skills`)의
 // 거절은 저장하는 쪽(core)이 본다.
 const frontmatterFields = {
@@ -248,6 +257,7 @@ const frontmatterFields = {
   modality: modalityFieldSchema.optional(),
   model: modelChoiceSchema.optional(),
   harness_config: harnessConfigSchema.optional(),
+  harness_account: harnessAccountRefSchema.optional(),
   harness_choices: harnessChoicesSchema.optional(),
   default_harness_choice: harnessChoiceKeySchema
     .refine((key) => key !== DEFAULT_HARNESS_CHOICE)
@@ -272,6 +282,7 @@ const frontmatterOutputFields = {
   modality: modalityFieldSchema.optional(),
   model: modelChoiceOutputSchema.optional(),
   harness_config: harnessConfigSchema.optional(),
+  harness_account: harnessAccountRefSchema.optional(),
   harness_choices: harnessChoicesSchema.optional(),
   default_harness_choice: harnessChoiceKeySchema
     .refine((key) => key !== DEFAULT_HARNESS_CHOICE)

@@ -6,7 +6,11 @@ import type { HarnessCatalogView } from "../../../../protocol/acp/harness-catalo
 import type { GuiHarness } from "../../../../protocol/coding-agent/gui-harness.ts";
 import type { AgentDefinitionIssue } from "../../../../protocol/lophn-agent/agent-definitions.ts";
 import { isHarnessRuntime } from "../../../../protocol/lophn-agent/agent-values.ts";
-import type { McpOwnerWorkspace } from "../../../../protocol/lophn-agent/mcp-settings.ts";
+import type {
+  McpOwnerWorkspace,
+  McpServer,
+  McpTrust,
+} from "../../../../protocol/lophn-agent/mcp-settings.ts";
 import {
   type CatalogEntry,
   effortAxisOf,
@@ -112,6 +116,13 @@ type FakeCall =
   | { method: "setWorkspaceModel"; choice: ModelChoice | null }
   | { method: "setSkill"; name: string; on: boolean }
   | { method: "setMcp"; name: string; on: boolean }
+  | { method: "addWorkspaceMcp"; workspace: string; server: McpServer }
+  | {
+      method: "setWorkspaceMcpTrust";
+      workspace: string;
+      name: string;
+      trust: McpTrust;
+    }
   | {
       method: "setDeployed";
       workspace: string;
@@ -342,6 +353,7 @@ export function createFakeAgentsSource(
     model: ModelChoice | null;
     skillOff: Set<string>;
     mcpOff: Set<string>;
+    addedMcp: McpServer[];
     deployed: SkillDeployment[];
   }
   const layers = new Map<string, Layer>();
@@ -372,6 +384,7 @@ export function createFakeAgentsSource(
         rows.skills.filter((row) => !row.on).map((row) => row.name),
       ),
       mcpOff: new Set(rows.mcp.filter((row) => !row.on).map((row) => row.name)),
+      addedMcp: [],
       deployed:
         kind === "project"
           ? [
@@ -501,13 +514,29 @@ export function createFakeAgentsSource(
   };
   const mcpFor = (workspace: string | null): McpRow[] => {
     if (workspace === null) return [...GLOBAL_MCP];
-    const off = layerOf(workspace).mcpOff;
+    const layer = layerOf(workspace);
+    const off = layer.mcpOff;
     const own = { home: HOME_MCP, project: PROJECT_MCP, app: APP_MCP }[
       kindOfWorkspace(workspace)
     ];
+    const extra: McpRow[] = layer.addedMcp.map((server) => ({
+      name: server.name,
+      detail:
+        server.transport === "stdio"
+          ? server.stdio.executable
+          : server.http.url,
+      layer: "workspace",
+      on: server.enabled && !off.has(server.name),
+      trust: server.trust ?? "untrusted",
+      status:
+        server.transport === "http" && server.http.auth.kind === "oauth2"
+          ? "needs-sign-in"
+          : "connected",
+    }));
     return [
       ...GLOBAL_MCP,
       ...own.map((row) => ({ ...row, on: !off.has(row.name) })),
+      ...extra,
     ];
   };
 
@@ -679,6 +708,9 @@ export function createFakeAgentsSource(
       workspace: scopeOf(key, item),
       name: item.name,
       avatar: avatarOf(key, item),
+      ...(definition.runtime === undefined
+        ? {}
+        : { runtime: definition.runtime }),
       ...(definition.description === undefined
         ? {}
         : { description: definition.description }),
@@ -703,6 +735,9 @@ export function createFakeAgentsSource(
         ...(definition.harness_config === undefined
           ? {}
           : { harnessConfig: definition.harness_config }),
+        ...(definition.harness_account === undefined
+          ? {}
+          : { harnessAccount: definition.harness_account }),
         instructions: definition.body.trim() !== "",
         apps: definition.deployed_skills?.length ?? 0,
         tools: definition.tools ?? [],
@@ -1111,6 +1146,28 @@ export function createFakeAgentsSource(
       if (failed !== null) return Promise.resolve(failed);
       if (on) layerOf(workspace).mcpOff.delete(name);
       else layerOf(workspace).mcpOff.add(name);
+      notify();
+      return Promise.resolve(ok(null));
+    },
+
+    addWorkspaceMcp(workspace, server) {
+      calls.push({ method: "addWorkspaceMcp", workspace, server });
+      const failed = takeChangeFailure();
+      if (failed !== null) return Promise.resolve(failed);
+      layerOf(workspace).addedMcp.push(server);
+      notify();
+      return Promise.resolve(ok(null));
+    },
+
+    setWorkspaceMcpTrust(workspace, name, trust) {
+      calls.push({ method: "setWorkspaceMcpTrust", workspace, name, trust });
+      const failed = takeChangeFailure();
+      if (failed !== null) return Promise.resolve(failed);
+      const layer = layerOf(workspace);
+      layer.addedMcp = layer.addedMcp.map((server) =>
+        server.name === name ? { ...server, trust } : server,
+      );
+      notify();
       return Promise.resolve(ok(null));
     },
 

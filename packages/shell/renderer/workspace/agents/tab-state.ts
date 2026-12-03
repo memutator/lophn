@@ -8,7 +8,12 @@ import type { Ready } from "./editor/editor-model.ts";
 export type Place =
   | { readonly kind: "list" }
   | { readonly kind: "agent"; readonly agent: string }
-  | { readonly kind: "new"; readonly n: number; readonly from?: string };
+  | {
+      readonly kind: "new";
+      readonly n: number;
+      readonly from?: string;
+      readonly preset?: boolean;
+    };
 
 export const LIST: Place = { kind: "list" };
 

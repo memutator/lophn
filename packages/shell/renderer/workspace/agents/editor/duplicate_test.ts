@@ -12,8 +12,8 @@ test("복제 handle은 쓰인 handle과 겹치지 않고 40자를 넘지 않는�
   assert.ok(long.endsWith("-copy"));
 });
 
-// 다른 agent의 secret 이름을 가리키는 server가 생기면 두 agent가 한 credential을 나눠 쓴다.
-test("복제는 이미지 avatar를 빼고 agent 층 server의 secret 이름을 새 id로 바꾼다", () => {
+// 다른 agent의 secret 이름을 가리키는 server가 생기면 두 agent가 한 credential을 나눠 쓴다. 올린 이미지 avatar는 그대로 유지해 저장 때 복사한다.
+test("복제는 올린 이미지 avatar를 보존하고 agent 층 server의 secret 이름을 새 id로 바꾼다", () => {
   const { definition, imageDropped } = copyDefinition(
     {
       id: "agt_old",
@@ -44,14 +44,17 @@ test("복제는 이미지 avatar를 빼고 agent 층 server의 secret 이름을 
     },
     { name: "Notes copy", handle: "notes-copy", id: "agt_new" },
   );
-  assert.equal(imageDropped, true);
-  assert.equal(definition.avatar, undefined);
+  assert.equal(imageDropped, false);
+  assert.deepStrictEqual(definition.avatar, {
+    kind: "image",
+    image: "avatar.png",
+  });
   assert.equal(definition.body, "Read notes.");
   assert.match(JSON.stringify(definition.mcp_servers), /mcp\.agt_new\.docs/);
   assert.doesNotMatch(JSON.stringify(definition.mcp_servers), /agt_old/);
 });
 
-test("복제는 harness runtime의 harness_config를 복사한다", () => {
+test("복제는 harness runtime의 harness_config·harness_account를 복사하고 옛 harness_choices는 걷어 낸다", () => {
   const original = {
     handle: "codex-high",
     name: "Codex High",
@@ -60,7 +63,13 @@ test("복제는 harness runtime의 harness_config를 복사한다", () => {
       model: "gpt-5.3-codex",
       options: { effort: "high" },
     },
-    body: "Review carefully.",
+    harness_account: "hac_01h455vb4pex5v6nkc6gd5fd01",
+    harness_choices: {
+      fast: { harness: "codex", config: { model: "gpt-5.2-codex" } },
+    },
+    default_harness_choice: "fast",
+    open: "tab" as const,
+    body: "",
   };
   const { definition } = copyDefinition(
     {
@@ -76,6 +85,10 @@ test("복제는 harness runtime의 harness_config를 복사한다", () => {
     model: "gpt-5.3-codex",
     options: { effort: "high" },
   });
+  assert.equal(definition.harness_account, "hac_01h455vb4pex5v6nkc6gd5fd01");
+  assert.equal(definition.open, "tab");
+  assert.equal(definition.harness_choices, undefined);
+  assert.equal(definition.default_harness_choice, undefined);
   assert.notEqual(
     definition.harness_config?.options,
     original.harness_config.options,

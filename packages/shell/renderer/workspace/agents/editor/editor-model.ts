@@ -1,5 +1,5 @@
-// editor의 순수 부분: 편집 중인 값(Ready), 칸 이름과 탭의 대응, 저장하지 않은 변경 판정.
-// 탭 컴포넌트들이 같이 쓰는 모양이라 한 곳에 둔다.
+// editor의 순수 부분: 편집 중인 값(Ready), 칸 이름과 오류 분류, 저장하지 않은 변경 판정.
+// Lophn Agent 시트와 Coding Preset 시트 두 종류가 같은 모델 모양을 쓴다.
 import type { AgentDefinitionIssue } from "../../../../../protocol/lophn-agent/agent-definitions.ts";
 import {
   type AgentRuntime,
@@ -11,15 +11,8 @@ import {
 } from "../../../../../protocol/lophn-agent/workspaces.ts";
 import type { AgentDetail, AgentDraft } from "../source.ts";
 
-/**
- * editor의 탭. 첫 탭(overview)은 정의를 네 묶음으로 한 장에 보이고, 나머지 넷이 그 묶음의 칸을 고친다:
- * who(누구), runs(무엇으로 도나), sees(무엇을 보나), works(어떻게 일하나).
- */
-export type EditorTab = "overview" | "who" | "runs" | "sees" | "works";
-
-/** 고치는 탭 넷. overview의 절도 이 순서다. */
-export const GROUPS = ["who", "runs", "sees", "works"] as const;
-export type Group = (typeof GROUPS)[number];
+/** 두 종류의 단일 시트 편집기. */
+export type EditorKind = "lophn" | "coding";
 
 export type FieldName =
   | "avatar"
@@ -28,6 +21,7 @@ export type FieldName =
   | "name"
   | "description"
   | "runtime"
+  | "harness_account"
   | "open"
   | "modality"
   | "tools"
@@ -56,6 +50,7 @@ const FIELD_OF: Readonly<Record<string, FieldName>> = {
   body: "instructions",
   model: "model",
   harness_config: "model",
+  harness_account: "harness_account",
   harness_choices: "runtime",
   default_harness_choice: "runtime",
   open: "open",
@@ -69,37 +64,9 @@ const FIELD_OF: Readonly<Record<string, FieldName>> = {
 };
 
 export const fieldOf = (issue: AgentDefinitionIssue): FieldName | null =>
-  FIELD_OF[issue.field.split(".")[0]] ?? null;
+  FIELD_OF[issue.field.split(".")[0] ?? ""] ?? null;
 
-/** 칸이 어느 탭에 있는가. issue가 숨은 탭에 있으면 그 탭에 표시를 단다. */
-const TAB_OF_FIELD: Readonly<Record<FieldName, Group>> = {
-  avatar: "who",
-  handle: "who",
-  name: "who",
-  description: "who",
-  card: "who",
-  runtime: "runs",
-  model: "runs",
-  open: "runs",
-  modality: "runs",
-  workspace: "sees",
-  browser_profile: "sees",
-  tools: "sees",
-  mcp: "sees",
-  deployed_skills: "sees",
-  extensions: "sees",
-  permission_mode: "sees",
-  instructions: "works",
-  skills: "works",
-  memory: "works",
-};
-
-export const tabOfIssue = (issue: AgentDefinitionIssue): Group => {
-  const field = fieldOf(issue);
-  return field === null ? "who" : TAB_OF_FIELD[field];
-};
-
-/** 어느 칸에도 속하지 않은 항목(frontmatter 등). 어느 탭에서나 보이도록 머리에 둔다. */
+/** 어느 칸에도 속하지 않은 항목(frontmatter 등). 머리 아래에 보인다. */
 export const looseIssues = (issues: readonly AgentDefinitionIssue[]) =>
   issues.filter((issue) => fieldOf(issue) === null);
 
@@ -115,8 +82,12 @@ export interface Ready {
   readonly base: AgentDraft;
   readonly definition: AgentDraft;
   readonly issues: readonly AgentDefinitionIssue[];
-  /** 복제로 연 새 agent면 원래 agent. 올린 이미지는 옮기지 못해 imageDropped가 참이다. */
-  readonly copyOf?: { readonly name: string; readonly imageDropped: boolean };
+  /** 복제로 연 새 agent면 원래 agent 정보. */
+  readonly copyOf?: {
+    readonly from?: string;
+    readonly name: string;
+    readonly imageDropped: boolean;
+  };
 }
 
 // 키 순서와 상관없이 같은 값이면 같은 글이다(칸을 지웠다 다시 넣으면 순서가 바뀐다).
@@ -137,7 +108,7 @@ function canonical(value: unknown): string {
 export const isDirty = (ready: Ready): boolean =>
   canonical(ready.definition) !== canonical(ready.base);
 
-/** 정의와 detail이 가르는 agent의 종류와 runtime. 탭마다 무엇을 보일지 정한다. */
+/** 정의와 detail이 가르는 agent의 종류와 runtime. */
 export interface AgentFacts {
   readonly fresh: boolean;
   readonly lophn: boolean;
@@ -145,7 +116,7 @@ export interface AgentFacts {
   readonly coding: boolean;
   readonly runtime: AgentRuntime;
   readonly custom: boolean;
-  /** harness(third-party CLI)는 자기 model·skill·MCP를 쓴다. */
+  /** harness(third-party CLI) preset은 5칸 전용 시트를 쓴다. */
   readonly harness: boolean;
 }
 
@@ -177,7 +148,7 @@ export function withField(
   return next as unknown as AgentDraft;
 }
 
-/** 탭 컴포넌트가 모두 받는 것. */
+/** 시트 컴포넌트가 공통으로 받는 입력. */
 export interface FormProps {
   readonly detail: AgentDetail;
   readonly definition: AgentDraft;

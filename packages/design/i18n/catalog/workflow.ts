@@ -211,7 +211,7 @@ export const workflow = {
   "workflow.label.task-input": "Given when added",
   "workflow.label.task-next-not-started":
     "Its report named {steps}, which never started.",
-  "workflow.label.task-ordinal-name": "{name} #{count, number}",
+  "workflow.label.task-ordinal-name": "{name} · #{count, number}",
   "workflow.label.task-result": "Result",
   "workflow.label.task-wait-item": "{task} ({state})",
   "workflow.label.task-waiting": "Waiting",
@@ -312,4 +312,38 @@ export const workflow = {
     "Couldn't open a lophn session to edit this workflow. Try again.",
   "workflow.error.remember-modes-failed":
     "Couldn't save workflow permission modes. Try again.",
+  "workflow.button.continue": "Continue",
+  "workflow.button.continue-latest": "Continue with updated code",
+  "workflow.button.save-workflow": "Save to project",
+  "workflow.button.save-workflow-confirm": "Save",
+  "workflow.button.save-workflow-overwrite": "Overwrite",
+  "workflow.heading.inspect-workflow": "Inspect workflow",
+  "workflow.heading.inputs": "Inputs",
+  "workflow.heading.participants": "Participants",
+  "workflow.label.run-options": "Participants & run options",
+  "workflow.label.task-note": "Task / context note",
+  "workflow.label.task-note-optional": "Task / context note (optional)",
+  "workflow.label.task-handled": "Handled",
+  "workflow.label.worktree-new": "worktree: new",
+  "workflow.label.worktree-inherit": "worktree: inherit",
+  "workflow.label.start-at-step": "Start at step",
+  "workflow.label.save-workflow-slug": "Workflow slug",
+  "workflow.label.sub-playbook":
+    "Playbook · {count, plural, =0 {nothing running} other {# running}}",
+  "workflow.placeholder.save-workflow-slug": "my-workflow",
+  "workflow.placeholder.task-note-optional":
+    "Optional context or instructions for this run…",
+  "workflow.note.code-changed": "Workflow code changed since this run started.",
+  "workflow.note.continue-hint":
+    "Continue to resume from where this run paused, or open the session to guide the agent.",
+  "workflow.note.continue-flow-hint":
+    "Continue to replay from saved checkpoints.",
+  "workflow.note.flow-sdk-required":
+    "This workflow targets @lophn/flow {version}, which requires migration before starting.",
+  "workflow.note.save-workflow-done": "Saved to project as {name}.",
+  "workflow.error.save-workflow-failed":
+    "Couldn't save this workflow. Try again.",
+  "workflow.error.save-workflow-conflict":
+    "A workflow named {name} already exists.",
+  "workflow.title.save-workflow-failed": "Couldn't save {workflow}",
 } as const;

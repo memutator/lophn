@@ -27,7 +27,7 @@ import {
 } from "../storage/ledger/mod.ts";
 import { createSql } from "../storage/ledger/sqlite.ts";
 import { createWorkflowReads } from "./reads.ts";
-import { appendLine, insertInstance, updateInstance } from "./store.ts";
+import { appendLine, insertInstance } from "./store.ts";
 import { applyWorkflowSchema } from "./test-ledger.ts";
 
 const PRJ = "prj_01hzzzzzzzzzzzzzzzzzzzzzza" as Id<"prj">;
@@ -37,8 +37,6 @@ const WFI_OTHER = "wfi_01hzzzzzzzzzzzzzzzzzzzzzzb" as Id<"wfi">;
 const SES_MAIN = "ses_01hzzzzzzzzzzzzzzzzzzzzzza" as Id<"ses">;
 const SES_CHILD = "ses_01hzzzzzzzzzzzzzzzzzzzzzzb" as Id<"ses">;
 const SES_OTHER = "ses_01hzzzzzzzzzzzzzzzzzzzzzzc" as Id<"ses">;
-const CAL_REMOTE = "cal_01hzzzzzzzzzzzzzzzzzzzzzza" as Id<"cal">;
-const MCH_REMOTE = "mch_01hzzzzzzzzzzzzzzzzzzzzzza" as Id<"mch">;
 const AT = "2026-11-23T00:00:00.000Z";
 const HASH_ZERO = "0".repeat(64);
 const CTX = { actor: "user:person" } as never;
@@ -377,5 +375,85 @@ test("inputs_json round-trips through ReadWorkflowInstance and ListWorkflowInsta
     assert.equal(byId.get(WFI_OTHER)?.inputs, undefined);
   } finally {
     db.close();
+  }
+});
+
+test("ReadWorkflowInstance reports code_changed when workflow folder diverges from code_snapshot and omits it for one_off", () => {
+  const root = mkdtempSync(join(tmpdir(), "lophn-reads-code-changed-"));
+  const { db, sql } = openDb();
+  try {
+    const wfDir = join(root, "projects", PRJ, "workflows", "nightly");
+    mkdirSync(wfDir, { recursive: true });
+    const yamlContent = "flow_sdk: 1.0.0\n";
+    const initialFlow = 'import { report } from "@lophn/flow";\n';
+    writeFileSync(join(wfDir, "workflow.yaml"), yamlContent, "utf8");
+    writeFileSync(join(wfDir, "flow.ts"), initialFlow, "utf8");
+
+    const sha = (s: string) =>
+      createHash("sha256").update(Buffer.from(s, "utf8")).digest("hex");
+    const manifest = JSON.stringify({
+      version: 1,
+      files: [
+        {
+          path: "flow.ts",
+          blob_id: sha(initialFlow),
+          size_bytes: Buffer.byteLength(initialFlow, "utf8"),
+        },
+        {
+          path: "workflow.yaml",
+          blob_id: sha(yamlContent),
+          size_bytes: Buffer.byteLength(yamlContent, "utf8"),
+        },
+      ],
+    });
+
+    insertInstance(sql, {
+      id: WFI,
+      project: PRJ,
+      workflow: "nightly",
+      input: "run",
+      code_snapshot: manifest,
+      participants: {},
+      steps: [],
+      started_by: { kind: "user" },
+      created_at: AT,
+    });
+    insertInstance(sql, {
+      id: WFI_OTHER,
+      project: PRJ,
+      workflow: "one-off",
+      input: "run once",
+      one_off: true,
+      code_snapshot: manifest,
+      participants: {},
+      steps: [],
+      started_by: { kind: "user" },
+      created_at: AT,
+    });
+
+    const reads = createWorkflowReads({ dataRoot: root });
+    const unchanged = reads.read.handle(snapshotOf(sql), CTX, {
+      instance: WFI,
+    });
+    assert.ok(unchanged.ok);
+    assert.equal(unchanged.value.code_changed, false);
+
+    writeFileSync(
+      join(wfDir, "flow.ts"),
+      `${initialFlow}// updated on disk\n`,
+      "utf8",
+    );
+    const changed = reads.read.handle(snapshotOf(sql), CTX, { instance: WFI });
+    assert.ok(changed.ok);
+    assert.equal(changed.value.code_changed, true);
+
+    const oneOff = reads.read.handle(snapshotOf(sql), CTX, {
+      instance: WFI_OTHER,
+    });
+    assert.ok(oneOff.ok);
+    assert.equal(oneOff.value.code_changed, undefined);
+  } finally {
+    db.close();
+    rmSync(root, { recursive: true, force: true });
   }
 });

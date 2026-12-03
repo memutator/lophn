@@ -4,36 +4,37 @@
 // 흐리게 선다(아직 오지 않은 자리이고 정해진 일이 아니다). 시작 입력과 Activity 같은 세부는 접혀 있다.
 
 import { t } from "@lophn/i18n";
+import { Field, Input } from "@lophn/ui/input";
 import { Tooltip } from "@lophn/ui/overlay";
 import { Button, CopyButton, Icon, IconButton } from "@lophn/ui/primitives";
 import { iconPixels, systemClipboard } from "@lophn/ui/shared";
 import { useEffect, useRef, useState } from "react";
 import { DEFAULT_HARNESS_CHOICE } from "../../../protocol/lophn-agent/agent-values.ts";
+import { workflowNameSchema } from "../../../protocol/workflows/values.ts";
 import { actionIcons, commonIcons, editorIcons } from "../icons/mod.ts";
 import type { SessionDot } from "../parts/agent-session/activity.ts";
 import { RuntimeName } from "../workspace/agents/agent-glance.tsx";
 import { formatHarnessModel } from "../workspace/agents/model-picker-data.ts";
-import type {
-  WorkflowInstanceDetailView,
-  WorkflowSessionNodeView,
-} from "../workspace/source.ts";
+import type { WorkflowSessionNodeView } from "../workspace/source.ts";
 import { type TaskAccount, useAccountText } from "./account-text.ts";
 import { Fold } from "./fold.tsx";
 import { lineBy, textOf } from "./lines.ts";
 import {
   assigneeText,
   buildSessionTree,
+  type DesktopTaskShown,
   type FaceOf,
+  formatTaskKey,
   headLines,
   instanceTitle,
   nowOf,
+  type RichWorkflowInstanceDetailView,
   refsOf,
   runInputsOf,
   sessionSummaryText,
   shownOfRun,
   summarizeSessions,
   TASK_KEY,
-  type TaskShown,
   whenOf,
 } from "./model.ts";
 import { NowCard } from "./now-card.tsx";
@@ -48,9 +49,10 @@ import {
   taskGroups,
   upcomingOf,
 } from "./task-list.ts";
+import type { SaveWorkflowOutcome } from "./use-workflow.ts";
 import { WhoMark } from "./who.tsx";
 
-type Detail = WorkflowInstanceDetailView;
+type Detail = RichWorkflowInstanceDetailView;
 type Workspace = NonNullable<WorkflowSessionNodeView["workspace"]>;
 
 /** 다른 화면도 같이 쓰는 묶음: task 화면이 넘겨받는 것. */
@@ -67,11 +69,12 @@ interface Shared {
   readonly accountText: (account: TaskAccount) => string;
 }
 
-const SHOWN_TONE: Record<TaskShown, RailTone> = {
+const SHOWN_TONE: Record<DesktopTaskShown, RailTone> = {
   waiting: "idle",
   current: "good",
   human: "warning",
   blocked: "serious",
+  handled: "done",
   reported: "done",
   cancelled: "skipped",
 };
@@ -215,6 +218,7 @@ function TaskCard({ entry, shared }: { entry: TaskEntry; shared: Shared }) {
       : null;
   const hasMore =
     result !== undefined ||
+    entry.error !== undefined ||
     now !== null ||
     entry.sessions.length > 0 ||
     entry.refs.length > 0 ||
@@ -239,7 +243,7 @@ function TaskCard({ entry, shared }: { entry: TaskEntry; shared: Shared }) {
             tasks: entry.waitingFor
               .map((dep) =>
                 t("workflow.label.task-wait-item", {
-                  task: dep.task,
+                  task: formatTaskKey(dep.task),
                   state: t(
                     TASK_KEY[
                       dep.state === "pending"
@@ -266,7 +270,9 @@ function TaskCard({ entry, shared }: { entry: TaskEntry; shared: Shared }) {
         )}
         {entry.shown === "waiting" || task.after.length === 0 ? null : (
           <span className={styles.stepBadge} data-after={task.after.join(" ")}>
-            {t("workflow.label.task-after", { tasks: task.after.join(", ") })}
+            {t("workflow.label.task-after", {
+              tasks: task.after.map(formatTaskKey).join(", "),
+            })}
           </span>
         )}
         {waits === null ? null : (
@@ -298,7 +304,8 @@ function TaskCard({ entry, shared }: { entry: TaskEntry; shared: Shared }) {
       </span>
       <span className={styles.stepStatus}>
         {statusText(entry)}
-        {task.finished_at === null || entry.shown !== "reported" ? null : (
+        {task.finished_at === null ||
+        (entry.shown !== "reported" && entry.shown !== "handled") ? null : (
           <span className={styles.stepWhen}> · {whenOf(task.finished_at)}</span>
         )}
       </span>
@@ -353,7 +360,12 @@ function TaskCard({ entry, shared }: { entry: TaskEntry; shared: Shared }) {
               }
             />
           )}
-          {entry.error === undefined || now !== null ? null : (
+          {entry.error === undefined || now !== null ? null : entry.shown ===
+            "handled" ? (
+            <p className={styles.handledNote} data-task-handled-note="">
+              <span>{entry.error}</span>
+            </p>
+          ) : (
             <p className={styles.notice} data-task-error="">
               <Icon icon={editorIcons.problem} pixels={iconPixels("base")} />
               <span>{entry.error}</span>
@@ -450,6 +462,23 @@ function TaskCard({ entry, shared }: { entry: TaskEntry; shared: Shared }) {
   );
 }
 
+function suggestWorkflowSlug(workflow: string, title: string): string {
+  if (
+    workflow !== "one-off" &&
+    workflowNameSchema.safeParse(workflow).success
+  ) {
+    return workflow;
+  }
+  const normalized = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .replace(/^[^a-z]+/, "")
+    .slice(0, 63)
+    .replace(/-+$/, "");
+  return workflowNameSchema.safeParse(normalized).success ? normalized : "";
+}
+
 export function RunView({
   detail,
   hasArtifact,
@@ -462,6 +491,7 @@ export function RunView({
   onResume,
   onRename,
   onEdit,
+  onSaveWorkflow,
   onSelectInstance,
   onOpenArtifact,
   onOpenSession,
@@ -476,16 +506,20 @@ export function RunView({
   dotOf: ((session: string) => SessionDot | null) | undefined;
   /** 다른 project에서 도는 session의 project 이름. 없으면 workspace를 적지 않는다. */
   workspaceNameOf?: (project: string) => string | undefined;
-  onBack: () => void;
+  onBack?: (() => void) | null;
   onStop: () => void;
-  /** 막힌 task를 같은 session에서 이어서 재시도한다. 없으면 [Retry]를 그리지 않는다. */
+  /** 막힌 task를 같은 session에서 이어서 재시도한다. 없으면 [Continue]를 그리지 않는다. */
   onRetry?: ((task?: string) => void) | null;
-  /** 멈춘 flow instance를 replay로 이어 간다. 없으면 [Resume] 단추를 그리지 않는다. */
+  /** 멈춘 flow instance를 replay로 이어 간다. 없으면 [Continue] 단추를 그리지 않는다. */
   onResume?: ((useLatestCode: boolean) => void) | null;
   /** instance 제목을 바꾼다. 없으면 이름 바꾸기 단추를 그리지 않는다. */
   onRename?: ((title: string) => void) | null;
   /** 이 instance에 1:1 연결된 lophn 편집 세션을 split으로 연다. 없으면 단추를 그리지 않는다. */
   onEdit?: (() => void) | null;
+  /** 일회성·override instance를 project workflow 폴더로 저장한다. */
+  onSaveWorkflow?:
+    | ((name: string, overwrite?: boolean) => Promise<SaveWorkflowOutcome>)
+    | null;
   /** 자식 sub-workflow나 부모 workflow instance로 이동한다. */
   onSelectInstance?: ((instance: string) => void) | null;
   onOpenArtifact: () => void;
@@ -519,6 +553,54 @@ export function RunView({
   };
   const title = instanceTitle(instance);
   const [renaming, setRenaming] = useState(false);
+  const [savingOpen, setSavingOpen] = useState(false);
+  const [saveSlug, setSaveSlug] = useState("");
+  const [saveBusy, setSaveBusy] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveConflict, setSaveConflict] = useState(false);
+  const [savedName, setSavedName] = useState<string | null>(null);
+  const canSaveToProject =
+    onSaveWorkflow != null &&
+    (instance.one_off === true || instance.overridden === true);
+  const openSavePrompt = () => {
+    setSaveSlug(suggestWorkflowSlug(instance.workflow, title));
+    setSaveError(null);
+    setSaveConflict(false);
+    setSavedName(null);
+    setSavingOpen(true);
+  };
+  const submitSaveWorkflow = async (overwrite: boolean) => {
+    if (onSaveWorkflow == null || saveBusy) return;
+    const trimmed = saveSlug.trim();
+    if (!workflowNameSchema.safeParse(trimmed).success) {
+      setSaveConflict(false);
+      setSaveError(t("workflow.error.rename-invalid"));
+      return;
+    }
+    setSaveBusy(true);
+    setSaveError(null);
+    const outcome = await onSaveWorkflow(trimmed, overwrite);
+    setSaveBusy(false);
+    if (!outcome.ok) {
+      if (outcome.code === "conflict") {
+        setSaveConflict(true);
+        setSaveError(
+          t("workflow.error.save-workflow-conflict", { name: trimmed }),
+        );
+      } else if (outcome.code === "invalid_input") {
+        setSaveConflict(false);
+        setSaveError(t("workflow.error.rename-invalid"));
+      } else {
+        setSaveConflict(false);
+        setSaveError(t("workflow.error.save-workflow-failed"));
+      }
+      return;
+    }
+    setSavingOpen(false);
+    setSaveConflict(false);
+    setSaveError(null);
+    setSavedName(outcome.name);
+  };
   const runNow = nowOf(detail);
   const { entries, rest } = taskEntries(detail);
   const groups = taskGroups(detail, entries);
@@ -531,6 +613,12 @@ export function RunView({
     instance.started_by.kind === "workflow"
       ? instance.started_by.instance
       : null;
+  const parentLabel =
+    parentInstance === null
+      ? null
+      : detail.parent_title != null && detail.parent_title.trim() !== ""
+        ? detail.parent_title
+        : parentInstance;
   const openTasks = entries.flatMap((entry) =>
     entry.shown === "human" ? [{ human_turn: true }] : [],
   );
@@ -552,17 +640,19 @@ export function RunView({
       aria-label={t("workflow.label.instance")}
       data-instance-view={instance.id}
     >
-      <div className={styles.back}>
-        <Button
-          size="sm"
-          variant="ghost"
-          icon={commonIcons.back}
-          onClick={onBack}
-          data-back=""
-        >
-          {t("workflow.button.all-runs")}
-        </Button>
-      </div>
+      {onBack == null || instance.one_off === true ? null : (
+        <div className={styles.back}>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={commonIcons.back}
+            onClick={onBack}
+            data-back=""
+          >
+            {t("workflow.button.all-runs")}
+          </Button>
+        </div>
+      )}
       <header className={styles.head}>
         <div className={styles.headText}>
           <div className={styles.titleRow}>
@@ -625,7 +715,7 @@ export function RunView({
               <span data-started-by="agent">
                 {t("workflow.label.started-by-agent")}
               </span>
-            ) : parentInstance !== null ? (
+            ) : parentInstance !== null && parentLabel !== null ? (
               onSelectInstance !== null && onSelectInstance !== undefined ? (
                 <button
                   type="button"
@@ -634,13 +724,13 @@ export function RunView({
                   onClick={() => onSelectInstance(parentInstance)}
                 >
                   {t("workflow.label.started-by-workflow", {
-                    instance: parentInstance,
+                    instance: parentLabel,
                   })}
                 </button>
               ) : (
                 <span data-started-by="workflow">
                   {t("workflow.label.started-by-workflow", {
-                    instance: parentInstance,
+                    instance: parentLabel,
                   })}
                 </span>
               )
@@ -660,6 +750,16 @@ export function RunView({
           </div>
         </div>
         <span className={styles.actions}>
+          {canSaveToProject && !savingOpen ? (
+            <Button
+              variant="secondary"
+              icon={actionIcons.add}
+              onClick={openSavePrompt}
+              data-save-workflow=""
+            >
+              {t("workflow.button.save-workflow")}
+            </Button>
+          ) : null}
           {onEdit != null && instance.state !== "stopped" ? (
             <Button
               variant="secondary"
@@ -687,6 +787,74 @@ export function RunView({
           ) : null}
         </span>
       </header>
+      {savingOpen ? (
+        <div className={styles.saveBar} data-save-workflow-bar="">
+          <div className={styles.saveRow}>
+            <div className={styles.saveField}>
+              <Field label={t("workflow.label.save-workflow-slug")}>
+                <Input
+                  value={saveSlug}
+                  autoFocus
+                  disabled={saveBusy}
+                  placeholder={t("workflow.placeholder.save-workflow-slug")}
+                  onChange={(event) => {
+                    setSaveSlug(event.currentTarget.value);
+                    setSaveError(null);
+                    setSaveConflict(false);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !saveBusy) {
+                      event.preventDefault();
+                      void submitSaveWorkflow(false);
+                    } else if (event.key === "Escape" && !saveBusy) {
+                      setSavingOpen(false);
+                    }
+                  }}
+                />
+              </Field>
+            </div>
+            <span className={styles.actions}>
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={saveBusy || saveSlug.trim() === ""}
+                onClick={() => void submitSaveWorkflow(false)}
+                data-save-workflow-confirm=""
+              >
+                {t("workflow.button.save-workflow-confirm")}
+              </Button>
+              {saveConflict ? (
+                <Button
+                  size="sm"
+                  variant="danger"
+                  disabled={saveBusy}
+                  onClick={() => void submitSaveWorkflow(true)}
+                  data-save-workflow-overwrite=""
+                >
+                  {t("workflow.button.save-workflow-overwrite")}
+                </Button>
+              ) : null}
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={saveBusy}
+                onClick={() => setSavingOpen(false)}
+              >
+                {t("common.button.cancel")}
+              </Button>
+            </span>
+          </div>
+          {saveError === null ? null : (
+            <p className={styles.saveError} role="alert">
+              {saveError}
+            </p>
+          )}
+        </div>
+      ) : savedName !== null ? (
+        <p className={styles.saveDone} data-save-workflow-done="">
+          {t("workflow.note.save-workflow-done", { name: savedName })}
+        </p>
+      ) : null}
       {!hasLongInput && runInputs.length === 0 ? null : (
         <Fold
           title={t("workflow.heading.run-input")}

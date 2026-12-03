@@ -31,7 +31,11 @@ import {
   PanelRows,
   TileIcon,
 } from "../../shell/panel-rows.tsx";
-import { instanceTitle, shownOfRun } from "../../workflow/model.ts";
+import {
+  activeToneOf,
+  instanceTitle,
+  shownOfRun,
+} from "../../workflow/model.ts";
 import type {
   WorkflowEntryView,
   WorkflowInstanceSummaryView,
@@ -43,14 +47,18 @@ import {
 } from "./export-workflow-dialog.tsx";
 import styles from "./workflow-panel.module.css";
 
-// 사람 차례인 run이 있으면 그것을 먼저 말한다.
+// 막힌 run이나 사람 차례인 run이 있으면 그것을 먼저 말한다.
 function metaOf(
   entry: WorkflowEntryView,
   running: number,
   needsYou: number,
+  blocked: number,
 ): string {
   if (entry.problem !== null) return t("workflow.label.invalid");
   const count = t("workflow.label.running-count", { count: running });
+  if (blocked > 0) {
+    return `${t("workflow.label.state-blocked")} · ${count}`;
+  }
   return needsYou === 0
     ? count
     : `${t("workflow.label.needs-you-count", { count: needsYou })} · ${count}`;
@@ -103,21 +111,25 @@ export function WorkflowPanel({
         source.workflowInstances({ project, one_off: true }),
       ]);
       if (!list.ok) return list;
-      /** 정의 id별로 도는 run 수와 그 가운데 사람 차례인 수. */
+      /** 정의 id별로 도는 run 수와 그 가운데 사람 차례·막힌 수(derived_status 기준). */
       const running: Record<string, number> = {};
       const needsYou: Record<string, number> = {};
+      const blocked: Record<string, number> = {};
       for (const item of instances.ok ? instances.value : []) {
         if (item.one_off === true) continue;
         const ref = item.workflow_id ?? item.workflow;
         running[ref] = (running[ref] ?? 0) + 1;
-        if (item.open_tasks.some((task) => task.human_turn)) {
+        const tone = activeToneOf(item);
+        if (tone === "needs_you") {
           needsYou[ref] = (needsYou[ref] ?? 0) + 1;
+        } else if (tone === "blocked") {
+          blocked[ref] = (blocked[ref] ?? 0) + 1;
         }
       }
       const oneOffRuns = oneOff.ok ? oneOff.value.slice(0, 10) : [];
       return {
         ok: true as const,
-        value: { entries: list.value, running, needsYou, oneOffRuns },
+        value: { entries: list.value, running, needsYou, blocked, oneOffRuns },
       };
     },
     ["workflow_instances", "projects"],
@@ -212,7 +224,7 @@ export function WorkflowPanel({
     );
   }
   if (loaded.state === "loading") return null;
-  const { entries, running, needsYou, oneOffRuns } = loaded.value;
+  const { entries, running, needsYou, blocked, oneOffRuns } = loaded.value;
   const ask =
     onNew === undefined ? null : (
       <div className={styles.ask}>
@@ -241,13 +253,16 @@ export function WorkflowPanel({
                     ? t("workflow.label.state-stopped")
                     : t("workflow.label.state-ended");
           const tone =
-            shown === "human"
-              ? "warning"
-              : shown === "blocked"
-                ? "critical"
-                : shown === "running"
-                  ? "good"
-                  : undefined;
+            item.state !== "running"
+              ? undefined
+              : (() => {
+                  const activeTone = activeToneOf(item);
+                  return activeTone === "blocked"
+                    ? "critical"
+                    : activeTone === "needs_you"
+                      ? "warning"
+                      : "good";
+                })();
           return (
             <PanelRow
               key={item.id}
@@ -260,7 +275,12 @@ export function WorkflowPanel({
                   <span className={styles.trailing}>
                     <span
                       className={styles.dot}
-                      data-tone={tone === "critical" ? "warning" : tone}
+                      data-tone={tone}
+                      style={
+                        tone === "critical"
+                          ? { background: "var(--status-critical-marker)" }
+                          : undefined
+                      }
                       aria-hidden="true"
                     />
                   </span>
@@ -289,6 +309,9 @@ export function WorkflowPanel({
           const ref = entry.id ?? entry.name;
           const count = running[ref] ?? 0;
           const waiting = needsYou[ref] ?? 0;
+          const blockedCount = blocked[ref] ?? 0;
+          const rowTone =
+            blockedCount > 0 ? "critical" : waiting > 0 ? "warning" : "good";
           const menuItems = [
             ...(canExport
               ? [
@@ -327,7 +350,12 @@ export function WorkflowPanel({
                 {count > 0 ? (
                   <span
                     className={styles.dot}
-                    data-tone={waiting > 0 ? "warning" : "good"}
+                    data-tone={rowTone}
+                    style={
+                      rowTone === "critical"
+                        ? { background: "var(--status-critical-marker)" }
+                        : undefined
+                    }
                     aria-hidden="true"
                   />
                 ) : null}
@@ -367,7 +395,7 @@ export function WorkflowPanel({
                 />
               }
               title={entry.name}
-              meta={metaOf(entry, count, waiting)}
+              meta={metaOf(entry, count, waiting, blockedCount)}
               metaTone={entry.invalid ? "critical" : undefined}
               active={ref === active}
               trailing={trailing}

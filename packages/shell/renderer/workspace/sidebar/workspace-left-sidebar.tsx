@@ -45,6 +45,7 @@ import {
   type RegisterTarget,
 } from "../../desktop/workspaces/register-dialog.tsx";
 import { pluginIcon } from "../../icons/mod.ts";
+import type { SessionDot } from "../../parts/agent-session/activity.ts";
 import { type AgentChoice } from "../../parts/agent-session/agent-session.tsx";
 import { codingDot } from "../../parts/agent-session/coding.ts";
 import { harnessCommand } from "../../parts/harnesses/harnesses.ts";
@@ -67,6 +68,7 @@ import leftStyles from "../../shell/left-sidebar.module.css";
 import { LeftSidebar } from "../../shell/left-sidebar.tsx";
 import {
   type SidebarCommand,
+  type SidebarDeskItem,
   type SidebarSession,
   type SidebarTab,
   type SidebarWorkspace,
@@ -86,7 +88,7 @@ import {
   useTabsElsewhere,
 } from "../../shell/use-left-sidebar.ts";
 import { closeTerminalTab, type TerminalDeps } from "../../terminal/deps.ts";
-import { instanceTitle } from "../../workflow/model.ts";
+import { activeToneOf, instanceTitle } from "../../workflow/model.ts";
 import { agentOf, sessionOf } from "../agent/tab-fields.ts";
 import { sidebarAgentsAt } from "../agents/sidebar-agents.ts";
 import {
@@ -118,6 +120,35 @@ import type { PanelTerminal } from "./panel-types.ts";
 import type { SidebarAgent } from "./sidebar-agent.ts";
 
 const NO_WORKFLOWS: readonly SidebarWaitingWorkflow[] = [];
+const NO_WORKFLOW_DOTS: ReadonlyMap<string, SessionDot> = new Map();
+
+function workflowDotOf(tone: ReturnType<typeof activeToneOf>): SessionDot {
+  if (tone === "blocked") return "failed";
+  if (tone === "needs_you") return "waiting";
+  return "working";
+}
+
+function applyWorkflowDots(
+  items: readonly SidebarDeskItem[],
+  dots: ReadonlyMap<string, SessionDot>,
+): SidebarDeskItem[] {
+  if (dots.size === 0) return [...items];
+  return items.map((item) => {
+    if (item.kind === "group") {
+      return {
+        ...item,
+        items: item.items.map((child) =>
+          child.kind === "workflow"
+            ? { ...child, dot: dots.get(child.ref) ?? child.dot }
+            : child,
+        ),
+      };
+    }
+    return item.kind === "workflow"
+      ? { ...item, dot: dots.get(item.ref) ?? item.dot }
+      : item;
+  });
+}
 
 // plugin 배지와 menu 항목이 서는 줄. draft와 workflow 줄은 session이 아직 없거나 session이 아니다.
 const PLUGIN_ROW_KINDS: ReadonlySet<string> = new Set([
@@ -126,13 +157,19 @@ const PLUGIN_ROW_KINDS: ReadonlySet<string> = new Set([
   "member",
 ]);
 
-/** 이 project에서 사람 차례를 기다리는 workflow instance 목록(Home은 없다). instance가 바뀔 때마다 다시 읽는다. */
-function useHumanTurnWorkflows(
+/** 이 project에서 도는 workflow instance 목록과 derived_status 점(Home은 없다). instance가 바뀔 때마다 다시 읽는다. */
+function useActiveWorkflows(
   source: WorkspaceSource,
   project: string | null,
-): readonly SidebarWaitingWorkflow[] {
+): {
+  readonly workflows: readonly SidebarWaitingWorkflow[];
+  readonly dots: ReadonlyMap<string, SessionDot>;
+} {
   // workspace를 옮기면 창의 마지막 값에서 시작한다.
   const [all, setAll] = useRemembered("workflows");
+  const [dotsByProject, setDotsByProject] = useState<
+    ReadonlyMap<string, ReadonlyMap<string, SessionDot>>
+  >(new Map());
   // 값에 project를 실어 project를 옮긴 직후 앞 project의 값이 새 project 자리에 들지 않게 한다.
   const read = useFollowedRead(
     async () => {
@@ -151,16 +188,41 @@ function useHumanTurnWorkflows(
   useEffect(() => {
     if (read.state !== "ready" || read.value === null) return;
     const { project: at, items } = read.value;
-    const waiting: SidebarWaitingWorkflow[] = items
-      .filter((item) => item.open_tasks.some((task) => task.human_turn))
-      .map((item) => ({
-        instance: item.id,
-        workflow: item.workflow,
-        title: instanceTitle(item),
-      }));
-    setAll((now) => new Map(now).set(at, waiting));
+    const active: SidebarWaitingWorkflow[] = items.map((item) => ({
+      instance: item.id,
+      workflow: item.workflow,
+      title: instanceTitle(item),
+    }));
+    const dots = new Map<string, SessionDot>(
+      items.map((item) => [item.id, workflowDotOf(activeToneOf(item))]),
+    );
+    setAll((now) => new Map(now).set(at, active));
+    setDotsByProject((now) => new Map(now).set(at, dots));
   }, [read, setAll]);
-  return (project === null ? undefined : all.get(project)) ?? NO_WORKFLOWS;
+  const liveDots = useMemo(() => {
+    if (
+      project === null ||
+      read.state !== "ready" ||
+      read.value === null ||
+      read.value.project !== project
+    ) {
+      return null;
+    }
+    return new Map<string, SessionDot>(
+      read.value.items.map((item) => [
+        item.id,
+        workflowDotOf(activeToneOf(item)),
+      ]),
+    );
+  }, [project, read]);
+  return {
+    workflows:
+      (project === null ? undefined : all.get(project)) ?? NO_WORKFLOWS,
+    dots:
+      liveDots ??
+      (project === null ? undefined : dotsByProject.get(project)) ??
+      NO_WORKFLOW_DOTS,
+  };
 }
 
 export interface WorkspaceLeftSidebarProps {
@@ -327,9 +389,7 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
           props.onWorkspace(ref);
         }
       },
-      ...(props.onWorkspaceSettings !== undefined &&
-      ref.kind === "project" &&
-      ref.machine === undefined
+      ...(props.onWorkspaceSettings !== undefined && ref.kind === "project"
         ? { onManage: () => props.onWorkspaceSettings?.(ref) }
         : {}),
     };
@@ -535,7 +595,10 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
       }),
     [props.agentDrafts],
   );
-  const workflows = useHumanTurnWorkflows(props.source, projectId);
+  const { workflows, dots: workflowDots } = useActiveWorkflows(
+    props.source,
+    projectId,
+  );
   const globalFloats = useGlobalFloats();
   // 지운 lophn session 줄을 기억한다(coding 줄은 core가 기록을 보관한다).
   const recentHidden = useHiddenRecent(null);
@@ -576,7 +639,18 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
         attached,
         workflows,
         hidden: recentHidden.hidden,
-      }),
+      }).map((ws) =>
+        workflowDots.size === 0 ||
+        workspaceKey(ws.ref) !== workspaceKey(current)
+          ? ws
+          : {
+              ...ws,
+              current: ws.current.map((group) => ({
+                ...group,
+                items: applyWorkflowDots(group.items, workflowDots),
+              })),
+            },
+      ),
     [
       workspaceKey(current),
       globalFloats.floats,
@@ -595,6 +669,7 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
       lists.terminals,
       attached,
       workflows,
+      workflowDots,
       recentHidden.hidden,
     ],
   );
@@ -1304,7 +1379,7 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
                   : null,
             })}
         commandsPopover={(ref) => {
-          if (ref.kind !== "project" || ref.machine !== undefined) return null;
+          if (ref.kind !== "project") return null;
           const groups = commandGroupsFor(ref);
           const actions = commandsActionsFor(ref);
           if (

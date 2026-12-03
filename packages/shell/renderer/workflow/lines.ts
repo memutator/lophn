@@ -7,6 +7,7 @@ import type {
 } from "../workspace/source.ts";
 import {
   type FaceOf,
+  formatTaskKey,
   jobWho,
   notHandedKey,
   participantText,
@@ -14,7 +15,9 @@ import {
   whoOf,
 } from "./model.ts";
 
-type Detail = WorkflowInstanceDetailView;
+type Detail = WorkflowInstanceDetailView & {
+  readonly parent_title?: string | null;
+};
 
 const participantName = (detail: Detail, key: string, faceOf?: FaceOf) => {
   const participant = detail.instance.participants[key];
@@ -41,8 +44,12 @@ export function lineBy(
     return jobWho(by.kind === "job" ? by.title : null);
   }
   if (line.by.kind === "workflow") {
+    const parentLabel = detail.parent_title?.trim();
     return t("workflow.label.participant-workflow", {
-      instance: line.by.instance,
+      instance:
+        parentLabel !== undefined && parentLabel !== ""
+          ? parentLabel
+          : line.by.instance,
     });
   }
   if (line.by.kind === "remote") {
@@ -75,13 +82,17 @@ function editText(line: Extract<WorkflowLineView, { kind: "edit" }>): string {
     return t("workflow.label.line-edit-remove-participant");
   }
   if (line.op === "add_task" && line.task !== null) {
-    return t("workflow.label.line-edit-add-task", { task: line.task });
+    return t("workflow.label.line-edit-add-task", {
+      task: formatTaskKey(line.task),
+    });
   }
   if (line.op === "cancel_task") {
     // task 없는 cancel_task는 옛 edit end가 옮겨진 줄이다(그때 run을 끝냈다).
     return line.task === null
       ? t("workflow.label.line-edit-ended-run")
-      : t("workflow.label.line-edit-cancel-task", { task: line.task });
+      : t("workflow.label.line-edit-cancel-task", {
+          task: formatTaskKey(line.task),
+        });
   }
   const step = line.step;
   if (step === null) return t("workflow.label.line-edited");
@@ -133,12 +144,16 @@ export function textOf(
         ? t("workflow.note.program-signal")
         : t("workflow.note.program-exited", { code: String(line.code) });
     case "step_stalled":
-      return t("workflow.note.step-stalled", { step: line.task ?? line.step });
+      return t("workflow.note.step-stalled", {
+        step: formatTaskKey(line.task ?? line.step),
+      });
     case "retried": {
       const target = line.task ?? line.step;
       return target === null
         ? t("workflow.label.line-retried")
-        : t("workflow.label.line-retried-step", { step: target });
+        : t("workflow.label.line-retried-step", {
+            step: formatTaskKey(target),
+          });
     }
     case "escalated":
       return t("workflow.label.line-escalated", { text: line.text });

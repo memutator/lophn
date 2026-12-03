@@ -69,7 +69,7 @@ export const workflowStart = defineMemory({
   input: z.strictObject({
     workflow: workflowKeySchema,
     title: workflowTitleSchema.optional(),
-    text: z.string().min(1),
+    text: z.string().default(""),
     step: stepNameSchema.optional(),
     inputs: workflowInputValuesSchema.optional(),
     open: sessionOpenModeSchema.optional(),
@@ -181,6 +181,7 @@ export const workflowInstanceRead = defineRead({
       refs: workflowRefsSchema.optional(),
       tasks: z.array(workflowTaskSchema),
       children: z.array(workflowChildSummarySchema).optional(),
+      code_changed: z.boolean().optional(),
     }),
   ),
   reads: [{ name: "workflow_instances", id: (input) => input.instance }],

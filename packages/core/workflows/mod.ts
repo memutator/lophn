@@ -34,13 +34,22 @@ export {
   upsertCheckpointRow,
 } from "./checkpoints.ts";
 export {
+  compileYamlStepsToFlowCode,
+  migrateYamlWorkflowDeclaration,
+  migrateYamlWorkflowFolder,
+  workflowYamlToFlowStep,
+} from "./compile-yaml.ts";
+export {
   entryOf,
   flowStepsOf,
   type ParsedDeclaration,
   parseDeclaration,
   participantsOf,
   patchWorkflowDeclarationYaml,
+  sanitizeWorkflowDoc,
+  sanitizeWorkflowFlowCode,
   stepsOf,
+  truncateUtf8Bytes,
   type WorkflowDefaultsPatch,
 } from "./declaration.ts";
 export { workflowLinesSchemaSteps } from "./lines-schema.ts";
@@ -85,6 +94,7 @@ export {
   captureWorkflowFilesSnapshot,
   captureWorkflowSnapshot,
   EMPTY_FILE_SHA256,
+  hasWorkflowSnapshotChanged,
   type MaterializeSnapshotOptions,
   materializeSnapshot,
   mergeWorkflowFiles,

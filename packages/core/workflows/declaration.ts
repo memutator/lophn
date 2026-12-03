@@ -1,5 +1,10 @@
+import { Buffer } from "node:buffer";
 import { isMap, isScalar, parse, parseDocument } from "yaml";
 import { err, ok, type Result } from "../../base/mod.ts";
+import {
+  createProductRedactor,
+  type TextRedactor,
+} from "../../base/redaction/mod.ts";
 import type { Id } from "../../protocol/base/mod.ts";
 import {
   declarationStepSchema,
@@ -10,11 +15,54 @@ import {
   type Participant,
   type SessionOpenMode,
   validateInputDeclaration,
+  WORKFLOW_DOC_MAX_BYTES,
+  WORKFLOW_FLOW_CODE_MAX_BYTES,
   type WorkflowDeclaration,
   type WorkflowEntry,
   workflowDeclarationSchema,
 } from "../../protocol/workflows/mod.ts";
 import type { DefinitionFile, FlowSdkInfo } from "./ports.ts";
+
+const ENTRY_TEXT_SOURCE = {
+  concern: "workflows",
+  revision: "1",
+  scope: "entry-text",
+};
+
+const defaultRedactor = createProductRedactor();
+
+export function truncateUtf8Bytes(text: string, maxBytes: number): string {
+  const bytes = Buffer.from(text, "utf8");
+  if (bytes.byteLength <= maxBytes) return text;
+  const suffix = "\n…";
+  const suffixBytes = Buffer.byteLength(suffix, "utf8");
+  if (maxBytes <= suffixBytes) return "";
+  let cut = maxBytes - suffixBytes;
+  while (cut > 0 && (bytes[cut]! & 0xc0) === 0x80) {
+    cut -= 1;
+  }
+  return `${bytes.subarray(0, cut).toString("utf8")}${suffix}`;
+}
+
+export function sanitizeWorkflowDoc(
+  raw: string | null | undefined,
+  redact: TextRedactor = defaultRedactor,
+): string | undefined {
+  if (raw === null || raw === undefined || raw.trim() === "") return undefined;
+  const safe = redact(ENTRY_TEXT_SOURCE, "text/plain", raw);
+  if (safe === null || safe.trim() === "") return undefined;
+  return truncateUtf8Bytes(safe, WORKFLOW_DOC_MAX_BYTES);
+}
+
+export function sanitizeWorkflowFlowCode(
+  raw: string | null | undefined,
+  redact: TextRedactor = defaultRedactor,
+): string | undefined {
+  if (raw === null || raw === undefined || raw.trim() === "") return undefined;
+  const safe = redact(ENTRY_TEXT_SOURCE, "text/plain", raw);
+  if (safe === null || safe.trim() === "") return undefined;
+  return truncateUtf8Bytes(safe, WORKFLOW_FLOW_CODE_MAX_BYTES);
+}
 
 export const DEFAULT_MISSING_FLOW_SDK = "1.0.0";
 export const DEFAULT_FLOW_SDK_INFO: FlowSdkInfo = {
@@ -214,13 +262,19 @@ export function flowStepsOf(declaration: WorkflowDeclaration): InstanceStep[] {
       name,
       by,
       with: withKey,
-      prompt: "",
-      in: "",
-      out: "",
+      prompt: s.prompt ?? "",
+      in: s.in ?? "",
+      out: s.out ?? "",
       next: [],
+      ...(s.open !== undefined ? { open: s.open } : {}),
+      ...(s.worktree !== undefined ? { worktree: s.worktree } : {}),
+      ...(s.credential !== undefined ? { credential: s.credential } : {}),
       ...(s.harness_choice === undefined
         ? {}
         : { harness_choice: s.harness_choice }),
+      ...(s.harness_account !== undefined
+        ? { harness_account: s.harness_account }
+        : {}),
     };
   });
 }
@@ -231,11 +285,17 @@ export function entryOf(
   file: DefinitionFile,
   flowSdkInfo: FlowSdkInfo = DEFAULT_FLOW_SDK_INFO,
 ): WorkflowEntry {
+  const doc = sanitizeWorkflowDoc(file.doc);
+  const flowCode = file.flow
+    ? sanitizeWorkflowFlowCode(file.flow_code)
+    : undefined;
   const base = {
     ...(file.id !== undefined ? { id: file.id as WorkflowEntry["id"] } : {}),
     key,
     project,
     name: file.name,
+    ...(doc !== undefined ? { doc } : {}),
+    ...(flowCode !== undefined ? { flow_code: flowCode } : {}),
     artifacts: file.artifacts,
   };
   const parsed = parseDeclaration(file);
@@ -269,6 +329,10 @@ export function entryOf(
             message: `@lophn/flow ${flowSdk} is below supported_from ${flowSdkInfo.supported_from}; migration is required before starting`,
           }
         : null;
+    const participants =
+      declaration.participants !== undefined
+        ? participantsOf(declaration)
+        : null;
     return {
       ...base,
       state: "ok",
@@ -279,19 +343,42 @@ export function entryOf(
       problem,
       ...io,
       ...(declaration.open !== undefined ? { open: declaration.open } : {}),
-      participants:
-        declaration.participants !== undefined
-          ? participantsOf(declaration)
-          : null,
-      steps: flowStepsOf(declaration).map((s) => ({
-        name: s.name,
-        by: s.by,
-        with: s.with,
-        next: s.next,
-      })),
+      participants,
+      steps: flowStepsOf(declaration).map((s) => {
+        const by = participants?.[s.by];
+        const human = by !== undefined && "kind" in by && by.kind === "human";
+        const target = human
+          ? s.with !== null
+            ? participants?.[s.with]
+            : undefined
+          : by;
+        const agentTarget =
+          target !== undefined && !("kind" in target) ? target : undefined;
+        const open = s.open ?? agentTarget?.open ?? (human ? "tab" : undefined);
+        const worktree = s.worktree ?? agentTarget?.worktree;
+        const credential = s.credential ?? agentTarget?.credential;
+        const harnessAccount =
+          s.harness_account ?? agentTarget?.harness_account;
+        return {
+          name: s.name,
+          by: s.by,
+          with: s.with,
+          ...(s.prompt !== "" ? { prompt: s.prompt } : {}),
+          ...(s.in !== "" ? { in: s.in } : {}),
+          ...(s.out !== "" ? { out: s.out } : {}),
+          next: s.next,
+          ...(open !== undefined ? { open } : {}),
+          ...(worktree !== undefined ? { worktree } : {}),
+          ...(credential !== undefined ? { credential } : {}),
+          ...(harnessAccount !== undefined
+            ? { harness_account: harnessAccount }
+            : {}),
+        };
+      }),
     };
   }
   const parsedSteps = stepsOf(declaration);
+  const participants = participantsOf(declaration);
   const defaultStep =
     declaration.default_step !== undefined &&
     parsedSteps.some((s) => s.name === declaration.default_step)
@@ -308,9 +395,8 @@ export function entryOf(
     ...io,
     ...(defaultStep !== undefined ? { default_step: defaultStep } : {}),
     ...(declaration.open !== undefined ? { open: declaration.open } : {}),
-    participants: participantsOf(declaration),
+    participants,
     steps: parsedSteps.map((s) => {
-      const participants = participantsOf(declaration);
       const by = participants[s.by];
       const human = by !== undefined && "kind" in by && by.kind === "human";
       const target = human
@@ -318,24 +404,29 @@ export function entryOf(
           ? participants[s.with]
           : undefined
         : by;
-      const participantOpen =
-        target !== undefined && !("kind" in target) ? target.open : undefined;
-      const open = s.open ?? participantOpen ?? (human ? "tab" : undefined);
-      const participantWorktree =
-        target !== undefined && !("kind" in target)
-          ? target.worktree
-          : undefined;
-      const worktree = s.worktree ?? participantWorktree;
+      const agentTarget =
+        target !== undefined && !("kind" in target) ? target : undefined;
+      const open = s.open ?? agentTarget?.open ?? (human ? "tab" : undefined);
+      const worktree = s.worktree ?? agentTarget?.worktree;
+      const credential = s.credential ?? agentTarget?.credential;
+      const harnessAccount = s.harness_account ?? agentTarget?.harness_account;
       return {
         name: s.name,
         by: s.by,
         with: s.with,
+        ...(s.prompt !== "" ? { prompt: s.prompt } : {}),
+        ...(s.in !== "" ? { in: s.in } : {}),
+        ...(s.out !== "" ? { out: s.out } : {}),
         next: s.next,
         ...(s.parallel !== undefined ? { parallel: s.parallel } : {}),
         ...(s.needs !== undefined ? { needs: s.needs } : {}),
         ...(s.join !== undefined ? { join: s.join } : {}),
         ...(open !== undefined ? { open } : {}),
         ...(worktree !== undefined ? { worktree } : {}),
+        ...(credential !== undefined ? { credential } : {}),
+        ...(harnessAccount !== undefined
+          ? { harness_account: harnessAccount }
+          : {}),
       };
     }),
   };

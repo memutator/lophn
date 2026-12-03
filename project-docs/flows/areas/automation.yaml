@@ -11,7 +11,7 @@ flows:
     code: [packages/core/workflows/service.ts, packages/core/workflows/plan.ts, packages/core/workflows/declaration.ts, packages/core/main/daemon/wiring/workflows.ts]
     steps:
       - "project 이름과 workflow 이름으로 project id와 선언(workflow.yaml)을 푼다. 선언이 틀리면(invalid_inputs 포함) conflict로 거절한다. workflows 폴더를 못 읽으면 unavailable"
-      - "선언에 inputs가 있으면 validateWorkflowInputs로 검증하고(type이 agent인 필드가 있으면 project에서 호출 가능한 agent 목록으로 검사, when 조건으로 숨겨진 필드는 건너뜀) 실패하면 invalid_input으로 거절한다"
+      - "선언에 inputs가 있으면 validateWorkflowInputs로 검증하고(type이 agent인 필드가 있으면 project에서 호출 가능한 agent 목록으로 검사, when 조건으로 숨겨진 필드는 건너뜀) 실패하면 invalid_input으로 거절한다. 선언된 inputs가 없으면 빈 text를 invalid_input으로 거절하고, inputs가 있으면 빈 text(\"\")도 허용한다"
       - "step을 고르지 않으면 선언의 첫 step, 골랐으면 그 step을 찾는다. 없으면 not_found"
       - "로컬 harness 참가자의 instance 전용 실행 설정을 참가자에 저장한다. 선언의 참가자와 StartWorkflow의 선택 `participant_modes`(없으면 `approvals.workflow_modes` 기억 값)를 instance(`participant_modes_json`)로 옮긴다. sub-workflow는 부모 instance 단계와 `min`으로 상한을 둔다. 참가자 담당을 풀어(plan.ts) 받을 session(해당 participant 권한 단계 반영)과 step 메시지 본문을 command 앞에서 정한다. 검증된 inputs가 비어 있지 않으면 첫 step 본문에 Inputs: 섹션을 주입한다. on이 있으면 명단의 그 컴퓨터로 넘길 step call이다"
       - "CreateWorkflowInstance 전에 시작 입력 글, inputs 안 모든 문자열(재귀), handoff 본문을 redaction한 뒤 instance 행(inputs_json 포함)과 started 줄을 쓰고 Router에 step 메시지를 넣는다"
@@ -24,7 +24,7 @@ flows:
         observe: [ledger:workflow_instances, ledger:workflow_lines, event:StateChanged, response]
       - id: invalid_input
         code: invalid_input
-        when: "선언된 inputs 검증 실패 또는 실행 설정을 고른 참가자가 없거나 로컬 agent가 아님"
+        when: "선언된 inputs가 없는데 text가 비었거나, 선언된 inputs 검증 실패, 또는 실행 설정을 고른 참가자가 없거나 로컬 agent가 아님"
         observe: [response]
       - id: not_found
         code: not_found
@@ -50,7 +50,7 @@ flows:
     boundary: [core-api, workflows]
     code: [packages/core/workflows/service.ts, packages/core/main/flow-host/host.ts, packages/core/main/daemon/wiring/flows.ts, packages/core/main/daemon/wiring/workflows.ts]
     steps:
-      - "선언에 inputs가 있으면 validateWorkflowInputs로 검증하고 실패하면 invalid_input으로 거절한다"
+      - "선언에 inputs가 있으면 validateWorkflowInputs로 검증하고 실패하면 invalid_input으로 거절한다. 선언된 inputs가 없으면 빈 text를 invalid_input으로 거절하고, inputs가 있으면 빈 text(\"\")도 허용한다"
       - "선언의 kind가 flow면 step 입력을 받지 않는다. step이 오면 invalid_input으로 거절한다. 실행 설정을 고른 로컬 harness 참가자는 그 선택을 instance에 저장한다"
       - "시작 입력 글과 inputs 안 문자열을 재귀 redaction해 instance 행(inputs_json 포함)을 running으로 만들고 step이 없는 started 줄을 쓴다(넘기지 않아 handed는 null)"
       - "launch가 agent 칸을 한 번 풀고 설치된 @lophn/flow의 entry.ts로 flow.ts를 process 하나로 띄운다. V8 heap은 512 MiB로 묶는다(넘으면 process가 죽고 workflow-flow-exit로 간다)"
@@ -64,7 +64,7 @@ flows:
         observe: [ledger:workflow_instances, ledger:workflow_lines, event:StateChanged, response, screen:workflow-start-failed]
       - id: invalid_input
         code: invalid_input
-        when: "flow kind인데 step을 주거나 선언된 inputs 검증에 실패함"
+        when: "flow kind인데 step을 주거나, 선언된 inputs가 없는데 text가 비었거나, 선언된 inputs 검증에 실패함"
         observe: [response]
       - id: not_found
         code: not_found
@@ -432,9 +432,8 @@ flows:
     steps:
       - "project 이름이나 id를 풀고 없으면 not_found"
       - "project를 주지 않으면 agent가 project workspace에서 부른 것만 그 project로 채운다. 아니면 invalid_input"
-      - "project의 workflows 폴더를 읽어 선언마다 id, kind, startable, problem(invalid_inputs 포함), inputs, outputs를 붙여 돌려준다. 처음 본 폴더(yaml이 깨졌거나 symlink여도)는 ledger 표에서 id를 받는다(workflow.yaml은 건드리지 않는다)"
+      - "project의 workflows 폴더를 읽어 선언마다 id, kind, startable, problem(invalid_inputs 포함), inputs, outputs, redaction·바이트 상한을 거친 doc(workflow.md)·flow_code(flow.ts), 참가자·step의 worktree·고정 계정·prompt 메타데이터를 붙여 돌려준다(step.open은 step.open → participants[by].open → agents.defaultOpen 순). 처음 본 폴더(yaml이 깨졌거나 symlink여도)는 ledger 표에서 id를 받는다(workflow.yaml은 건드리지 않는다)"
       - "project workspace에서 호출 가능한 agent 목록(agents/cards)을 callable_agents로 함께 돌려준다"
-      - "목록의 step에는 prompt, in, out을 싣지 않는다"
     outcomes:
       - id: ok
         observe: [response, screen:workflow-tab-empty, screen:new-sidebar-workflows-empty]
@@ -463,7 +462,7 @@ flows:
     boundary: [core-api, workflows]
     code: [packages/core/workflows/reads.ts, packages/core/workflows/store.ts]
     steps:
-      - "read는 instance 행(저장된 inputs 포함), 모든 task(더한 순서: step, 그때의 맡은 쪽, after, 상태, 결과, session과 기록된 하네스 실행 설정), step마다 가장 나중 report, 줄 200개씩(cursor)을 준다. derived_status는 YAML이면 task 상태에서 계산한다"
+      - "read는 instance 행(저장된 inputs 포함), 모든 task(더한 순서: step, 그때의 맡은 쪽, after, 상태, 결과, session과 기록된 하네스 실행 설정), step마다 가장 나중 report, 줄 200개씩(cursor), 그리고 one_off가 아닌 flow instance의 현재 폴더가 code_snapshot과 달라졌는지(code_changed)를 준다. derived_status는 YAML이면 task 상태에서 계산한다"
       - "list는 project(와 workflow, state)로 거르고 새것이 앞이며 50개씩, 줄마다 마지막 줄, 저장된 inputs, 열린 task(open_tasks)를 붙인다"
     outcomes:
       - id: ok
@@ -2020,7 +2019,7 @@ flows:
     boundary: [workflows, core-api]
     code: [packages/core/workflows/service.ts, packages/core/workflows/oneoff-override.ts, packages/core/main/daemon/wiring/workflows-files.ts, packages/core/main/daemon/wiring/workflows.ts]
     steps:
-      - instance의 정의(permission_mode 제외)와 flow code_snapshot을 묶어 project의 workflows 폴더에 원자적으로 쓰고 projects StateChanged를 발행한다. 새 폴더는 새 id를 받는다
+      - instance의 정의(permission_mode 제외)와 flow code_snapshot을 묶어 project의 workflows 폴더에 원자적으로 쓰고 projects StateChanged를 발행한다(agent tool 또는 Run 화면의 [Save to project]). 새 폴더는 새 id를 받는다
     outcomes:
       - id: saved
         observe: [disk:workflow-folder, event:StateChanged, response]

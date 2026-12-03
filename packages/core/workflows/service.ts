@@ -40,6 +40,7 @@ import {
   type TaskOutcome,
   validateWorkflowInputs,
   WORKFLOW_DECLARATION_FILE,
+  WORKFLOW_DOC_FILE,
   WORKFLOW_FLOW_FILE,
   type WorkflowCheckpoint,
   type WorkflowExportFile,
@@ -1184,6 +1185,12 @@ export function createWorkflowService(
         "conflict",
         entry.problem?.message ?? "workflow cannot be started",
       );
+    }
+    const hasDeclaredInputs =
+      parsed.declaration.inputs !== undefined &&
+      Object.keys(parsed.declaration.inputs).length > 0;
+    if (!hasDeclaredInputs && input.text.trim().length === 0) {
+      return fail("invalid_input", "workflow start text is required");
     }
     let validatedInputs: Record<string, unknown> | undefined;
     let callableRuntimeByName: Map<string, string | undefined> | undefined;
@@ -2572,18 +2579,34 @@ export function createWorkflowService(
     file: Parameters<typeof entryOf>[2],
     sdkInfo: Awaited<ReturnType<typeof resolveFlowSdkInfo>>,
   ) {
+    let enrichedFile = file;
+    if (
+      (file.doc === undefined || (file.flow && file.flow_code === undefined)) &&
+      snapshots?.readFolderFiles !== undefined
+    ) {
+      const folderFiles = await snapshots.readFolderFiles(
+        project.id,
+        file.name,
+      );
+      if (folderFiles.ok) {
+        enrichedFile = {
+          ...file,
+          ...(file.doc === undefined
+            ? { doc: folderFiles.value[WORKFLOW_DOC_FILE] ?? null }
+            : {}),
+          ...(file.flow && file.flow_code === undefined
+            ? { flow_code: folderFiles.value[WORKFLOW_FLOW_FILE] ?? null }
+            : {}),
+        };
+      }
+    }
     const entry = entryOf(
       project.id,
-      `${project.name}/${file.name}`,
-      file,
+      `${project.name}/${enrichedFile.name}`,
+      enrichedFile,
       sdkInfo,
     );
-    if (
-      entry.kind !== "agent" ||
-      entry.steps === null ||
-      entry.participants === null ||
-      agents?.defaultOpen === undefined
-    ) {
+    if (entry.steps === null || entry.participants === null) {
       return entry;
     }
     const participants = entry.participants;
@@ -2591,10 +2614,19 @@ export function createWorkflowService(
       entry.steps.map(async (step) => {
         if (step.open !== undefined) return step;
         const by = participants[step.by];
-        if (by === undefined || "kind" in by) {
+        if (by === undefined) {
+          return entry.kind === "agent"
+            ? { ...step, open: "tab" as const }
+            : step;
+        }
+        if ("kind" in by) {
           return { ...step, open: "tab" as const };
         }
-        const resolved = await agents.defaultOpen!({
+        if (by.open !== undefined) {
+          return { ...step, open: by.open };
+        }
+        if (agents?.defaultOpen === undefined) return step;
+        const resolved = await agents.defaultOpen({
           agent: by.agent,
           workspace: by.workspace ?? { project: project.id },
         });

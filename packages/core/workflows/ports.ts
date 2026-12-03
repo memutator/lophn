@@ -26,6 +26,8 @@ export type DefinitionFile = {
   id?: string; // ledger가 이 폴더에 준 정의 id(`workflow_definitions`)
   declaration: string | null;
   flow: boolean; // flow.ts가 있다
+  doc?: string | null;
+  flow_code?: string | null;
   artifacts: { static: boolean; instance: boolean };
 };
 

@@ -7,6 +7,7 @@ import type {
   WorkflowTaskState,
   WorkflowTaskView,
 } from "../workspace/source.ts";
+import type { TaskAccount } from "./account-text.ts";
 import {
   hasFlowExecution,
   type Now,
@@ -15,8 +16,7 @@ import {
   type Who,
   whoOf,
 } from "./model.ts";
-import type { TaskAccount } from "./account-text.ts";
-import { type TaskRow, taskRows } from "./rules.ts";
+import { type FlowTaskShown, type TaskRow, taskRows } from "./rules.ts";
 
 type Detail = WorkflowInstanceDetailView;
 type Line<K extends WorkflowLineView["kind"]> = Extract<
@@ -24,7 +24,8 @@ type Line<K extends WorkflowLineView["kind"]> = Extract<
   { kind: K }
 >;
 
-export interface TaskEntry extends TaskRow<WorkflowTaskView, WorkflowLineView> {
+export interface TaskEntry
+  extends TaskRow<WorkflowTaskView, WorkflowLineView, FlowTaskShown> {
   /** 그때 맡은 쪽(사람 task면 사람과 같이 일한 agent). 아직 맡은 쪽이 없으면 정의의 참가자다. */
   readonly cell: StepCell;
   /** 이 task의 session이 쓰도록 지정한 계정. 지정하지 않았으면(그때 쓰는 계정을 따른다) null이다. */
@@ -174,7 +175,10 @@ export function taskEntries(detail: Detail): {
   const sessionAgent = new Map(
     (detail.sessions ?? []).map((node) => [node.session, node.agent]),
   );
-  const rows = taskRows(detail);
+  const rows = taskRows(detail, {
+    flow: hasFlowExecution(detail),
+    derivedStatus: detail.derived_status,
+  });
   const entries = rows.map((row): TaskEntry => {
     const { task } = row;
     // flow task는 맡은 쪽 기록이 없다. 자기나 하위 primitive가 연 session의 agent가 맡은 쪽이다.
@@ -241,7 +245,8 @@ export function taskEntries(detail: Detail): {
       refs: [...refs],
       summary: row.report === undefined ? summaryOf(task.output) : undefined,
       error:
-        task.error === null || row.shown !== "blocked"
+        task.error === null ||
+        (row.shown !== "blocked" && row.shown !== "handled")
           ? undefined
           : task.error.message.trim() === ""
             ? task.error.reason

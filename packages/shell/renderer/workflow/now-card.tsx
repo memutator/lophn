@@ -1,25 +1,27 @@
 // run이 지금 어디에 있는지 한 장. 사람이 다음에 할 일이 있으면 그 단추가 오른쪽 끝에 온다.
 // 도는 task는 제 안에 한 장을 두고, run 전체의 한 장(끝남, 멈춤, escalate, flow의 막힘, 열린 task 없음)은 task 목록 위에 선다.
+
+import { t } from "@lophn/i18n";
 import { Button, Icon } from "@lophn/ui/primitives";
 import { CodeBlock } from "@lophn/ui/reading";
 import { iconPixels } from "@lophn/ui/shared";
-import { t } from "@lophn/i18n";
 
 import { actionIcons, commonIcons, editorIcons } from "../icons/mod.ts";
 import type { SessionDot } from "../parts/agent-session/activity.ts";
-import type { WorkflowInstanceDetailView } from "../workspace/source.ts";
 import { lineBy, textOf } from "./lines.ts";
 import {
   canResume,
   canRetry,
   type FaceOf,
+  formatTaskKey,
   type Now,
+  type RichWorkflowInstanceDetailView,
   whenOf,
   whoName,
 } from "./model.ts";
 import styles from "./now-card.module.css";
 
-type Detail = WorkflowInstanceDetailView;
+type Detail = RichWorkflowInstanceDetailView;
 
 const NOW_TONE = {
   human: "warning",
@@ -133,6 +135,12 @@ export function NowCard({
       : onOpenSession(session);
   const resumable = onResume !== null && canResume(detail, now);
   const retryable = onRetry !== null && canRetry(detail, now);
+  const canContinue = retryable || resumable;
+  const showUpdatedCode =
+    !retryable &&
+    resumable &&
+    detail.instance.one_off !== true &&
+    detail.code_changed === true;
   const retryTask =
     now.kind === "blocked" && now.task !== null ? now.task : undefined;
   const text = (() => {
@@ -143,7 +151,9 @@ export function NowCard({
           agent: whoName(now.who, faceOf),
         });
       case "human_checkpoint":
-        return t("workflow.note.human-checkpoint-waiting", { key: now.key });
+        return t("workflow.note.human-checkpoint-waiting", {
+          key: formatTaskKey(now.key),
+        });
       case "escalated":
         return now.line.text;
       case "working":
@@ -193,14 +203,19 @@ export function NowCard({
         <div className={styles.nowText}>
           <p className={styles.nowMain}>{text}</p>
           {now.kind === "blocked" ? (
-            <p className={styles.nowHint}>
-              {t(
-                resumable
-                  ? "workflow.note.blocked-resume-hint"
-                  : retryable
-                    ? "workflow.note.blocked-retry-hint"
-                    : "workflow.note.blocked-hint",
-              )}
+            <p
+              className={styles.nowHint}
+              data-code-changed-note={showUpdatedCode ? "" : undefined}
+            >
+              {showUpdatedCode
+                ? t("workflow.note.code-changed")
+                : t(
+                    retryable
+                      ? "workflow.note.continue-hint"
+                      : resumable
+                        ? "workflow.note.continue-flow-hint"
+                        : "workflow.note.blocked-hint",
+                  )}
             </p>
           ) : now.kind === "human_checkpoint" ? (
             <p className={styles.nowHint}>
@@ -208,50 +223,50 @@ export function NowCard({
             </p>
           ) : null}
         </div>
-        {open === null && !retryable && !resumable ? null : (
+        {open === null && !canContinue ? null : (
           <span className={styles.actions}>
-            {resumable ? (
+            {retryable ? (
+              <Button
+                size="sm"
+                variant="primary"
+                icon={actionIcons.run}
+                onClick={() => onRetry(retryTask)}
+                data-continue="retry"
+                data-retry=""
+              >
+                {t("workflow.button.continue")}
+              </Button>
+            ) : resumable ? (
               <>
                 <Button
                   size="sm"
                   variant="primary"
                   icon={actionIcons.run}
                   onClick={() => onResume(false)}
+                  data-continue="resume"
                   data-resume=""
                 >
-                  {t("workflow.button.resume")}
+                  {t("workflow.button.continue")}
                 </Button>
-                {detail.instance.one_off === true ? null : (
+                {showUpdatedCode ? (
                   <Button
                     size="sm"
                     variant="secondary"
                     icon={actionIcons.refresh}
                     onClick={() => onResume(true)}
+                    data-continue-latest=""
                     data-resume-latest=""
                   >
-                    {t("workflow.button.resume-latest")}
+                    {t("workflow.button.continue-latest")}
                   </Button>
-                )}
+                ) : null}
               </>
-            ) : null}
-            {retryable ? (
-              <Button
-                size="sm"
-                variant={resumable ? "secondary" : "primary"}
-                icon={actionIcons.retry}
-                onClick={() => onRetry(retryTask)}
-                data-retry=""
-              >
-                {t("workflow.button.retry")}
-              </Button>
             ) : null}
             {open === null ? null : (
               <Button
                 size="sm"
                 variant={
-                  !resumable && !retryable && openIsPrimary
-                    ? "primary"
-                    : "secondary"
+                  !canContinue && openIsPrimary ? "primary" : "secondary"
                 }
                 trailingIcon={actionIcons.open}
                 onClick={open}

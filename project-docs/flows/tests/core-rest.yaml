@@ -1187,10 +1187,14 @@ files:
     covers: []
     note: "flow onEvent 비영속 메모리 구독 registry(createFlowEventRegistry): 도달 범위(mayReachWorkspace), 자기 workflow instance 인과 사슬 제외, 비사람·자동화 session 제외, unsubscribe·unsubscribeInstance 정리, listener 오류 격리를 본다"
 
+  - path: packages/core/workflows/compile-yaml_test.ts
+    covers: []
+    note: "compileYamlStepsToFlowCode가 결정론적 순차·parallel 분기·needs(all|any) 합류·human()·worktree·고정 계정·구조화 inputs를 @lophn/flow flow.ts로 변환하고 동적 분기·순환을 invalid_input으로 거절하는지, workflowYamlToFlowStep이 순수 YAML 폴더를 멱등하게 이전하고 기존 flow.ts나 동적 분기 폴더는 건드리지 않는지 본다"
+
   - path: packages/core/workflows/reads_test.ts
     covers:
       - workflow-instance-read:ok
-    note: workflow_origin 세션 트리의 160자 redaction 미리보기·last_error, report refs 중복 제거 수집, inputs_json이 read와 list에 실리는 것을 본다
+    note: workflow_origin 세션 트리의 160자 redaction 미리보기·last_error, report refs 중복 제거 수집, inputs_json이 read와 list에 실리는 것, flow 폴더 변경에 따른 code_changed 판정(one_off 제외)을 본다
 
   - path: packages/core/workflows/tasks_test.ts
     covers:
@@ -1214,6 +1218,9 @@ files:
 
   - path: packages/core/workflows/service_test.ts
     covers:
+      - workflow-list:ok
+      - workflow-start-flow:running
+      - workflow-start-agent:invalid_input
       - workflow-restart:flow-closed
       - workflow-run:started
       - workflow-run:invalid-input
@@ -1222,7 +1229,7 @@ files:
       - workflow-override-code:conflict
       - workflow-save:saved
       - workflow-save:conflict
-    note: "켤 때 running flow instance를 닫고 다시 띄우지 않는다. agent instance는 건드리지 않는다. flow_sdk 상태 판정·차단, 일회성/override workflow 실행(type-check 선행·승인 게이트·원본 불변), flow instance code override, edit set_participant, workflow save 승격(permission_mode 제외)을 함께 본다"
+    note: "켤 때 running flow instance를 닫고 다시 띄우지 않는다. agent instance는 건드리지 않는다. ListWorkflows의 doc·flow_code·participants[by].open 우선순위, 선언적 inputs 유무에 따른 빈 text StartWorkflow 허용·거절, flow_sdk 상태 판정·차단, 일회성/override workflow 실행(type-check 선행·승인 게이트·원본 불변), flow instance code override, edit set_participant, workflow save 승격(permission_mode 제외)을 함께 본다"
 
   - path: packages/core/main/daemon/wiring/workflows-delete_test.ts
     covers:

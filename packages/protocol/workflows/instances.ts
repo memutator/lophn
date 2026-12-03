@@ -490,6 +490,9 @@ export const workflowChildSummarySchema = z.object({
 });
 export type WorkflowChildSummary = z.infer<typeof workflowChildSummarySchema>;
 
+export const WORKFLOW_DOC_MAX_BYTES = 32 * 1024;
+export const WORKFLOW_FLOW_CODE_MAX_BYTES = 64 * 1024;
+
 export const workflowEntrySchema = z
   .object({
     // ledger가 그 폴더에 준 정의 id. 이 칸이 없는 옛 판 컴퓨터의 목록도 읽는다.
@@ -520,6 +523,8 @@ export const workflowEntrySchema = z
       .nullable(),
     inputs: workflowInputsSchema.optional(),
     outputs: workflowOutputsSchema.optional(),
+    doc: z.string().optional(),
+    flow_code: z.string().optional(),
     default_step: stepNameSchema.optional(),
     open: sessionOpenModeSchema.optional(),
     participants: z.record(participantKeySchema, participantSchema).nullable(),
@@ -529,12 +534,17 @@ export const workflowEntrySchema = z
           name: stepNameSchema,
           by: participantKeySchema,
           with: z.string().nullable(),
+          prompt: z.string().optional(),
+          in: z.string().optional(),
+          out: z.string().optional(),
           next: z.array(stepNextSchema),
           parallel: z.boolean().optional(),
           needs: z.array(stepNameSchema).optional(),
           join: stepJoinModeSchema.optional(),
           open: sessionOpenModeSchema.optional(),
           worktree: worktreePolicySchema.optional(),
+          credential: accountRefSchema.optional(),
+          harness_account: accountRefSchema.optional(),
         }),
       )
       .nullable(),

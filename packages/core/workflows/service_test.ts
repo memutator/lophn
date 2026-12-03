@@ -989,7 +989,12 @@ test("ExportWorkflow and ImportWorkflow round-trip workflow folders, skip symlin
     );
     await writeFile(join(srcDir, "node_modules", "pkg", "index.js"), "ignored");
     await writeFile(join(outside, "secret.txt"), "do-not-export");
-    await symlink(join(outside, "secret.txt"), join(srcDir, "leak.txt"));
+    try {
+      await symlink(join(outside, "secret.txt"), join(srcDir, "leak.txt"));
+    } catch (thrown) {
+      if (process.platform !== "win32") throw thrown;
+      await symlink(outside, join(srcDir, "leak-dir"), "junction");
+    }
 
     const makeSvc = (root: string) =>
       createWorkflowService({
@@ -1278,14 +1283,32 @@ test("SetWorkflowDefaults preserves YAML comments and anchors, validates inputs/
       await writeFile(outsideYaml, initialYaml, "utf8");
       const symDir = join(root, "projects", PRJ, "workflows", "linked");
       await mkdir(symDir, { recursive: true });
-      await symlink(outsideYaml, join(symDir, "workflow.yaml"));
-      const symRes = await svc.setDefaults({
-        project: PRJ as Id<"prj">,
-        workflow: "linked",
-        inputs: { mode: "never" },
-      });
-      assert.ok(!symRes.ok);
-      assert.equal(symRes.error.code, "forbidden");
+      let hasFileSymlink = true;
+      try {
+        await symlink(outsideYaml, join(symDir, "workflow.yaml"));
+      } catch (thrown) {
+        if (process.platform !== "win32") throw thrown;
+        hasFileSymlink = false;
+        await rm(symDir, { recursive: true, force: true });
+        await symlink(outside, symDir, "junction");
+      }
+      if (hasFileSymlink) {
+        const symRes = await svc.setDefaults({
+          project: PRJ as Id<"prj">,
+          workflow: "linked",
+          inputs: { mode: "never" },
+        });
+        assert.ok(!symRes.ok);
+        assert.equal(symRes.error.code, "forbidden");
+      } else {
+        const directRes = await files.writeDeclaration!(
+          PRJ as Id<"prj">,
+          "linked",
+          initialYaml,
+        );
+        assert.ok(!directRes.ok);
+        assert.equal(directRes.error.code, "forbidden");
+      }
     } finally {
       db.close();
     }
@@ -2230,5 +2253,156 @@ test("forbidRemote blocks mail-opened agent sessions from directing workflow edi
     assert.equal(runRemote.error.code, "forbidden");
   } finally {
     h.db.close();
+  }
+});
+
+test("ListWorkflows exposes doc, flow_code, and participant open priority, and StartWorkflow allows empty text only when inputs are declared", async () => {
+  const root = await mkdtemp(join(tmpdir(), "lophn-playbook-start-"));
+  const h = makeHarness();
+  try {
+    let idSeq = 0;
+    const reads = createWorkflowReads({ dataRoot: root });
+    const readSnapshot = { sql: h.sql } as never;
+
+    const structuredDir = join(
+      root,
+      "projects",
+      PRJ,
+      "workflows",
+      "structured-flow",
+    );
+    const plainDir = join(root, "projects", PRJ, "workflows", "plain-steps");
+    await mkdir(structuredDir, { recursive: true });
+    await mkdir(plainDir, { recursive: true });
+
+    await writeFile(
+      join(structuredDir, "workflow.yaml"),
+      `flow_sdk: 2.1.0
+inputs:
+  branch:
+    type: string
+    default: main
+participants:
+  coder:
+    agent: codex
+    open: background
+    worktree: new
+steps:
+  implement:
+    by: coder
+`,
+      "utf8",
+    );
+    await writeFile(
+      join(structuredDir, "workflow.md"),
+      "# Structured Playbook\nRuns checks on the selected branch.\n",
+      "utf8",
+    );
+    const flowSource =
+      'import { input, inputs, report } from "@lophn/flow";\nawait report({ step: "implement", text: String(inputs.branch ?? input), next: "end" });\n';
+    await writeFile(join(structuredDir, "flow.ts"), flowSource, "utf8");
+
+    await writeFile(
+      join(plainDir, "workflow.yaml"),
+      `participants:
+  reviewer:
+    agent: lophn
+    open: background
+steps:
+  review:
+    by: reviewer
+    prompt: Review changes
+    next: [end]
+`,
+      "utf8",
+    );
+
+    const { readWorkflowFolderFiles } = await import("./snapshot.ts");
+    const defs = testDefinitions();
+    const svc = createWorkflowService({
+      files: createWorkflowFiles(root, defs),
+      definitions: defs,
+      projects: {
+        resolve: () =>
+          Promise.resolve(ok({ id: PRJ as Id<"prj">, name: "demo" })),
+        nameOf: () => Promise.resolve(ok("demo")),
+      },
+      agents: {
+        listCallable: () =>
+          Promise.resolve(ok([{ name: "lophn", label: "lophn" }])),
+        defaultOpen: () => Promise.resolve("tab"),
+      },
+      turns: {
+        stopSession: () => Promise.resolve(ok(undefined)),
+        stepTurn: () => Promise.resolve(ok(null)),
+        openOutgoingCalls: () => Promise.resolve(ok(0)),
+      },
+      remote: {
+        computer: () => err({ code: "not_found", message: "none" }),
+        workspace: () => err({ code: "not_found", message: "none" }),
+        handOf: () => ok(null),
+      },
+      store: {
+        create: (input) =>
+          Promise.resolve(h.commands.create.handle(h.tx, h.ctx, input, {})),
+        apply: (input, compare) =>
+          Promise.resolve(h.commands.apply.handle(h.tx, h.ctx, input, compare)),
+        read: (instance) =>
+          Promise.resolve(reads.read.handle(readSnapshot, h.ctx, { instance })),
+        running: () => Promise.resolve(ok([])),
+      },
+      snapshots: {
+        capture: () => Promise.resolve(ok('{"version":1,"files":[]}')),
+        readFolderFiles: (project, workflow) =>
+          readWorkflowFolderFiles(
+            join(root, "projects", project, "workflows", workflow),
+          ),
+      },
+      flows: {
+        launch: () => Promise.resolve(ok(undefined)),
+        stop: () => Promise.resolve(ok(undefined)),
+      },
+      ids: {
+        newId: (prefix: string) =>
+          `${prefix}_01h${String((idSeq += 1)).padStart(23, "0")}` as never,
+      },
+      logger,
+    });
+
+    const listed = await svc.list({ project: "demo" }, null);
+    assert.equal(listed.ok, true);
+    const structured = listed.value.workflows.find(
+      (w) => w.name === "structured-flow",
+    );
+    const plain = listed.value.workflows.find((w) => w.name === "plain-steps");
+    assert.ok(structured !== undefined && plain !== undefined);
+    assert.match(structured.doc ?? "", /Structured Playbook/);
+    assert.equal(structured.flow_code, flowSource);
+    // participants[by].open ("background") wins over agents.defaultOpen ("tab")!
+    assert.equal(structured.steps?.[0]?.open, "background");
+    assert.equal(structured.steps?.[0]?.worktree, "new");
+    assert.equal(plain.steps?.[0]?.open, "background");
+
+    // Empty text succeeds when structured inputs are declared.
+    const startedStructured = await svc.start(
+      { workflow: "demo/structured-flow", text: "" },
+      { kind: "user" },
+    );
+    assert.equal(startedStructured.ok, true);
+    assert.equal(startedStructured.value.instance.input, "");
+    assert.deepEqual(startedStructured.value.instance.inputs, {
+      branch: "main",
+    });
+
+    // Blank text is rejected when no structured inputs are declared.
+    const rejectedPlain = await svc.start(
+      { workflow: "demo/plain-steps", text: "   " },
+      { kind: "user" },
+    );
+    assert.equal(rejectedPlain.ok, false);
+    assert.equal(rejectedPlain.error.code, "invalid_input");
+  } finally {
+    h.db.close();
+    await rm(root, { recursive: true, force: true });
   }
 });

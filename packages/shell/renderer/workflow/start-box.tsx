@@ -1,7 +1,6 @@
-// workflow 화면의 새 run 칸. 입력 글 아래에 step들이 위에서 아래로 서고, step마다 그 step의 설정(그 step이 쓰는 입력, session을
-// 탭으로 열지, 여기서 시작할지)이 접힌 채 붙는다. 서로 대신하는 step(같은 다음 step으로 가는 이웃)은 한 단계의 선택지로 보이고,
-// 시작하는 단계에서 하나를 고르면 그 step에서 run이 시작된다. step에 붙지 않은 입력과 flow의 session 열기는 Run settings에 있다.
-// 선언적 `inputs`는 제출 직전에 core와 같은 규칙으로 검증한다. 시작이 실패하면 적은 것을 지키고(알림은 탭 위쪽 toast), 성공하면 비운다.
+// workflow 화면의 새 run 칸. flow.ts와 단계형 정의 모두 한 모양의 입력 폼을 쓴다:
+// Title(선택), Task / context note(선언적 inputs가 있으면 선택), Inputs 폼, 그리고 하나로 접힌 Participants & run options.
+// 선언적 `inputs`는 제출 직전에 core와 같은 규칙으로 검증한다. 시작이 실패하면 적은 것을 지키고, 성공하면 비운다.
 
 import { t } from "@lophn/i18n";
 import {
@@ -15,7 +14,6 @@ import { Tooltip } from "@lophn/ui/overlay";
 import { Button } from "@lophn/ui/primitives";
 import { type MouseEvent, type ReactNode, useState } from "react";
 
-import { DEFAULT_HARNESS_CHOICE } from "../../../protocol/lophn-agent/agent-values.ts";
 import {
   PERMISSION_MODES,
   type PermissionMode,
@@ -26,24 +24,20 @@ import {
   type WorkflowInputField,
 } from "../../../protocol/workflows/inputs.ts";
 import { actionIcons, commonIcons } from "../icons/mod.ts";
-import { useHarnesses } from "../parts/harnesses/use-harnesses.tsx";
-import { runtimeLabel } from "../workspace/agents/agent-glance.tsx";
-import { formatHarnessModel } from "../workspace/agents/model-picker-data.ts";
 import type {
   CallableAgentOptionView,
   WorkflowEntryView,
 } from "../workspace/source.ts";
+import { useAccountText } from "./account-text.ts";
 import { InputsForm, visibleInputKeys } from "./inputs-form.tsx";
 import {
-  assigneeText,
-  cellsOfEntry,
   type FaceOf,
-  formatInputValue,
-  type StepCell,
-  stagesOf,
+  type RichWorkflowEntryView,
+  type RichWorkflowParticipantView,
+  whoName,
+  whoOf,
   workflowProblemText,
 } from "./model.ts";
-import { Rail, RailStage } from "./rail.tsx";
 import styles from "./start-box.module.css";
 import type {
   ParticipantHarnessSpec,
@@ -52,40 +46,6 @@ import type {
 import { WhoMark } from "./who.tsx";
 
 type SessionOpenMode = "tab" | "background";
-type EntryStep = NonNullable<WorkflowEntryView["steps"]>[number];
-
-const RUN_PANEL = "run";
-
-/** 접힌 설정 옆에 보이는 지금 값. select는 선택지의 label로 읽는다. */
-function inputValueText(field: WorkflowInputField, value: unknown): string {
-  const labelOf = (one: unknown): string => {
-    const option = field.options?.find(
-      (item) => (typeof item === "string" ? item : item.value) === one,
-    );
-    return option === undefined || typeof option === "string"
-      ? formatInputValue(one)
-      : (option.label ?? option.value);
-  };
-  return Array.isArray(value) ? value.map(labelOf).join(", ") : labelOf(value);
-}
-
-function StepLine({
-  cell,
-  faceOf,
-}: {
-  cell: StepCell;
-  faceOf: FaceOf | undefined;
-}) {
-  return (
-    <span className={styles.stepLine}>
-      <WhoMark who={cell.who} faceOf={faceOf} />
-      <span className={styles.stepText}>
-        <span className={styles.stepName}>{cell.name}</span>
-        <span className={styles.stepWho}>{assigneeText(cell, faceOf)}</span>
-      </span>
-    </span>
-  );
-}
 
 /** 접었다 펴는 설정 칸의 머리 단추와 지금 값 요약. */
 function SettingsToggle({
@@ -172,21 +132,16 @@ function defaultPayloadFor(
 export function StartBox({
   entry,
   callableAgents = [],
-  stepModes = {},
   participantModes = [],
-  participantHarnesses = [],
   faceOf,
   onStart,
   onCustomize,
   onSaveDefault,
-  onSaveStepModeDefault,
   onSaveParticipantModeDefault,
 }: {
-  entry: WorkflowEntryView;
+  entry: RichWorkflowEntryView | WorkflowEntryView;
   callableAgents?: readonly CallableAgentOptionView[];
-  /** YAML workflow의 lophn agent 단계별 기본 권한 단계. */
   stepModes?: Readonly<Record<string, PermissionMode>>;
-  /** flow workflow의 lophn agent 참가자별 기본 권한 단계. */
   participantModes?: readonly ParticipantModeSpec[];
   participantHarnesses?: readonly ParticipantHarnessSpec[];
   faceOf?: FaceOf;
@@ -213,58 +168,36 @@ export function StartBox({
     readonly step_open?: Readonly<Record<string, SessionOpenMode | null>>;
     readonly inputs?: Readonly<Record<string, unknown>>;
   }) => Promise<boolean>;
-  /** 단계 하나의 권한 단계를 `approvals.workflow_modes` 설정에 기본값으로 저장한다. */
   onSaveStepModeDefault?: (
     step: string,
     mode: PermissionMode,
   ) => Promise<boolean>;
-  /** flow 참가자 하나의 권한 단계를 `approvals.workflow_modes` 설정에 기본값으로 저장한다. */
+  /** 참가자 하나의 권한 단계를 `approvals.workflow_modes` 설정에 기본값으로 저장한다. */
   onSaveParticipantModeDefault?: (
     key: string,
     mode: PermissionMode,
   ) => Promise<boolean>;
 }) {
-  const [harnessOverrides, setHarnessOverrides] = useState<
-    Record<string, string>
-  >({});
-  const harnesses = useHarnesses();
+  const accountText = useAccountText();
   const isFlow = entry.kind === "flow";
   const steps = entry.steps ?? [];
-  const cells = cellsOfEntry(entry);
-  const stages = stagesOf(steps);
   const declarations = entry.inputs ?? {};
   const inputKeys = Object.keys(declarations);
+  const hasDeclaredInputs = inputKeys.length > 0;
   const savedDefaults = resolveInputDefaults(declarations);
   const savedStartStep =
     entry.default_step !== undefined &&
     steps.some((item) => item.name === entry.default_step)
       ? entry.default_step
       : (steps[0]?.name ?? "");
-  const savedFlowOpen: "default" | SessionOpenMode = entry.open ?? "default";
-
-  // 입력은 `steps`가 가리키는 step이 있는 첫 단계에 붙는다. 가리키는 step이 없으면 run 전체의 설정이다.
-  const panelOfInput = (key: string): string => {
-    const named = declarations[key]?.steps ?? [];
-    const stage = stages.findIndex((members) =>
-      members.some((index) => named.includes(steps[index].name)),
-    );
-    return stage === -1 ? RUN_PANEL : String(stage);
-  };
-  const keysOfPanel = (panel: string) =>
-    inputKeys.filter((key) => panelOfInput(key) === panel);
+  const savedOpen: "default" | SessionOpenMode = entry.open ?? "default";
 
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [startStep, setStartStep] = useState(savedStartStep);
-  const [flowOpen, setFlowOpen] = useState<"default" | SessionOpenMode>(
-    savedFlowOpen,
+  const [sessionOpen, setSessionOpen] = useState<"default" | SessionOpenMode>(
+    savedOpen,
   );
-  const [stepOpenOverrides, setStepOpenOverrides] = useState<
-    Record<string, SessionOpenMode>
-  >({});
-  const [stepModeOverrides, setStepModeOverrides] = useState<
-    Record<string, PermissionMode>
-  >({});
   const [participantModeOverrides, setParticipantModeOverrides] = useState<
     Record<string, PermissionMode>
   >({});
@@ -272,35 +205,17 @@ export function StartBox({
     resolveInputDefaults(declarations),
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
-  // 처음에는 값을 꼭 채워야 하는 입력(보이는 required인데 기본값이 없다)이 있는 설정 칸만 열려 있다.
-  const [openPanels, setOpenPanels] = useState<ReadonlySet<string>>(() => {
-    const defaults = resolveInputDefaults(declarations);
-    const shown = visibleInputKeys(declarations, defaults);
-    return new Set(
-      inputKeys
-        .filter(
-          (key) =>
-            shown.has(key) &&
-            declarations[key].required === true &&
-            defaults[key] === undefined,
-        )
-        .map(panelOfInput),
-    );
-  });
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [resetCount, setResetCount] = useState(0);
   const [starting, setStarting] = useState(false);
   const [savingDefaultKey, setSavingDefaultKey] = useState<string | null>(null);
-  const ready = entry.startable && text.trim() !== "" && !starting;
+
+  const ready =
+    entry.startable && (hasDeclaredInputs || text.trim() !== "") && !starting;
   const locked = !entry.startable || starting;
 
   const displayedValues = resolveInputDefaults(declarations, values);
   const visible = visibleInputKeys(declarations, displayedValues);
-  const startStage = Math.max(
-    0,
-    stages.findIndex((members) =>
-      members.some((index) => steps[index].name === startStep),
-    ),
-  );
 
   const saveDefaultAction = (
     key: string,
@@ -345,13 +260,6 @@ export function StartBox({
     );
   };
 
-  const togglePanel = (panel: string) =>
-    setOpenPanels((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(panel)) next.add(panel);
-      return next;
-    });
-
   const changeInput = (key: string, value: unknown) => {
     setValues((prev) => ({ ...prev, [key]: value }));
     setErrors((prev) => {
@@ -361,17 +269,6 @@ export function StartBox({
       return next;
     });
   };
-
-  const stepOpenOf = (item: EntryStep): SessionOpenMode =>
-    stepOpenOverrides[item.name] ?? item.open ?? "background";
-
-  const setStepOpen = (item: EntryStep, mode: SessionOpenMode) =>
-    setStepOpenOverrides((prev) => {
-      const updated = { ...prev };
-      if (mode === (item.open ?? "background")) delete updated[item.name];
-      else updated[item.name] = mode;
-      return updated;
-    });
 
   const openLabel = (mode: SessionOpenMode) =>
     t(
@@ -388,17 +285,6 @@ export function StartBox({
     label: permissionModeLabel(mode),
   }));
 
-  const stepModeOf = (stepName: string): PermissionMode | undefined =>
-    stepModeOverrides[stepName] ?? stepModes[stepName];
-
-  const setStepMode = (stepName: string, mode: PermissionMode) =>
-    setStepModeOverrides((prev) => {
-      const updated = { ...prev };
-      if (mode === stepModes[stepName]) delete updated[stepName];
-      else updated[stepName] = mode;
-      return updated;
-    });
-
   const setParticipantMode = (
     item: ParticipantModeSpec,
     mode: PermissionMode,
@@ -409,20 +295,6 @@ export function StartBox({
       else updated[item.key] = mode;
       return updated;
     });
-
-  const inputsSummary = (keys: readonly string[]): string[] =>
-    keys
-      .filter((key) => visible.has(key))
-      .map((key) => {
-        const value = inputValueText(declarations[key], displayedValues[key]);
-        return value === ""
-          ? ""
-          : t("workflow.label.setting-value", {
-              label: declarations[key].label ?? key,
-              value,
-            });
-      })
-      .filter((item) => item !== "");
 
   const renderInputAction = (key: string): ReactNode => {
     if (onSaveDefault === undefined) return null;
@@ -443,25 +315,10 @@ export function StartBox({
     );
   };
 
-  const inputsForm = (keys: readonly string[]): ReactNode =>
-    keys.some((key) => visible.has(key)) ? (
-      <InputsForm
-        key={resetCount}
-        declarations={declarations}
-        values={displayedValues}
-        errors={errors}
-        callableAgents={callableAgents}
-        disabled={locked}
-        keys={keys}
-        onChange={changeInput}
-        renderFieldAction={renderInputAction}
-      />
-    ) : null;
-
   const start = () => {
     if (!ready) return;
     let normalizedInputs: Record<string, unknown> | undefined;
-    if (inputKeys.length > 0) {
+    if (hasDeclaredInputs) {
       const validated = validateWorkflowInputs(
         declarations,
         displayedValues,
@@ -473,14 +330,6 @@ export function StartBox({
       );
       if (!validated.ok) {
         setErrors(validated.errors);
-        // 틀린 칸이 접힌 설정 안에 있으면 보이게 연다.
-        setOpenPanels(
-          (prev) =>
-            new Set([
-              ...prev,
-              ...Object.keys(validated.errors).map(panelOfInput),
-            ]),
-        );
         return;
       }
       setErrors({});
@@ -488,50 +337,21 @@ export function StartBox({
     }
     const trimmedTitle = title.trim();
     const titleOption = trimmedTitle === "" ? undefined : trimmedTitle;
-    const openOption = isFlow && flowOpen !== "default" ? flowOpen : undefined;
-    const stepOpenOption =
-      !isFlow && Object.keys(stepOpenOverrides).length > 0
-        ? stepOpenOverrides
-        : undefined;
-    const stepModesOption =
-      !isFlow && Object.keys(stepModeOverrides).length > 0
-        ? stepModeOverrides
-        : undefined;
-    const harnessChoices = Object.fromEntries(
-      participantHarnesses.flatMap((item) => {
-        const picked = harnessOverrides[item.key];
-        return picked !== undefined &&
-          item.choices.some((choice) => choice.key === picked)
-          ? [[item.key, picked]]
-          : [];
-      }),
-    );
+    const openOption = sessionOpen !== "default" ? sessionOpen : undefined;
     const participantModesOption =
-      isFlow && Object.keys(participantModeOverrides).length > 0
+      Object.keys(participantModeOverrides).length > 0
         ? participantModeOverrides
         : undefined;
     const options =
       titleOption !== undefined ||
       openOption !== undefined ||
-      stepOpenOption !== undefined ||
-      stepModesOption !== undefined ||
-      participantModesOption !== undefined ||
-      Object.keys(harnessChoices).length > 0
+      participantModesOption !== undefined
         ? {
             ...(titleOption === undefined ? {} : { title: titleOption }),
             ...(openOption === undefined ? {} : { open: openOption }),
-            ...(stepOpenOption === undefined
-              ? {}
-              : { stepOpen: stepOpenOption }),
-            ...(stepModesOption === undefined
-              ? {}
-              : { stepModes: stepModesOption }),
             ...(participantModesOption === undefined
               ? {}
               : { participantModes: participantModesOption }),
-            ...(Object.keys(harnessChoices).length === 0
-              ? {}
-              : { participantHarnessChoices: harnessChoices }),
           }
         : undefined;
     setStarting(true);
@@ -546,42 +366,47 @@ export function StartBox({
           setTitle("");
           setText("");
           setStartStep(savedStartStep);
-          setFlowOpen(savedFlowOpen);
-          setStepOpenOverrides({});
-          setStepModeOverrides({});
+          setSessionOpen(savedOpen);
           setParticipantModeOverrides({});
-          setHarnessOverrides({});
           setValues(resolveInputDefaults(declarations));
           setErrors({});
-          setOpenPanels(new Set());
+          setOptionsOpen(false);
           setResetCount((count) => count + 1);
         }
       })
       .finally(() => setStarting(false));
   };
 
-  const runKeys = keysOfPanel(RUN_PANEL);
-  const runPanelOpen = openPanels.has(RUN_PANEL);
-  const hasRunSettings =
+  const participantEntries = Object.entries(
+    (entry.participants ?? {}) as Readonly<
+      Record<string, RichWorkflowParticipantView>
+    >,
+  );
+  const canPickStartStep = !isFlow && steps.length > 1;
+  const hasRunOptions =
     isFlow ||
-    runKeys.some((key) => visible.has(key)) ||
+    participantEntries.length > 0 ||
     participantModes.length > 0 ||
-    participantHarnesses.length > 0;
+    canPickStartStep;
   const runSummary = [
-    ...inputsSummary(runKeys),
-    ...participantHarnesses.flatMap((item) =>
-      harnessOverrides[item.key] === undefined
-        ? []
-        : [`${item.key} · ${harnessOverrides[item.key]}`],
-    ),
-    ...(isFlow && flowOpen !== "default" ? [openLabel(flowOpen)] : []),
-    ...(isFlow && participantModes.length === 1
+    ...(participantEntries.length > 0
+      ? [
+          participantEntries
+            .map(([key]) => whoName(whoOf(entry.participants, key), faceOf))
+            .join(", "),
+        ]
+      : []),
+    ...(sessionOpen !== "default" ? [openLabel(sessionOpen)] : []),
+    ...(participantModes.length === 1
       ? [
           permissionModeLabel(
-            participantModeOverrides[participantModes[0].key] ??
-              participantModes[0].mode,
+            participantModeOverrides[participantModes[0]!.key] ??
+              participantModes[0]!.mode,
           ),
         ]
+      : []),
+    ...(canPickStartStep && startStep !== "" && startStep !== steps[0]?.name
+      ? [t("workflow.label.at-step", { step: startStep })]
       : []),
   ].join(" · ");
 
@@ -614,14 +439,23 @@ export function StartBox({
         />
       </Field>
       <Field
-        label={t("workflow.label.new-run")}
+        label={t(
+          hasDeclaredInputs
+            ? "workflow.label.task-note-optional"
+            : "workflow.label.task-note",
+        )}
         help={t(
           isFlow ? "workflow.note.input-help-flow" : "workflow.note.input-help",
         )}
       >
         <Textarea
-          rows={3}
+          rows={hasDeclaredInputs ? 2 : 3}
           value={text}
+          placeholder={
+            hasDeclaredInputs
+              ? t("workflow.placeholder.task-note-optional")
+              : undefined
+          }
           disabled={!entry.startable}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
@@ -632,376 +466,220 @@ export function StartBox({
           }}
         />
       </Field>
-      {stages.length === 0 ? null : (
-        <div className={styles.plan}>
-          <span className={styles.planTitle}>{t("workflow.label.steps")}</span>
-          <Rail label={t("workflow.label.steps")}>
-            {stages.map((members, stage) => {
-              const panel = String(stage);
-              const open = openPanels.has(panel);
-              const single = members.length === 1;
-              const isStart = !isFlow && stage === startStage;
-              const skipped = !isFlow && stage < startStage;
-              // 시작하는 단계에서는 고른 선택지 하나만 돈다. 그 뒤 단계의 선택지는 앞 step이 run 중에 고른다.
-              const active = members.filter(
-                (index) =>
-                  !isStart || single || steps[index].name === startStep,
-              );
-              const withSession = isFlow
-                ? []
-                : active.filter((index) => cells[index].who.kind !== "program");
-              const keys = keysOfPanel(panel);
-              const canStartHere = !isFlow && stages.length > 1 && !isStart;
-              const hasPanel =
-                keys.some((key) => visible.has(key)) ||
-                withSession.length > 0 ||
-                canStartHere;
-              const summary = [
-                ...inputsSummary(keys),
-                ...(withSession.length === 1
-                  ? [
-                      openLabel(stepOpenOf(steps[withSession[0]])),
-                      ...(stepModeOf(steps[withSession[0]].name) !== undefined
-                        ? [
-                            permissionModeLabel(
-                              stepModeOf(steps[withSession[0]].name)!,
-                            ),
-                          ]
-                        : []),
-                    ]
-                  : []),
-              ].join(" · ");
-              return (
-                <RailStage
-                  key={steps[members[0]].name}
-                  marker={stage + 1}
-                  tone={isStart ? "start" : skipped ? "skipped" : "idle"}
-                  data-stage={members
-                    .map((index) => steps[index].name)
-                    .join(" ")}
-                  data-skipped={skipped ? "" : undefined}
-                >
-                  <div className={styles.stageHead}>
-                    {single ? (
-                      <StepLine cell={cells[members[0]]} faceOf={faceOf} />
-                    ) : (
-                      <span className={styles.choiceTitle}>
-                        {t(
-                          isStart
-                            ? "workflow.label.choice-pick"
-                            : "workflow.label.choice-one-of",
-                        )}
-                      </span>
-                    )}
-                    <span className={styles.stageSide}>
-                      {skipped ? (
-                        <span className={styles.badge}>
-                          {t("workflow.label.step-skipped")}
-                        </span>
-                      ) : isStart && startStage > 0 ? (
-                        <span className={styles.badge} data-tone="start">
-                          {t("workflow.label.starts-here")}
-                        </span>
-                      ) : null}
-                      {hasPanel ? (
-                        <SettingsToggle
-                          summary={skipped ? "" : summary}
-                          open={open}
-                          onToggle={() => togglePanel(panel)}
-                        />
-                      ) : null}
-                    </span>
-                  </div>
-                  {single ? null : (
-                    <div
-                      className={styles.choices}
-                      role={isStart ? "radiogroup" : "list"}
-                      aria-label={t("workflow.label.choice-pick")}
-                    >
-                      {members.map((index) => {
-                        const cell = cells[index];
-                        return isStart ? (
-                          <label
-                            key={cell.name}
-                            className={styles.choice}
-                            data-choice={cell.name}
-                            data-picked={
-                              cell.name === startStep ? "" : undefined
-                            }
-                          >
-                            <input
-                              type="radio"
-                              className={styles.choiceInput}
-                              name={`start-${entry.key}-${stage}`}
-                              checked={cell.name === startStep}
-                              disabled={locked}
-                              onChange={() => setStartStep(cell.name)}
-                            />
-                            <StepLine cell={cell} faceOf={faceOf} />
-                            {onSaveDefault !== undefined &&
-                            stage === 0 &&
-                            cell.name === startStep &&
-                            startStep !== savedStartStep ? (
-                              <span className={styles.choiceAction}>
-                                {defaultButton(
-                                  `default_step:${cell.name}`,
-                                  (event) => {
-                                    event.preventDefault();
-                                    event.stopPropagation();
-                                    saveDefault(`default_step:${cell.name}`, {
-                                      default_step: cell.name,
-                                    });
-                                  },
-                                )}
-                              </span>
-                            ) : null}
-                          </label>
-                        ) : (
-                          <div
-                            key={cell.name}
-                            className={styles.choice}
-                            role="listitem"
-                            data-choice={cell.name}
-                          >
-                            <StepLine cell={cell} faceOf={faceOf} />
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {open && hasPanel ? (
-                    <div className={styles.panel} data-settings-panel={panel}>
-                      {inputsForm(keys)}
-                      {withSession.map((index) => {
-                        const stepItem = steps[index];
-                        const stepName = stepItem.name;
-                        const currentStepMode = stepModeOf(stepName);
-                        return (
-                          <div
-                            key={stepName}
-                            className={styles.stepSettings}
-                            data-step-open-of=""
-                          >
-                            <Field
-                              label={
-                                withSession.length === 1
-                                  ? t("workflow.label.step-session")
-                                  : t("workflow.label.step-session-of", {
-                                      step: stepName,
-                                    })
-                              }
-                              help={t("workflow.note.step-session")}
-                            >
-                              <div className={styles.controlRow}>
-                                <SegmentedControl
-                                  size="sm"
-                                  label={t("workflow.label.step-session")}
-                                  value={stepOpenOf(stepItem)}
-                                  options={[
-                                    { value: "tab", label: openLabel("tab") },
-                                    {
-                                      value: "background",
-                                      label: openLabel("background"),
-                                    },
-                                  ].map((option) => ({
-                                    ...option,
-                                    disabled: locked,
-                                  }))}
-                                  onValueChange={(value) =>
-                                    setStepOpen(
-                                      stepItem,
-                                      value as SessionOpenMode,
-                                    )
-                                  }
-                                />
-                                {onSaveDefault !== undefined &&
-                                stepOpenOverrides[stepName] !== undefined
-                                  ? defaultButton(
-                                      `step_open:${stepName}`,
-                                      () => {
-                                        const mode =
-                                          stepOpenOverrides[stepName];
-                                        if (mode === undefined) return;
-                                        saveDefault(
-                                          `step_open:${stepName}`,
-                                          { step_open: { [stepName]: mode } },
-                                          () => {
-                                            setStepOpenOverrides((prev) => {
-                                              const next = { ...prev };
-                                              delete next[stepName];
-                                              return next;
-                                            });
-                                          },
-                                        );
-                                      },
-                                    )
-                                  : null}
-                              </div>
-                            </Field>
-                            {currentStepMode === undefined ? null : (
-                              <div data-step-permission-mode={stepName}>
-                                <Field
-                                  label={
-                                    withSession.length === 1
-                                      ? t("workflow.label.step-permission-mode")
-                                      : t(
-                                          "workflow.label.step-permission-mode-of",
-                                          { step: stepName },
-                                        )
-                                  }
-                                  help={t("workflow.note.step-permission-mode")}
-                                >
-                                  <div className={styles.controlRow}>
-                                    <Select
-                                      disabled={locked}
-                                      value={currentStepMode}
-                                      options={permissionModeOptions}
-                                      onValueChange={(next) =>
-                                        setStepMode(
-                                          stepName,
-                                          next as PermissionMode,
-                                        )
-                                      }
-                                    />
-                                    {onSaveStepModeDefault !== undefined &&
-                                    stepModeOverrides[stepName] !== undefined
-                                      ? defaultButton(
-                                          `step_mode:${stepName}`,
-                                          () => {
-                                            const mode =
-                                              stepModeOverrides[stepName];
-                                            if (mode === undefined) return;
-                                            saveDefaultAction(
-                                              `step_mode:${stepName}`,
-                                              () =>
-                                                onSaveStepModeDefault(
-                                                  stepName,
-                                                  mode,
-                                                ),
-                                              () => {
-                                                setStepModeOverrides((prev) => {
-                                                  const next = { ...prev };
-                                                  delete next[stepName];
-                                                  return next;
-                                                });
-                                              },
-                                            );
-                                          },
-                                        )
-                                      : null}
-                                  </div>
-                                </Field>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                      {canStartHere ? (
-                        <div className={styles.panelRow}>
-                          <span className={styles.panelNote}>
-                            {t("workflow.note.start-here")}
-                          </span>
-                          <span className={styles.actions}>
-                            <Button
-                              size="sm"
-                              icon={actionIcons.run}
-                              disabled={locked}
-                              onClick={() =>
-                                setStartStep(steps[members[0]].name)
-                              }
-                              data-start-here=""
-                            >
-                              {t("workflow.button.start-here")}
-                            </Button>
-                          </span>
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </RailStage>
-              );
-            })}
-          </Rail>
+      {inputKeys.some((key) => visible.has(key)) ? (
+        <div data-inputs-form="">
+          <InputsForm
+            key={resetCount}
+            declarations={declarations}
+            values={displayedValues}
+            errors={errors}
+            callableAgents={callableAgents}
+            disabled={locked}
+            keys={inputKeys}
+            onChange={changeInput}
+            renderFieldAction={renderInputAction}
+          />
         </div>
-      )}
-      {hasRunSettings ? (
+      ) : null}
+      {hasRunOptions ? (
         <div className={styles.runSettings} data-run-settings="">
           <div className={styles.stageHead}>
             <span className={styles.runSettingsTitle}>
-              {t("workflow.label.run-settings")}
+              {t("workflow.label.run-options")}
             </span>
             <span className={styles.stageSide}>
               <SettingsToggle
                 summary={runSummary}
-                open={runPanelOpen}
-                onToggle={() => togglePanel(RUN_PANEL)}
+                open={optionsOpen}
+                onToggle={() => setOptionsOpen((prev) => !prev)}
               />
             </span>
           </div>
-          {runPanelOpen ? (
-            <div className={styles.panel} data-settings-panel={RUN_PANEL}>
-              {inputsForm(runKeys)}
-              {participantHarnesses.map(({ key, choices, configured }) => (
-                <Field
-                  key={key}
-                  label={t("workflow.label.participant-runtime", {
-                    participant: key,
+          {optionsOpen ? (
+            <div className={styles.panel} data-settings-panel="run">
+              {participantEntries.length > 0 ? (
+                <ul className={styles.participants} data-participants="">
+                  {participantEntries.map(([key, participant]) => {
+                    const who = whoOf(entry.participants, key);
+                    const resolvedName = whoName(who, faceOf);
+                    const worktree =
+                      "worktree" in participant
+                        ? participant.worktree
+                        : undefined;
+                    const openMode =
+                      "open" in participant ? participant.open : undefined;
+                    const account =
+                      "credential" in participant &&
+                      participant.credential !== undefined
+                        ? ({
+                            kind: "provider",
+                            ref: participant.credential,
+                          } as const)
+                        : "harness_account" in participant &&
+                            participant.harness_account !== undefined
+                          ? ({
+                              kind: "harness",
+                              ref: participant.harness_account,
+                            } as const)
+                          : null;
+                    return (
+                      <li
+                        key={key}
+                        className={styles.participantRow}
+                        data-participant={key}
+                      >
+                        <WhoMark who={who} faceOf={faceOf} />
+                        <span className={styles.participantName}>
+                          {resolvedName}
+                        </span>
+                        {resolvedName !== key ? (
+                          <span className={styles.participantRole}>
+                            ({key})
+                          </span>
+                        ) : null}
+                        {worktree === undefined ? null : (
+                          <span
+                            className={styles.chip}
+                            data-participant-worktree={worktree}
+                          >
+                            {t(
+                              worktree === "new"
+                                ? "workflow.label.worktree-new"
+                                : "workflow.label.worktree-inherit",
+                            )}
+                          </span>
+                        )}
+                        {openMode === undefined ? null : (
+                          <span className={styles.chip}>
+                            {openLabel(openMode)}
+                          </span>
+                        )}
+                        {account === null ? null : (
+                          <span
+                            className={styles.chip}
+                            data-participant-account={account.kind}
+                          >
+                            {t("workflow.label.task-account", {
+                              account: accountText(account),
+                            })}
+                          </span>
+                        )}
+                      </li>
+                    );
                   })}
+                </ul>
+              ) : null}
+              <div data-session-open-mode="">
+                <Field
+                  label={t("workflow.label.session-open")}
+                  help={t("workflow.note.session-open-flow")}
                 >
-                  <Select
-                    disabled={locked}
-                    value={harnessOverrides[key] ?? configured}
-                    options={choices.map((choice) => ({
-                      value: choice.key,
-                      label: [
-                        choice.key === DEFAULT_HARNESS_CHOICE
-                          ? t("agents.label.primary-harness-choice")
-                          : choice.key,
-                        runtimeLabel(choice.harness, harnesses),
-                        formatHarnessModel(choice.config),
-                      ]
-                        .filter(Boolean)
-                        .join(" · "),
-                    }))}
-                    onValueChange={(picked) =>
-                      setHarnessOverrides((current) => ({
-                        ...current,
-                        [key]: picked,
-                      }))
-                    }
-                  />
+                  <div className={styles.controlRow}>
+                    <SegmentedControl
+                      size="sm"
+                      label={t("workflow.label.session-open")}
+                      value={sessionOpen}
+                      options={[
+                        {
+                          value: "default",
+                          label: t("workflow.label.session-open-default"),
+                        },
+                        { value: "tab", label: openLabel("tab") },
+                        {
+                          value: "background",
+                          label: openLabel("background"),
+                        },
+                      ].map((option) => ({ ...option, disabled: locked }))}
+                      onValueChange={(value) =>
+                        setSessionOpen(value as "default" | SessionOpenMode)
+                      }
+                    />
+                    {onSaveDefault !== undefined && sessionOpen !== savedOpen
+                      ? defaultButton("open", () =>
+                          saveDefault("open", {
+                            open:
+                              sessionOpen === "default" ? null : sessionOpen,
+                          }),
+                        )
+                      : null}
+                  </div>
                 </Field>
-              ))}
-              {isFlow ? (
-                <div data-session-open-mode="">
-                  <Field
-                    label={t("workflow.label.session-open")}
-                    help={t("workflow.note.session-open-flow")}
-                  >
+              </div>
+              {participantModes.map((item) => {
+                const value = participantModeOverrides[item.key] ?? item.mode;
+                const label =
+                  participantModes.length === 1
+                    ? t("workflow.label.step-permission-mode")
+                    : t("workflow.label.step-permission-mode-of", {
+                        step:
+                          item.label !== item.key
+                            ? `${item.key} (${item.label})`
+                            : item.key,
+                      });
+                return (
+                  <div key={item.key} data-participant-mode={item.key}>
+                    <Field
+                      label={label}
+                      help={t("workflow.note.flow-permission-mode")}
+                    >
+                      <div className={styles.controlRow}>
+                        <Select
+                          disabled={locked}
+                          value={value}
+                          options={permissionModeOptions}
+                          onValueChange={(next) =>
+                            setParticipantMode(item, next as PermissionMode)
+                          }
+                        />
+                        {onSaveParticipantModeDefault !== undefined &&
+                        participantModeOverrides[item.key] !== undefined
+                          ? defaultButton(
+                              `participant_mode:${item.key}`,
+                              () => {
+                                const mode = participantModeOverrides[item.key];
+                                if (mode === undefined) return;
+                                saveDefaultAction(
+                                  `participant_mode:${item.key}`,
+                                  () =>
+                                    onSaveParticipantModeDefault(
+                                      item.key,
+                                      mode,
+                                    ),
+                                  () => {
+                                    setParticipantModeOverrides((prev) => {
+                                      const next = { ...prev };
+                                      delete next[item.key];
+                                      return next;
+                                    });
+                                  },
+                                );
+                              },
+                            )
+                          : null}
+                      </div>
+                    </Field>
+                  </div>
+                );
+              })}
+              {canPickStartStep ? (
+                <div data-start-at-step="">
+                  <Field label={t("workflow.label.start-at-step")}>
                     <div className={styles.controlRow}>
-                      <SegmentedControl
-                        size="sm"
-                        label={t("workflow.label.session-open")}
-                        value={flowOpen}
-                        options={[
-                          {
-                            value: "default",
-                            label: t("workflow.label.session-open-default"),
-                          },
-                          { value: "tab", label: openLabel("tab") },
-                          {
-                            value: "background",
-                            label: openLabel("background"),
-                          },
-                        ].map((option) => ({ ...option, disabled: locked }))}
-                        onValueChange={(value) =>
-                          setFlowOpen(value as "default" | SessionOpenMode)
-                        }
+                      <Select
+                        disabled={locked}
+                        value={startStep}
+                        options={steps.map((item) => ({
+                          value: item.name,
+                          label: item.name,
+                        }))}
+                        onValueChange={(next) => setStartStep(next)}
                       />
-                      {onSaveDefault !== undefined && flowOpen !== savedFlowOpen
-                        ? defaultButton("open", () =>
-                            saveDefault("open", {
-                              open: flowOpen === "default" ? null : flowOpen,
+                      {onSaveDefault !== undefined &&
+                      startStep !== "" &&
+                      startStep !== savedStartStep
+                        ? defaultButton(`default_step:${startStep}`, () =>
+                            saveDefault(`default_step:${startStep}`, {
+                              default_step: startStep,
                             }),
                           )
                         : null}
@@ -1009,66 +687,6 @@ export function StartBox({
                   </Field>
                 </div>
               ) : null}
-              {isFlow && participantModes.length > 0
-                ? participantModes.map((item) => {
-                    const value =
-                      participantModeOverrides[item.key] ?? item.mode;
-                    const label =
-                      participantModes.length === 1
-                        ? t("workflow.label.step-permission-mode")
-                        : t("workflow.label.step-permission-mode-of", {
-                            step:
-                              item.label !== item.key
-                                ? `${item.key} (${item.label})`
-                                : item.key,
-                          });
-                    return (
-                      <div key={item.key} data-participant-mode={item.key}>
-                        <Field
-                          label={label}
-                          help={t("workflow.note.flow-permission-mode")}
-                        >
-                          <div className={styles.controlRow}>
-                            <Select
-                              disabled={locked}
-                              value={value}
-                              options={permissionModeOptions}
-                              onValueChange={(next) =>
-                                setParticipantMode(item, next as PermissionMode)
-                              }
-                            />
-                            {onSaveParticipantModeDefault !== undefined &&
-                            participantModeOverrides[item.key] !== undefined
-                              ? defaultButton(
-                                  `participant_mode:${item.key}`,
-                                  () => {
-                                    const mode =
-                                      participantModeOverrides[item.key];
-                                    if (mode === undefined) return;
-                                    saveDefaultAction(
-                                      `participant_mode:${item.key}`,
-                                      () =>
-                                        onSaveParticipantModeDefault(
-                                          item.key,
-                                          mode,
-                                        ),
-                                      () => {
-                                        setParticipantModeOverrides((prev) => {
-                                          const next = { ...prev };
-                                          delete next[item.key];
-                                          return next;
-                                        });
-                                      },
-                                    );
-                                  },
-                                )
-                              : null}
-                          </div>
-                        </Field>
-                      </div>
-                    );
-                  })
-                : null}
             </div>
           ) : null}
         </div>

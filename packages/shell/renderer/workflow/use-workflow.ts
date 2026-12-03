@@ -4,6 +4,7 @@
 import { t } from "@lophn/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import type { Id } from "../../../protocol/base/ids.ts";
 import {
   agentHandleKey,
   HARNESS_RUNTIMES,
@@ -15,15 +16,24 @@ import {
   type PermissionMode,
 } from "../../../protocol/lophn-agent/turn-values.ts";
 import { CODING_BUILTINS } from "../../../protocol/lophn-agent/workspaces.ts";
-import { useFollowedRead } from "../desktop/connection/core-read.ts";
+import {
+  workflowInstanceRead,
+  workflowList,
+  workflowSave,
+} from "../../../protocol/workflows/routes.ts";
+import { readRoute, useFollowedRead } from "../desktop/connection/core-read.ts";
+import { useOptionalEventClient } from "../desktop/connection/events/hooks.tsx";
 import type {
   CallableAgentOptionView,
-  WorkflowEntryView,
-  WorkflowInstanceDetailView,
   WorkflowInstanceSummaryView,
   WorkspaceSource,
 } from "../workspace/source.ts";
-import { isWorkflowId } from "./model.ts";
+import {
+  instanceTitle,
+  isWorkflowId,
+  type RichWorkflowEntryView,
+  type RichWorkflowInstanceDetailView,
+} from "./model.ts";
 
 function isBuiltinHarnessAgent(agent: string): boolean {
   const key = agentHandleKey(agent);
@@ -56,14 +66,18 @@ export type Definitions =
   /** entry가 null이면 이 이름의 workflow가 목록에 없다(지워졌다). */
   | {
       readonly state: "ready";
-      readonly entry: WorkflowEntryView | null;
+      readonly entry: RichWorkflowEntryView | null;
       readonly callableAgents: readonly CallableAgentOptionView[];
     };
+
+export type SaveWorkflowOutcome =
+  | { readonly ok: true; readonly name: string; readonly entryId?: string }
+  | { readonly ok: false; readonly code: string };
 
 export interface UseWorkflow {
   readonly definitions: Definitions;
   readonly instances: readonly WorkflowInstanceSummaryView[] | null;
-  readonly detail: WorkflowInstanceDetailView | null;
+  readonly detail: RichWorkflowInstanceDetailView | null;
   readonly notice: WorkflowNotice | null;
   /** YAML workflow의 단계별 lophn agent 기본 권한 단계(step 이름 → 단계). harness·사람·program 단계는 제외한다. */
   readonly stepModes: Readonly<Record<string, PermissionMode>>;
@@ -90,6 +104,11 @@ export interface UseWorkflow {
   retry(step?: string): void;
   resume(useLatestCode?: boolean): void;
   rename(title: string): void;
+  /** 일회성·override instance를 project의 정식 workflow 폴더로 저장(승격)한다. */
+  saveWorkflow?: (
+    name: string,
+    overwrite?: boolean,
+  ) => Promise<SaveWorkflowOutcome>;
   /** 시작 전(instance 생략) 또는 실행 중(instance 지정) 편집용 lophn 세션을 연다. 실패하면 알림을 띄운다. */
   openEditor(targetInstance?: string): void;
   /** 단계 하나의 기본 권한 단계를 `approvals.workflow_modes`에 저장한다(`workflow.yaml`은 건드리지 않는다). */
@@ -138,6 +157,7 @@ export function useWorkflow({
       }) => void)
     | null;
 }): UseWorkflow {
+  const eventClient = useOptionalEventClient();
   const [definitions, setDefinitions] = useState<Definitions>({
     state: "loading",
   });
@@ -165,18 +185,54 @@ export function useWorkflow({
 
   useEffect(() => {
     let live = true;
-    void source.workflows(project).then((result) => {
+    void Promise.all([
+      source.workflows(project),
+      eventClient === null
+        ? Promise.resolve({ ok: false as const })
+        : readRoute(eventClient.core, workflowList, { project }).catch(() => ({
+            ok: false as const,
+          })),
+    ]).then(([result, rawList]) => {
       if (!live) return;
       if (result.ok) {
         haveDefinitions.current = true;
+        const baseEntry =
+          result.value.find((item) =>
+            isWorkflowId(workflow)
+              ? item.id === workflow
+              : item.name === workflow,
+          ) ?? null;
+        const rawEntry =
+          baseEntry === null || !rawList.ok
+            ? undefined
+            : rawList.value.workflows.find((item) =>
+                baseEntry.id !== null
+                  ? item.id === baseEntry.id
+                  : item.name === baseEntry.name,
+              );
+        const merged: RichWorkflowEntryView | null =
+          baseEntry === null
+            ? null
+            : rawEntry === undefined
+              ? (baseEntry as RichWorkflowEntryView)
+              : {
+                  ...baseEntry,
+                  ...(rawEntry.doc !== undefined ? { doc: rawEntry.doc } : {}),
+                  ...(rawEntry.flow_code !== undefined
+                    ? { flow_code: rawEntry.flow_code }
+                    : {}),
+                  ...(rawEntry.flow_sdk !== undefined
+                    ? { flow_sdk: rawEntry.flow_sdk }
+                    : {}),
+                  ...(rawEntry.flow_sdk_status !== undefined
+                    ? { flow_sdk_status: rawEntry.flow_sdk_status }
+                    : {}),
+                  participants: rawEntry.participants ?? baseEntry.participants,
+                  steps: rawEntry.steps ?? baseEntry.steps,
+                };
         setDefinitions({
           state: "ready",
-          entry:
-            result.value.find((item) =>
-              isWorkflowId(workflow)
-                ? item.id === workflow
-                : item.name === workflow,
-            ) ?? null,
+          entry: merged,
           callableAgents: result.callableAgents ?? [],
         });
       } else if (haveDefinitions.current) {
@@ -188,7 +244,7 @@ export function useWorkflow({
     return () => {
       live = false;
     };
-  }, [source, project, workflow, definitionReads, unreadable]);
+  }, [source, eventClient, project, workflow, definitionReads, unreadable]);
 
   // instance 이름은 project·workflow를 싣지 않아 어느 instance가 바뀌어도 목록을 다시 읽는다.
   const instancesRead = useFollowedRead(
@@ -201,10 +257,55 @@ export function useWorkflow({
     `${project}\0${workflow}`,
   );
   const detailRead = useFollowedRead(
-    () =>
-      instance === null
-        ? Promise.resolve({ ok: true as const, value: null })
-        : source.workflowInstance(instance),
+    async (core) => {
+      if (instance === null) {
+        return { ok: true as const, value: null };
+      }
+      const res = await source.workflowInstance(instance);
+      if (!res.ok) return res;
+      const base = res.value as RichWorkflowInstanceDetailView;
+      let codeChanged = base.code_changed;
+      if (
+        codeChanged === undefined &&
+        base.instance.one_off !== true &&
+        typeof base.instance.code_snapshot === "string" &&
+        base.instance.code_snapshot.length > 0
+      ) {
+        const raw = await readRoute(core, workflowInstanceRead, {
+          instance: instance as Id<"wfi">,
+        }).catch(() => ({ ok: false as const }));
+        if (raw.ok && raw.value.code_changed !== undefined) {
+          codeChanged = raw.value.code_changed;
+        }
+      }
+      let parentTitle = base.parent_title;
+      if (
+        parentTitle === undefined &&
+        base.instance.started_by.kind === "workflow"
+      ) {
+        const parentRes = await source
+          .workflowInstance(base.instance.started_by.instance)
+          .catch(() => ({ ok: false as const }));
+        if (parentRes.ok) {
+          const computed = instanceTitle(parentRes.value.instance);
+          if (computed !== "") parentTitle = computed;
+        }
+      }
+      if (
+        codeChanged === base.code_changed &&
+        parentTitle === base.parent_title
+      ) {
+        return { ok: true as const, value: base };
+      }
+      return {
+        ok: true as const,
+        value: {
+          ...base,
+          ...(codeChanged === undefined ? {} : { code_changed: codeChanged }),
+          ...(parentTitle === undefined ? {} : { parent_title: parentTitle }),
+        },
+      };
+    },
     [{ name: "workflow_instances", id: instance }],
     instance ?? "",
   );
@@ -383,7 +484,7 @@ export function useWorkflow({
         nextStepModes[step.name] = remembered[`step:${step.name}`] ?? base;
       }
       setStepModes(nextStepModes);
-      setParticipantModes([]);
+      setParticipantModes(resolvedParticipants);
     })();
     return () => {
       live = false;
@@ -495,6 +596,66 @@ export function useWorkflow({
         if (result.ok) reload();
       });
     },
+    ...(eventClient !== null ||
+    "saveWorkflow" in (source as unknown as Record<string, unknown>)
+      ? {
+          async saveWorkflow(
+            name: string,
+            overwrite = false,
+          ): Promise<SaveWorkflowOutcome> {
+            if (instance === null) {
+              return { ok: false, code: "invalid_input" };
+            }
+            const customSave = (
+              source as {
+                saveWorkflow?: (input: {
+                  instance: string;
+                  name: string;
+                  overwrite?: boolean;
+                }) => Promise<{ ok: true } | { ok: false; message: string }>;
+              }
+            ).saveWorkflow;
+            if (customSave !== undefined) {
+              const saved = await customSave({ instance, name, overwrite });
+              if (!saved.ok) return { ok: false, code: saved.message };
+              setNotice(null);
+              setDefinitionReads((count) => count + 1);
+              reload();
+              return { ok: true, name };
+            }
+            if (eventClient === null) {
+              return { ok: false, code: "unavailable" };
+            }
+            const reply = await eventClient.core.call({
+              kind: workflowSave.kind,
+              resource: workflowSave.resource,
+              method: workflowSave.method,
+              body: {
+                instance,
+                name,
+                ...(overwrite ? { overwrite: true } : {}),
+              },
+            });
+            if (!reply.ok) {
+              return { ok: false, code: reply.error?.code ?? "internal" };
+            }
+            setNotice(null);
+            let entryId: string | undefined;
+            const refreshed = await source.workflows(project);
+            if (refreshed.ok) {
+              entryId =
+                refreshed.value.find((w) => w.name === name)?.id ?? undefined;
+            }
+            setDefinitionReads((count) => count + 1);
+            reload();
+            return {
+              ok: true,
+              name,
+              ...(entryId === undefined ? {} : { entryId }),
+            };
+          },
+        }
+      : {}),
     openEditor(targetInstance) {
       const openWorkflowEditor = source.openWorkflowEditor;
       if (openWorkflowEditor === undefined || onOpenEditor == null) return;

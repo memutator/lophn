@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, extname, posix, resolve } from "node:path";
 import { err, errorCode, ok, type Result } from "../../base/mod.ts";
@@ -533,4 +535,77 @@ export async function materializeSnapshot(
     written.push(file.path);
   }
   return ok({ dir: rootAbs, files: written });
+}
+
+// 실행 중인 flow instance의 저장된 code_snapshot manifest와 디스크 workflow 폴더의 현재 source 파일이 달라졌는지 비교한다.
+// 폴더가 없거나 읽지 못하면 undefined, 같으면 false, 하나라도 추가·삭제·수정됐으면 true다.
+export function hasWorkflowSnapshotChanged(
+  workflowDir: string,
+  manifestJson: string,
+): boolean | undefined {
+  const parsed = parseSnapshotManifest(manifestJson);
+  if (!parsed.ok) return undefined;
+  const discovered: { rel: string; abs: string }[] = [];
+
+  function walkSync(relDir: string, absDir: string): boolean {
+    let entries;
+    try {
+      entries = readdirSync(absDir, { withFileTypes: true });
+    } catch {
+      return false;
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isDirectory()) {
+        if (EXCLUDED_DIRS.has(entry.name)) continue;
+        const nextRel = relDir === "" ? entry.name : `${relDir}/${entry.name}`;
+        if (!walkSync(nextRel, `${absDir}/${entry.name}`)) return false;
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      const ext = extname(entry.name).toLowerCase();
+      if (!ALLOWED_EXTENSIONS.has(ext)) continue;
+      if (discovered.length >= MAX_SNAPSHOT_FILES) return true;
+      const rel = relDir === "" ? entry.name : `${relDir}/${entry.name}`;
+      discovered.push({
+        rel: posix.normalize(rel),
+        abs: `${absDir}/${entry.name}`,
+      });
+    }
+    return true;
+  }
+
+  if (!walkSync("", workflowDir)) return undefined;
+  discovered.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
+
+  const expected = [...parsed.value.files].sort((a, b) =>
+    a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
+  );
+  if (discovered.length !== expected.length) return true;
+
+  for (let i = 0; i < discovered.length; i += 1) {
+    const item = discovered[i]!;
+    const exp = expected[i]!;
+    if (item.rel !== exp.path) return true;
+    let size: number;
+    try {
+      size = statSync(item.abs).size;
+    } catch {
+      return undefined;
+    }
+    if (exp.size_bytes !== undefined && size !== exp.size_bytes) return true;
+    if (size === 0) {
+      if (exp.blob_id !== EMPTY_FILE_SHA256) return true;
+      continue;
+    }
+    let hash: string;
+    try {
+      hash = createHash("sha256").update(readFileSync(item.abs)).digest("hex");
+    } catch {
+      return undefined;
+    }
+    if (hash !== exp.blob_id) return true;
+  }
+  return false;
 }

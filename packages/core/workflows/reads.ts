@@ -19,6 +19,7 @@ import {
   type WorkflowSessionNode,
   type WorkflowState,
   type WorkflowTask,
+  workflowFolder,
   workflowInstanceActivity,
   workflowInstanceList,
   workflowInstanceRead,
@@ -31,7 +32,9 @@ import {
 import { sessionStateOf } from "../lophn-agent/session/state.ts";
 import { objectPathFor } from "../storage/blobs/mod.ts";
 import { KNOWN_SECRETS, type KnownSecretMatch } from "../storage/ledger/mod.ts";
+import { definitionPlace, hasDefinitionsTable } from "./definitions.ts";
 import { remoteStepsOf } from "./remote.ts";
+import { hasWorkflowSnapshotChanged } from "./snapshot.ts";
 import {
   hasActivity,
   hasColumn,
@@ -423,6 +426,33 @@ export function createWorkflowReads(deps: WorkflowReadDeps = {}): {
           remoteSteps,
           tasks: tasksLoaded.value,
         });
+        let codeChanged: boolean | undefined;
+        if (
+          flow &&
+          found.value.one_off !== true &&
+          typeof found.value.code_snapshot === "string" &&
+          found.value.code_snapshot.length > 0
+        ) {
+          const root = dataRootOf(snapshot.sql, deps.dataRoot);
+          const folder =
+            found.value.workflow_id != null && hasDefinitionsTable(snapshot.sql)
+              ? (() => {
+                  const at = definitionPlace(
+                    snapshot.sql,
+                    found.value.workflow_id!,
+                  );
+                  return at !== null && at.project === found.value.project
+                    ? at.name
+                    : null;
+                })()
+              : found.value.workflow;
+          if (root.ok && folder !== null) {
+            codeChanged = hasWorkflowSnapshotChanged(
+              workflowFolder(root.value, found.value.project, folder),
+              found.value.code_snapshot,
+            );
+          }
+        }
         return ok({
           instance: found.value,
           last_reports: reports.value,
@@ -436,6 +466,7 @@ export function createWorkflowReads(deps: WorkflowReadDeps = {}): {
             return launch == null ? task : { ...task, harness_launch: launch };
           }),
           children,
+          ...(codeChanged === undefined ? {} : { code_changed: codeChanged }),
           as_of_seq: snapshot.as_of_seq,
           next_cursor:
             loaded.value.length > LINES ? lines[lines.length - 1]!.seq : null,

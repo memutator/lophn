@@ -20,10 +20,19 @@ import type {
   WorkflowSessionNodeView,
   WorkflowState,
 } from "../workspace/source.ts";
-import { participantText, type Shown, STATE_KEY, shownOf } from "./rules.ts";
+import {
+  type FlowTaskShown,
+  formatTaskKey,
+  participantText,
+  type Shown,
+  STATE_KEY,
+  shownOf,
+} from "./rules.ts";
 
 // 폰 앱과 같이 쓰는 규칙은 rules.ts에 있다(import가 깨끗한 file).
 export {
+  type FlowTaskShown,
+  formatTaskKey,
   notHandedKey,
   participantText,
   type Shown,
@@ -31,9 +40,64 @@ export {
   shownOf,
   TASK_KEY,
   type TaskShown,
+  type TaskShownContext,
   taskRows,
+  taskShownOf,
   turnOf,
 } from "./rules.ts";
+
+export type DesktopTaskShown = FlowTaskShown;
+
+export interface RichWorkflowStepView {
+  readonly name: string;
+  readonly by: string;
+  readonly with: string | null;
+  readonly prompt?: string;
+  readonly in?: string;
+  readonly out?: string;
+  readonly next: readonly string[];
+  readonly parallel?: boolean;
+  readonly needs?: readonly string[];
+  readonly join?: "all" | "any";
+  readonly open?: "tab" | "background";
+  readonly worktree?: "new" | "inherit";
+  readonly credential?: string;
+  readonly harness_account?: string;
+}
+
+export type RichWorkflowParticipantView =
+  | {
+      readonly agent: string;
+      readonly workspace?:
+        | { readonly project: string }
+        | { readonly app: string }
+        | { readonly home: true };
+      readonly on?: string;
+      readonly harness_choice?: string;
+      readonly open?: "tab" | "background";
+      readonly worktree?: "new" | "inherit";
+      readonly credential?: string;
+      readonly harness_account?: string;
+    }
+  | { readonly kind: "human" };
+
+export interface RichWorkflowEntryView
+  extends Omit<WorkflowEntryView, "participants" | "steps"> {
+  readonly doc?: string;
+  readonly flow_code?: string;
+  readonly flow_sdk?: string | null;
+  readonly flow_sdk_status?: "current" | "available" | "required" | null;
+  readonly participants: Readonly<
+    Record<string, RichWorkflowParticipantView>
+  > | null;
+  readonly steps: readonly RichWorkflowStepView[] | null;
+}
+
+export interface RichWorkflowInstanceDetailView
+  extends WorkflowInstanceDetailView {
+  readonly code_changed?: boolean;
+  readonly parent_title?: string | null;
+}
 
 /** desktop run 화면과 목록이 보이는 상태. 폰과 나누는 Shown에 blocked를 더했다. */
 export type DesktopShown = Shown | "blocked";
@@ -60,8 +124,13 @@ type Line<K extends WorkflowLineView["kind"]> = Extract<
   WorkflowLineView,
   { kind: K }
 >;
-type Participants = WorkflowInstanceView["participants"];
-type AgentParticipant = Extract<Participants[string], { agent: string }>;
+type Participants =
+  | Readonly<Record<string, RichWorkflowParticipantView>>
+  | WorkflowInstanceView["participants"];
+type AgentParticipant = Extract<
+  RichWorkflowParticipantView | WorkflowInstanceView["participants"][string],
+  { agent: string }
+>;
 
 /** job이 한 일의 담당 글. 지워진 job은 제목이 null이다. */
 export const jobWho = (title: string | null): string =>
@@ -252,7 +321,9 @@ export const assigneeText = (
       });
 
 /** 선언의 step. 틀린 선언은 step이 없다. */
-export const cellsOfEntry = (entry: WorkflowEntryView): StepCell[] =>
+export const cellsOfEntry = (
+  entry: WorkflowEntryView | RichWorkflowEntryView,
+): StepCell[] =>
   (entry.steps ?? []).map((step) => stepCell(entry.participants, step));
 
 /**
@@ -517,11 +588,17 @@ export function canRetry(
   detail: WorkflowInstanceDetailView,
   now: Now,
 ): boolean {
-  return (
-    detail.instance.state === "running" &&
-    now.kind === "blocked" &&
-    now.task !== null
-  );
+  if (
+    detail.instance.state !== "running" ||
+    now.kind !== "blocked" ||
+    now.task === null
+  ) {
+    return false;
+  }
+  if (hasFlowExecution(detail)) {
+    return now.session !== null;
+  }
+  return true;
 }
 
 /** session tree 한 줄의 상태 점. */
@@ -673,7 +750,9 @@ function deskStepOf(instance: WorkflowInstanceSummaryView): string | undefined {
     ) ??
     open.find((task) => task.state === "started") ??
     open[0];
-  return pick === undefined ? undefined : (pick.step ?? pick.task);
+  return pick === undefined
+    ? undefined
+    : (pick.step ?? formatTaskKey(pick.task));
 }
 
 const TONE_PRIORITY: Record<ActiveWorkflowTone, number> = {

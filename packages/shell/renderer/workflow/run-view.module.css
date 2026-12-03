@@ -314,6 +314,7 @@ button.stepHead:focus-visible {
 
 /* 끝난 task의 접힌 결과는 한 줄이다. 긴 run(task 15개 넘음)도 한 화면에 읽힌다. */
 .step[data-shown="reported"] .reportPreview,
+.step[data-shown="handled"] .reportPreview,
 .step[data-shown="cancelled"] .reportPreview {
   line-clamp: 1;
   -webkit-line-clamp: 1;
@@ -414,6 +415,51 @@ button.stepHead:hover .stepChevron {
 .notice > :first-child {
   flex: none;
   margin-top: var(--space-1);
+}
+
+.handledNote {
+  margin: var(--space-0);
+  color: var(--color-text-muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.saveBar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--role-inset-background);
+}
+
+.saveRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.saveField {
+  flex: 1 1 calc(var(--space-12) * 4);
+  min-width: var(--space-0);
+}
+
+.saveError {
+  margin: var(--space-0);
+  color: var(--status-critical-text);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+.saveDone {
+  margin: var(--space-0);
+  color: var(--status-good-text);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
 }
 
 /* task가 가리켰는데 시작하지 않은 step을 적는 한 줄. */

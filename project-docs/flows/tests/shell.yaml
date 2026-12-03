@@ -349,6 +349,10 @@ files:
     covers: []
     note: "가상 행 높이와 화면 범위 계산 순수 함수"
 
+  - path: packages/shell/renderer/workflow/rules_test.ts
+    covers: []
+    note: "workflow task key 표시 정리(formatTaskKey: #1 생략, #2부터 · #2)와 flow 실행에서 흡수된 실패 task의 handled 매핑(taskShownOf·taskRows) 순수 규칙"
+
   - path: packages/shell/renderer/conversation/thread-layout_test.ts
     covers: []
     note: "ACP 기록에서 줄을 만드는 순수 layout. 갱신을 접은 상태와 같은 기록 snapshot의 줄이 같아야 한다"

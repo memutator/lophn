@@ -34,11 +34,14 @@ export type TaskShown =
   | "reported"
   | "cancelled";
 
-export const TASK_KEY: Record<TaskShown, MessageKey> = {
+export type FlowTaskShown = TaskShown | "handled";
+
+export const TASK_KEY: Record<FlowTaskShown, MessageKey> = {
   waiting: "workflow.label.task-waiting",
   current: "workflow.label.step-current",
   human: "workflow.label.state-human",
   blocked: "workflow.label.state-blocked",
+  handled: "workflow.label.task-handled",
   reported: "workflow.label.step-reported",
   cancelled: "workflow.label.task-cancelled",
 };
@@ -117,7 +120,23 @@ interface Detail<T extends Task, L extends Line> {
   readonly lines: readonly L[];
 }
 
-export function taskShownOf(task: Task, state: RunState): TaskShown {
+export interface TaskShownContext {
+  readonly flow?: boolean;
+  readonly derivedStatus?: string | null;
+  readonly derived_status?: string | null;
+}
+
+export function taskShownOf(task: Task, state: RunState): TaskShown;
+export function taskShownOf(
+  task: Task,
+  state: RunState,
+  context: TaskShownContext,
+): FlowTaskShown;
+export function taskShownOf(
+  task: Task,
+  state: RunState,
+  context?: TaskShownContext,
+): FlowTaskShown {
   switch (task.state) {
     case "pending":
       return state === "running" ? "waiting" : "cancelled";
@@ -125,7 +144,20 @@ export function taskShownOf(task: Task, state: RunState): TaskShown {
       return task.assignee?.human === true || task.kind === "human"
         ? "human"
         : "current";
-    case "failed":
+    case "failed": {
+      if (context !== undefined) {
+        const isFlow = context.flow ?? task.step === null;
+        const derived = context.derivedStatus ?? context.derived_status;
+        if (
+          isFlow &&
+          ((derived != null && derived !== "blocked") ||
+            (derived == null && state === "ended"))
+        ) {
+          return "handled";
+        }
+      }
+      return "blocked";
+    }
     case "interrupted":
       return "blocked";
     case "completed":
@@ -135,12 +167,36 @@ export function taskShownOf(task: Task, state: RunState): TaskShown {
   }
 }
 
+/** 내부 task key(`<step>#<n>` 또는 `<step>/agent#1`)를 화면 표시 글로 정리한다. `#1`은 생략하고 `#2`부터는 ` · #2`다. */
+export function formatTaskKey(key: string): string {
+  const slash = key.indexOf("/");
+  const base = slash === -1 ? key : key.slice(0, slash);
+  const hashTarget = base.includes("#") ? base : key;
+  const at = hashTarget.lastIndexOf("#");
+  if (at <= 0) return base;
+  const step = base.includes("#") ? base.slice(0, at) : base;
+  const n = Number(hashTarget.slice(at + 1));
+  if (!Number.isInteger(n) || n < 1) return base;
+  return n === 1 ? step : `${step} · #${n}`;
+}
+
 /** task key의 step 이름과 몇 번째인지. `implement#3`은 implement의 셋째다. 첫째와 flow key는 번호가 없다. */
 export function taskName(task: Pick<Task, "step"> & { readonly key: string }): {
   readonly name: string;
   readonly ordinal: number | null;
 } {
-  if (task.step === null) return { name: task.key, ordinal: null };
+  if (task.step === null) {
+    const base = task.key.split("/")[0] ?? task.key;
+    const at = base.lastIndexOf("#");
+    const n = at <= 0 ? Number.NaN : Number(base.slice(at + 1));
+    if (Number.isInteger(n) && n >= 1) {
+      return {
+        name: base.slice(0, at),
+        ordinal: n > 1 ? n : null,
+      };
+    }
+    return { name: task.key, ordinal: null };
+  }
   const at = task.key.lastIndexOf("#");
   const n = at < 0 ? Number.NaN : Number(task.key.slice(at + 1));
   return {
@@ -149,11 +205,11 @@ export function taskName(task: Pick<Task, "step"> & { readonly key: string }): {
   };
 }
 
-export interface TaskRow<T, L> {
+export interface TaskRow<T, L, S extends FlowTaskShown = TaskShown> {
   readonly task: T;
   readonly name: string;
   readonly ordinal: number | null;
-  readonly shown: TaskShown;
+  readonly shown: S;
   /** 이 task를 끝낸 report. 아직 없으면 undefined. */
   readonly report: L | undefined;
   /** 끝내지 않은 report(진행 메모). */
@@ -165,7 +221,15 @@ export interface TaskRow<T, L> {
 /** 화면 순서: 시작한 순서, 아직 시작하지 않은 task는 그 뒤에 더한 순서다. flow의 primitive 하위 key(`step/agent#1`)는 뺀다. */
 export function taskRows<T extends Task, L extends Line>(
   detail: Detail<T, L>,
-): TaskRow<T, L>[] {
+): TaskRow<T, L, TaskShown>[];
+export function taskRows<T extends Task, L extends Line>(
+  detail: Detail<T, L>,
+  context: TaskShownContext,
+): TaskRow<T, L, FlowTaskShown>[];
+export function taskRows<T extends Task, L extends Line>(
+  detail: Detail<T, L>,
+  context?: TaskShownContext,
+): TaskRow<T, L, FlowTaskShown>[] {
   const top = detail.tasks.filter((task) => !task.key.includes("/"));
   const ordered = [...top].sort((a, b) => {
     if (a.started_at === null || b.started_at === null) {
@@ -184,7 +248,10 @@ export function taskRows<T extends Task, L extends Line>(
     const report = reports.findLast(
       (line) => line.next !== undefined && line.next.length > 0,
     );
-    const shown = taskShownOf(task, detail.instance.state);
+    const shown =
+      context === undefined
+        ? taskShownOf(task, detail.instance.state)
+        : taskShownOf(task, detail.instance.state, context);
     const last = own.findLast(
       (line) =>
         line.kind === "not_handed" ||

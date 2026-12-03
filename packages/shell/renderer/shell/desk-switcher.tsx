@@ -69,6 +69,8 @@ export interface DeskSwitcherProps {
   /** 이름을 확정했다. 빈 이름은 부르지 않는다. */
   onRename: (key: string, label: string) => void;
   onDelete: (key: string) => void;
+  /** 끝난 workflow instance desk가 있을 때 한 번에 정리하는 행동. */
+  onClearFinished?: () => void;
   /** 목록을 열 때 부른다. workflow 폴더를 파일로 더하거나 고치면 core가 바뀜을 알리지 않으므로 여기서 다시 읽는다. */
   onOpen?: () => void;
   /** 올라가면 목록을 열고 지금 desk를 이름 바꾸기 상태로 둔다(desk.rename). 부르는 쪽은 바꿀 수 있는 desk일 때만 올린다. */
@@ -82,6 +84,7 @@ export function DeskSwitcher({
   onNewDesk,
   onRename,
   onDelete,
+  onClearFinished,
   onOpen,
   renameAsk,
 }: DeskSwitcherProps) {
@@ -262,7 +265,22 @@ export function DeskSwitcher({
           }
         >
           <div className={styles.list}>
-            <p className={styles.heading}>{t("shell.heading.desks")}</p>
+            <div className={styles.headingRow}>
+              <p className={styles.heading}>{t("shell.heading.desks")}</p>
+              {onClearFinished === undefined ? null : (
+                <button
+                  type="button"
+                  className={styles.clearFinished}
+                  data-clear-finished-desks=""
+                  onClick={() => {
+                    setOpen(false);
+                    onClearFinished();
+                  }}
+                >
+                  {t("shell.button.clear-finished-desks")}
+                </button>
+              )}
+            </div>
             {own.map(row)}
             {flows.length === 0 ? null : (
               <Fragment>

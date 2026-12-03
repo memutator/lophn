@@ -18,6 +18,7 @@ import {
   GROUP_MAX,
   type Group,
   type GroupNode,
+  leavesOf,
   MAIN_DESK,
   settle,
   type TabItem,
@@ -239,11 +240,15 @@ export function tabFromStored(value: unknown): TabItem | null {
  * transient 탭, 저장하지 않는 kind(Agent 탭)의 탭, 맞출 수 없는 탭은 null이다. 부르는 쪽이 그 탭을 빼고 남은 배치를 맞춘다.
  * 다른 기계의 탭은 `machine`을 달아 저장한다(그 기계가 꺼져 있어도 탭은 남는다).
  */
-export function tabToStored(tab: TabItem): Record<string, unknown> | null {
+export function tabToStored(
+  tab: TabItem,
+  options?: { readonly inSplit?: boolean },
+): Record<string, unknown> | null {
   if (tab.transient === true) return null;
   const stored =
     tabKindOf(tab.kind)?.toStored?.(tab, {
       position: readPosition(tab.readPosition),
+      ...(options?.inSplit === true ? { inSplit: true } : {}),
     }) ?? null;
   if (stored === null) return null;
   return {
@@ -397,11 +402,29 @@ export function layoutFromStored(value: unknown): WorkspaceLayout | null {
   };
 }
 
+function splitLeafKeysOf(desk: Desk): ReadonlySet<string> {
+  return new Set(
+    desk.groups
+      .filter((group) => leavesOf(group.layout).length >= 2)
+      .flatMap((group) => leavesOf(group.layout)),
+  );
+}
+
 function deskToStored(input: Desk): Stored {
-  const desk = repaired({
-    ...input,
-    tabs: input.tabs.filter((tab) => tabToStored(tab) !== null),
-  });
+  // split 상대가 저장 제외 탭이어서 group이 풀리면 이름 없는 일반 shell 터미널도 함께 빠져야 schema가 맞는다.
+  let desk = input;
+  for (;;) {
+    const splitKeys = splitLeafKeysOf(desk);
+    const kept = desk.tabs.filter(
+      (tab) => tabToStored(tab, { inSplit: splitKeys.has(tab.key) }) !== null,
+    );
+    if (kept.length === desk.tabs.length) {
+      desk = repaired(desk);
+      break;
+    }
+    desk = repaired({ ...desk, tabs: kept });
+  }
+  const finalSplitKeys = splitLeafKeysOf(desk);
   return {
     label: desk.label,
     ...(desk.workflow === undefined ? {} : { workflow: desk.workflow }),
@@ -409,7 +432,9 @@ function deskToStored(input: Desk): Stored {
       ? {}
       : { workflow_instance: desk.workflowInstance }),
     ...(desk.workflowId === undefined ? {} : { workflow_id: desk.workflowId }),
-    tabs: desk.tabs.map((tab) => tabToStored(tab)),
+    tabs: desk.tabs.map((tab) =>
+      tabToStored(tab, { inSplit: finalSplitKeys.has(tab.key) }),
+    ),
     selected_tab: desk.selected,
     groups: desk.groups.map((group) => ({
       layout: nodeToStored(group.layout),
@@ -424,7 +449,7 @@ function deskToStored(input: Desk): Stored {
     })),
     detached: compact(
       desk.detached.map((item) => {
-        const tab = tabToStored(item.tab);
+        const tab = tabToStored(item.tab, { inSplit: false });
         return tab === null ? null : { tab, bounds: item.bounds };
       }),
     ).slice(0, DETACHED_MAX),

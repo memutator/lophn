@@ -7,6 +7,7 @@ import {
   joinFloat,
   mergeSavedFloats,
   minimizeFloat,
+  minimizeLooseFloats,
   openFloatTab,
   restoreFloat,
   setFloatRect,
@@ -145,4 +146,40 @@ test("joining a tab or another float to a panel stacks it there without losing a
   );
   // 이미 그 패널에 있으면 그대로다.
   assert.equal(joinFloat(set, tab("p"), "t1"), set);
+});
+
+test("human floats default to pinned while transient glance floats minimize on outside click, and expanded agent float brings watched terminal links to front", () => {
+  let set = openFloatTab(EMPTY, tab("human"), RECT, false);
+  assert.equal(set.floats[0]!.pinned, true);
+  // 바깥을 눌러도 사람이 띄운 고정 float은 접히지 않는다.
+  assert.equal(minimizeLooseFloats(set), set);
+
+  // 일시 glance float만 pinned: false라 바깥을 누르면 접힌다.
+  set = openFloatTab(set, tab("glance", "ses_g"), OTHER, false, "ses_g", false);
+  assert.equal(
+    set.floats.find((item) => item.tab.key === "glance")!.pinned,
+    false,
+  );
+  const afterOutside = minimizeLooseFloats(set);
+  assert.equal(
+    afterOutside.floats.find((item) => item.tab.key === "glance")!.minimized,
+    true,
+  );
+  assert.equal(
+    afterOutside.floats.find((item) => item.tab.key === "human")!.minimized,
+    false,
+  );
+
+  // 이미 펴진 agent float 패널에서 보고 있던 터미널이나 glance가 새 탭(minimized: false)을 열면 숨기지 않고 앞 탭으로 보인다.
+  let expanded = openFloatTab(EMPTY, tab("agy", "ses_1"), RECT, false, "ses_1");
+  expanded = openFloatTab(
+    expanded,
+    { key: "oauth", kind: "browser", title: "Login", owner: "ses_1" },
+    RECT,
+    false,
+    "ses_1",
+  );
+  assertValid(expanded, ["agy", "oauth"]);
+  assert.equal(shown(expanded, "ses_1"), "oauth");
+  assert.ok(expanded.floats.every((item) => !item.minimized));
 });

@@ -79,7 +79,7 @@ type Taken =
   | { state: "failed" }
   | { state: "ready"; taken: DetachedTaken };
 
-// detached 창 하나. 탭 하나를 받아 그리고, [Dock]이나 창 닫기가 그 탭을 project 창으로 돌려보낸다.
+// detached 창 하나. 탭 하나를 받아 그리고, [Dock]은 project 창으로 돌려보내며 창 닫기(×)는 탭을 닫는다.
 export function DetachedSpace(props: DetachedSpaceProps): ReactElement {
   const { api } = props;
   const [attempt, setAttempt] = useState(0);
@@ -277,11 +277,11 @@ function DetachedTab({
     return terminalStore?.subscribe(() => reportResumeRef.current());
   }, [terminalStore]);
 
-  // [Dock]과 창 닫기는 같은 흐름이다. transfer가 null이거나 dock이 거절되면 창과 탭은 그대로다.
-  const docking = useRef(false);
+  // [Dock]은 탭을 project 창으로 돌려보내고, OS 창 닫기(×)는 닫기 확인을 거쳐 탭을 닫는다.
+  const busy = useRef(false);
   const dock = async () => {
-    if (docking.current) return;
-    docking.current = true;
+    if (busy.current) return;
+    busy.current = true;
     try {
       const current = hostRef.current;
       const transfer: TabTransfer | null = def?.transfer
@@ -293,15 +293,33 @@ function DetachedTab({
     } catch {
       // 거절되면 창을 그대로 둔다.
     } finally {
-      docking.current = false;
+      busy.current = false;
     }
   };
-  const dockRef = useRef(dock);
-  dockRef.current = dock;
+  const closeTabWindow = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      const current = hostRef.current;
+      const currentTab = tabRef.current;
+      const confirm = tabKindOf(currentTab.kind)?.beforeClose?.(
+        currentTab,
+        current,
+      );
+      if (confirm && !(await confirm)) return;
+      await api.remove();
+    } catch {
+      // 거절되면 창을 그대로 둔다.
+    } finally {
+      busy.current = false;
+    }
+  };
+  const closeRef = useRef(closeTabWindow);
+  closeRef.current = closeTabWindow;
   useEffect(
     () =>
       api.subscribe((event) => {
-        if (event.kind === "dock-request") void dockRef.current();
+        if (event.kind === "close-request") void closeRef.current();
       }),
     [api],
   );

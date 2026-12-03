@@ -5,14 +5,14 @@ import { type BrowserWindow, screen } from "electron";
 
 import { DETACHED_EVENT_CHANNEL } from "../../../ipc/detached.ts";
 import type { WindowBounds } from "../../workspace/schema.ts";
-import { clampToWorkAreas } from "../work-area.ts";
 import { createDetachedIpc } from "../detached/ipc.ts";
 import { DetachedRegistry } from "../detached/registry.ts";
 import { reveal } from "../headless.ts";
 import { MIN_DETACHED_HEIGHT, MIN_DETACHED_WIDTH } from "../window.ts";
-import { openDesktopWindow } from "./desktop-window.ts";
+import { clampToWorkAreas } from "../work-area.ts";
 import type { AppViews } from "./app-views.ts";
 import type { Registered, ShellContext } from "./context.ts";
+import { openDesktopWindow } from "./desktop-window.ts";
 
 /** 창을 옮기거나 크기를 바꾸는 동안은 모아서 한 번만 project 창에 알린다. */
 const MOVED_DEBOUNCE_MS = 500;
@@ -82,13 +82,14 @@ export function register(ctx: ShellContext, views: AppViews): Detached {
         clearTimeout(movedTimer);
         ctx.detached.delete(window);
       });
-      // 편집기 guard가 먼저 달려 있으므로 이 listener는 그 뒤에 돈다.
+      // 편집기 guard가 먼저 달려 있으므로 이미 막았으면 기다리고, 아니면 닫기 확인을 거쳐 탭을 닫게 한다.
       window.on("close", (event) => {
+        if (event.defaultPrevented) return;
         const entry = entries.byRef(ref);
         if (entry === undefined || entry.silent || closing()) return;
         if (window.webContents.isCrashed()) return;
         event.preventDefault();
-        send(ref, { kind: "dock-request" });
+        send(ref, { kind: "close-request" });
       });
       return { ref, bounds: window.getBounds() };
     },

@@ -83,8 +83,11 @@ export class TerminalStore {
   // 터미널 안에서 도는 coding agent. 탭 key가 아니라 terminal_ref로 둔다. core의 event가 탭 항목보다
   // 먼저 올 수 있고, 탭을 옮겨도 터미널 참조는 같다.
   readonly #agents = new Map<string, TabAgent>();
+  readonly #runtimes = new Map<string, TerminalRuntime>();
   // core가 알린 터미널의 live generation. xterm 탭이 서지 않는 GUI 탭도 focus를 보고하려면 항목 없이 알아야 한다.
   readonly #generations = new Map<string, number>();
+  // sleeping coding session을 다시 열 때 core의 `tab_open`이 중복 탭 대신 그 자리의 탭에 붙게 기억한다.
+  readonly #resumingCoding: string[] = [];
   // agent가 다루는 터미널의 take control 상태.
   readonly #agentControls = new Map<string, { readonly held: boolean }>();
   // 터미널마다 coding session(GUI view, handoff, 바꿀 수 있는가).
@@ -190,6 +193,26 @@ export class TerminalStore {
     );
   }
 
+  /** 탭 터미널의 가장 최근 runtime. 없으면 undefined다. */
+  runtimeOf(key: string): TerminalRuntime | undefined {
+    const ref = this.refOf(key);
+    return ref === null ? undefined : this.#runtimes.get(ref);
+  }
+
+  /** sleeping coding agent 탭의 GUI resume 진행을 표시한다. */
+  beginCodingResume(key: string): () => void {
+    if (!this.#resumingCoding.includes(key)) this.#resumingCoding.push(key);
+    return () => {
+      const at = this.#resumingCoding.indexOf(key);
+      if (at >= 0) this.#resumingCoding.splice(at, 1);
+    };
+  }
+
+  /** 진행 중인 sleeping coding agent resume 탭 key를 하나 꺼낸다. */
+  claimCodingResume(): string | undefined {
+    return this.#resumingCoding.shift();
+  }
+
   /** 탭의 터미널 안에서 도는 coding agent. 없으면 undefined다. */
   agentOf(key: string): TabAgent | undefined {
     const ref = this.refOf(key);
@@ -217,6 +240,7 @@ export class TerminalStore {
   noteRuntime(runtime: TerminalRuntime): void {
     for (const listener of this.#runtimeListeners) listener(runtime);
     const ref = runtime.terminal_ref;
+    this.#runtimes.set(ref, runtime);
     const generationChanged = this.#generations.get(ref) !== runtime.generation;
     this.#generations.set(ref, runtime.generation);
     const prevControl = this.#agentControls.get(ref);

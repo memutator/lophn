@@ -9,8 +9,10 @@ import type { PendingHost } from "../app-frame/workspace-views.tsx";
 import {
   MAIN_DESK,
   type WorkspaceRef,
+  whereInDesk,
   workspaceKey,
 } from "../shell/desk-model.ts";
+import type { GlobalFloatView } from "../shell/global-floats/global-floats.tsx";
 import { closeTerminalTab } from "../terminal/deps.ts";
 import { sessionOf } from "./agent/tab-fields.ts";
 import { takeBack } from "./hand.ts";
@@ -21,7 +23,12 @@ import { openBrowserTab } from "./kinds/browser.tsx";
 import type { TabHost } from "./kinds/host.ts";
 import { openTerminal } from "./kinds/terminal.tsx";
 import { hostTabOf, type TabItem } from "./model.ts";
-import { type AgentOpen, openAt, showAfter } from "./open-policy.ts";
+import {
+  type AgentOpen,
+  deskGravityAnchor,
+  openAt,
+  showAfter,
+} from "./open-policy.ts";
 
 const HOST_KEY = "host:";
 
@@ -29,7 +36,7 @@ const HOST_KEY = "host:";
 // workflow desk(`desk`)가 주어지면 그 workflow desk에 놓는다.
 function placementOf(
   host: () => TabHost,
-  key: string,
+  key: string | undefined,
   relation: TabRelation | null,
   source: string | null,
   target: AgentOpen["target"],
@@ -44,14 +51,18 @@ function placementOf(
       : host()
           .windowTabs()
           .find((tab) => tab.kind === "agent" && sessionOf(tab) === source);
-  const at = openAt(host().desk, sourceTab?.key, "show", { relation, target });
+  const at = openAt(host().desk, sourceTab?.key, "show", {
+    relation,
+    target,
+    ...(owner === undefined ? {} : { owner }),
+  });
   const targetDesk =
     desk ??
     (at.kind === "tab" && at.after === undefined && target === "session"
       ? MAIN_DESK
       : undefined);
   return {
-    key,
+    ...(key === undefined ? {} : { key }),
     ...ownerField(owner),
     float: at.kind === "float",
     options: {
@@ -65,7 +76,10 @@ function placementOf(
             ...(deskWorkflow === undefined ? {} : { deskWorkflow }),
             ...(group === undefined ? {} : { group }),
           }
-        : { minimized: at.minimized === true }),
+        : {
+            minimized: at.minimized === true,
+            ...(at.pinned === undefined ? {} : { pinned: at.pinned }),
+          }),
     },
   };
 }
@@ -136,6 +150,10 @@ type Args = {
   hasPage: ((key: string) => boolean) | undefined;
   /** 이 workspace에서 나온 접힌(또는 stack 뒤의) float의 탭. */
   foldedFloats?: () => readonly TabItem[];
+  /** 이 창의 전역 float 목록. 터미널에서 연 URL이 그 float 패널을 찾을 때 쓴다. */
+  floats?: () => readonly GlobalFloatView[];
+  /** 주인 없는 펼쳐진 float 터미널에서 연 URL을 그 float 패널의 앞 탭으로 합친다. */
+  joinFloatUrl?: (target: string, url: string, profile?: string) => boolean;
   /** 이 창의 전역 float 탭. 넘긴 탭이 전역 float으로 옮겨도 core 표에 남는다. */
   globalTabs: readonly TabItem[];
   /** 전역 float 탭 값 고치기. */
@@ -225,18 +243,105 @@ export function useSurfaceRequests(args: Args): void {
         request.payload;
       if ("browser" in target && from_terminal !== undefined) {
         const terminal = host().props.terminal;
-        const terminalTab =
-          terminal === undefined
+        const matchesTerminal = (tab: TabItem) =>
+          tab.kind === "terminal" &&
+          (terminal?.store.refOf(tab.key) === from_terminal ||
+            tab.fields?.terminal === from_terminal);
+        const deskTerminal = host().windowTabs().find(matchesTerminal);
+        const floatTerminal =
+          deskTerminal !== undefined
+            ? undefined
+            : latest.current
+                .floats?.()
+                .find((item) => matchesTerminal(item.tab));
+        const effectiveOwner =
+          owner ?? deskTerminal?.owner ?? floatTerminal?.tab.owner;
+        const { profile } = target.browser;
+        const profileOption = profile === undefined ? {} : { profile };
+        if (
+          deskTerminal !== undefined &&
+          whereInDesk(host().desk, deskTerminal.key) === "tab"
+        ) {
+          openBrowserTab(host(), target.browser.url, {
+            ...ownerField(effectiveOwner),
+            ...profileOption,
+            options: showAfter(host().desk, deskTerminal.key),
+          });
+          done();
+          return;
+        }
+        const sourceTab =
+          source === null
             ? undefined
             : host()
                 .windowTabs()
                 .find(
-                  (tab) =>
-                    tab.kind === "terminal" &&
-                    terminal.store.refOf(tab.key) === from_terminal,
+                  (tab) => tab.kind === "agent" && sessionOf(tab) === source,
                 );
+        const anchor = deskGravityAnchor(
+          host().desk,
+          deskTerminal?.key ?? sourceTab?.key,
+          effectiveOwner,
+        );
+        if (anchor !== undefined) {
+          openBrowserTab(host(), target.browser.url, {
+            ...ownerField(effectiveOwner),
+            ...profileOption,
+            options: { after: anchor, beside: true },
+          });
+          done();
+          return;
+        }
+        if (floatTerminal !== undefined) {
+          const watched =
+            !floatTerminal.minimized && floatTerminal.behind !== true;
+          if (
+            effectiveOwner === undefined &&
+            !floatTerminal.minimized &&
+            latest.current.joinFloatUrl?.(
+              floatTerminal.key,
+              target.browser.url,
+              profile,
+            ) === true
+          ) {
+            done();
+            return;
+          }
+          const floatOpen: SessionTabOpen = {
+            ...ownerField(effectiveOwner),
+            float: true,
+            options: {
+              select: false,
+              minimized: !watched,
+              pinned: floatTerminal.pinned,
+            },
+          };
+          openBrowserTab(host(), target.browser.url, {
+            ...floatOpen,
+            ...profileOption,
+          });
+          done();
+          return;
+        }
+        if (effectiveOwner !== undefined) {
+          const open = placementOf(
+            host,
+            undefined,
+            "work",
+            source,
+            "browser",
+            effectiveOwner,
+          );
+          openBrowserTab(host(), target.browser.url, {
+            ...open,
+            ...profileOption,
+          });
+          done();
+          return;
+        }
         openBrowserTab(host(), target.browser.url, {
-          options: showAfter(host().desk, terminalTab?.key),
+          ...profileOption,
+          options: showAfter(host().desk, deskTerminal?.key),
         });
         done();
         return;
@@ -348,6 +453,25 @@ export function useSurfaceRequests(args: Args): void {
               tab.kind === "terminal" && terminal.store.refOf(tab.key) === ref,
           );
         if (have) {
+          done();
+          return;
+        }
+        const resumingKey = terminal.store.claimCodingResume();
+        if (
+          resumingKey !== undefined &&
+          host()
+            .windowTabs()
+            .some((tab) => tab.key === resumingKey)
+        ) {
+          terminal.store.adopt(resumingKey, {
+            terminalRef: ref,
+            generation: 0,
+            folderRef: null,
+          });
+          host().patchTab(resumingKey, (current) => {
+            const { restored: _restored, ...rest } = current.fields ?? {};
+            return { fields: { ...rest, terminal: ref } };
+          });
           done();
           return;
         }

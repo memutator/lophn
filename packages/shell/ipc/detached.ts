@@ -128,8 +128,8 @@ export type DetachedEvent =
   /** detached 창을 옮기거나 크기를 바꿨다(layout을 다시 저장하라). */
   | { kind: "moved" }
   // → detached 창
-  /** 창 닫기(×)가 눌렸다. [Dock]과 같게 하라. */
-  | { kind: "dock-request" };
+  /** 창 닫기(×)가 눌렸다. 닫기 확인(`beforeClose`)을 거쳐 탭을 닫는다. */
+  | { kind: "close-request" };
 
 // push를 거르는 schema. 위 type과 같은 모양이다.
 export const detachedEventSchema = z.discriminatedUnion("kind", [
@@ -152,7 +152,7 @@ export const detachedEventSchema = z.discriminatedUnion("kind", [
     bounds: boundsSchema,
   }),
   z.strictObject({ kind: z.literal("moved") }),
-  z.strictObject({ kind: z.literal("dock-request") }),
+  z.strictObject({ kind: z.literal("close-request") }),
 ]);
 
 export type DetachedReply<T> =

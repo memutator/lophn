@@ -210,8 +210,12 @@ function GlobalFloatContent({
     pool,
   });
 
-  // 이 float에서 연 탭은 이 float 옆의 전역 float이 된다. 이미 있는 탭은 펼쳐 올린다.
-  const openGlobal = (next: TabItem, at?: FloatRect | FloatArea) => {
+  // 이 float에서 연 탭은 펼쳐진 이 패널에 앞 탭으로 붙이고, 크기를 준 popup은 옆의 고정된 전역 float로 띄운다.
+  const openGlobal = (
+    next: TabItem,
+    at?: FloatRect | FloatArea,
+    options?: { readonly minimized?: boolean; readonly pinned?: boolean },
+  ) => {
     const existing = latest.current.floats.find(
       (item) => item.key === next.key,
     );
@@ -219,16 +223,24 @@ function GlobalFloatContent({
       latest.current.expand(existing.key);
       return;
     }
+    const ownedTab =
+      float.tab.owner === undefined || next.owner !== undefined
+        ? next
+        : { ...next, owner: float.tab.owner };
+    if (at === undefined && !float.minimized && options?.minimized !== true) {
+      if (latest.current.join(float.key, { tab: ownedTab, workspace })) return;
+    }
     const rect =
       at !== undefined && "x" in at
         ? clampFloatRect(at, area)
         : newFloatRect(area, at);
     latest.current.add({
-      tab: next,
+      tab: ownedTab,
       workspace,
       rect,
-      minimized: false,
-      pinned: false,
+      minimized: options?.minimized === true,
+      pinned: options?.pinned !== false,
+      ...(ownedTab.owner === undefined ? {} : { stack: ownedTab.owner }),
     });
   };
 
@@ -242,7 +254,7 @@ function GlobalFloatContent({
     projectTitle: projectView?.title,
     windowTabs: () => latest.current.set.floats.map((item) => item.tab),
     openTab: (next) => openGlobal(next),
-    openFloat: (next, at) => openGlobal(next, at),
+    openFloat: (next, at, options) => openGlobal(next, at, options),
     patchTab: (key, patch) => latest.current.patch(key, patch),
     removeTab: (key) => latest.current.remove(key),
     // 읽던 위치는 탭 값이라 저장된다(toStored가 readPosition을 싣는다).

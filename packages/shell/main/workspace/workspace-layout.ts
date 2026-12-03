@@ -14,6 +14,7 @@ import { idOf, tabKey } from "./kinds/values.ts";
 import {
   DEFAULT_DESK,
   deskKey,
+  type LayoutTab,
   layoutTabSchema,
   windowBounds,
 } from "./schema.ts";
@@ -84,13 +85,14 @@ const groupSchema = z
   .refine(
     (group) => {
       const count = leavesOf(group.layout).length;
-      // leaf 하나는 칸에 tab 둘 이상이 쌓인 bundle일 때만이다(stack은 늘 둘 이상이다).
+      const hidden = hiddenOf(group.layout).length;
+      // 다중 칸 split(2~4칸)은 칸마다 tab 하나뿐이고, leaf 하나는 tab 둘 이상이 쌓인 bundle일 때만이다.
       return (
-        (count >= 2 && count <= 4) ||
-        (count === 1 && hiddenOf(group.layout).length > 0)
+        (count >= 2 && count <= 4 && hidden === 0) ||
+        (count === 1 && hidden > 0)
       );
     },
-    { message: "a group has 2 to 4 leaves or one stacked leaf" },
+    { message: "a group has 2 to 4 single-tab leaves or one stacked leaf" },
   )
   .refine((group) => leavesOf(group.layout).includes(group.focus), {
     message: "group focus is not a leaf",
@@ -158,6 +160,26 @@ const workspaceDeskSchema = z
         hiddenOf(group.layout).includes(desk.selected_tab ?? ""),
       ),
     { message: "selected_tab is hidden in a pane" },
+  )
+  .refine(
+    (desk) => {
+      const splitLeaves = new Set(
+        desk.groups
+          .filter((group) => leavesOf(group.layout).length >= 2)
+          .flatMap((group) => leavesOf(group.layout)),
+      );
+      const eligibleTerminal = (tab: LayoutTab, inSplit: boolean): boolean =>
+        tab.kind !== "terminal" ||
+        "harness" in tab ||
+        tab.title !== undefined ||
+        inSplit;
+      return (
+        desk.tabs.every((tab) =>
+          eligibleTerminal(tab, splitLeaves.has(tab.key)),
+        ) && desk.detached.every((item) => eligibleTerminal(item.tab, false))
+      );
+    },
+    { message: "unnamed unsplit shell terminals are not persisted" },
   );
 
 export type WorkspaceDesk = z.infer<typeof workspaceDeskSchema>;
@@ -264,7 +286,21 @@ export function validateWorkspaceLayout(value: unknown): WorkspaceLayoutResult {
 
 const registered = (tab: unknown): boolean => {
   const kind = (tab as { kind?: unknown } | null)?.kind;
-  return typeof kind !== "string" || tabKindOf(kind) !== undefined;
+  if (typeof kind !== "string") return true;
+  if (tabKindOf(kind) === undefined) return false;
+  if (kind === "terminal" || kind === "agent") {
+    return layoutTabSchema.safeParse(tab).success;
+  }
+  return true;
+};
+
+const isUnnamedPlainShell = (tab: unknown): boolean => {
+  const rec = tab as Record<string, unknown> | null;
+  return (
+    rec?.kind === "terminal" &&
+    typeof rec.harness !== "string" &&
+    typeof rec.title !== "string"
+  );
 };
 
 function skipUnregisteredTabs(value: unknown): unknown {
@@ -278,6 +314,58 @@ function skipUnregisteredTabs(value: unknown): unknown {
   return { ...(value as object), desks: fixed };
 }
 
+function surfaceInNode(node: unknown, selected: unknown): unknown {
+  const value = node as {
+    tab?: unknown;
+    stack?: unknown;
+    a?: unknown;
+    b?: unknown;
+  } | null;
+  if (typeof value !== "object" || value === null) return node;
+  if ("tab" in value) {
+    return value.tab !== selected &&
+      Array.isArray(value.stack) &&
+      value.stack.includes(selected)
+      ? { ...value, tab: selected }
+      : node;
+  }
+  const a = surfaceInNode(value.a, selected);
+  const b = surfaceInNode(value.b, selected);
+  return a === value.a && b === value.b ? node : { ...value, a, b };
+}
+
+function stripStacksInNode(node: unknown): {
+  node: unknown;
+  unstacked: unknown[];
+} {
+  const value = node as {
+    tab?: unknown;
+    stack?: unknown;
+    a?: unknown;
+    b?: unknown;
+  } | null;
+  if (typeof value !== "object" || value === null) {
+    return { node, unstacked: [] };
+  }
+  if ("tab" in value) {
+    if (!Array.isArray(value.stack)) return { node, unstacked: [] };
+    const { stack, ...rest } = value;
+    return {
+      node: rest,
+      unstacked: stack.filter((key) => key !== value.tab),
+    };
+  }
+  const a = stripStacksInNode(value.a);
+  const b = stripStacksInNode(value.b);
+  return {
+    node:
+      a.node === value.a && b.node === value.b
+        ? node
+        : { ...value, a: a.node, b: b.node },
+    unstacked: [...a.unstacked, ...b.unstacked],
+  };
+}
+
 function skipInDesk(value: unknown): unknown {
   const desk = value as Record<string, unknown> | null;
   if (typeof desk !== "object" || desk === null) return value;
@@ -285,16 +373,67 @@ function skipInDesk(value: unknown): unknown {
   if (!Array.isArray(tabs) || !Array.isArray(detached)) {
     return value;
   }
-  const keptTabs = tabs.filter(registered);
-  const keys = new Set(keptTabs.map((tab: { key?: unknown }) => tab?.key));
+  let keptTabs = tabs.filter(registered);
   const selected = desk.selected_tab;
-  // 한쪽이 빠지면 짝만 남은 group은 의미가 없다.
-  const groups = groupsWithin(
+  let keys = new Set(keptTabs.map((tab: { key?: unknown }) => tab?.key));
+  let rawGroups = groupsWithin(
     Array.isArray(desk.groups) ? desk.groups : [],
     keys,
   );
+  // 옛 파일의 다중 칸 split 안에 숨은 stack이 있으면 group 바로 뒤의 일반 tab으로 풀어 tab 손실을 막는다.
+  const unstackedAfter = new Map<unknown, unknown[]>();
+  let hadSplitStacks = false;
+  rawGroups = rawGroups.map((group) => {
+    const rec = group as { layout?: unknown; focus?: unknown } | null;
+    if (typeof rec !== "object" || rec === null) return group;
+    const leaves = leavesIn(rec.layout);
+    if (leaves.length < 2 || hiddenIn(rec.layout).length === 0) return group;
+    hadSplitStacks = true;
+    const surfaced =
+      selected === null ? rec.layout : surfaceInNode(rec.layout, selected);
+    const stripped = stripStacksInNode(surfaced);
+    const nextLeaves = leavesIn(stripped.node);
+    const nextGroup = {
+      ...rec,
+      layout: stripped.node,
+      focus:
+        selected !== null && nextLeaves.includes(selected)
+          ? selected
+          : nextLeaves.includes(rec.focus)
+            ? rec.focus
+            : nextLeaves[0],
+    };
+    if (stripped.unstacked.length > 0) {
+      unstackedAfter.set(nextGroup, stripped.unstacked);
+    }
+    return nextGroup;
+  });
+  // split 상대가 빠져 단독이 된 이름 없는 일반 shell 터미널은 읽을 때 함께 걷어낸다.
+  const splitLeaves = new Set(
+    rawGroups
+      .filter(
+        (group) =>
+          leavesIn((group as { layout?: unknown } | null)?.layout).length >= 2,
+      )
+      .flatMap((group) =>
+        leavesIn((group as { layout?: unknown } | null)?.layout),
+      ),
+  );
+  const filteredTabs = keptTabs.filter(
+    (tab) =>
+      !isUnnamedPlainShell(tab) ||
+      splitLeaves.has((tab as { key?: unknown } | null)?.key),
+  );
+  if (filteredTabs.length !== keptTabs.length) {
+    keptTabs = filteredTabs;
+    keys = new Set(keptTabs.map((tab: { key?: unknown }) => tab?.key));
+    rawGroups = groupsWithin(rawGroups, keys);
+  }
+  const groups = rawGroups;
   const finalTabs =
-    keptTabs.length === tabs.length ? tabs : glued(keptTabs, groups);
+    keptTabs.length === tabs.length && !hadSplitStacks
+      ? tabs
+      : glued(keptTabs, groups, unstackedAfter);
   const hidden = new Set(
     groups.flatMap((group) =>
       hiddenIn((group as { layout?: unknown } | null)?.layout),
@@ -313,29 +452,45 @@ function skipInDesk(value: unknown): unknown {
     tabs: finalTabs,
     selected_tab: visibleSelected,
     groups,
-    detached: detached.filter((item: { tab?: unknown } | null) =>
-      registered(item?.tab),
+    detached: detached.filter(
+      (item: { tab?: unknown } | null) =>
+        registered(item?.tab) && !isUnnamedPlainShell(item?.tab),
     ),
   };
 }
 
-// 칸의 보이던 tab이 빠져 stack의 이웃이 보이면 group의 tab이 떨어질 수 있다. 첫 구성원 자리에 다시 붙인다.
-function glued(tabs: unknown[], groups: unknown[]): unknown[] {
+// 칸의 보이던 tab이 빠져 stack의 이웃이 보이면 group의 tab이 떨어질 수 있다. 첫 구성원 자리에 다시 붙이고,
+// split에서 풀려 나온 tab은 그 group 바로 뒤에 이어 붙인다.
+function glued(
+  tabs: unknown[],
+  groups: unknown[],
+  unstackedAfter: ReadonlyMap<unknown, unknown[]> = new Map(),
+): unknown[] {
   const keyOf = (tab: unknown) => (tab as { key?: unknown } | null)?.key;
-  const owner = new Map<unknown, unknown[]>();
+  const owner = new Map<unknown, unknown>();
+  const membersMap = new Map<unknown, unknown[]>();
+  const unstackedSet = new Set<unknown>();
   for (const group of groups) {
     const layout = (group as { layout?: unknown } | null)?.layout;
     const members = [...leavesIn(layout), ...hiddenIn(layout)];
-    for (const key of members) owner.set(key, members);
+    membersMap.set(group, members);
+    for (const key of members) owner.set(key, group);
+    for (const key of unstackedAfter.get(group) ?? []) unstackedSet.add(key);
   }
   const byKey = new Map(tabs.map((tab) => [keyOf(tab), tab]));
-  const done = new Set<unknown[]>();
+  const done = new Set<unknown>();
   return tabs.flatMap((tab) => {
-    const members = owner.get(keyOf(tab));
-    if (members === undefined) return [tab];
-    if (done.has(members)) return [];
-    done.add(members);
-    return members.flatMap((key) => (byKey.has(key) ? [byKey.get(key)] : []));
+    const tabKeyValue = keyOf(tab);
+    if (unstackedSet.has(tabKeyValue)) return [];
+    const group = owner.get(tabKeyValue);
+    if (group === undefined) return [tab];
+    if (done.has(group)) return [];
+    done.add(group);
+    const members = membersMap.get(group) ?? [];
+    const extra = unstackedAfter.get(group) ?? [];
+    return [...members, ...extra].flatMap((key) =>
+      byKey.has(key) ? [byKey.get(key)] : [],
+    );
   });
 }
 

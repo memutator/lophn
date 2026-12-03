@@ -24,13 +24,18 @@ import { whereInDesk } from "../../shell/desk-model.ts";
 import { AgentNotReady, AgentTab } from "../agent/agent-tab.tsx";
 import type { ProjectCopy } from "../agent/machine-copies.ts";
 import {
+  agentFromStored,
   agentOf,
+  agentToStored,
+  draftKeyOf,
+  draftTextOf,
   promptOf,
   sessionOf,
   sourceWorkspaceOf,
   workspaceOf,
   worktreeOf,
 } from "../agent/tab-fields.ts";
+import { lophnIdAt } from "../agents/agent-key.ts";
 import type { TabItem } from "../model.ts";
 import { openAgents } from "./agents.tsx";
 import { openBrowserTab } from "./browser.tsx";
@@ -59,6 +64,7 @@ export interface SessionTabOpen {
   readonly key?: string;
   readonly options?: Parameters<TabHost["openTab"]>[1] & {
     readonly minimized?: boolean;
+    readonly pinned?: boolean;
   };
   readonly float?: boolean;
   /** agent가 연 탭의 주인 session. 없으면 사람의 탭이다. */
@@ -237,8 +243,9 @@ function viewHost(
   tab: TabItem,
   host: TabHost,
   slice: AgentViewSlice,
+  resolvedAgent: string,
+  resolvedWorkspace: string,
 ): AgentViewHost {
-  const agent = agentOf(tab)!;
   const machine = tab.machine ?? host.machine;
   return {
     // 편집 카드의 [Open]. 그 파일을 파일 탭으로 연다. 자리는 이 탭을 source로 `showAfter`가 정한다.
@@ -250,7 +257,7 @@ function viewHost(
     openAgentSettings: (target) => slice.openSettings(target),
     // Fork가 만든 session은 같은 agent의 새 탭이다. 이 탭은 자기 session에 남는다.
     openForked: (session) =>
-      openAgent(host, { agent, name: tab.title, session }),
+      openAgent(host, { agent: resolvedAgent, name: tab.title, session }),
     // 이 project의 session이면 그 탭, 아니면 그 session의 창으로 간다(toast의 [Open]과 같은 길).
     openSession: (session) =>
       runToastAction({
@@ -261,7 +268,7 @@ function viewHost(
     openConnections: slice.openConnections,
     openBrowser: (url) => openBrowserTab(host, url),
     desktop: desktopParts,
-    workspace: slotWorkspaceOfKey(workspaceOf(tab)),
+    workspace: slotWorkspaceOfKey(resolvedWorkspace),
   };
 }
 
@@ -348,6 +355,12 @@ export const agentKind: TabKindDef = {
         host.patchTab(tab.key, () => ({ title: trimmed }));
       });
   },
+  fromStored(stored, { key }) {
+    return agentFromStored(stored, key);
+  },
+  toStored(tab) {
+    return agentToStored(tab);
+  },
   // 작성 중 말을 넘긴다. session 탭은 그 session의 draft 하나, 새 session 탭은 key를 탭이 모르므로
   // `new:` draft 전부다. store가 창마다 하나라 받는 창의 같은 key에 이미 글이 있으면 덮지 않는다.
   transfer(tab, host) {
@@ -379,24 +392,32 @@ export const agentKind: TabKindDef = {
   },
   // agent·session은 현재 보기에 싣지 않는다. 대화 내용은 agent가 알 일이 아니다.
   render(tab, _active, host) {
-    const agent = agentOf(tab);
-    const workspace = workspaceOf(tab);
-    if (agent === null || workspace === null) return null;
+    const session = sessionOf(tab);
+    const explicitWorkspace = workspaceOf(tab);
+    const workspace = explicitWorkspace ?? fieldOf(host.workspace);
+    const agent =
+      agentOf(tab) ?? (session !== null ? lophnIdAt(host.workspace) : null);
+    if (agent === null) return null;
     const own = host.agentView;
     if (own === null) return <AgentNotReady />;
     // 다른 workspace에서 온 탭(전역 float)은 이 workspace의 agent로 바꾸어 읽지 않는다. 기계를 단 탭은 그 기계의 workspace다.
-    if (tab.machine === undefined && workspace !== fieldOf(host.workspace)) {
+    if (
+      tab.machine === undefined &&
+      explicitWorkspace !== null &&
+      explicitWorkspace !== fieldOf(host.workspace)
+    ) {
       return null;
     }
     const machine = tab.machine ?? host.machine;
-    const session = sessionOf(tab);
     const slice =
       tab.machine === undefined
         ? own
         : { ...own, factory: host.machineData(tab.machine).agentViewSource };
+    const savedDraftText = draftTextOf(tab);
+    const savedDraftKey = draftKeyOf(tab);
     return (
       <>
-        <ReportVisible session={sessionOf(tab)} />
+        <ReportVisible session={session} />
         {machine === null || session === null ? null : (
           <ShowRemotePages session={session} machine={machine} host={host} />
         )}
@@ -408,16 +429,24 @@ export const agentKind: TabKindDef = {
           workspaceMachine={host.machine}
           onRebind={(copy) => void rebindToCopy(tab, host, copy)}
           slice={slice}
-          session={sessionOf(tab)}
-          onSession={(session) =>
+          session={session}
+          onSession={(nextSession) =>
             host.patchTab(tab.key, (current) => {
-              const { session: _session, ...rest } = current.fields ?? {};
+              const {
+                session: _session,
+                draftKey: _draftKey,
+                draftText: _draftText,
+                ...rest
+              } = current.fields ?? {};
               return {
-                fields: session === null ? rest : { ...rest, session },
+                fields:
+                  nextSession === null
+                    ? rest
+                    : { ...rest, session: nextSession, draftKey: nextSession },
               };
             })
           }
-          host={viewHost(tab, host, slice)}
+          host={viewHost(tab, host, slice, agent, workspace)}
           worktree={worktreeOf(tab)}
           prompt={promptOf(tab)}
           onPromptSent={() =>
@@ -428,6 +457,37 @@ export const agentKind: TabKindDef = {
           }
           title={tab.title}
           onTitle={(name) => host.patchTab(tab.key, () => ({ title: name }))}
+          {...(savedDraftText === null
+            ? {}
+            : {
+                initialDraft: {
+                  ...(savedDraftKey === null ? {} : { key: savedDraftKey }),
+                  text: savedDraftText,
+                },
+              })}
+          onDraftChange={(draftKey, text) =>
+            host.patchTab(
+              tab.key,
+              (current) => {
+                const trimmed = text.trim();
+                const {
+                  draftKey: prevKey,
+                  draftText: prevText,
+                  ...rest
+                } = current.fields ?? {};
+                const nextText = trimmed.length > 0 ? text : undefined;
+                if (prevKey === draftKey && prevText === nextText) return {};
+                return {
+                  fields: {
+                    ...rest,
+                    draftKey,
+                    ...(nextText === undefined ? {} : { draftText: nextText }),
+                  },
+                };
+              },
+              { later: true },
+            )
+          }
         />
       </>
     );

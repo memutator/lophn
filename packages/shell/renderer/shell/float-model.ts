@@ -159,9 +159,10 @@ export function shownOf(set: FloatSet, key: string): FloatTab | undefined {
 
 /**
  * 새 tab을 떠 있는 패널로 연다. minimized면 접힌 채로 연다. 이미 있거나 상한이면 그대로다.
+ * 기본값은 `pinned: true`라 편집기·채팅을 눌러도 저절로 접히지 않고, 일시적인 agent glance만 `pinned: false`로 연다.
  * `stack`은 주인 session id다. 그 session의 float(그 값의 stack이거나 stack 없이 그 session이 주인인 float)이 있으면 그 패널에
  * 탭으로 더한다(agent가 일하며 연 탭이 한 패널에 모인다). 패널의 rect·고정은 그대로다. 패널이 펴져 있으면 사람이 보는 탭을
- * 바꾸지 않고 뒤에 둔다(`minimized`가 false면 펴고 보인다). 접혀 있으면 새 탭이 보이는 탭이다.
+ * 바꾸지 않고 뒤에 둔다(`minimized`가 false면 펴고 앞 탭으로 보인다). 접혀 있으면 새 탭이 보이는 탭이다.
  */
 export function openFloatTab<S extends FloatSet>(
   set: S,
@@ -169,6 +170,7 @@ export function openFloatTab<S extends FloatSet>(
   rect: FloatRect,
   minimized = false,
   stack?: string,
+  pinned = true,
 ): S {
   if (
     set.floats.some((float) => float.tab.key === tab.key) ||
@@ -185,10 +187,7 @@ export function openFloatTab<S extends FloatSet>(
             (float.stack === undefined && float.tab.owner === stack),
         );
   if (mates.length === 0) {
-    return withFloats(set, [
-      ...set.floats,
-      { tab, rect, minimized, pinned: false },
-    ]);
+    return withFloats(set, [...set.floats, { tab, rect, minimized, pinned }]);
   }
   const head = mates.find((float) => float.behind !== true) ?? mates.at(-1)!;
   const watched = !head.minimized;
@@ -267,7 +266,7 @@ export function joinFloat<S extends FloatSet>(
     tab: { ...tab, preview: false },
     rect: head.rect,
     minimized: false,
-    pinned: head.pinned,
+    pinned: true,
     stack: id,
   };
   return withFloats(left, [
@@ -279,6 +278,7 @@ export function joinFloat<S extends FloatSet>(
           stack: id,
           behind: true,
           minimized: false,
+          pinned: true,
         }),
       ),
       item,

@@ -59,12 +59,43 @@
   width: calc(var(--space-12) * 5 + var(--space-4));
 }
 
+.headingRow {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-4) var(--space-1);
+}
+
 .heading {
   margin: var(--space-0);
   padding: var(--space-3) var(--space-4) var(--space-1);
   color: var(--color-text-muted);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
+}
+
+.headingRow > .heading {
+  padding: var(--space-0);
+}
+
+.clearFinished {
+  padding: var(--space-0) var(--space-2);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
+
+.clearFinished:hover,
+.clearFinished:focus-visible {
+  color: var(--color-text-primary);
+  background: var(--state-hover-layer);
+  outline: none;
 }
 
 .separator {

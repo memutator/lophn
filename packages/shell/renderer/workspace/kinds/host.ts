@@ -148,8 +148,12 @@ export interface TabHost {
   openFloat(
     tab: TabItem,
     at?: { readonly width: number; readonly height: number } | FloatRect,
-    /** minimized는 접힌 chip으로 연다. select는 stage를 못 재서 tabs에 붙여 열 때 `openTab`에 넘기는 옵션이다. */
-    options?: { readonly select?: boolean; readonly minimized?: boolean },
+    /** minimized는 접힌 chip으로 연다. pinned가 false면 바깥을 누를 때 접힌다. select는 stage를 못 재서 tabs에 붙여 열 때 `openTab`에 넘기는 옵션이다. */
+    options?: {
+      readonly select?: boolean;
+      readonly minimized?: boolean;
+      readonly pinned?: boolean;
+    },
   ): void;
   /**
    * key의 탭 필드를 바꾸고 저장한다. 함수를 주면 그 사이 바뀐 탭에서 계산한다. 타이핑처럼 잦은

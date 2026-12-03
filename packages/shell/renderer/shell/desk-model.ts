@@ -9,7 +9,6 @@
 // 이를 맞춘다.
 import type { Workspace } from "../../../protocol/lophn-agent/workspaces.ts";
 import {
-  clampFloatRect,
   type DetachedBounds,
   type DetachedItem,
   type FloatArea,
@@ -343,54 +342,100 @@ export function setNodeRatio(
   return child === node[head] ? node : { ...node, [head]: child };
 }
 
+// split group(leaf 2개 이상)은 칸마다 tab 하나만 둔다. 옛 저장값이나 bundle을 나눈 직후 칸에 숨은 stack이 있으면
+// 걷어 내어 group 바로 뒤의 일반 tab으로 내보낸다.
+function stripSplitStacks(node: GroupNode): {
+  readonly node: GroupNode;
+  readonly unstacked: readonly string[];
+} {
+  if (isLeaf(node)) {
+    if (node.stack === undefined) return { node, unstacked: [] };
+    return {
+      node: { tab: node.tab },
+      unstacked: node.stack.filter((key) => key !== node.tab),
+    };
+  }
+  const a = stripSplitStacks(node.a);
+  const b = stripSplitStacks(node.b);
+  return {
+    node:
+      a.node === node.a && b.node === node.b
+        ? node
+        : { ...node, a: a.node, b: b.node },
+    unstacked: [...a.unstacked, ...b.unstacked],
+  };
+}
+
 // 모든 변경의 끝에서 group 불변 조건을 맞춘다: tabs에 없거나 다른 group에 이미 든 tab을 빼고(보이는 tab이 빠진
 // 칸은 stack의 이웃이 이어받는다), 칸이 1개로 줄면 풀고, selected가 칸에 숨어 있으면 그 칸이 selected를 보이고,
+// split group(leaf 2개 이상) 안의 숨은 stack은 group 바로 뒤 일반 tab으로 풀며,
 // focus가 leaf가 아니면 첫 leaf로, selected가 구성원이면 selected로 맞추고, group의 tab을 첫 구성원 자리에
 // membersOf 순서로 붙인다. 바뀐 것이 없으면 같은 참조다. 저장된 값을 읽고 쓸 때(layout-source.ts)도 쓴다.
 export function settle(desk: Desk): Desk {
   const inTabs = new Set(desk.tabs.map((tab) => tab.key));
   const used = new Set<string>();
   const groups: Group[] = [];
+  const unstackedByGroup = new Map<Group, readonly string[]>();
   for (const group of desk.groups) {
     const pruned = pruneNode(
       group.layout,
       (key) => inTabs.has(key) && !used.has(key),
     );
     if (pruned === null) continue;
-    const layout =
+    const surfaced =
       desk.selected === null ? pruned : surface(pruned, desk.selected);
+    const stripped =
+      leavesOf(surfaced).length >= 2
+        ? stripSplitStacks(surfaced)
+        : { node: surfaced, unstacked: [] };
+    const layout = stripped.node;
     if (!holdsGroup(layout)) continue;
     const leaves = leavesOf(layout);
     for (const key of membersOf(layout)) used.add(key);
+    for (const key of stripped.unstacked) used.add(key);
     const focus =
       desk.selected !== null && leaves.includes(desk.selected)
         ? desk.selected
         : leaves.includes(group.focus)
           ? group.focus
           : leaves[0]!;
-    groups.push(
+    const nextGroup =
       layout === group.layout && focus === group.focus
         ? group
-        : { ...group, layout, focus },
-    );
+        : { ...group, layout, focus };
+    groups.push(nextGroup);
+    if (stripped.unstacked.length > 0) {
+      unstackedByGroup.set(nextGroup, stripped.unstacked);
+    }
   }
   const owner = new Map<string, Group>();
+  const unstackedSet = new Set<string>();
   for (const group of groups) {
     for (const key of membersOf(group.layout)) owner.set(key, group);
+    for (const key of unstackedByGroup.get(group) ?? []) {
+      unstackedSet.add(key);
+    }
   }
   const byKey = new Map(desk.tabs.map((tab) => [tab.key, tab]));
   const emitted = new Set<Group>();
   const tabs: TabItem[] = [];
   for (const tab of desk.tabs) {
+    if (unstackedSet.has(tab.key)) continue;
     const group = owner.get(tab.key);
     if (group === undefined) {
       tabs.push(tab);
     } else if (!emitted.has(group)) {
       emitted.add(group);
       for (const key of membersOf(group.layout)) tabs.push(byKey.get(key)!);
+      for (const key of unstackedByGroup.get(group) ?? []) {
+        const item = byKey.get(key);
+        if (item !== undefined) tabs.push(item);
+      }
     }
   }
-  const sameTabs = tabs.every((tab, index) => tab === desk.tabs[index]);
+  const sameTabs =
+    tabs.length === desk.tabs.length &&
+    tabs.every((tab, index) => tab === desk.tabs[index]);
   const sameGroups =
     groups.length === desk.groups.length &&
     groups.every((group, index) => group === desk.groups[index]);
@@ -583,22 +628,28 @@ export function openTab(
 }
 
 // 새 tab을 source 옆 칸에 열고 select면 고른다. source가 group에 없으면 [source | tab]을 row 0.5로 새로 묶는다.
-// group에 있으면 relation이 aside이고 칸이 남을 때 source의 칸(가장 넓은 칸의 절반 이하면 가장 넓은 칸)을 나눠 옆에 놓고, 아니면 source 다음 leaf(돌아서)의 칸 stack
-// 끝에 쌓인다. 쌓인 tab은 select일 때 그 칸에 보이고, 아니면 숨어서 사람이 보던 칸을 바꾸지 않는다. aside는 가득 찼을 때
-// 사람이 보던 칸(selected와 group의 focus가 든 칸)이 아니면 그 칸에 보인다.
+// 1-leaf bundle이면 그 묶음에 쌓고, split group이면 칸이 남을 때(최대 4칸) source 또는 가장 넓은 칸을 나눠 새 칸으로 놓으며,
+// 이미 4칸이면 숨은 칸 stack을 만들지 않고 group 바로 뒤에 일반 tab으로 둔다.
 function openBeside(
   desk: Desk,
   tab: TabItem,
   source: string,
   select: boolean,
-  relation?: "aside",
+  _relation?: "aside",
 ): Desk {
   const added = withTabAfter(desk, tab, source);
   const group = groupOf(desk, source);
   if (group === null) {
     return splitOpen(desk, added, source, tab.key, select, "right");
   }
-  if (relation === "aside" && leavesOf(group.layout).length < GROUP_MAX) {
+  if (isBundle(group)) {
+    const leaf = leavesOf(group.layout)[0]!;
+    return stackInto(added, group, leaf, tab.key, {
+      select,
+      visible: select,
+    });
+  }
+  if (leavesOf(group.layout).length < GROUP_MAX) {
     // 같은 source 곁에 거듭 열면 source 칸이 반씩 줄어 띠가 된다. source 칸이 가장 넓은 칸의 절반 이하면 peer처럼
     // 가장 넓은 칸을 나눈다.
     const areas = leafAreas(group.layout);
@@ -617,35 +668,25 @@ function openBeside(
         )
       : splitOpen(desk, added, source, tab.key, select, "right");
   }
-  const leaves = leavesOf(group.layout);
-  const own = leaves.indexOf(holderOf(group.layout, source));
-  const next = leaves[(own + 1) % leaves.length]!;
-  return stackInto(added, group, next, tab.key, {
-    select,
-    visible:
-      select ||
-      (relation === "aside" &&
-        !stackOfLeaf(group.layout, next).some(
-          (item) => item === desk.selected || item === group.focus,
-        )),
-  });
+  return insertAfterGroup(desk, group, tab, select);
 }
 
-// peer: source가 group에 없으면 [source | tab]을 묶는다. group에 칸이 남으면 가장 넓은 칸(몫을 곱한 넓이, 같으면 뒤쪽)을
-// 그 부모 나눔과 수직으로 나눠 뒤(오른쪽·아래)에 놓아 가는 띠가 생기지 않고 사람이 정리한 배치를 지킨다. 가득 차면 마지막
-// 칸에 숨어 쌓인다. 고르거나 focus를 옮기지 않는다.
+// peer: source가 group에 없으면 [source | tab]을 묶는다. 1-leaf bundle이면 그 묶음에 쌓고, split group에 칸이 남으면 가장 넓은 칸을
+// 그 부모 나눔과 수직으로 나눠 뒤(오른쪽·아래)에 놓는다. 가득 차면 group 바로 뒤에 일반 tab으로 둔다. 고르거나 focus를 옮기지 않는다.
 function openPeer(desk: Desk, tab: TabItem, source: string): Desk {
   const added = withTabAfter(desk, tab, source);
   const group = groupOf(desk, source);
   if (group === null) {
     return splitOpen(desk, added, source, tab.key, false, "right");
   }
-  if (leavesOf(group.layout).length >= GROUP_MAX) {
-    const last = leavesOf(group.layout).at(-1)!;
-    return stackInto(added, group, last, tab.key, {
+  if (isBundle(group)) {
+    return stackInto(added, group, leavesOf(group.layout)[0]!, tab.key, {
       select: false,
       visible: false,
     });
+  }
+  if (leavesOf(group.layout).length >= GROUP_MAX) {
+    return insertAfterGroup(desk, group, tab, false);
   }
   const widest = widestOf(leafAreas(group.layout));
   return splitOpen(
@@ -656,6 +697,28 @@ function openPeer(desk: Desk, tab: TabItem, source: string): Desk {
     false,
     widest.parent === "row" ? "bottom" : "right",
   );
+}
+
+function insertAfterGroup(
+  desk: Desk,
+  group: Group,
+  tab: TabItem,
+  select: boolean,
+): Desk {
+  const item = settled(tab);
+  const without = desk.tabs.filter((entry) => entry.key !== item.key);
+  const at =
+    Math.max(
+      ...membersOf(group.layout).map((key) =>
+        without.findIndex((entry) => entry.key === key),
+      ),
+    ) + 1;
+  return settle({
+    ...desk,
+    tabs: [...without.slice(0, at), item, ...without.slice(at)],
+    selected: select ? item.key : (desk.selected ?? item.key),
+    groups: withoutKeys(desk.groups, new Set([item.key])),
+  });
 }
 
 function withTabAfter(desk: Desk, tab: TabItem, after: string): Desk {
@@ -1029,7 +1092,11 @@ export function stackTab(
     return desk;
   }
   const target = groupOf(desk, targetKey);
-  if (target !== null && !leavesOf(target.layout).includes(targetKey)) {
+  // 다중 칸 split에는 숨은 stack을 두지 않는다(1-leaf bundle과 일반 tab에만 쌓을 수 있다).
+  if (
+    target !== null &&
+    (!isBundle(target) || !leavesOf(target.layout).includes(targetKey))
+  ) {
     return desk;
   }
   const insert = (stack: readonly string[], at: number | undefined) => {
@@ -1209,13 +1276,19 @@ export function tabDropState(
   }
   if (item.whole || hit.target === item.key) return "none";
   if (!desk.tabs.some((tab) => tab.key === hit.target)) return "none";
-  if (hit.zone === "center") {
-    // group 칸의 가운데는 그 칸에 쌓기다. 2칸 group의 짝을 쌓아도 leaf 하나짜리 bundle로 남는다.
-    if (groupOf(desk, hit.target) === null) return "ok";
-    const next = stackTab(desk, hit.target, item.key);
-    return next === desk || groupOf(next, hit.target) === null ? "none" : "ok";
-  }
   const target = groupOf(desk, hit.target);
+  if (hit.zone === "center") {
+    // 1-leaf bundle 가운데는 그 묶음에 쌓기이고, 일반 tab이나 다중 칸 split의 가운데는 두 tab 맞바꾸기(swap)다.
+    if (target !== null && isBundle(target)) {
+      const next = stackTab(desk, hit.target, item.key);
+      return next === desk || groupOf(next, hit.target) === null
+        ? "none"
+        : "ok";
+    }
+    return target !== null && !leavesOf(target.layout).includes(hit.target)
+      ? "none"
+      : "ok";
+  }
   if (target !== null && !leavesOf(target.layout).includes(hit.target)) {
     return "none";
   }
@@ -1268,7 +1341,8 @@ export function applyTabDrop(
   if (hit.zone !== "center") {
     return splitTab(desk, hit.target, item.key, hit.zone);
   }
-  if (groupOf(desk, hit.target) !== null) {
+  const targetGroup = groupOf(desk, hit.target);
+  if (targetGroup !== null && isBundle(targetGroup)) {
     return stackTab(desk, hit.target, item.key);
   }
   const swapped = swapTabs(desk, item.key, hit.target);
@@ -1385,6 +1459,28 @@ export function addTabToGroup(
         : withoutKeys(desk.groups, new Set([tab.key])),
   };
   const target = groupById(base, groupId)!;
+  if (!isBundle(target)) {
+    if (leavesOf(target.layout).length >= GROUP_MAX) {
+      return withLabel(
+        insertAfterGroup(desk, group, tab, select),
+        groupId,
+        label,
+      );
+    }
+    const widest = widestOf(leafAreas(target.layout));
+    return withLabel(
+      splitOpen(
+        desk,
+        base,
+        widest.tab,
+        tab.key,
+        select,
+        widest.parent === "row" ? "bottom" : "right",
+      ),
+      groupId,
+      label,
+    );
+  }
   const stacked = stackInto(base, target, targetLeaf, tab.key, {
     select,
     visible: select,

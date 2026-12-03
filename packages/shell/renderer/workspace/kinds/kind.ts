@@ -88,7 +88,11 @@ export interface TabKindDef {
   /** 화면 탭을 schema 필드로 줄인다. 맞출 수 없으면 null이고 그 탭만 빠진다. */
   toStored?(
     tab: TabItem,
-    shared: { readonly position: ReadPosition | undefined },
+    shared: {
+      readonly position: ReadPosition | undefined;
+      /** 이 탭이 지금 desk의 다중 칸 split group(leaf 2개 이상)에 속하는지. */
+      readonly inSplit?: boolean;
+    },
   ): Record<string, unknown> | null;
   /** 이 탭이 focus일 때 agent가 읽을 앱 view를 가졌는지. */
   hasAppView?(tab: TabItem): boolean;

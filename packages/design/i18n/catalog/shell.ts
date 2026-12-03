@@ -1,5 +1,6 @@
 export const shell = {
   "shell.button.back": "Back",
+  "shell.button.clear-finished-desks": "Clear finished",
   "shell.button.desk": "Desk: {name}",
   "shell.button.desk-close": "Close desk",
   "shell.button.desk-delete": "Delete desk {name}",
@@ -45,6 +46,10 @@ export const shell = {
   "shell.button.tab-unsplit-all": "Unsplit all",
   "shell.button.tabs-close":
     "{count, plural, one {Close tab} other {Close tabs}}",
+  "shell.button.terminal-open-shell": "Open plain shell",
+  "shell.button.terminal-resume": "Resume session",
+  "shell.button.terminal-retry-resume": "Retry resume",
+  "shell.button.terminal-start-shell": "Start shell",
   "shell.button.toggle-left": "Toggle left sidebar",
   "shell.button.toggle-right": "Toggle right sidebar",
   "shell.button.tray-pin": "Keep open",
@@ -85,9 +90,13 @@ export const shell = {
   "shell.label.plugin-command-source": "Plugin: {name}",
   "shell.label.split-resize": "Resize split",
   "shell.label.taskbar": "Taskbar",
+  "shell.label.terminal-sleeping": "Session paused after restart",
+  "shell.label.terminal-sleeping-shell": "Shell paused after restart",
   "shell.label.tray": "Tray",
   "shell.label.tray-item": "{title}: {text}",
   "shell.text.tab-hand-none": "No running session on this computer",
+  "shell.text.terminal-resume-failed":
+    "Couldn't resume this session. Check that the CLI session still exists or open a plain shell.",
   "shell.toast.tab-hand-failed": "Couldn't hand this tab over. Try again.",
   "shell.toast.terminal-clipboard-written":
     "Copied to clipboard ({bytes} bytes)",

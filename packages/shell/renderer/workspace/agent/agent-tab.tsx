@@ -9,6 +9,7 @@ import {
   AgentView,
   type AgentViewHost,
 } from "../../conversation/agent-view.tsx";
+import { newSessionKey } from "../../conversation/agent-view-model.ts";
 import type { ComposerMachine } from "../../conversation/composer/agent-composer.tsx";
 import { MachineTag } from "../../shell/left-sidebar.tsx";
 import type { AgentViewSlice } from "../kinds/host.ts";
@@ -39,10 +40,22 @@ interface AgentTabProps {
   /** 지금 탭 제목. session 제목(없으면 agent 이름)과 다를 때만 고친다. */
   title: string;
   onTitle: (name: string) => void;
+  /** 저장된 layout에서 읽어 온 작성 중 초안. 메모리에 글이 없을 때만 채운다. */
+  initialDraft?: { readonly key?: string; readonly text: string };
+  /** 작성 중 초안이 바뀌면 layout 저장용 탭 필드에 알린다. */
+  onDraftChange?: (draftKey: string, text: string) => void;
 }
 
 export function AgentTab(props: AgentTabProps) {
-  const { agent, workspace, slice, title, onTitle } = props;
+  const {
+    agent,
+    workspace,
+    slice,
+    title,
+    onTitle,
+    initialDraft,
+    onDraftChange,
+  } = props;
   // 같은 agent와 자리의 탭은 하나의 source를 쥔다. 다시 그려도 새로 만들지 않는다.
   const source = useMemo(
     () =>
@@ -53,9 +66,10 @@ export function AgentTab(props: AgentTabProps) {
     [slice.factory, agent, workspace],
   );
   const machine = machineChipOf(props);
-  const latest = useRef({ title, onTitle });
-  latest.current = { title, onTitle };
+  const latest = useRef({ title, onTitle, onDraftChange });
+  latest.current = { title, onTitle, onDraftChange };
   const [agentName, setAgentName] = useState<string | null>(null);
+  const [faceDraftKey, setFaceDraftKey] = useState<string | null>(null);
   const [sessionTitle, setSessionTitle] = useState<string | null>(null);
   const { session } = props;
   useEffect(() => {
@@ -66,12 +80,42 @@ export function AgentTab(props: AgentTabProps) {
   useEffect(() => {
     let live = true;
     void source.agent().then((read) => {
-      if (live && read.ok) setAgentName(read.value.name);
+      if (!live || !read.ok) return;
+      setAgentName(read.value.name);
+      setFaceDraftKey(newSessionKey(read.value));
     });
     return () => {
       live = false;
     };
   }, [source]);
+  const activeDraftKey = session ?? faceDraftKey ?? initialDraft?.key ?? null;
+  const seededDraft = useRef(false);
+  useEffect(() => {
+    if (
+      seededDraft.current ||
+      activeDraftKey === null ||
+      initialDraft === undefined ||
+      initialDraft.text.length === 0
+    ) {
+      return;
+    }
+    seededDraft.current = true;
+    if (slice.drafts.draft(activeDraftKey).text === "") {
+      slice.drafts.save(activeDraftKey, {
+        text: initialDraft.text,
+        selection: [initialDraft.text.length, initialDraft.text.length],
+      });
+    }
+  }, [activeDraftKey, initialDraft, slice.drafts]);
+  useEffect(() => {
+    if (activeDraftKey === null) return;
+    return slice.drafts.subscribe(activeDraftKey, () => {
+      latest.current.onDraftChange?.(
+        activeDraftKey,
+        slice.drafts.draft(activeDraftKey).text,
+      );
+    });
+  }, [activeDraftKey, slice.drafts]);
   // desired가 바뀔 때만 맞춘다. 탭 줄에서 이름을 바꾼 직후의 title로 되돌리지 않고, 고친 뒤 루프도 없다.
   const desired =
     (session === null ? null : slice.titleOf(session)) ??

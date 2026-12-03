@@ -3,6 +3,7 @@
 import type { z } from "zod";
 
 import { parsePluginKey } from "../../../../protocol/shell/keybindings.ts";
+import { agentKind } from "./agent.ts";
 import { agentsKind } from "./agents.ts";
 import { appDetailKind } from "./app-detail.ts";
 import { appPanelKind } from "./app-panel.ts";
@@ -17,6 +18,7 @@ import { pluginKind } from "./plugin.ts";
 import { projectSettingsKind } from "./project-settings.ts";
 import { searchKind } from "./search.ts";
 import { settingsKind } from "./settings.ts";
+import { terminalKind } from "./terminal.ts";
 import { workflowKind } from "./workflow.ts";
 
 const BUILT_IN_TAB_KINDS = [
@@ -24,6 +26,7 @@ const BUILT_IN_TAB_KINDS = [
   appPanelKind,
   appScreenKind,
   searchKind,
+  agentKind,
   agentsKind,
   browserKind,
   artifactKind,
@@ -33,6 +36,7 @@ const BUILT_IN_TAB_KINDS = [
   projectSettingsKind,
   settingsKind,
   appDetailKind,
+  terminalKind,
 ] as const;
 
 for (const kind of BUILT_IN_TAB_KINDS) registerTabKind(kind);

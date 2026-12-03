@@ -1091,7 +1091,7 @@ flows:
     title: "분리된 창을 project 창의 탭으로 되돌린다"
     actor: person
     entries: [ui:detached-dock]
-    when: "분리된 창의 Dock 단추, 창의 x(dock-request를 거쳐 같은 흐름)"
+    when: "분리된 창의 Dock 단추"
     boundary: [shell]
     code:
       - packages/shell/main/desktop/detached/ipc.ts
@@ -1204,20 +1204,21 @@ flows:
     docs: [architecture/workspace-layout.md]
 
   - id: detached-tab-remove
-    title: "분리된 창 안의 탭이 제 탭을 닫아 창과 layout 항목을 뺀다"
+    title: "분리된 창의 탭을 닫아 창과 layout 항목을 뺀다"
     actor: person
     entries: []
     uses: [ipc:shell:detached-remove, ipc:shell:workspace-layout-save]
     boundary: [shell]
     code:
       - packages/shell/main/desktop/detached/ipc.ts
+      - packages/shell/main/desktop/wiring/detached.ts
       - packages/shell/renderer/workspace/detached/detached-space.tsx
       - packages/shell/renderer/workspace/workspace-window.tsx
-    when: "분리된 창 안의 kind가 removeTab으로 제 key를 뺀다(agent 탭의 닫기, browser의 닫기 요청, 편집기에서 파일을 지운 뒤, app 패널의 닫기)"
+    when: "분리된 창의 OS 닫기(×, close-request로 beforeClose 확인 뒤 remove) 또는 본문 kind가 removeTab으로 제 key를 뺀다(agent 탭의 닫기, browser의 닫기 요청, 편집기에서 파일을 지운 뒤, app 패널의 닫기)"
     steps:
-      - "분리된 창 본문의 removeTab은 제 key일 때만 remove를 보낸다"
+      - "분리된 창은 close-request를 받으면 kind의 beforeClose 확인을 거친 뒤 remove를 보내고, 본문 removeTab은 제 key일 때만 remove를 보낸다"
       - "main은 project 창에 closed를 보내고, 들어 둔 PTY 참조를 버린 뒤 창을 조용히 닫는다"
-      - "project 창은 layout의 detached 항목을 뺀다. 되살리기 목록에는 넣지 않는다"
+      - "project 창은 되살릴 수 있는 탭이면 되살리기 목록에 기억하고 layout의 detached 항목을 뺀다"
     outcomes:
       - id: closed
         observe: ["disk:<data>/shell/workspaces/<workspace>.json", "process:detached-window"]
@@ -1231,8 +1232,6 @@ flows:
         observe: ["response"]
     crosses_process: true
     docs: [architecture/workspace-layout.md]
-    unclear:
-      - "분리된 창에서 닫은 탭은 되살리기 목록(tab-reopen)에 들어가지 않는다. project 창이 closeDetached만 부른다. 의도인지 확인이 필요하다"
 
   - id: detached-window-moved
     title: "분리된 창을 옮기거나 크기를 바꾸면 layout의 자리를 저장한다"

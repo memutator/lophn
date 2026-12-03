@@ -2,8 +2,15 @@
 // 살고 앱을 다시 켜면 layout에서 복원하지 않는다.
 
 import { t } from "@lophn/i18n";
-import { Icon } from "@lophn/ui/primitives";
-import type { ReactNode } from "react";
+import { Button, Icon } from "@lophn/ui/primitives";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { SideChatKind } from "../../../../protocol/acp/mod.ts";
 import type { CodingSession } from "../../../../protocol/coding-agent/relay.ts";
 import { HOME_TERMINAL_PROJECT } from "../../../../protocol/coding-agent/terminals.ts";
@@ -21,15 +28,26 @@ import {
   type TerminalDeps,
   terminalLive,
 } from "../../terminal/deps.ts";
+import { folderTitle, harnessOf } from "../../terminal/model.ts";
 import {
-  folderTitle,
-  type RememberedName,
-  terminalName,
-} from "../../terminal/model.ts";
+  autoOf,
+  cliSessionOf,
+  computeTerminalSync,
+  cwdOf,
+  isRestoredTerminal,
+  personOf,
+  rememberedOf,
+  resolveRestoredTerminal,
+  resumeSleepingTerminal,
+  terminalFromStored,
+  terminalRefOf,
+  terminalToStored,
+} from "../../terminal/recovery.ts";
 import {
   type TerminalHarnessAccount,
   type TerminalResume,
 } from "../../terminal/store.ts";
+import styles from "../../terminal/terminal.module.css";
 import { GuiSwitch } from "../../terminal/terminal-gui.tsx";
 import { TerminalTab } from "../../terminal/terminal-tab.tsx";
 import { takeBack } from "../hand.ts";
@@ -37,9 +55,12 @@ import type { TabItem } from "../model.ts";
 import { openAt, showAfter } from "../open-policy.ts";
 import { createProjectCommandsSource } from "../project-commands/source.ts";
 import type { SessionTabOpen } from "./agent.tsx";
+import { openBrowserTab } from "./browser.tsx";
 import { openFile } from "./document-editor.tsx";
 import type { TabHost } from "./host.ts";
 import type { TabKindDef } from "./kind.ts";
+
+export { terminalRefOf };
 
 let terminalCount = 0;
 
@@ -174,6 +195,7 @@ export function openTerminal(
     ...(options.open?.owner === undefined ? {} : { owner: options.open.owner }),
     fields: {
       auto,
+      ...(cwd === undefined ? {} : { cwd }),
       ...(options.terminal === undefined ? {} : { terminal: options.terminal }),
       ...(options.dedicated === true ? { dedicated: true } : {}),
       ...(options.worktree === undefined ? {} : { worktree: options.worktree }),
@@ -185,12 +207,20 @@ export function openTerminal(
           }),
       ...(options.title === undefined ? {} : { name: options.title }),
       ...(options.sideChat === undefined ? {} : { sideChat: options.sideChat }),
+      ...(options.resume === undefined
+        ? {}
+        : {
+            harness: options.resume.harness,
+            agentSession: options.resume.external_session,
+            cliSessionId: options.resume.external_session,
+          }),
       ...(options.seed === undefined
         ? {}
         : {
             harness: options.seed.harness,
             agentTitle: options.seed.title,
             agentSession: options.seed.session,
+            cliSessionId: options.seed.session,
           }),
     },
     ...(options.machine === undefined ? {} : { machine: options.machine }),
@@ -207,15 +237,24 @@ export function openTerminal(
         if (current.folder === undefined) {
           return startedPatch(current, {
             title: folderTitle(found.cwd_at_start),
+            cwd: found.cwd_at_start,
             folderRef: found.folder_ref,
             terminalRef: attached,
             worktree: found.worktree_id ?? null,
           });
         }
         const worktree = found.worktree_id ?? null;
-        return worktree === null || current.fields?.worktree === worktree
-          ? {}
-          : { fields: { ...current.fields, worktree } };
+        const needsWorktree =
+          worktree !== null && current.fields?.worktree !== worktree;
+        const needsCwd = current.fields?.cwd !== found.cwd_at_start;
+        if (!needsWorktree && !needsCwd) return {};
+        return {
+          fields: {
+            ...current.fields,
+            cwd: found.cwd_at_start,
+            ...(worktree === null ? {} : { worktree }),
+          },
+        };
       });
     });
   }
@@ -240,6 +279,7 @@ function startedPatch(
   current: TabItem,
   info: {
     title: string | null;
+    cwd?: string;
     folderRef: string;
     terminalRef: string;
     worktree?: string | null;
@@ -247,75 +287,38 @@ function startedPatch(
 ): Partial<TabItem> {
   const auto = info.title ?? autoOf(current);
   const worktree = info.worktree ?? null;
+  const { restored: _restored, ...rest } = current.fields ?? {};
   return {
     title: personOf(current) ?? rememberedOf(current)?.title ?? auto,
     folder: info.folderRef,
     fields: {
-      ...current.fields,
+      ...rest,
       auto,
       terminal: info.terminalRef,
+      ...(info.cwd === undefined ? {} : { cwd: info.cwd }),
       ...(worktree === null ? {} : { worktree }),
     },
   };
 }
 
-// 이름의 두 입력. 사람이 붙인 이름과 자동 이름(폴더 제목)은 fields에 두고,
-// tab.title은 그 둘과 agent의 제목으로 정해진 지금 보이는 이름이다.
-function personOf(tab: TabItem): string | null {
-  const name = tab.fields?.name;
-  return typeof name === "string" && name.length > 0 ? name : null;
-}
-
-function autoOf(tab: TabItem): string {
-  const auto = tab.fields?.auto;
-  return typeof auto === "string" ? auto : tab.title;
-}
-
-/** layout에 남은 터미널 참조(`trm_…`). 열린 적이 없으면 null이다. */
-export function terminalRefOf(tab: TabItem): string | null {
-  const ref = tab.fields?.terminal;
-  return typeof ref === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(ref)
-    ? ref
-    : null;
-}
-
-function rememberedOf(tab: TabItem): RememberedName | null {
-  const title = tab.fields?.agentTitle;
-  const session = tab.fields?.agentSession;
-  return typeof title === "string" && title.length > 0
-    ? { title, session: typeof session === "string" ? session : null }
-    : null;
-}
-
-// 탭 하나의 이름 계산. 입력은 탭 field(사람 이름, 기억한 이름)와 창의 terminal store(core가 알린 agent·coding session)뿐이라
-// 탭을 그리지 않아도, 다른 workspace의 저장된 탭이어도 같은 답이 나온다. 규칙은 `terminalName`이다.
+// 탭 하나의 이름·바인딩 계산. 입력은 탭 field와 창의 terminal store뿐이라 탭을 그리지 않아도 같은 답이 나온다.
 function namingOf(
   tab: TabItem,
   deps: TerminalDeps | undefined,
   person: string | null = personOf(tab),
 ) {
-  const store = deps?.store;
   const list = harnessListOf(deps?.core?.events ?? null);
-  const agent = store?.agentOf(tab.key);
-  const coding = store?.codingOf(tab.key);
-  const harness = agent?.harness ?? coding?.harness ?? null;
-  return terminalName({
+  if (deps === undefined) {
+    return {
+      title: person ?? rememberedOf(tab)?.title ?? autoOf(tab),
+      remembered: rememberedOf(tab),
+      patch: null,
+    };
+  }
+  return computeTerminalSync(tab, {
+    store: deps.store,
+    labelOfHarness: (harness) => harnessLabel(list, harness),
     person,
-    coding,
-    agent:
-      harness === null
-        ? null
-        : {
-            session: agent?.session ?? coding?.harness_session ?? null,
-            name: agent?.name ?? null,
-            title: agent?.title ?? coding?.title ?? null,
-            // hook만 있고 foreground가 아니면(GUI가 띄운 CLI) 터미널 제목은 shell prompt의 경로다.
-            screenTitle:
-              agent?.foreground === true ? (agent.screen_title ?? null) : null,
-            label: coding?.agent_name ?? harnessLabel(list, harness),
-          },
-    remembered: rememberedOf(tab),
-    auto: autoOf(tab),
   });
 }
 
@@ -325,45 +328,16 @@ export function terminalTabTitle(tab: TabItem, deps: TerminalDeps): string {
 }
 
 /**
- * 탭의 이름과 기억한 session 이름을 지금 agent에 맞춘다. 바뀐 것이 없으면 아무것도 하지 않는다. 작업대가 store가 바뀔 때
- * 모든 터미널 탭에 부르고, 그려진 탭 화면도 부른다(작업대가 없는 detached 창).
+ * 탭의 이름과 기억한 session 이름·최신 CLI session id를 지금 agent에 맞춘다. 바뀐 것이 없으면 아무것도 하지 않는다.
  */
 export function syncTerminalTab(
   tab: TabItem,
   deps: TerminalDeps,
   patchTab: TabHost["patchTab"],
 ): void {
-  const { title, remembered } = namingOf(tab, deps);
-  const before = rememberedOf(tab);
-  const sameMemory =
-    remembered?.title === before?.title &&
-    remembered?.session === before?.session;
-  if (title === tab.title && sameMemory) return;
-  patchTab(
-    tab.key,
-    (current) => {
-      if (sameMemory) return { title };
-      const {
-        agentTitle: _title,
-        agentSession: _session,
-        ...rest
-      } = current.fields ?? {};
-      return {
-        title,
-        fields:
-          remembered === null
-            ? rest
-            : {
-                ...rest,
-                agentTitle: remembered.title,
-                ...(remembered.session === null
-                  ? {}
-                  : { agentSession: remembered.session }),
-              },
-      };
-    },
-    { later: true },
-  );
+  const { patch } = namingOf(tab, deps);
+  if (patch === null) return;
+  patchTab(tab.key, patch, { later: true });
 }
 
 /** 사람이 붙인 이름(`person`, null이면 지움)을 준 터미널 탭. 이 창의 탭과 다른 workspace의 저장된 탭이 같이 쓴다. */
@@ -411,7 +385,10 @@ function agentTabIcon(tab: TabItem, host: TabHost): ReactNode | null {
   const deps = terminalOf(tab, host);
   const store = deps?.store;
   const harness =
-    store?.agentOf(tab.key)?.harness ?? store?.codingOf(tab.key)?.harness;
+    store?.agentOf(tab.key)?.harness ??
+    store?.codingOf(tab.key)?.harness ??
+    harnessOf(tab) ??
+    undefined;
   if (harness === undefined) return null;
   return <AgentTabIcon harness={harness} client={deps?.core?.events ?? null} />;
 }
@@ -451,25 +428,12 @@ function runtimeOf(tab: TabItem, host: TabHost) {
       };
 }
 
-let linkCount = 0;
-
 /** 터미널에서 Ctrl/Cmd-click한 link를 그 터미널 탭 옆 browser 탭으로 연다. */
-function openLinkTab(host: TabHost, terminalKey: string, url: string): void {
-  let title = url;
-  try {
-    title = new URL(url).host || title;
-  } catch {
-    // 주소로 읽히지 않으면 url 그대로 이름이다.
-  }
-  host.openTab(
-    {
-      key: `browser-link-${Date.now().toString(36)}-${++linkCount}`,
-      kind: "browser",
-      title,
-      fields: { url },
-    },
-    showAfter(host.desk, terminalKey),
-  );
+function openLinkTab(host: TabHost, tab: TabItem, url: string): void {
+  openBrowserTab(host, url, {
+    ...(tab.owner === undefined ? {} : { owner: tab.owner }),
+    options: showAfter(host.desk, tab.key),
+  });
 }
 
 async function openSideChat(
@@ -519,6 +483,285 @@ async function openSideChat(
   );
 }
 
+function LiveTerminalBody({
+  tab,
+  active,
+  host,
+  terminal,
+  project,
+}: {
+  tab: TabItem;
+  active: boolean;
+  host: TabHost;
+  terminal: TerminalDeps;
+  project: string;
+}) {
+  const body = (
+    <TerminalTab
+      key={tab.key}
+      tabKey={tab.key}
+      project={project}
+      folderRef={tab.folder ?? null}
+      attach={terminalRefOf(tab)}
+      active={active}
+      deps={terminal}
+      owner={tab.owner}
+      onTakeBack={
+        tab.handedTab === undefined
+          ? undefined
+          : () => takeBack(tab, (key, patch) => host.patchTab(key, patch))
+      }
+      onStarted={(info) =>
+        host.patchTab(tab.key, (current) => startedPatch(current, info))
+      }
+      openLinkTab={(url) => openLinkTab(host, tab, url)}
+      paths={
+        (tab.machine ?? host.machine) !== null
+          ? undefined
+          : {
+              exists: async (path) => {
+                const cut = path.lastIndexOf("/");
+                const read = await host.props.source.list(
+                  path.slice(0, cut) || "/",
+                );
+                const name = path.slice(cut + 1);
+                return (
+                  read.ok &&
+                  read.value.some(
+                    (entry) => entry.kind === "file" && entry.name === name,
+                  )
+                );
+              },
+              open: (path, line) =>
+                openFile(host, path, {
+                  from: tab.key,
+                  ...(line === undefined ? {} : { line }),
+                }),
+            }
+      }
+    />
+  );
+  return (
+    <GuiSwitch
+      tab={tab}
+      active={active}
+      host={host}
+      deps={terminal}
+      syncTitle={() => syncTerminalTab(tab, terminal, host.patchTab)}
+      openBranch={
+        host.canSplitChatRight === undefined ||
+        terminal.core?.openCoding === undefined
+          ? undefined
+          : (coding, kind, prompt) =>
+              openSideChat(host, tab, terminal.core!, coding, kind, prompt)
+      }
+    >
+      {body}
+    </GuiSwitch>
+  );
+}
+
+function RestoredTerminal({
+  tab,
+  active,
+  host,
+  terminal,
+  project,
+}: {
+  tab: TabItem;
+  active: boolean;
+  host: TabHost;
+  terminal: TerminalDeps;
+  project: string;
+}) {
+  const subscribe = useCallback(
+    (listener: () => void) => terminal.store.subscribe(listener),
+    [terminal.store],
+  );
+  const entry = useSyncExternalStore(subscribe, () =>
+    terminal.store.get(tab.key),
+  );
+  const [checked, setChecked] = useState(false);
+  const [waking, setWaking] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const latest = useRef({ tab, host, terminal, project });
+  latest.current = { tab, host, terminal, project };
+
+  const wake = useCallback(async (plainShell: boolean) => {
+    setWaking(true);
+    setFailed(false);
+    try {
+      const {
+        tab: currentTab,
+        host: currentHost,
+        terminal: currentTerminal,
+        project: currentProject,
+      } = latest.current;
+      const resumed = await resumeSleepingTerminal({
+        tab: currentTab,
+        project: currentProject,
+        deps: currentTerminal,
+        patchTab: currentHost.patchTab,
+        plainShell,
+      });
+      if (!resumed.ok) setFailed(true);
+    } finally {
+      setWaking(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    void resolveRestoredTerminal(tab, terminal).then((resolved) => {
+      if (!live) return;
+      if (resolved.kind === "reattached") {
+        terminal.store.adopt(tab.key, {
+          terminalRef: resolved.terminalRef,
+          generation: resolved.generation,
+          folderRef: resolved.folderRef,
+        });
+        host.patchTab(tab.key, (current) => {
+          const { restored: _restored, ...rest } = current.fields ?? {};
+          return {
+            ...(resolved.folderRef === null
+              ? {}
+              : { folder: resolved.folderRef }),
+            fields: { ...rest, terminal: resolved.terminalRef },
+          };
+        });
+        return;
+      }
+      setChecked(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [tab.key, terminal]);
+
+  const harness = harnessOf(tab);
+  const cliSession = cliSessionOf(tab);
+  const isCoding = harness !== null && cliSession !== null;
+  const prevActive = useRef(active);
+  useEffect(() => {
+    const becameActive = !prevActive.current && active;
+    prevActive.current = active;
+    if (becameActive && checked && !isCoding && !waking) {
+      void wake(true);
+    }
+  }, [active, checked, isCoding, waking, wake]);
+
+  if (entry?.terminalRef != null || entry?.requested === true) {
+    return (
+      <LiveTerminalBody
+        tab={tab}
+        active={active}
+        host={host}
+        terminal={terminal}
+        project={project}
+      />
+    );
+  }
+  if (!checked) return <div className={styles.terminal} />;
+
+  const cwd = cwdOf(tab);
+  return (
+    <div
+      className={styles.terminal}
+      data-terminal-tab={tab.key}
+      data-phase="sleeping"
+      onClick={
+        !isCoding && !waking
+          ? () => {
+              void wake(true);
+            }
+          : undefined
+      }
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && !waking) {
+          event.preventDefault();
+          void wake(!isCoding);
+        }
+      }}
+      tabIndex={0}
+    >
+      <div className={styles.placeholderWrap}>
+        <div className={styles.placeholder}>
+          <span className={styles.placeholderIcon}>
+            {harness !== null ? (
+              <AgentTabIcon
+                harness={harness}
+                client={terminal.core?.events ?? null}
+              />
+            ) : (
+              <Icon icon={workspaceIcons.terminal} pixels={20} />
+            )}
+          </span>
+          <p className={styles.sleepingTitle}>{tab.title}</p>
+          <p className={styles.sleepingMeta}>
+            {t(
+              isCoding
+                ? "shell.label.terminal-sleeping"
+                : "shell.label.terminal-sleeping-shell",
+            )}
+          </p>
+          {cwd === null ? null : (
+            <code className={styles.sleepingCwd}>{cwd}</code>
+          )}
+          {failed ? (
+            <p className={styles.sleepingError} data-terminal-resume-error="">
+              {t("shell.text.terminal-resume-failed")}
+            </p>
+          ) : null}
+          <div className={styles.sleepingActions}>
+            {isCoding ? (
+              <>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={waking}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void wake(false);
+                  }}
+                >
+                  {t(
+                    failed
+                      ? "shell.button.terminal-retry-resume"
+                      : "shell.button.terminal-resume",
+                  )}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={waking}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void wake(true);
+                  }}
+                >
+                  {t("shell.button.terminal-open-shell")}
+                </Button>
+              </>
+            ) : (
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={waking}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void wake(true);
+                }}
+              >
+                {t("shell.button.terminal-start-shell")}
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export const terminalKind: TabKindDef = {
   kind: "terminal",
   labelKey: "project-workspace.label.kind-terminal",
@@ -527,6 +770,16 @@ export const terminalKind: TabKindDef = {
   noReopen: true,
   iconOf: agentTabIcon,
   dotOf: agentTabDot,
+  fromStored(stored, { key }) {
+    return terminalFromStored(
+      stored,
+      key,
+      t("project-workspace.label.kind-terminal"),
+    );
+  },
+  toStored(tab, { inSplit }) {
+    return terminalToStored(tab, { inSplit });
+  },
   titleOf(tab, host) {
     const label = crossProjectLabel(tab, host);
     if (
@@ -580,70 +833,31 @@ export const terminalKind: TabKindDef = {
     const terminal = terminalOf(tab, host);
     const project = terminalProjectFor(tab, host);
     if (!terminal || project === null) return null;
-    const body = (
-      <TerminalTab
-        key={tab.key}
-        tabKey={tab.key}
-        project={project}
-        folderRef={tab.folder ?? null}
-        attach={terminalRefOf(tab)}
-        active={active}
-        deps={terminal}
-        owner={tab.owner}
-        onTakeBack={
-          tab.handedTab === undefined
-            ? undefined
-            : () => takeBack(tab, (key, patch) => host.patchTab(key, patch))
-        }
-        onStarted={(info) =>
-          host.patchTab(tab.key, (current) => startedPatch(current, info))
-        }
-        openLinkTab={(url) => openLinkTab(host, tab.key, url)}
-        // 경로가 디스크의 파일일 때만 link다. 부모 폴더 한 단계를 읽어 본다. 다른 기계의 경로는 이 컴퓨터의 file이 아니다.
-        paths={
-          (tab.machine ?? host.machine) !== null
-            ? undefined
-            : {
-                exists: async (path) => {
-                  const cut = path.lastIndexOf("/");
-                  const read = await host.props.source.list(
-                    path.slice(0, cut) || "/",
-                  );
-                  const name = path.slice(cut + 1);
-                  return (
-                    read.ok &&
-                    read.value.some(
-                      (entry) => entry.kind === "file" && entry.name === name,
-                    )
-                  );
-                },
-                open: (path, line) =>
-                  openFile(host, path, {
-                    from: tab.key,
-                    ...(line === undefined ? {} : { line }),
-                  }),
-              }
-        }
-      />
-    );
-    // core가 이 터미널을 GUI view로 두면 xterm 대신 채팅 화면을 그린다. PTY와 xterm은 그대로 산다.
+    if (
+      isRestoredTerminal(tab) &&
+      terminal.store.get(tab.key)?.terminalRef == null &&
+      terminal.store.get(tab.key)?.requested !== true
+    ) {
+      return (
+        <RestoredTerminal
+          key={tab.key}
+          tab={tab}
+          active={active}
+          host={host}
+          terminal={terminal}
+          project={project}
+        />
+      );
+    }
     return (
-      <GuiSwitch
+      <LiveTerminalBody
+        key={tab.key}
         tab={tab}
         active={active}
         host={host}
-        deps={terminal}
-        syncTitle={() => syncTerminalTab(tab, terminal, host.patchTab)}
-        openBranch={
-          host.canSplitChatRight === undefined ||
-          terminal.core?.openCoding === undefined
-            ? undefined
-            : (coding, kind, prompt) =>
-                openSideChat(host, tab, terminal.core!, coding, kind, prompt)
-        }
-      >
-        {body}
-      </GuiSwitch>
+        terminal={terminal}
+        project={project}
+      />
     );
   },
   // 살아 있는 터미널은 사람이 확인해야 닫는다. 취소하면 탭과 shell을 유지한다.

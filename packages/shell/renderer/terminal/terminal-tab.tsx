@@ -50,6 +50,7 @@ interface TerminalTabProps {
   /** 시작한 폴더와 터미널 참조를 탭 제목과 탭 값에 남긴다. */
   onStarted?: (info: {
     title: string | null;
+    cwd: string;
     folderRef: string;
     terminalRef: string;
     /** core가 이 터미널을 연 worktree. 원래 폴더면 null. */
@@ -260,9 +261,13 @@ export function TerminalTab({
         generation: runtime.generation,
         folderRef: runtime.folder_ref,
         phase: phaseOfRuntime(runtime),
+        resume: undefined,
+        command: undefined,
+        cwd: undefined,
       });
       onStarted?.({
         title: folderTitle(runtime.cwd_at_start),
+        cwd: runtime.cwd_at_start,
         folderRef: runtime.folder_ref,
         terminalRef: runtime.terminal_ref,
         worktree: runtime.worktree_id ?? null,
@@ -278,16 +283,13 @@ export function TerminalTab({
         return;
       }
       if (!store.beginOpen(tabKey)) return;
-      // 다시 열기·실행 명령은 처음 한 번만 보낸다. 다시 시작이 같은 명령을 또 치지 않게 비운다.
+      // 열기에 성공했을 때만 `begin`이 일회성 resume·command·cwd를 지워, 실패 뒤 재시도가 세션 연결을 잃지 않게 한다.
       const { resume, command, cwd, worktree, harnessAccount } =
         store.get(tabKey) ?? {};
       store.update(tabKey, {
         requested: true,
         folderRef: folder,
         phase: { kind: "opening" },
-        resume: undefined,
-        command: undefined,
-        cwd: undefined,
       });
       try {
         const reply = await core.open({

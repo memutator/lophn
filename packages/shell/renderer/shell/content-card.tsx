@@ -219,7 +219,9 @@ export function ContentCard({
           {ordered.map((pane) => {
             const box = placed?.leaves.get(pane.key) ?? FULL;
             const stack =
-              layout === undefined ? [] : stackOfLeaf(layout, pane.key);
+              split || layout === undefined
+                ? []
+                : stackOfLeaf(layout, pane.key);
             const inGroup = split || stack.length >= 2;
             return (
               <section

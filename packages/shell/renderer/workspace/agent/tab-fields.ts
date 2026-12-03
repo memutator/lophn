@@ -30,7 +30,7 @@ export function sessionOf(tab: TabItem): string | null {
     : null;
 }
 
-const WORKTREE_ID = /^wkt_[0-7][0-9a-hjkmnp-tv-z]{25}$/;
+export const WORKTREE_ID = /^wkt_[0-7][0-9a-hjkmnp-tv-z]{25}$/;
 
 /** 탭(agent·터미널)이 묶인 worktree. 원래 폴더면 null이다. */
 export function worktreeOf(tab: TabItem): string | null {
@@ -38,6 +38,104 @@ export function worktreeOf(tab: TabItem): string | null {
   return typeof worktree === "string" && WORKTREE_ID.test(worktree)
     ? worktree
     : null;
+}
+
+/** 재시작 뒤 복원할 입력 초안의 DraftStore key. */
+export function draftKeyOf(tab: TabItem): string | null {
+  const key = tab.fields?.draftKey;
+  return typeof key === "string" && key.length > 0 && key.length <= 256
+    ? key
+    : null;
+}
+
+/** 재시작 뒤 복원할 입력 초안 글. 공백뿐이면 null이다. */
+export function draftTextOf(tab: TabItem): string | null {
+  const text = tab.fields?.draftText;
+  return typeof text === "string" &&
+    text.trim().length > 0 &&
+    text.length <= 65536
+    ? text
+    : null;
+}
+
+/** 저장된 layout 탭을 Agent 탭으로 읽는다. session과 초안이 둘 다 없는 빈 새 탭은 null이다. */
+export function agentFromStored(
+  stored: Readonly<Record<string, unknown>>,
+  key: string,
+): TabItem | null {
+  const session =
+    typeof stored.session === "string" && SESSION_ID.test(stored.session)
+      ? stored.session
+      : null;
+  const draftText =
+    typeof stored.draft_text === "string" &&
+    stored.draft_text.trim().length > 0 &&
+    stored.draft_text.length <= 65536
+      ? stored.draft_text
+      : null;
+  if (session === null && draftText === null) return null;
+  const agent =
+    typeof stored.agent === "string" &&
+    stored.agent.length > 0 &&
+    stored.agent.length <= 128
+      ? stored.agent
+      : null;
+  const workspace =
+    typeof stored.workspace === "string" &&
+    stored.workspace.length > 0 &&
+    stored.workspace.length <= 128
+      ? stored.workspace
+      : null;
+  const worktree =
+    typeof stored.worktree === "string" && WORKTREE_ID.test(stored.worktree)
+      ? stored.worktree
+      : null;
+  const draftKey =
+    typeof stored.draft_key === "string" &&
+    stored.draft_key.length > 0 &&
+    stored.draft_key.length <= 256
+      ? stored.draft_key
+      : null;
+  const title =
+    typeof stored.title === "string" && stored.title.length <= 400
+      ? stored.title
+      : "";
+  return {
+    key,
+    kind: "agent",
+    title,
+    fields: {
+      ...(agent === null ? {} : { agent }),
+      ...(workspace === null ? {} : { workspace }),
+      ...(session === null ? {} : { session }),
+      ...(worktree === null ? {} : { worktree }),
+      ...(draftKey === null ? {} : { draftKey }),
+      ...(draftText === null ? {} : { draftText }),
+    },
+  };
+}
+
+/** Agent 탭을 layout 저장 값으로 줄인다. session도 초안 글도 없는 빈 "New session" 탭은 저장하지 않는다. */
+export function agentToStored(tab: TabItem): Record<string, unknown> | null {
+  const session = sessionOf(tab);
+  const draftText = draftTextOf(tab);
+  if (session === null && draftText === null) return null;
+  const agent = agentOf(tab);
+  const workspace = workspaceOf(tab);
+  const worktree = worktreeOf(tab);
+  const draftKey = draftKeyOf(tab);
+  const title = tab.title.trim();
+  return {
+    kind: "agent",
+    key: tab.key,
+    ...(session === null ? {} : { session }),
+    ...(agent === null ? {} : { agent }),
+    ...(workspace === null ? {} : { workspace }),
+    ...(worktree === null ? {} : { worktree }),
+    ...(title.length === 0 || title.length > 400 ? {} : { title }),
+    ...(draftKey === null ? {} : { draft_key: draftKey }),
+    ...(draftText === null ? {} : { draft_text: draftText }),
+  };
 }
 
 /** 새 session이 저절로 보낼 첫 말. 보내면 지운다. */

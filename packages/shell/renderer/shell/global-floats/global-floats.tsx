@@ -16,8 +16,8 @@ import {
 } from "react";
 
 import type { TabTransfer } from "../../../ipc/detached.ts";
-import { screensSourceOf } from "../../app-frame/machine-app-source.ts";
 import { useAppViews } from "../../app-frame/app-views.tsx";
+import { screensSourceOf } from "../../app-frame/machine-app-source.ts";
 import { useOptionalEventClient } from "../../desktop/connection/events/hooks.tsx";
 import { useMachinesView } from "../../desktop/machines/context.tsx";
 import { useMachineHub } from "../../desktop/machines/scope.tsx";
@@ -459,17 +459,15 @@ export function GlobalFloatsProvider({
           transfers.current.set(key, input.transfer);
         }
         const next = store.commit(
-          (set) => {
-            let moved = openFloatTab(
+          (set) =>
+            openFloatTab(
               closeFloat(set, prior),
               tab,
               input.rect,
               input.minimized,
               input.stack,
-            );
-            if (input.pinned) moved = pinFloat(moved, key, true);
-            return moved;
-          },
+              input.pinned,
+            ),
           { key, workspace: input.workspace },
         );
         const added = next.floats.some((item) => item.tab.key === key);

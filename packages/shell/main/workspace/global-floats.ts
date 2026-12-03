@@ -24,30 +24,38 @@ const workspaceMachine = z
   .refine((value) => idOf("mch", value) !== null)
   .optional();
 
-const globalFloat = z.strictObject({
-  // 탭이 나온 workspace. 본문은 이 workspace의 통로로 그린다(터미널의 cwd, 파일의 folder).
-  workspace: z.union([
-    z.strictObject({
-      kind: z.literal("project"),
-      id: z.string().refine((value) => idOf("prj", value) !== null),
-      machine: workspaceMachine,
-    }),
-    z.strictObject({
-      kind: z.literal("app"),
-      id: z.string().refine((value) => idOf("app", value) !== null),
-      machine: workspaceMachine,
-    }),
-    z.strictObject({ kind: z.literal("home"), machine: workspaceMachine }),
-  ]),
-  tab: layoutTabSchema,
-  // workspace layout의 float rect와 같은 기준(title bar 아래 창 몸통)이다.
-  rect: windowBounds,
-  minimized: z.boolean(),
-  pinned: z.literal(true).optional(),
-  // float stack. 판 4 안에서 더한 선택 필드라 없는 옛 파일은 패널마다 탭 하나다.
-  stack: tabKey.optional(),
-  behind: z.literal(true).optional(),
-});
+const globalFloat = z
+  .strictObject({
+    // 탭이 나온 workspace. 본문은 이 workspace의 통로로 그린다(터미널의 cwd, 파일의 folder).
+    workspace: z.union([
+      z.strictObject({
+        kind: z.literal("project"),
+        id: z.string().refine((value) => idOf("prj", value) !== null),
+        machine: workspaceMachine,
+      }),
+      z.strictObject({
+        kind: z.literal("app"),
+        id: z.string().refine((value) => idOf("app", value) !== null),
+        machine: workspaceMachine,
+      }),
+      z.strictObject({ kind: z.literal("home"), machine: workspaceMachine }),
+    ]),
+    tab: layoutTabSchema,
+    // workspace layout의 float rect와 같은 기준(title bar 아래 창 몸통)이다.
+    rect: windowBounds,
+    minimized: z.boolean(),
+    pinned: z.literal(true).optional(),
+    // float stack. 판 4 안에서 더한 선택 필드라 없는 옛 파일은 패널마다 탭 하나다.
+    stack: tabKey.optional(),
+    behind: z.literal(true).optional(),
+  })
+  .refine(
+    (item) =>
+      item.tab.kind !== "terminal" ||
+      "harness" in item.tab ||
+      item.tab.title !== undefined,
+    { message: "unnamed shell terminal floats are not persisted" },
+  );
 
 const floatList = z.array(globalFloat).max(GLOBAL_FLOATS_MAX);
 

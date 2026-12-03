@@ -208,14 +208,18 @@ import { TrayHost } from "../shell/tray/tray.tsx";
 import { useTrayMemory } from "../shell/tray/tray-memory.tsx";
 import { useMachineLists } from "../shell/use-left-sidebar.ts";
 import { type TerminalDeps, terminalLive } from "../terminal/deps.ts";
-import { harnessOf } from "../terminal/model.ts";
-import { isLiveAgent } from "../terminal/store.ts";
 import {
   instanceTitle,
   workflowInstanceDeskStatus,
 } from "../workflow/model.ts";
 import { NewTabMenu } from "./add-tab-menu.tsx";
-import { agentOf, sessionOf, worktreeOf } from "./agent/tab-fields.ts";
+import {
+  agentOf,
+  draftKeyOf,
+  sessionOf,
+  workspaceOf,
+  worktreeOf,
+} from "./agent/tab-fields.ts";
 import { lophnIdAt } from "./agents/agent-key.ts";
 import { panelChoices, useScreensRead } from "./app-panel-tab.tsx";
 import { focusTabBody } from "./focus-tab.ts";
@@ -782,7 +786,33 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
 
   const withPosition = (tab: TabItem): TabItem => {
     const position = positions.current[tab.key] ?? tab.readPosition;
-    return position === undefined ? tab : { ...tab, readPosition: position };
+    let next =
+      position === undefined ? tab : { ...tab, readPosition: position };
+    if (next.kind === "agent" && agentView !== null) {
+      const session = sessionOf(next);
+      const key = session ?? draftKeyOf(next);
+      if (key !== null) {
+        const text = agentView.drafts.draft(key).text;
+        const trimmed = text.trim();
+        const {
+          draftKey: prevKey,
+          draftText: prevText,
+          ...rest
+        } = next.fields ?? {};
+        const nextText = trimmed.length > 0 ? text : undefined;
+        if (prevKey !== key || prevText !== nextText) {
+          next = {
+            ...next,
+            fields: {
+              ...rest,
+              draftKey: key,
+              ...(nextText === undefined ? {} : { draftText: nextText }),
+            },
+          };
+        }
+      }
+    }
+    return next;
   };
 
   const persist = (next: WorkspaceLayout) => {
@@ -981,32 +1011,67 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   // agent 탭의 이름을 창이 아는 session 제목으로 여기서 맞춘다. 제목을 아직 모르면(첫 말 전, 읽기 전) 빈 이름만 agent
   // 이름으로 채우고, 이미 있는 이름은 건드리지 않는다.
   useEffect(() => {
-    const nameOf = (tab: TabItem) => {
+    const hydrate = (tab: TabItem): TabItem => {
       if (tab.kind === "agent") {
         const session = sessionOf(tab);
-        const title =
+        const entry =
+          session === null
+            ? undefined
+            : sessionStates.find((item) => item.session === session);
+        const nextAgent =
+          agentOf(tab) ??
+          entry?.agent ??
+          (session !== null ? lophnIdAt(workspace) : null);
+        const nextWorkspace =
+          workspaceOf(tab) ??
+          entry?.workspace?.id ??
+          (workspace.kind === "home" ? "home" : workspace.id);
+        const knownTitle =
           session === null
             ? undefined
             : sessionTitles.known.get(session)?.title;
-        if (title) return title === tab.title ? undefined : title;
-        return tab.title === ""
-          ? sidebarAgents.agents.find((row) => row.assignment === agentOf(tab))
-              ?.name
-          : undefined;
+        const nextTitle =
+          knownTitle && knownTitle.length > 0
+            ? knownTitle
+            : tab.title === ""
+              ? (sidebarAgents.agents.find(
+                  (row) => row.assignment === nextAgent,
+                )?.name ?? tab.title)
+              : tab.title;
+        const needsFields =
+          (nextAgent !== null && agentOf(tab) !== nextAgent) ||
+          workspaceOf(tab) !== nextWorkspace;
+        if (nextTitle === tab.title && !needsFields) return tab;
+        return {
+          ...tab,
+          title: nextTitle,
+          ...(needsFields
+            ? {
+                fields: {
+                  ...tab.fields,
+                  ...(nextAgent === null ? {} : { agent: nextAgent }),
+                  workspace: nextWorkspace,
+                },
+              }
+            : {}),
+        };
       }
-      return tab.kind === "app_screen" && tab.title === ""
-        ? appName
-        : undefined;
+      if (tab.kind === "app_screen" && tab.title === "" && appName) {
+        return { ...tab, title: appName };
+      }
+      return tab;
     };
-    if (!allTabs(layout).some((tab) => nameOf(tab) !== undefined)) return;
-    commit(
-      mapLayoutTabs(latestLayout.current, (tab) => {
-        const name = nameOf(tab);
-        return name === undefined ? tab : { ...tab, title: name };
-      }),
-      false,
-    );
-  }, [layout, sidebarAgents.agents, appName, sessionTitles.known]);
+    const next = mapLayoutTabs(latestLayout.current, hydrate);
+    if (next === latestLayout.current) return;
+    commit(next, false);
+  }, [
+    layout,
+    sidebarAgents.agents,
+    appName,
+    sessionTitles.known,
+    sessionStates,
+    workspace,
+  ]);
 
   // desk를 바꾼다. 저장과 detached 창 맞추기는 commit이 한다.
   const switchDesk = (key: string) =>
@@ -1268,6 +1333,20 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       void props.detached?.close({ key }).catch(() => {});
       updateAt(found.desk, (item) => closeDetached(item, key));
     } else updateAt(found.desk, (item) => closeTab(item, key));
+    const after = latestLayout.current.desks[found.desk];
+    if (
+      after !== undefined &&
+      after.key !== MAIN_DESK &&
+      after.workflowInstance !== undefined &&
+      !runningWorkflowsRef.current.some(
+        (item) => item.id === after.workflowInstance,
+      ) &&
+      after.tabs.length === 0 &&
+      after.detached.length === 0
+    ) {
+      dismissedWorkflowDesks.current.add(after.workflowInstance);
+      commit(removeDesk(latestLayout.current, after.key), true, true);
+    }
   };
 
   // 지운 session의 Agent 탭과 지운 앱의 앱 탭을 닫는다(휴지통으로 보낸 파일의 탭을 닫는 것과 같은 길이다). Agent 탭은 layout file에 저장되지 않아
@@ -1508,7 +1587,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       workspace,
       rect,
       minimized: options?.minimized === true,
-      pinned: false,
+      pinned: options?.pinned !== false,
       title: tab.title,
       ...(tab.owner === undefined ? {} : { stack: tab.owner }),
     });
@@ -2767,6 +2846,27 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
             workspaceKey(item.workspace) === workspaceId,
         )
         .map((item) => item.tab),
+    floats: () => globalFloats.floats,
+    joinFloatUrl: (target, url, profile) => {
+      const localMachine = localTabMachine(hostRef.current);
+      let title = t("browser.label.kind");
+      try {
+        const hostName = new URL(url).host;
+        if (hostName !== "") title = hostName;
+      } catch {
+        // 주소가 아니면 기본 종류 이름을 쓴다.
+      }
+      return globalFloats.join(target, {
+        tab: {
+          key: `browser-float-${Date.now().toString(36)}`,
+          kind: "browser",
+          title,
+          ...(localMachine === undefined ? {} : { machine: localMachine }),
+          fields: { url, ...(profile === undefined ? {} : { profile }) },
+        },
+        workspace,
+      });
+    },
     takePending: pool?.takePending,
     hasPage: pool === null ? undefined : (key) => pool.carried().includes(key),
     globalTabs: globalFloats.floats.map((item) => item.tab),
@@ -2988,7 +3088,13 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
               : entry,
           ),
         }));
-      } else updateAt(found.desk, (item) => closeDetached(item, event.key));
+      } else {
+        const closed = all.desks[found.desk]?.detached.find(
+          (entry) => entry.tab.key === event.key,
+        )?.tab;
+        if (closed !== undefined) rememberClosed(closed);
+        updateAt(found.desk, (item) => closeDetached(item, event.key));
+      }
     }
   };
   const onDetachedEventRef = useRef(onDetachedEvent);
@@ -3335,7 +3441,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       workspace,
       rect,
       minimized: false,
-      pinned: false,
+      pinned: true,
       title: tab.title,
       ...(tab.owner === undefined ? {} : { stack: tab.owner }),
     });
@@ -3877,17 +3983,12 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     if (terminal === undefined) return;
     for (const tab of allTabs(latestLayout.current)) {
       if (tab.kind !== "terminal") continue;
-      // 아직 그리지 않은 탭도 layout의 터미널 참조로 agent·알림 고르기를 안다.
+      // 아직 그리지 않은 탭도 layout의 터미널 참조로 agent·알림 고르기를 안다(sleeping 복원 탭은 살아 있는지 확인하기 전에는 묶지 않는다).
       const ref = terminalRefOf(tab);
-      if (ref !== null) terminal.store.remember(tab.key, ref);
-      syncTerminalTab(tab, terminal, host.patchTab);
-      // 저장된 layout만 보는 다른 workspace의 sidebar가 coding agent 터미널을 알아보게 harness를 탭에 남긴다.
-      const agent = terminal.store.agentOf(tab.key);
-      if (isLiveAgent(agent) && harnessOf(tab) !== agent.harness) {
-        host.patchTab(tab.key, (current) => ({
-          fields: { ...current.fields, harness: agent.harness },
-        }));
+      if (ref !== null && tab.fields?.restored !== true) {
+        terminal.store.remember(tab.key, ref);
       }
+      syncTerminalTab(tab, terminal, host.patchTab);
     }
   }, [terminalVersion, terminal, windowTabs]);
 
@@ -4024,7 +4125,8 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       ...(own !== null && isBundle(own)
         ? { bundle: true, collapsed: own.collapsed === true }
         : {}),
-      stacked: paneStackOf(desk, tab.key).length > 1,
+      stacked:
+        own !== null && isBundle(own) && paneStackOf(desk, tab.key).length > 1,
       // 칸에 숨은 tab은 나눌 자리가 없다.
       canSplit:
         (own === null || leavesOf(own.layout).includes(tab.key)) &&
@@ -4270,7 +4372,10 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   const panes: CardPane[] = shown.map((tab) => {
     const dot = tabKindOf(tab.kind)?.dotOf?.(tab, host) ?? null;
     const browse = browseOf(tab);
-    const paneStack = paneStackOf(desk, tab.key);
+    const paneStack =
+      group !== null && isBundle(group)
+        ? paneStackOf(desk, tab.key)
+        : [tab.key];
     return {
       key: tab.key,
       crumbs: crumbsOf(tab),
@@ -4303,7 +4408,10 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   const entries: StripEntry[] = deskEntries(desk).map((entry) => ({
     key: entry.key,
     tabs: entry.tabs.map((tab) => {
-      const stack = paneStackOf(desk, tab.key);
+      const stack =
+        entry.group !== null && isBundle(entry.group)
+          ? paneStackOf(desk, tab.key)
+          : [tab.key];
       return stack.length < 2
         ? stripTab(tab)
         : {
@@ -4468,15 +4576,56 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   ];
   // DeskSwitcher의 순서와 같다: Desks(Main·사용자 desk·instance desk), 그다음 Workflows(정의).
   const deskOrder = deskOptions;
+  const hasDeskFriction = async (target: Desk): Promise<boolean> => {
+    const tabs = deskTabs(target);
+    if (tabs.length === 0) return false;
+    await Promise.all(
+      tabs
+        .filter((tab) => isUnsaved(tab.key))
+        .map((tab) => editorSessions?.flush(tab.key)),
+    );
+    if (tabs.some((tab) => isUnsaved(tab.key))) return true;
+    const live = await Promise.all(
+      tabs.map(
+        (tab) =>
+          terminal !== undefined &&
+          tab.kind === "terminal" &&
+          terminalLive(terminal, tab.key),
+      ),
+    );
+    return live.some(Boolean);
+  };
   const requestCloseDesk = (key: string) => {
     const gone = latestLayout.current.desks[key];
     if (gone === undefined || key === MAIN_DESK) return;
     const isCustom = gone.workflow === undefined;
+    const running = new Set(runningWorkflowsRef.current.map((item) => item.id));
     const isFinishedInstance =
       gone.workflowInstance !== undefined &&
-      !runningIds.has(gone.workflowInstance);
-    if (isCustom || isFinishedInstance) {
-      setClosingDesk(key);
+      !running.has(gone.workflowInstance);
+    if (isFinishedInstance) {
+      void hasDeskFriction(gone).then((needsDialog) => {
+        if (needsDialog) setClosingDesk(key);
+        else void finishDesk(key);
+      });
+      return;
+    }
+    if (isCustom) {
+      if (deskTabs(gone).length === 0) void finishDesk(key);
+      else setClosingDesk(key);
+    }
+  };
+  const clearFinishedDesks = async () => {
+    const running = new Set(runningWorkflowsRef.current.map((item) => item.id));
+    const targets = Object.values(latestLayout.current.desks).filter(
+      (item) =>
+        item.key !== MAIN_DESK &&
+        item.workflowInstance !== undefined &&
+        !running.has(item.workflowInstance),
+    );
+    for (const target of targets) {
+      if (await hasDeskFriction(target)) continue;
+      await finishDesk(target.key);
     }
   };
   const selectDesk = (key: string) => {
@@ -4938,6 +5087,11 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                     onNewDesk={newDesk}
                     onRename={renameDeskOrInstance}
                     onDelete={requestCloseDesk}
+                    {...(finishedInstanceOptions.length === 0
+                      ? {}
+                      : {
+                          onClearFinished: () => void clearFinishedDesks(),
+                        })}
                     onOpen={() => {
                       readWorkflows();
                       readRunningWorkflows();

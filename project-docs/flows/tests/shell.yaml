@@ -295,7 +295,7 @@ files:
       - layout-restore:fresh-corrupt
       - layout-restore:fresh-blocked
       - layout-restore:read-failed
-    note: "workspace layout 읽기. 옛 layouts/ 파일은 무시, 없으면 null, 판이 다르면 unsupported_schema로 읽고 파일을 안 고친다, 손상된 파일은 읽을 때 .bak으로 한 벌 남긴다, 폴더 밖 workspace key는 거절. group·stack·앱 화면·browser keep_alive·terminal 명령은 쓴 대로 읽힌다. 쓰기 쪽 거절 규칙은 flow outcome이 없다"
+    note: "workspace layout 읽기·쓰기. 옛 layouts/ 파일은 무시, 없으면 null, 판이 다르면 unsupported_schema로 읽고 파일을 안 고친다, 손상된 파일은 읽을 때 .bak으로 한 벌 남긴다, 폴더 밖 workspace key는 거절. 1-leaf bundle·agent 세션 탭·자격 있는 terminal 탭(coding agent·split shell·이름 붙인 shell)은 쓴 대로 읽히고, 옛 다중 칸 split의 숨은 stack은 읽을 때 일반 tab으로 풀리며 단독 무명 shell·host: 터미널은 거절된다"
 
   - path: packages/shell/preload/app-tool_test.ts
     covers:
@@ -438,7 +438,7 @@ files:
     covers:
       - tab-float:floated
       - global-floats-read:window-only-kept
-    note: "창의 float: 한 agent의 float은 패널 하나에 모이고 사람의 float은 따로다. 패널은 한 값으로 접히고 옮겨지며, 보이는 탭이 닫히면 이웃이 이어받고 하나가 남으면 풀린다. 다른 패널의 float·탭을 넣어도 탭을 잃거나 둘로 만들지 않는다"
+    note: "창의 float: 사람의 float은 기본 고정(pinned)이고 일시 glance만 바깥을 누를 때 접히며, 한 agent의 float은 패널 하나에 모이고 펼쳐진 상태에서 본 터미널·glance가 연 탭은 앞 탭으로 보인다. 보이는 탭이 닫히면 이웃이 이어받고 하나가 남으면 풀린다"
 
   - path: packages/shell/renderer/shell/desk-model_test.ts
     covers:
@@ -472,7 +472,7 @@ files:
       - pane-resize:resized
       - pane-resize:unchanged
       - agent-tab-request:opened
-    note: "workspace model 순수 상태 전이 모음. 여는·쪼개기·바꾸기·띄우기·닫기 순서를 섞어도 tab을 잃거나 둘로 만들지 않는다는 불변 조건을 본다. 칸 비율 조절(setRatio)은 pane-resize:resized·unchanged"
+    note: "workspace model 순수 상태 전이와 2-tier 세션·터미널 복원(부팅 시 무스폰 sleeping 복원, 최신 cliSessionId 추적, resume 실패 시 바인딩 유지, 초안 보존). 다중 칸 split은 칸마다 tab 하나만 두고 옛 다중 칸 stack은 일반 tab으로 풀며, 1-leaf bundle과 칸 비율 조절(setRatio)을 본다"
 
   - path: packages/shell/renderer/shell/group-geometry_test.ts
     covers:
@@ -508,7 +508,7 @@ files:
   - path: packages/shell/renderer/workspace/open-policy_test.ts
     covers:
       - agent-tab-request:opened
-    note: "agent가 요청한 탭의 relation(말하지 않으면 target별 기본)과 source 탭의 자리로 접힌·펴진 float이나 source 옆(aside, peer, stage)을 정하는 판정. source가 float이거나 없으면 자리 없이 연다. 칸 규칙(peer 나눔, 가득 찬 group 쌓기)은 desk-model_test가 본다"
+    note: "agent가 요청한 탭의 relation과 workspace gravity(주인 session의 작업 탭이 desk에 나와 있거나 source가 split·group에 보이면 그 옆으로 열고, 아니면 조용한 접힌 float으로 보냄) 및 자동 bundle 묶기 판정"
 
   - path: packages/shell/renderer/workspace/sidebar/panel-sessions_test.ts
     covers: []

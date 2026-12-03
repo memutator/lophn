@@ -258,7 +258,7 @@ test("tab을 둘로 만들거나 group 규칙을 어긴 layout은 저장하지 �
   });
 });
 
-test("칸의 stack은 쓴 대로 읽히고, 보이던 tab의 kind가 빠져도 칸의 다른 tab이 남는다", async () => {
+test("다중 칸 split의 숨은 stack은 저장을 거절하고, 옛 파일에 남아 있으면 읽을 때 일반 tab으로 풀어 잃지 않는다", async () => {
   await withRoot(async (root) => {
     const store = createWorkspaceLayoutStore(root);
     const desk = (tabs: object[], pane: object) => ({
@@ -267,7 +267,7 @@ test("칸의 stack은 쓴 대로 읽히고, 보이던 tab의 kind가 빠져도 �
         _default: {
           label: "Main",
           tabs,
-          selected_tab: "/t.md",
+          selected_tab: "/b.md",
           groups: [
             {
               layout: { dir: "row", ratio: 0.5, a: { tab: "/t.md" }, b: pane },
@@ -279,39 +279,18 @@ test("칸의 stack은 쓴 대로 읽히고, 보이던 tab의 kind가 빠져도 �
       },
     });
     const stacked = desk(
-      [tab("/t.md"), tab("/c.md"), tab("/a.md"), tab("/b.md")],
+      [tab("/t.md"), tab("/c.md"), tab("/a.md"), tab("/b.md"), tab("/z.md")],
       { tab: "/c.md", stack: ["/a.md", "/b.md", "/c.md"] },
     );
-    assert.deepEqual(await store.write("home", stacked), {
-      ok: true,
-      value: null,
-    });
-    assert.deepEqual(await store.read("home"), {
-      ok: true,
-      value: {
-        ok: true,
-        layout: { schema_version: WORKSPACE_SCHEMA_VERSION, ...stacked },
-      },
-    });
+    const rejected = await store.write("home", stacked);
+    assert.ok(!rejected.ok && rejected.error.code === "invalid_input");
 
-    // 숨은 tab이 group 밖에 떨어져 있으면 저장하지 않는다.
-    const apart = desk(
-      [tab("/t.md"), tab("/c.md"), tab("/x.md"), tab("/a.md")],
-      { tab: "/c.md", stack: ["/a.md", "/c.md"] },
-    );
-    const write = await store.write("home", apart);
-    assert.ok(!write.ok && write.error.code === "invalid_input");
-
-    // 보이던 tab의 kind가 없어지면 이웃이 보이고 group의 tab은 다시 붙는다.
-    const gone = { kind: "gone_kind", key: "/c.md" };
+    await mkdir(join(root, "shell", "workspaces"), { recursive: true });
     await writeFile(
       join(root, "shell", "workspaces", "home.json"),
       JSON.stringify({
         schema_version: WORKSPACE_SCHEMA_VERSION,
-        ...desk(
-          [tab("/t.md"), gone, tab("/x.md"), tab("/a.md"), tab("/b.md")],
-          { tab: "/c.md", stack: ["/a.md", "/b.md", "/c.md"] },
-        ),
+        ...stacked,
       }),
     );
     const read = await store.read("home");
@@ -319,14 +298,140 @@ test("칸의 stack은 쓴 대로 읽히고, 보이던 tab의 kind가 빠져도 �
     const main = read.value.layout.desks._default!;
     assert.deepEqual(
       main.tabs.map((item) => item.key),
-      ["/t.md", "/b.md", "/a.md", "/x.md"],
+      ["/t.md", "/b.md", "/a.md", "/c.md", "/z.md"],
     );
     assert.deepEqual(main.groups[0]!.layout, {
       dir: "row",
       ratio: 0.5,
       a: { tab: "/t.md" },
-      b: { tab: "/b.md", stack: ["/a.md", "/b.md"] },
+      b: { tab: "/b.md" },
     });
+    assert.equal(main.groups[0]!.focus, "/b.md");
+  });
+});
+
+test("agent 탭과 자격 있는 terminal 탭(coding agent·split shell·이름 붙인 shell)만 저장되고 단독 무명 shell과 host: 터미널은 거절된다", async () => {
+  await withRoot(async (root) => {
+    const store = createWorkspaceLayoutStore(root);
+    const validLayout = {
+      active_desk: "_default",
+      desks: {
+        _default: {
+          label: "Main",
+          tabs: [
+            {
+              kind: "agent",
+              key: "agent:lophn:1",
+              session: SESSION,
+              agent: "lophn_home",
+              workspace: "home",
+              title: "Refactor layout",
+              draft_key: SESSION,
+              draft_text: "check split slot",
+            },
+            tab("/editor.ts"),
+            {
+              kind: "terminal",
+              key: "terminal-split",
+              cwd: "/repo",
+              project_folder: `${PROJECT}_0`,
+              terminal_ref: "trm_1",
+            },
+            {
+              kind: "terminal",
+              key: "terminal-coding",
+              harness: "claude-code",
+              cli_session_id: "cli_session_latest",
+              view: "gui",
+              cwd: "/repo",
+              project_folder: `${PROJECT}_0`,
+              title: "Fix gravity",
+              session_id: SESSION,
+              terminal_ref: "trm_2",
+            },
+            {
+              kind: "terminal",
+              key: "terminal-named",
+              cwd: "/repo",
+              title: "Dev Server",
+            },
+          ],
+          selected_tab: "agent:lophn:1",
+          groups: [
+            {
+              layout: {
+                dir: "row",
+                ratio: 0.5,
+                a: { tab: "/editor.ts" },
+                b: { tab: "terminal-split" },
+              },
+              focus: "/editor.ts",
+            },
+          ],
+          detached: [
+            {
+              tab: {
+                kind: "terminal",
+                key: "terminal-det-named",
+                cwd: "/repo",
+                title: "Logs",
+              },
+              bounds: BOUNDS,
+            },
+          ],
+        },
+      },
+    };
+    assert.deepEqual(await store.write(PROJECT, validLayout), {
+      ok: true,
+      value: null,
+    });
+    assert.deepEqual(await store.read(PROJECT), {
+      ok: true,
+      value: {
+        ok: true,
+        layout: {
+          schema_version: WORKSPACE_SCHEMA_VERSION,
+          ...validLayout,
+        },
+      },
+    });
+
+    // 단독 무명 일반 shell, host: 터미널, 빈 새 session 초안은 모두 거절된다.
+    const invalidCases = [
+      {
+        kind: "terminal",
+        key: "terminal-standalone-unnamed",
+        cwd: "/repo",
+      },
+      {
+        kind: "terminal",
+        key: "host:tab_1",
+        cwd: "/repo",
+        title: "Agent shell",
+      },
+      {
+        kind: "agent",
+        key: "agent:empty",
+        agent: "lophn_home",
+        workspace: "home",
+      },
+    ];
+    for (const invalidTab of invalidCases) {
+      const bad = {
+        active_desk: "_default",
+        desks: {
+          _default: {
+            label: "Main",
+            tabs: [invalidTab],
+            selected_tab: invalidTab.key,
+            groups: [],
+            detached: [],
+          },
+        },
+      };
+      assert.equal((await store.write(PROJECT, bad)).ok, false);
+    }
   });
 });
 

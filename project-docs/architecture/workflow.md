@@ -16,11 +16,11 @@ workflow는 사람, agent, 앱 tool, 앱 event를 비결정적 함수처럼 조�
 ## 목표와 비목표
 
 - 목표
-  - **단일 통합 engine**: programmatic 실행(`flow`)을 기본으로 하고, 코드가 필요 없는 단순 선언은 같은 primitive·checkpoint 위에서 도는 내장 interpreter(YAML 축약형)로 통합한다.
-  - **비결정적 함수 + Soft I/O**: `agent`, `human`, `workflow`, `tool`, `onEvent`를 조합하되, output은 자연어 요약과 명시적 산출물 경로(`refs`)가 기본이고 구조화 `data`는 선택으로 둔다.
+  - **단일 `flow.ts`-우선 통합 engine**: programmatic 실행(`flow.ts` + 선언형 `workflow.yaml` 헤더 + `workflow.md`)을 단일 표준으로 삼고, 기존 순수 YAML 선언(`steps`)은 기동 시 data step(`workflows.yaml-to-flow`)으로 `@lophn/flow` 코드로 컴파일·이관한다(진행 중 레거시 instance와 동적 비결정 YAML을 위해 내장 interpreter는 유지).
+  - **비결정적 함수 + Soft I/O**: `agent`, `human`, `workflow`, `tool`, `onEvent`를 조합하되, output은 자연어 요약과 명시적 산출물 경로(`refs`)가 기본이고 구조화 `data`는 선택으로 둔다. 구조화 `inputs`가 선언된 workflow는 시작 시 자유 글 `text`를 선택값으로 둔다.
   - **중복 바깥 효과 없는 Durable 실행**: 시작과 결과를 2단계로 checkpoint해 재시작을 넘기되, 돌던 `agent`·`tool`은 절대 자동 재실행하지 않는다. core가 켜져 있는 동안 `human()` 대기 process는 내려놓지 않는다.
-  - **단일 `workflow_origin` 기반 관측·배치**: step을 넘길 때마다 세션에 origin을 기록·갱신하고 `spawned_by` 자식만 상속해, Run 화면·instance artifact·title bar·`@lophn/agent` SDK·Cross-workspace Workflow Desk가 모두 같은 정본을 읽는다.
-  - **명시적 실패·stall 드러내기와 사람 복구**: 로컬 non-human step도 명시적 완료 없이 끊기면 `blocked`로 드러내고 `[Open session]`, `[Retry]`(같은 session 이어가기), flow 재개(`[Resume]` 및 `[Resume with updated code]`)를 제공한다.
+  - **단일 `workflow_origin` 기반 관측·배치**: step을 넘길 때마다 세션에 origin을 기록·갱신하고 `spawned_by` 자식만 상속해, Run 화면·instance artifact·title bar·사이드바(`derived_status` 상태 점)·`@lophn/agent` SDK·Cross-workspace Workflow Desk가 모두 같은 정본을 읽는다.
+  - **명시적 실패·stall 드러내기와 단일 스마트 `[Continue]` 복구**: 로컬 non-human step도 명시적 완료 없이 끊기면 `blocked`로 드러내고 `[Open session]`, 그리고 상황에 따라 `RetryWorkflowStep` 또는 `ResumeWorkflow`로 연결되는 단일 스마트 `[Continue]`(시작 이후 코드가 바뀐 경우에만 `[Continue with updated code]` 보조 노출)를 제공한다. `One-off`·`Overridden` 실행은 Run 화면에서 바로 `[Save to project]`로 정식 workflow로 승격할 수 있다.
 - 비목표(일부러 하지 않는 것)
   - 도메인별 step 통과 판정, 결과 검증, 비즈니스 규칙의 core 내장. lophn program은 최대한 약하게 둔다.
   - workflow output의 강제 정량 스키마화.
@@ -109,9 +109,11 @@ workflow는 사람, agent, 앱 tool, 앱 event를 비결정적 함수처럼 조�
 - **`human()`**: 사람-agent 대화 step primitive다. `with` 참가자 세션에 `workflow_origin`과 `human_turn = true`로 입력을 넣고 checkpoint를 `started`로 남긴다. 사람이 그 세션에서 논의해 해당 agent가 `lophn result`를 부르고 turn을 끝내면(그 전의 turn은 대화일 뿐이다) checkpoint가 `completed`가 되고 `SoftOutput`을 돌려받는다. 사람 step은 stall 판정 대상에서 제외한다.
 - **`workflow()` (sub-workflow 호출)**: 같은 project 안의 다른 workflow를 비동기 함수처럼 호출한다. 자식 instance의 `started_by`는 `{ kind: "workflow", instance: <부모> }`이며, 자식이 `ended`되면 최종 `SoftOutput`(마지막 `report` 줄 우선, 없으면 마지막 완료 checkpoint의 `SoftOutput`)을, `stopped`되면 `{ ok: false, reason: "cancelled", message }`를 돌려받는다.
 - **`onEvent()`**: 실행 중인 flow가 앱 event 또는 lophn event(job·monitor와 같은 목록 `LISTENABLE_LOPHN_EVENTS`)를 구독한다. 목록 밖 이름은 `invalid_input`이다. `job`의 event 규칙과 동일하게 **비영속**이다(저장·재전송하지 않음). process가 살아 있는 동안 이 기계에서 도착하는 event에만 반응하며, 재시작 뒤 현재 상태가 필요한 값은 `tool()`로 다시 조회한다.
-- **`[Retry]`와 `[Resume]`의 분리**:
-  - `RetryWorkflowStep` (`[Retry]`): **같은 session에 이어서 하라는 입력을 넣는 동작** 하나로 통일한다(YAML 축약형과 flow의 막힌 step 공통). 아직 세션이 열리기 전(`not_handed`)인 경우에만 넘기기를 다시 시도한다. 새 session으로 처음부터 다시 하는 것은 flow 코드나 agent의 일이다.
-  - `ResumeWorkflow` (`[Resume]` / `[Resume with updated code]`): flow process가 처리되지 않은 예외·`interrupted`·코드 버그로 멈춘(`blocked`) `running` instance의 flow process를 다시 띄워 replay로 이어간다. 기본은 시작 시점 code snapshot을 쓰고, 사람이 명시적으로 `use_latest_code: true`를 고르면 현재 최신 flow code로 snapshot을 갱신하고 `code_updated` 줄을 남긴 뒤 완료된 checkpoint를 건너뛰며 이어간다.
+- **스마트 `[Continue]`와 하위 복구 계약 (`RetryWorkflowStep` · `ResumeWorkflow`)**:
+  - 화면에서는 막힌/중단된 실행의 복구 버튼을 단일 스마트 **`[Continue]`**로 통합한다: 막힌 session task에는 `RetryWorkflowStep`을, process가 멈춘 `flow` instance에는 `ResumeWorkflow({ use_latest_code: false })`를 연결하며, `ReadWorkflowInstance`가 `code_changed: true`(시작 시점 `code_snapshot`과 현재 폴더 코드가 다름)를 돌려줄 때만 `[Continue with updated code]`를 함께 보인다.
+  - `RetryWorkflowStep`: **같은 session에 이어서 하라는 입력을 넣는 동작** 하나로 통일한다(YAML 축약형과 flow의 막힌 step 공통). 아직 세션이 열리기 전(`not_handed`)인 경우에만 넘기기를 다시 시도한다. 새 session으로 처음부터 다시 하는 것은 flow 코드나 agent의 일이다.
+  - `ResumeWorkflow`: flow process가 처리되지 않은 예외·`interrupted`·코드 버그로 멈춘(`blocked`) `running` instance의 flow process를 다시 띄워 replay로 이어간다. 기본은 시작 시점 code snapshot을 쓰고, 사람이 명시적으로 `use_latest_code: true`를 고르면 현재 최신 flow code로 snapshot을 갱신하고 `code_updated` 줄을 남긴 뒤 완료된 checkpoint를 건너뛰며 이어간다.
+- **투명한 Playbook 조회 (`doc` · `flow_code`)**: `ListWorkflows`는 redaction 및 크기 상한이 적용된 `workflow.md`(`doc`)과 `flow.ts`(`flow_code`), 참가자/step 요약을 함께 돌려주어 Workflow 화면이 문서 중심 Playbook과 접히는 코드 인스펙터(`[Inspect workflow]`)를 바로 그린다. `StartWorkflow`는 `inputs`가 선언된 workflow에서 빈 `text`를 허용한다.
 - **SDK `withFallback` helper**: core 밖(`@lophn/flow`)의 helper다. 실패한 `Outcome`(공통 `reason`·`message`·`session`)과 문맥을 fallback agent에게 넘겨 `retry | substitute | throw | escalate` 중 하나의 결정을 받아 이어간다.
 
 ## 지키는 것

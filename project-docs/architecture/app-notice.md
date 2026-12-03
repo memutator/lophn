@@ -108,9 +108,9 @@ SDK 감지가 이 신호의 쓰는 쪽이다. core 안 다른 일이 같은 순�
 
 desktop Inbox는 큰 주제로 가른 탭 셋이고 탭 이름 옆 수가 그 탭의 개수다(폰 Inbox는 Now·History 둘 그대로다). 답할 것과 알림을 한 줄로 세우면 길어져 답할 것이 묻히므로 갈랐다. 처음 열 때는 답할 것이 없고 알림만 있으면 Notifications, 아니면 Needs you이고, 그 뒤로는 목록이 바뀌어도 보던 탭을 옮기지 않는다.
 
-- **Needs you**: 답할 것(승인·질문·동의·공유·job 묶음과 follow-up. 동작은 `architecture/approval.md`), 맨 아래 방금 결정한 줄. 방금 결정한 줄은 결정 직후 허락·거절·cancelled를 확인하는 화면 메모리라 기록과 다른 일이어서 남겼다. 묶음 머리는 탭 본문과 같은 바탕의 작은 이름과 수다.
-- **Follow-ups**: [Open in lophn]은 작업 세션을 연다. [Mark complete]와 [Skip]은 한 줄 결과를 채워 `follow_up.report`로 기록한다. 기록에 성공하면 항목과 Inbox 배지의 수가 같이 줄고, 실패하면 줄에서 다시 시도할 수 있다. 앱 SDK 항목이 생긴 뒤 준비한 release가 활성 상태라면 작업 결과를 확인할 수 있도록 표시한다.
-- **Notifications**: 끝난 탭과 휘발 줄. 줄을 누르면 그 탭이나 앱이 열리고 [x]로 지우면 끝이다.
+- **Follow-ups**: `follow_up_items`는 같은 `(kind, subject_id)`의 열린 항목이 있으면 중복 행을 쌓지 않고 최신 내용으로 upsert한다. 앱 SDK 후속 조치는 대상 앱의 `release_activated` 시 자동으로 닫힌다. [Open in lophn]은 작업 세션을 열고 [Mark complete]·[Skip]은 결과를 기록해 `follow_up.report`로 닫는다.
+- **Inbox 탭 구조**: desktop Inbox는 **Needs you**(승인·질문·동의·공유·job 묶음), **Follow-ups**(후속 조치 전용 탭), **Notifications**(휘발 알림), **History**(영구 기록)로 나눈다. 끝난 탭(`finished`) 중복 행은 Inbox에서 빼고, 여러 컴퓨터에서 같은 시스템 공지·후속 조치가 겹치면 한 줄로 합쳐 보여 준다.
+- **일상 시스템 공지**: `lophn_updated`, `release_activated`, `app_data_migrated`는 생성 시 `read_at`을 채워 `History`에만 남기고 Inbox 배지·알림 숫자를 올리지 않는다.
 - **History**: 영구 줄(`notices.list`의 `persistent: true`)을 최근 것부터 cursor로 잇는다. `app`·`project`·종류(`source`나 `kind` 하나)·`query`·기간(`since`·`until`)으로 거르고 찾는다. 기간은 사람이 고른 달력 날짜를 지역 자정으로 풀어 보낸다. 안 고르면 거르지 않는다. [Reset filters]는 기간도 되돌리고 [Load more]·[Mark all read]는 거른 줄에만 쓴다. 안 읽은 줄은 앞에 점이고 줄 오른쪽 끝에 읽음 단추가 있고, action이 있으면 그 단추가 선다. [Mark all read]는 보이는 안 읽은 줄(≤200)을 `notices.mark_read`로 읽음으로 바꾼다. 앱이 있는 줄을 누르면 그 앱이 열린다. History 탭은 열 때 읽고 `NoticePosted`(영구)가 오면 첫 page를 다시 읽으며 `NoticeRead`는 있는 줄만 고친다. 종류 거르기는 core `kind`가 하나만 받아 "앱이 한 것"·"lophn이 한 것"(source)과 program 종류 하나씩이다. project 칸은 program 줄에 아직 project가 없어 비어 있다.
 - **배지**: sidebar 배지는 "볼 것"이다(대기 항목 + 끝난 탭 + 휘발 알림 + 안 읽은 영구 기록). History 탭 머리의 숫자(안 읽은 기록 수)도 그대로 있다. 읽음으로 바꾸면(줄의 단추, [Mark all read], action 단추) 배지가 준다.
 - **action 단추**: `action.kind`로만 그린다(`open_home_skill`은 [Ask lophn]). 누르면 renderer가 home의 lophn agent로 새 session을 열고(`sessions.open`) 첫 말로 `/<skill> <args>`를 보낸 뒤(`acp.send`, Agent 탭이 첫 말에 하는 것과 같은 source) 그 대화를 열고 줄을 읽음으로 바꾼다. 사람이 누른 것이 명령이라 program이 session을 스스로 여는 것(`architecture/event.md`)이 아니고 새 core route도 없다.

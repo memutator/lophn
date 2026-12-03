@@ -109,6 +109,7 @@ import {
   type WorkflowRunApprover,
   type WorkflowSnapshots,
   workflowsNoHarnessKindSteps,
+  workflowYamlToFlowStep,
 } from "../../../workflows/mod.ts";
 import { redactJsonValues } from "../../../workflows/plan.ts";
 import type { WorkflowAgents } from "../../../workflows/ports.ts";
@@ -466,6 +467,7 @@ export const workflowsWiring: WiringFactory = () => {
       workflowLayoutIdsStep,
       // 정의 id가 생긴 뒤에 도는 step이라 setting-declarations가 아니라 여기에 둔다.
       workflowModesByIdStep,
+      workflowYamlToFlowStep,
     ],
     records: () => [WORKFLOWS_CONTEXT],
     build(ctx) {

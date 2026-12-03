@@ -229,7 +229,7 @@ export function startSession(
       },
     });
   }
-  // harness session은 열 때 계정이 정해진다. 지정 없으면 그 harness의 active(없으면 사람의 기본 로그인)다.
+  // harness session은 열 때 계정이 정해진다. 지정 없으면 preset의 기본 계정, 그다음 그 harness의 active(없으면 사람의 기본 로그인)다.
   let harnessAccount: string | null = null;
   if (harness !== null) {
     let chosen: string | null;
@@ -242,10 +242,16 @@ export function startSession(
       if (!resolved.ok) return resolved;
       chosen = resolved.value;
     } else {
+      const presetAccount =
+        definition.harnessAccount !== undefined
+          ? resolveHarnessAccountRef(tx.sql, harness, definition.harnessAccount)
+          : null;
       chosen =
-        input.inherit?.harness_account !== undefined
-          ? input.inherit.harness_account
-          : activeHarnessAccount(tx.sql, harness);
+        presetAccount !== null && presetAccount.ok
+          ? presetAccount.value
+          : input.inherit?.harness_account !== undefined
+            ? input.inherit.harness_account
+            : activeHarnessAccount(tx.sql, harness);
     }
     if (chosen !== null) {
       const account = loadHarnessAccount(tx.sql, chosen);

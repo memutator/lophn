@@ -1,19 +1,16 @@
-// "새 agent session" 목록 하나. 왼쪽 sidebar workspace 줄의 + hover 목록과 탭 줄 + menu의 Agent ▸ 단계가 이 값 하나로
-// 그린다: 묶음(lophn agent + 새 agent 키, Coding agents = Settings의 즐겨찾기)과 줄 아이콘과 고르면 하는 일을 여기서만 정한다.
-// 두 곳은 같은 묶음을 popover 줄(HoverSection)이나 menu 항목(sectionMenuItems)으로 옮겨 그리기만 한다.
+// "새 대화" 목록 하나. 왼쪽 sidebar workspace 줄의 + hover 목록과 탭 줄 + menu의 New conversation ▸ 단계가 이 값 하나로
+// 그린다: 묶음(Lophn agents · Coding agents)과 줄 아이콘과 고르면 하는 일을 여기서만 정한다.
+// harness마다 한 줄만 세워 계정 수만큼 줄이 불어나지 않게 한다.
 import { t } from "@lophn/i18n";
 import { MenuIcon, type MenuItem } from "@lophn/ui/overlay";
 import { Kbd } from "@lophn/ui/primitives";
 import type { ReactNode } from "react";
 
-import { isCodingBuiltin } from "../../../protocol/lophn-agent/workspaces.ts";
-import {
-  ACCOUNT_HARNESS,
-  accountTitle,
-  type DefaultAccountLabels,
-  defaultAccountLabel,
-  type HarnessAccount,
-  SYSTEM_DEFAULT_ACCOUNT,
+import { isHarnessRuntime } from "../../../protocol/lophn-agent/agent-values.ts";
+import { codingBuiltinOf } from "../../../protocol/lophn-agent/workspaces.ts";
+import type {
+  DefaultAccountLabels,
+  HarnessAccount,
 } from "../desktop/settings/connections/harness-accounts.ts";
 import {
   type AgentChoice,
@@ -25,6 +22,7 @@ import {
   harnessLabel,
 } from "../parts/harnesses/harnesses.ts";
 import type { SidebarAgent } from "../workspace/sidebar/sidebar-agent.ts";
+
 export interface HoverItem {
   id: string;
   label: string;
@@ -53,71 +51,56 @@ export function Keyed({ label, keys }: { label: string; keys: string }) {
 }
 
 /**
- * coding agent 하나의 줄. 그 harness에 등록한 계정이 있으면(사람의 기본 로그인과 합쳐 둘 이상) 계정마다 한 줄이고
- * 이름 뒤에 계정이 붙는다: 새 탭을 여는 자리에서 계정을 고른다. 없으면 한 줄이고 계정을 말하지 않는다.
- */
-function codingChoices(
-  id: string,
-  list: HarnessList,
-  accounts: readonly HarnessAccount[],
-  defaultLabels: DefaultAccountLabels,
-): AgentChoice[] {
-  const base = {
-    kind: "coding" as const,
-    id,
-    face: codingFace(id),
-  };
-  const label = harnessLabel(list, id);
-  const harness = ACCOUNT_HARNESS[id];
-  const mine = accounts.filter((account) => account.harness === harness);
-  if (harness === undefined || mine.length === 0) {
-    return [{ ...base, name: label }];
-  }
-  const named = (account: string) =>
-    t("left-sidebar.label.coding-account", { harness: label, account });
-  return [
-    {
-      ...base,
-      name: named(defaultAccountLabel(harness, defaultLabels)),
-      account: { harness, ref: SYSTEM_DEFAULT_ACCOUNT },
-    },
-    ...mine.map((account) => ({
-      ...base,
-      name: named(accountTitle(account)),
-      account: { harness, ref: account.id },
-    })),
-  ];
-}
-
-/**
- * 고를 수 있는 agent: 정의된 agent(기본 lophn + custom agent 프로필, runtime 무관) 먼저, 그 뒤에 즐겨찾기 coding agent CLI.
- * 내장 coding agent(`coding_<harness>`)는 lophn이 부르는 coding agent 주소라 뺀다. 사람은 아래 Coding agents 줄로 같은 CLI를 연다.
- * `accounts`는 그 기계에 등록한 Claude Code·Codex 계정이다. `list`는 그 기계의 harness 목록이다: 읽었으면 목록에 없는 즐겨찾기는
- * 지우지 않고 보이지 않게만 둔다(plugin을 잠깐 끈 동안 고른 것을 잃지 않는다). 아직 못 읽었으면 모두 id 이름으로 보인다.
+ * 고를 수 있는 대화 대상: 정의된 agent(기본 lophn, Lophn agent, Coding preset, 감지된 내장 coding agent)와
+ * 추가 터미널 coding agent CLI(harness당 한 줄). 계정 고르기는 프리셋 기본 계정이나 세션 칩이 맡아 메뉴 줄을 곱하지 않는다.
  */
 export function agentChoices(
   agents: readonly SidebarAgent[],
   favorites: readonly string[],
-  accounts: readonly HarnessAccount[] = [],
+  _accounts: readonly HarnessAccount[] = [],
   list: HarnessList = null,
-  defaultLabels: DefaultAccountLabels = {},
+  _defaultLabels: DefaultAccountLabels = {},
 ): AgentChoice[] {
-  return [
-    ...agents
-      .filter((agent) => !isCodingBuiltin(agent.assignment))
-      .map((agent) => ({
+  const seenBuiltins = new Set<string>();
+  const defined: AgentChoice[] = agents.map((agent) => {
+    const builtin = codingBuiltinOf(agent.assignment);
+    if (builtin !== null) {
+      seenBuiltins.add(builtin.harness);
+      return {
         kind: "agent" as const,
         id: agent.assignment,
         name: agent.name,
-        ...(agent.runtime === undefined ? {} : { runtime: agent.runtime }),
-        face: { kind: "lophn" as const, avatar: agent.avatar },
-      })),
-    ...favorites
-      .filter(
-        (id) => list === null || list.some((one) => one.harness_id === id),
-      )
-      .flatMap((id) => codingChoices(id, list, accounts, defaultLabels)),
-  ];
+        runtime: agent.runtime ?? builtin.runtime,
+        face: codingFace(builtin.harness),
+      };
+    }
+    return {
+      kind: "agent" as const,
+      id: agent.assignment,
+      name: agent.name,
+      ...(agent.runtime === undefined ? {} : { runtime: agent.runtime }),
+      face: { kind: "lophn" as const, avatar: agent.avatar },
+    };
+  });
+
+  const extraCoding: AgentChoice[] = favorites
+    .filter(
+      (id) =>
+        !seenBuiltins.has(id) &&
+        (list === null || list.some((one) => one.harness_id === id)),
+    )
+    .map((id) => ({
+      kind: "coding" as const,
+      id,
+      name: harnessLabel(list, id),
+      face: codingFace(id),
+    }));
+
+  return [...defined, ...extraCoding];
+}
+
+function isCodingChoice(choice: AgentChoice): boolean {
+  return choice.kind === "coding" || isHarnessRuntime(choice.runtime);
 }
 
 /** 빈 묶음도 돌려 준다. 그리는 쪽이 건너뛴다. */
@@ -126,29 +109,26 @@ export function agentSections(
   newKeys: string | null,
   onChoose: (choice: AgentChoice) => void,
 ): HoverSection[] {
-  const items = (kind: AgentChoice["kind"]): HoverItem[] =>
-    choices
-      .filter((choice) => choice.kind === kind)
-      .map((choice) => ({
-        id:
-          choice.kind === "coding" && choice.account !== undefined
-            ? `${choice.kind}:${choice.id}:${choice.account.ref}`
-            : `${choice.kind}:${choice.id}`,
-        label: choice.name,
-        leading: <AgentFaceIcon face={choice.face} />,
-        onSelect: () => onChoose(choice),
-      }));
+  const toItem = (choice: AgentChoice): HoverItem => ({
+    id:
+      choice.kind === "coding" && choice.account !== undefined
+        ? `${choice.kind}:${choice.id}:${choice.account.ref}`
+        : `${choice.kind}:${choice.id}`,
+    label: choice.name,
+    leading: <AgentFaceIcon face={choice.face} />,
+    onSelect: () => onChoose(choice),
+  });
   return [
     {
       id: "agents",
       heading: t("left-sidebar.heading.agents"),
       keys: newKeys,
-      items: items("agent"),
+      items: choices.filter((one) => !isCodingChoice(one)).map(toItem),
     },
     {
       id: "coding",
       heading: t("left-sidebar.heading.coding-agents"),
-      items: items("coding"),
+      items: choices.filter(isCodingChoice).map(toItem),
     },
   ];
 }

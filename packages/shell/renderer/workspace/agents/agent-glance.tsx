@@ -152,7 +152,7 @@ export function CardGlance({
   const profile = useBrowserProfiles().find(
     (one) => one.id === row.browserProfile,
   );
-  const runtime = row.card?.runtime ?? "lophn";
+  const runtime = row.runtime ?? row.card?.runtime ?? "lophn";
   const harness = isHarnessRuntime(runtime);
   const glance = row.glance;
   // 틀린 정의 file(이나 읽지 못한 정의)은 셀 것이 없어 그렇다는 한 줄이다.
@@ -193,6 +193,11 @@ export function CardGlance({
             ) : (
               <ModelName key="model" choice={glance.model} models={models} />
             ),
+            harness && glance.harnessAccount !== undefined
+              ? t("agents.label.glance-account", {
+                  account: glance.harnessAccount,
+                })
+              : null,
           ]}
         />
       </GlanceRow>

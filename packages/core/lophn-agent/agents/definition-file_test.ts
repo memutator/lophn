@@ -154,7 +154,10 @@ test("harness_config는 harness runtime에만, model은 harness가 아닌 runtim
   ] as const) {
     const base = { handle: "ops", name: "ops", runtime, body: "" };
     assert.ok(
-      serializeAgentFile({ ...base, harness_config: config }, target).ok,
+      serializeAgentFile(
+        { ...base, harness_config: config, harness_account: "default" },
+        target,
+      ).ok,
     );
     assert.ok(!serializeAgentFile({ ...base, model }, target).ok, runtime);
   }
@@ -167,6 +170,10 @@ test("harness_config는 harness runtime에만, model은 harness가 아닌 runtim
     };
     assert.ok(
       !serializeAgentFile({ ...base, harness_config: config }, target).ok,
+      String(runtime),
+    );
+    assert.ok(
+      !serializeAgentFile({ ...base, harness_account: "default" }, target).ok,
       String(runtime),
     );
     assert.ok(
@@ -186,17 +193,23 @@ test("harness_config는 저장하고 다시 읽어도 보존되고 빈 값은 �
   } as const;
   const config = { model: "gpt-5", options: { speed: "fast", effort: "high" } };
   const written = serializeAgentFile(
-    { ...base, harness_config: config },
+    {
+      ...base,
+      harness_config: config,
+      harness_account: "hac_01h455vb4pex5v6nkc6gd5fd01",
+    },
     target,
   );
   assert.ok(written.ok);
-  assert.match(
-    written.value,
-    /harness_config:\n  model: gpt-5\n  options:\n    effort: high\n    speed: fast\n/,
+  assert.ok(
+    written.value.includes(
+      "harness_config:\n  model: gpt-5\n  options:\n    effort: high\n    speed: fast\nharness_account: hac_01h455vb4pex5v6nkc6gd5fd01\n",
+    ),
   );
   const read = parseAgentFile(written.value, target);
   assert.ok(read.ok);
   assert.deepStrictEqual(read.value.harness_config, config);
+  assert.equal(read.value.harness_account, "hac_01h455vb4pex5v6nkc6gd5fd01");
 
   for (const empty of [{}, { options: {} }]) {
     const text = serializeAgentFile({ ...base, harness_config: empty }, target);

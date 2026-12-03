@@ -28,6 +28,10 @@ export {
   openAgentContext,
 } from "./inspect.ts";
 export {
+  AGENT_HARNESS_CHOICES_STEP_ID,
+  agentHarnessChoicesStep,
+} from "./harness-choices-step.ts";
+export {
   AGENT_PERMISSION_MODE_STEP_ID,
   agentPermissionModeStep,
 } from "./permission-mode-step.ts";

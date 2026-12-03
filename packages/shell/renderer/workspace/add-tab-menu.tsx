@@ -156,18 +156,21 @@ export function NewTabMenu(props: NewTabMenuProps) {
     );
     for (const section of sections)
       for (const item of section.items) actions.set(item.id, item.onSelect);
+    const subItems = sectionMenuItems(sections);
     root.push({
       id: "agent",
-      label: t("project-workspace.label.menu-agent"),
+      label: t("agents.label.menu-new-conversation"),
       leading: lead(commonIcons.agents),
-      items: sectionMenuItems(sections),
+      ...keyed("new.agent"),
+      ...(props.choices.length > 0 ? { selectable: true } : {}),
+      items: subItems,
     });
   }
   if (props.onAgents)
     root.push({
       id: "agents",
-      label: t("project-workspace.label.kind-agents"),
-      leading: lead(commonIcons.agents),
+      label: t("agents.label.menu-manage-agents"),
+      leading: lead(commonIcons.settings),
     });
   if (props.onSearch)
     root.push({
@@ -243,7 +246,10 @@ export function NewTabMenu(props: NewTabMenuProps) {
         else if (id === "document") props.onDocument?.();
         else if (id === "terminal") props.onTerminal?.();
         else if (id === "browser") props.onBrowser?.();
-        else if (id === "agents") props.onAgents?.();
+        else if (id === "agent") {
+          const first = props.choices?.[0];
+          if (first !== undefined) props.onChoice?.(first);
+        } else if (id === "agents") props.onAgents?.();
         else if (id === "search") props.onSearch?.();
         else if (id === "app-screen") props.onAppScreen?.();
         else if (id.startsWith(PROFILE_ITEM))

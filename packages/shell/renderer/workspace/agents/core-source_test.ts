@@ -215,3 +215,135 @@ test("새 agent 저장은 빈 이름·잘못된 handle을 칸별 issue로 돌려
     "agent-0abcdefg",
   );
 });
+
+test("복제 저장은 원래 agent의 올린 이미지 바이트를 읽어 새 agent로 업로드하고, workspace MCP 추가는 보호 입력을 연다", async () => {
+  const draftId = "agt_0abcdefghjkmnpqrstvwxyz012";
+  const originalId = "agt_0abcdefghjkmnpqrstvwxyz000";
+  const workspace = "prj_01h455vb4pex5v6nkc6gd5fd01";
+  const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  const sent: {
+    kind: string;
+    resource: string;
+    method: string;
+    body: unknown;
+    bytes?: Uint8Array;
+  }[] = [];
+  const openedSecrets: string[] = [];
+
+  const core = {
+    subscribe: () => () => {},
+    call: (call: {
+      kind: string;
+      resource: string;
+      method: string;
+      body: unknown;
+      bytes?: Uint8Array;
+    }) => {
+      sent.push(call);
+      if (call.resource === "agents" && call.method === "create") {
+        const input = (call.body as { input: { id: string } }).input;
+        return Promise.resolve({
+          ok: true,
+          value: { agent: input.id, hash: "h1" },
+        });
+      }
+      if (
+        call.kind === "file" &&
+        call.resource === "avatar-images" &&
+        call.method === "read"
+      ) {
+        return Promise.resolve({
+          ok: true,
+          value: { bytes: pngBytes, contentType: "image/png" },
+        });
+      }
+      if (
+        call.kind === "upload" &&
+        call.resource === "avatar-images" &&
+        call.method === "upload"
+      ) {
+        return Promise.resolve({
+          ok: true,
+          value: { avatar: { kind: "image", image: "avatar.png" } },
+        });
+      }
+      if (
+        call.resource === "workspace-extension-settings" &&
+        call.method === "read"
+      ) {
+        return Promise.resolve({
+          ok: true,
+          value: {
+            workspace,
+            mcp_servers: [],
+            skills_off: [],
+            mcp_off: [],
+            deployed_skills: [],
+            hash: "ext0",
+          },
+        });
+      }
+      if (
+        call.resource === "workspace-extension-settings" &&
+        call.method === "change"
+      ) {
+        return Promise.resolve({
+          ok: true,
+          value: { workspace, hash: "ext1" },
+        });
+      }
+      return Promise.resolve({ ok: false, error: { code: "not_found" } });
+    },
+  } as unknown as CoreSource;
+
+  const source = coreAgentsSource(core, {
+    openSecret: (request) => {
+      openedSecrets.push("name" in request ? request.name : "");
+      return Promise.resolve({ ok: true, result: "stored" });
+    },
+  });
+
+  const copied = await source.saveAgent(workspace, {
+    assignment: null,
+    draftId,
+    copyAvatarFrom: originalId,
+    definition: {
+      name: "Notes copy",
+      handle: "notes-copy",
+      avatar: { kind: "image", image: "avatar.png" },
+      body: "",
+    },
+    hash: null,
+  });
+  assert.equal(copied.ok, true);
+  assert.deepStrictEqual(
+    sent.map((call) => `${call.kind}:${call.resource}/${call.method}`),
+    [
+      "command:agents/create",
+      "file:avatar-images/read",
+      "upload:avatar-images/upload",
+    ],
+  );
+  assert.deepStrictEqual(sent[2]?.body, {
+    agent: draftId,
+    content_type: "image/png",
+    bytes: pngBytes.byteLength,
+  });
+
+  const addedMcp = await source.addWorkspaceMcp(workspace, {
+    name: "linear",
+    enabled: true,
+    call_timeout_ms: 60_000,
+    transport: "http",
+    http: {
+      url: "https://mcp.linear.app/mcp",
+      headers: {},
+      auth: {
+        kind: "bearer",
+        credential: { secret: `mcp.${workspace}.linear` },
+      },
+    },
+  });
+  assert.equal(addedMcp.ok, true);
+  assert.deepStrictEqual(openedSecrets, [`mcp.${workspace}.linear`]);
+});

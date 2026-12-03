@@ -39,7 +39,11 @@ import {
 } from "../../../../protocol/lophn-agent/models.ts";
 import type { ProviderRecord } from "../../../../protocol/lophn-agent/provider-values.ts";
 import { refreshProviderModels } from "../../../../protocol/lophn-agent/providers.ts";
-import { isLophn } from "../../../../protocol/lophn-agent/workspaces.ts";
+import {
+  CODING_BUILTINS,
+  isCodingBuiltin,
+  isLophn,
+} from "../../../../protocol/lophn-agent/workspaces.ts";
 import type { FilesApi } from "../../../ipc/files.ts";
 import type { InstructionsApi } from "../../../ipc/instructions.ts";
 import type { OpenExternalApi } from "../../../ipc/open-external.ts";
@@ -56,15 +60,17 @@ import {
 } from "../../desktop/settings/core-call.ts";
 import { isAgentId, isAppWorkspace, kindOfWorkspace } from "./agent-key.ts";
 import {
+  addWorkspaceMcpServer,
   cancelMcpSignIn,
   changeWorkspaceSettings,
   instructionsTargetOf,
   readAgentServerLogins,
-  readDeployed,
   readGlobalModel,
   readInstructions,
   readServers,
   readSkills,
+  readWorkspaceExtensionBundle,
+  setWorkspaceMcpServerTrust,
   signInMcpServer,
   windowFiles,
   windowInstructions,
@@ -351,6 +357,48 @@ export function coreAgentsSource(
     return read.ok ? { ...read.value.card, browserProfile } : undefined;
   };
 
+  // 감지된 내장 GUI coding harness를 즐겨찾기 별표 없이도 Agents 목록에 노출한다.
+  const withDetectedCodingBuiltins = async (
+    rows: readonly AgentListRow[],
+  ): Promise<AgentListRow[]> => {
+    const harnesses = await link.read<{ harnesses: HarnessSettingsView[] }>(
+      "coding_agents",
+      "list",
+      {},
+    );
+    if (!harnesses.ok) return [...rows];
+    const detected = new Set(
+      harnesses.value.harnesses
+        .filter((one) => one.discovery === "detected")
+        .map((one) => one.harness_id),
+    );
+    const missing = CODING_BUILTINS.filter(
+      (builtin) =>
+        detected.has(builtin.harness) &&
+        !rows.some((row) => row.assignment === builtin.id),
+    );
+    if (missing.length === 0) return [...rows];
+    const added: AgentListRow[] = missing.map((builtin) => ({
+      assignment: builtin.id,
+      handle: builtin.harness,
+      workspace: null,
+      name: builtin.label,
+      avatar: DEFAULT_AVATAR,
+      runtime: builtin.runtime,
+      description: `Runs ${builtin.label}.`,
+      model: null,
+      issues: [],
+      counts: { skills: 0, mcp: 0 },
+      browserProfile: null,
+    }));
+    const insertAt = rows.findIndex(
+      (row) => !isLophn(row.assignment) && !isCodingBuiltin(row.assignment),
+    );
+    return insertAt === -1
+      ? [...rows, ...added]
+      : [...rows.slice(0, insertAt), ...added, ...rows.slice(insertAt)];
+  };
+
   // 전역 agent와 화면을 연 자리 범위 agent, 그 자리의 lophn이다. home은 자리 id가 없어 core가 모든 lophn을 내므로
   // 전역 agent와 Home lophn만 남긴다.
   const list = async (
@@ -362,11 +410,13 @@ export function coreAgentsSource(
       ...(includeCounts ? { include_counts: true } : {}),
     });
     if (!result.ok) return result;
-    const rows = result.value.agents
-      .map(toRow)
-      .filter(
-        (row) => row.workspace === null || row.workspace.id === workspace,
-      );
+    const rows = await withDetectedCodingBuiltins(
+      result.value.agents
+        .map(toRow)
+        .filter(
+          (row) => row.workspace === null || row.workspace.id === workspace,
+        ),
+    );
     await Promise.all(
       rows.map((row) =>
         row.avatar.kind === "image"
@@ -427,21 +477,32 @@ export function coreAgentsSource(
   };
 
   // Home의 Agents 탭: 전역과 Home lophn에 모든 workspace의 범위 agent를 더한다(다른 workspace의 lophn은 뺀다).
-  // 범위 agent는 줄마다 그 workspace의 이름을 달아 어느 범위인지 보인다.
+  // 범위 agent는 줄마다 그 workspace의 이름을 달아 어느 범위인지 보인다(같은 workspace 이름은 한 번만 읽는다).
   const listEverything = async (): Promise<ReadResult<AgentListRow[]>> => {
     const result = await link.read<{ agents: AgentRow[] }>("agents", "list", {
       include_counts: true,
     });
     if (!result.ok) return result;
-    const rows = await Promise.all(
+    const base = await withDetectedCodingBuiltins(
       result.value.agents
         .map(toRow)
-        .filter((row) => !isLophn(row.assignment) || row.workspace === null)
-        .map(async (row) =>
-          row.workspace === null
-            ? row
-            : { ...row, workspaceName: await nameOf(row.workspace.id) },
-        ),
+        .filter((row) => !isLophn(row.assignment) || row.workspace === null),
+    );
+    const names = new Map<string, Promise<string>>();
+    const workspaceNameOf = (id: string) => {
+      let pending = names.get(id);
+      if (pending === undefined) {
+        pending = nameOf(id);
+        names.set(id, pending);
+      }
+      return pending;
+    };
+    const rows = await Promise.all(
+      base.map(async (row) =>
+        row.workspace === null
+          ? row
+          : { ...row, workspaceName: await workspaceNameOf(row.workspace.id) },
+      ),
     );
     await Promise.all(
       rows.map((row) =>
@@ -553,6 +614,9 @@ export function coreAgentsSource(
     const glance: AgentGlance = {
       model: read.value.effective.model?.value ?? global,
       harnessConfig: harnessLaunchOf(definition)?.config,
+      ...(definition.harness_account === undefined
+        ? {}
+        : { harnessAccount: definition.harness_account }),
       instructions: definition.body.trim() !== "",
       apps: definition.deployed_skills?.length ?? 0,
       tools: definition.tools ?? [],
@@ -623,7 +687,9 @@ export function coreAgentsSource(
         {},
       );
       if (!result.ok) return result;
-      const rows = result.value.agents.map(toRow);
+      const rows = await withDetectedCodingBuiltins(
+        result.value.agents.map(toRow),
+      );
       await Promise.all(
         rows.map((row) =>
           row.avatar.kind === "image"
@@ -635,52 +701,49 @@ export function coreAgentsSource(
     },
 
     async overview(workspace) {
-      const agents =
-        workspace === "home"
-          ? await listEverything()
-          : await list(workspace, true);
+      const [
+        agents,
+        skills,
+        extensions,
+        global,
+        chosen,
+        instructionsView,
+        memory,
+      ] = await Promise.all([
+        workspace === "home" ? listEverything() : list(workspace, true),
+        readSkills(link, workspace),
+        readWorkspaceExtensionBundle(link, workspace),
+        readGlobalModel(link),
+        link.read<{ model: ModelChoice | null }>("workspace-model", "read", {
+          workspace,
+        }),
+        instructionsOf(workspace),
+        readMemoryList({ kind: "workspace", workspace }),
+      ]);
       if (!agents.ok) return agents;
-      const skills = await readSkills(link, workspace);
       if (!skills.ok) return skills;
-      const servers = await readServers(link, workspace);
-      if (!servers.ok) return servers;
-      const deployed = await readDeployed(link, workspace);
-      if (!deployed.ok) return deployed;
-      const global = await readGlobalModel(link);
-      const chosen = await link.read<{ model: ModelChoice | null }>(
-        "workspace-model",
-        "read",
-        { workspace },
-      );
+      if (!extensions.ok) return extensions;
+      const globalModel = global.ok ? global.value : null;
       const view: AgentsOverview = {
         agents: await Promise.all(
           agents.value.map(async (row) => {
-            const card = await cardOf(
-              row.handle,
-              row.workspace?.id ?? workspace,
-              row.browserProfile,
-            );
             const definition = await cardDefinition(
               row.assignment,
               row.workspace?.id ?? workspace,
-              global.ok ? global.value : null,
+              globalModel,
             );
-            return {
-              ...row,
-              ...(card === undefined ? {} : { card }),
-              ...definition,
-            };
+            return { ...row, ...definition };
           }),
         ),
-        instructions: await instructionsOf(workspace),
+        instructions: instructionsView,
         workspaceModel: {
           chosen: chosen.ok ? chosen.value.model : null,
-          inherited: global.ok ? global.value : null,
+          inherited: globalModel,
         },
         skills: skills.value,
-        deployed: deployed.value,
-        mcpServers: servers.value,
-        memory: await readMemoryList({ kind: "workspace", workspace }),
+        deployed: extensions.value.deployed,
+        mcpServers: extensions.value.servers,
+        memory,
       };
       return { ok: true, value: view };
     },
@@ -848,6 +911,46 @@ export function coreAgentsSource(
           compare: {},
         });
         if (!created.ok) return failed(created);
+        if (input.copyAvatarFrom != null && draft.avatar?.kind === "image") {
+          try {
+            const readAvatar = await core.call({
+              kind: "file",
+              resource: "avatar-images",
+              method: "read",
+              body: { agent: input.copyAvatarFrom },
+            });
+            if (readAvatar.ok) {
+              const file = readAvatar.value as {
+                bytes: Uint8Array;
+                contentType: string;
+              };
+              const uploaded = await core.call({
+                kind: "upload",
+                resource: "avatar-images",
+                method: "upload",
+                body: {
+                  agent: created.value.agent,
+                  content_type: file.contentType,
+                  bytes: file.bytes.byteLength,
+                },
+                bytes: file.bytes,
+              });
+              if (uploaded.ok) {
+                const imageName = (
+                  uploaded.value as { avatar: { image: string } }
+                ).avatar.image;
+                images.set(
+                  `${created.value.agent}/${imageName}`,
+                  URL.createObjectURL(
+                    new Blob([file.bytes.slice()], { type: file.contentType }),
+                  ),
+                );
+              }
+            }
+          } catch {
+            // 이미지를 옮기지 못해도 정의 생성은 성공으로 둔다.
+          }
+        }
         await enterNewCredentials(draft.mcp_servers ?? [], []);
         return {
           ok: true,
@@ -998,6 +1101,17 @@ export function coreAgentsSource(
             : [...new Set([...current.mcpOff, name])],
         };
       });
+    },
+
+    async addWorkspaceMcp(workspace, server) {
+      const added = await addWorkspaceMcpServer(link, workspace, server);
+      if (!added.ok) return added;
+      await enterNewCredentials([server], added.value.before);
+      return { ok: true, value: null };
+    },
+
+    setWorkspaceMcpTrust(workspace, name, trust) {
+      return setWorkspaceMcpServerTrust(link, workspace, name, trust);
     },
 
     signInMcp: (name, login) =>

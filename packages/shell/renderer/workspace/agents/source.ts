@@ -23,7 +23,10 @@ import type {
   Modality,
   SessionOpenMode,
 } from "../../../../protocol/lophn-agent/agent-values.ts";
-import type { McpServer } from "../../../../protocol/lophn-agent/mcp-settings.ts";
+import type {
+  McpServer,
+  McpTrust,
+} from "../../../../protocol/lophn-agent/mcp-settings.ts";
 import type {
   CatalogEntry,
   ModelChoice,
@@ -94,6 +97,8 @@ export interface AgentGlance {
   readonly model: ModelChoice | null;
   /** harness runtime이 정의에 고정한 model·option. 없으면 그 CLI 기본 설정이다. */
   readonly harnessConfig?: HarnessConfig;
+  /** harness runtime이 정의에 고정한 기본 계정(`default` 또는 계정 id·이름·이메일). */
+  readonly harnessAccount?: string;
   /** 정의 본문(이 agent의 지침)이 비어 있지 않은가. */
   readonly instructions: boolean;
   /** 이 agent에게 배포한 앱 skill 수. */
@@ -152,6 +157,8 @@ export interface AgentDraft {
   readonly model?: ModelChoice;
   /** harness runtime이 CLI를 띄울 때 쓰는 model과 축 값(effort 등). */
   readonly harness_config?: HarnessConfig;
+  /** harness runtime이 기본으로 쓸 계정 참조(`default` 또는 계정 id·이름·이메일). 없으면 active 계정이다. */
+  readonly harness_account?: string;
   readonly harness_choices?: HarnessChoices;
   readonly default_harness_choice?: string;
   /** session을 여는 기본 방식(tab | background). 없으면 내장 기본을 따른다. */
@@ -277,6 +284,8 @@ export interface SaveInput {
   readonly definition: AgentDraft;
   /** 읽을 때의 파일 hash. 새 agent는 null이다. */
   readonly hash: string | null;
+  /** 복제로 만든 새 agent가 원래 agent의 올린 이미지 avatar를 그대로 이어받을 때 원래 agent id. */
+  readonly copyAvatarFrom?: string | null;
 }
 
 export type SaveResult =
@@ -360,6 +369,17 @@ export interface AgentsSource {
     workspace: string,
     name: string,
     on: boolean,
+  ): Promise<ReadResult<null>>;
+  /** workspace 층에 새 MCP server를 더하고 필요한 보호 입력 창을 연다. */
+  addWorkspaceMcp(
+    workspace: string,
+    server: McpServer,
+  ): Promise<ReadResult<null>>;
+  /** workspace 층 MCP server의 신뢰 수준을 바꾼다. */
+  setWorkspaceMcpTrust(
+    workspace: string,
+    name: string,
+    trust: McpTrust,
   ): Promise<ReadResult<null>>;
   /** OAuth MCP server 로그인을 시작하고 사람이 browser에서 돌아올 때까지 기다린다. */
   signInMcp(name: string, login: McpLogin): Promise<ReadResult<null>>;

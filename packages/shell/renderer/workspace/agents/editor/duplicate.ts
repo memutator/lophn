@@ -39,7 +39,7 @@ export interface CopySource {
 }
 
 /**
- * 복제한 정의. 올린 이미지 avatar는 원래 agent의 file이라 옮기지 못해 기본 character로 둔다(imageDropped).
+ * 복제한 정의. 이미지 avatar도 그대로 이어받아 저장할 때 원래 이미지를 새 agent 폴더로 복사한다.
  * agent 층 MCP server의 secret 이름(`mcp.<agent id>.…`)은 새 id로 바꾼다: 값은 옮기지 않고 만든 뒤 보호 입력으로 받는다.
  */
 export function copyDefinition(
@@ -50,22 +50,23 @@ export function copyDefinition(
     handle: _handle,
     name: _name,
     workspace: _workspace,
+    harness_choices: _choices,
+    default_harness_choice: _defaultChoice,
     avatar,
     runtime,
     harness_config,
     mcp_servers,
     ...rest
   } = source.definition;
-  const imageDropped = avatar?.kind === "image";
   const shownRuntime = runtime ?? source.runtime;
   return {
-    imageDropped,
+    imageDropped: false,
     definition: {
       ...rest,
       handle: copy.handle,
       name: copy.name,
       ...(source.scope === null ? {} : { workspace: source.scope }),
-      ...(avatar === undefined || imageDropped ? {} : { avatar }),
+      ...(avatar === undefined ? {} : { avatar: { ...avatar } }),
       ...(shownRuntime === undefined || shownRuntime === "lophn"
         ? {}
         : { runtime: shownRuntime }),

@@ -44,6 +44,8 @@ export type AgentInfo = {
   skillsOff?: readonly string[];
   /** harness runtime의 model·option 설정. 없거나 비면 CLI 기본이다. */
   harnessConfig?: HarnessConfig;
+  /** harness runtime이 기본으로 쓸 계정 참조(`default` 또는 계정 id·이름·이메일). 없으면 active 계정이다. */
+  harnessAccount?: string;
   harnessChoices?: HarnessChoices;
   defaultHarnessChoice?: string;
   /** session을 여는 기본 방식(tab | background). 없으면 내장 규칙을 따른다. */
@@ -91,6 +93,9 @@ function infoOf(loaded: Loaded): AgentInfo {
     ...(loaded.definition?.harness_config === undefined
       ? {}
       : { harnessConfig: loaded.definition.harness_config }),
+    ...(loaded.definition?.harness_account === undefined
+      ? {}
+      : { harnessAccount: loaded.definition.harness_account }),
     ...(loaded.definition?.harness_choices === undefined
       ? {}
       : { harnessChoices: loaded.definition.harness_choices }),

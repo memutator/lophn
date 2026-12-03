@@ -10,11 +10,6 @@
   font-family: var(--font-sans);
 }
 
-.frame > * {
-  flex: 1;
-  min-height: var(--space-0);
-}
-
 /* 양쪽 gutter라 막대가 생겨도 본문 기둥이 머리와 같은 가운데에 선다. */
 .scroll {
   flex: 1;
@@ -59,7 +54,7 @@
   pointer-events: auto;
 }
 
-/* 머리(이름, [Cancel]·[Save], 탭 줄)는 scroll 밖이라 늘 위에 남는다. 어느 탭에서나 저장할 수 있다. 폭은 본문 기둥과 같다. */
+/* 머리(이름, [Cancel]·[Save], 종류 전환)는 scroll 밖이라 늘 위에 남는다. 폭은 본문 기둥과 같다. */
 .head {
   box-sizing: border-box;
   display: flex;
@@ -70,10 +65,71 @@
   max-width: var(--page-reading-wide);
   margin-inline: auto;
   padding-top: calc(var(--layout-pane-padding-wide) + var(--space-3));
+  padding-bottom: var(--space-3);
+  border-bottom: var(--border-width) solid var(--color-border-subtle);
   background: var(--role-card-header-background);
   backdrop-filter: var(--role-card-header-backdrop);
   background-repeat: repeat, no-repeat;
   background-blend-mode: var(--role-card-header-blend), normal;
+}
+
+.kindBar {
+  display: flex;
+  align-items: center;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin-bottom: var(--space-8);
+}
+
+.sheetSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-bottom: var(--space-6);
+  border-bottom: var(--border-width) solid var(--color-border-subtle);
+}
+
+.sheetHeading {
+  margin: var(--space-0);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--font-weight-semibold);
+}
+
+.presetNotice {
+  margin: var(--space-0);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--role-inset-border, var(--color-border-subtle));
+  border-radius: var(--radius-sm);
+  background: var(--role-inset-background);
+  color: var(--color-text-secondary);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+.advanced {
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3) var(--space-4);
+}
+
+.advancedSummary {
+  cursor: pointer;
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--font-weight-semibold);
+  user-select: none;
+}
+
+.advancedBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding-top: var(--space-4);
 }
 
 .headRow {

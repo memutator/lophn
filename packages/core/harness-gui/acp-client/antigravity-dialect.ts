@@ -48,7 +48,24 @@ import type { Json } from "./transport.ts";
 
 export const AGY_RECORDED_VERSION = "1.5.9";
 
-const EFFORT_ORDER = ["low", "medium", "high"];
+const EFFORT_ORDER = [
+  "off",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+] as const;
+const EFFORT_LABELS: Readonly<Record<string, string>> = {
+  off: "Off",
+  minimal: "Minimal",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "XHigh",
+  max: "Max",
+};
 const WITHHELD_COMMANDS = ["logout"] as const;
 const MAINTENANCE_COMMANDS = new Set(["compact"]);
 const LOCAL_COMMANDS_SET = new Set(["resume"]);
@@ -103,8 +120,6 @@ const SUBAGENT_TOOL_NAMES = new Set([
 const ANSI = /\u001b\[[0-9;]*m/g;
 
 const plain = (text: string): string => text.replace(ANSI, "");
-const capital = (word: string): string =>
-  word.charAt(0).toUpperCase() + word.slice(1);
 const countLines = (text: string): number =>
   text === "" ? 0 : text.replace(/\n$/, "").split("\n").length;
 
@@ -228,24 +243,32 @@ function effortsOf(
   configs: readonly ConfigOption[],
   legacy: readonly string[],
   model: string,
+  modelIds: ReadonlySet<string>,
 ): ConfigOptionChoice[] {
-  const seen = legacy.flatMap((id) =>
-    id.startsWith(`${model}-`) &&
-    EFFORT_ORDER.includes(id.slice(model.length + 1))
-      ? [id.slice(model.length + 1)]
-      : [],
-  );
+  const now = configs.find((one) => one.id === "model")?.current ?? "";
+  if (model === now) {
+    const live =
+      configs.find((one) => one.id === "thought_level")?.options ?? [];
+    if (live.length > 0) {
+      return live.map((one) => ({
+        ...one,
+        name: EFFORT_LABELS[one.value] ?? one.name,
+      }));
+    }
+  }
+  const seen = legacy.flatMap((id) => {
+    if (modelIds.has(id) || !id.startsWith(`${model}-`)) return [];
+    const suffix = id.slice(model.length + 1);
+    return (EFFORT_ORDER as readonly string[]).includes(suffix) ? [suffix] : [];
+  });
   if (seen.length > 0) {
     return EFFORT_ORDER.filter((one) => seen.includes(one)).map((one) => ({
       value: one,
-      name: capital(one),
+      name: EFFORT_LABELS[one] ?? one,
       description: null,
     }));
   }
-  const now = configs.find((one) => one.id === "model")?.current ?? "";
-  return model === now
-    ? (configs.find((one) => one.id === "thought_level")?.options ?? [])
-    : [];
+  return [];
 }
 
 export function buildAgyModelGroups(
@@ -254,33 +277,33 @@ export function buildAgyModelGroups(
 ): AcpModelGroup[] {
   const model = configs.find((one) => one.id === "model");
   if (model === undefined) return [];
+  const entries = model.options.filter((one) => one.value !== "");
+  const modelIds = new Set(entries.map((one) => one.value));
   return [
     {
       id: "antigravity",
       label: "Antigravity",
-      models: model.options
-        .filter((one) => one.value !== "")
-        .map((one) => {
-          const levels = effortsOf(configs, legacy, one.value);
-          return {
-            id: one.value,
-            label: one.name,
-            axes:
-              levels.length === 0
-                ? []
-                : [
-                    {
-                      id: "effort",
-                      label: "Thinking",
-                      kind: "choice" as const,
-                      values: levels.map((level) => ({
-                        value: level.value,
-                        label: level.name,
-                      })),
-                    },
-                  ],
-          };
-        }),
+      models: entries.map((one) => {
+        const levels = effortsOf(configs, legacy, one.value, modelIds);
+        return {
+          id: one.value,
+          label: one.name,
+          axes:
+            levels.length === 0
+              ? []
+              : [
+                  {
+                    id: "effort",
+                    label: "Thinking",
+                    kind: "choice" as const,
+                    values: levels.map((level) => ({
+                      value: level.value,
+                      label: level.name,
+                    })),
+                  },
+                ],
+        };
+      }),
     },
   ];
 }

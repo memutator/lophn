@@ -12,6 +12,7 @@ import { test } from "node:test";
 
 import type { CliProcess } from "../../../protocol/acp/mod.ts";
 import {
+  buildAgyModelGroups,
   createAcpRuntime,
   createAntigravityDialect,
   createJsonRpcTransport,
@@ -446,4 +447,69 @@ test("antigravity-child-work: refines SUBAGENT_STATE_ALIVE with swarm members.js
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("buildAgyModelGroups: exposes xhigh/max efforts, prefers live thought_level for current model, and ignores sibling model IDs", () => {
+  const groups = buildAgyModelGroups(
+    [
+      {
+        id: "model",
+        current: "gemini-4-neon",
+        options: [
+          { value: "gemini-4-neon", name: "Gemini 4 Neon", description: null },
+          {
+            value: "gemini-4-hydrogen",
+            name: "Gemini 4 Hydrogen",
+            description: null,
+          },
+          {
+            value: "gemini-pro-orchestrator",
+            name: "Orchestrator (Carbon)",
+            description: null,
+          },
+          {
+            value: "gemini-pro-orchestrator-neon",
+            name: "Orchestrator (Neon)",
+            description: null,
+          },
+        ],
+      },
+      {
+        id: "thought_level",
+        current: "high",
+        options: [
+          { value: "low", name: "Low", description: null },
+          { value: "medium", name: "Medium", description: null },
+          { value: "high", name: "High", description: null },
+          { value: "xhigh", name: "Extra", description: null },
+        ],
+      },
+    ],
+    [
+      "gemini-4-neon-high",
+      "gemini-4-neon-xhigh",
+      "gemini-4-neon-medium",
+      "gemini-4-neon-low",
+      "gemini-4-hydrogen-high",
+      "gemini-4-hydrogen-xhigh",
+      "gemini-4-hydrogen-max",
+      "gemini-4-hydrogen-low",
+      "gemini-pro-orchestrator",
+      "gemini-pro-orchestrator-neon",
+    ],
+  );
+  const byId = new Map(groups[0]?.models.map((m) => [m.id, m]));
+  assert.deepEqual(byId.get("gemini-4-neon")?.axes[0]?.values, [
+    { value: "low", label: "Low" },
+    { value: "medium", label: "Medium" },
+    { value: "high", label: "High" },
+    { value: "xhigh", label: "XHigh" },
+  ]);
+  assert.deepEqual(byId.get("gemini-4-hydrogen")?.axes[0]?.values, [
+    { value: "low", label: "Low" },
+    { value: "high", label: "High" },
+    { value: "xhigh", label: "XHigh" },
+    { value: "max", label: "Max" },
+  ]);
+  assert.deepEqual(byId.get("gemini-pro-orchestrator")?.axes, []);
 });

@@ -1,5 +1,5 @@
-// 펼친 Inbox. 탭 셋이 큰 주제를 가른다: Needs you(답할 것 묶음들과 follow-up, 결정한 직후 남는 줄),
-// Notifications(휘발 알림), History(영구 기록). 묶음 머리는 탭 본문과 같은 바탕의 작은 글이다.
+// 펼친 Inbox. 탭 넷이 큰 주제를 가른다: Needs you(지금 막힌 결정과 결정 직후 남는 줄),
+// Follow-ups(급하지 않은 후속 정리 backlog), Notifications(휘발 알림), History(영구 기록).
 
 import { formatRelativeTime, type MessageKey, t } from "@lophn/i18n";
 import { StatusMark } from "@lophn/ui/feedback";
@@ -12,11 +12,7 @@ import {
   releasesListRecords,
 } from "../../../../../protocol/apps/activation/activation.ts";
 import type { FollowUpOrigin } from "../../../../../protocol/base/follow-ups.ts";
-import type { NoticeTarget } from "../../../../ipc/notice.ts";
 import { actionIcons } from "../../../icons/mod.ts";
-import { Avatar } from "../../../parts/avatar/avatar.tsx";
-import { HarnessIcon } from "../../../parts/harnesses/harness-icon.tsx";
-import { useHarnesses } from "../../../parts/harnesses/use-harnesses.tsx";
 import { followCoreRead } from "../core-read.ts";
 import type { EventClient } from "../events/client.ts";
 import { ActivationCard } from "./cards/activation-card.tsx";
@@ -29,20 +25,15 @@ import {
   PermissionCard,
 } from "./cards/permission-card.tsx";
 import { QuestionCard } from "./cards/question-card.tsx";
-import {
-  decideFollowUp,
-  decideWaiting,
-  dismissNotice,
-  type SettledState,
-} from "./decide.ts";
-import { type FinishedRow, targetMachine } from "./finished.ts";
+import { decideWaiting, type SettledState } from "./decide.ts";
 import { HistoryView } from "./history-view.tsx";
-import type {
-  Inbox,
-  InboxEntry,
-  InboxFollowUp,
-  InboxNotice,
-  InboxSource,
+import {
+  decideInboxFollowUp,
+  dismissInboxNotice,
+  type Inbox,
+  type InboxEntry,
+  type InboxFollowUp,
+  type InboxNotice,
 } from "./inbox.ts";
 import { cardOf } from "./model.ts";
 import { type InboxNames, useInboxNamesOf } from "./names.ts";
@@ -138,85 +129,18 @@ function SettledList({ rows }: { rows: readonly SettledRow[] }) {
   );
 }
 
-/** 알림(휘발): turn이 끝난 탭과 앱·program이 한 휘발 알림. 답할 것이 아니라 지우면 끝이다. */
-/** 끝난 터미널 줄의 harness 아이콘. 그 줄이 있는 컴퓨터의 harness 목록으로 plugin harness의 아이콘도 그린다. */
-function FinishedHarnessIcon({
-  harness,
-  machine,
-}: {
-  harness: string;
-  machine: string | null;
-}) {
-  return (
-    <HarnessIcon harness={harness} list={useHarnesses(machine)} size={16} />
-  );
-}
-
+/** 알림(휘발): 앱·program이 보낸 휘발 알림. 답할 것이 아니라 지우면 끝이다. */
 function NotificationList({
-  finished,
   notices,
-  onShow,
-  onDismissFinished,
   onOpenApp,
   onDismissNotice,
 }: {
-  finished: readonly FinishedRow[];
   notices: readonly InboxNotice[];
-  onShow: (target: NoticeTarget) => void;
-  onDismissFinished: (target: NoticeTarget) => void;
   onOpenApp: (app: string, machine: string | null) => void;
   onDismissNotice: (notice: InboxNotice) => void;
 }) {
   return (
     <div className={styles.rows} data-notifications="">
-      {finished.map((row) => {
-        return (
-          <div
-            key={row.id}
-            className={`${styles.request} ${styles.finished}`}
-            data-kind="finished"
-            onClick={() => onShow(row.target)}
-          >
-            <div className={styles.who}>
-              {/* 줄 어디를 눌러도 열리고, 키보드로는 이 단추가 연다(누름은 줄로 올라간다). */}
-              <button type="button" className={styles.open}>
-                <span className={styles.face}>
-                  {row.face.kind === "avatar" ? (
-                    <Avatar look={row.face.avatar} size="sm" />
-                  ) : (
-                    <FinishedHarnessIcon
-                      harness={row.face.harness}
-                      machine={targetMachine(row.target)}
-                    />
-                  )}
-                </span>
-                <span className={styles.whoText}>
-                  <span className={styles.title}>{row.label}</span>
-                  <span className={styles.meta}>{row.title}</span>
-                </span>
-              </button>
-              {row.machineName === undefined ? null : (
-                <span className={styles.machine} data-machine-tag="">
-                  {row.machineName}
-                </span>
-              )}
-              <Tooltip content={t("waiting.button.dismiss-finished")}>
-                <IconButton
-                  size="sm"
-                  icon={actionIcons.remove}
-                  label={t("waiting.button.dismiss-finished")}
-                  data-dismiss-finished=""
-                  onClick={(event) => {
-                    // 줄을 누른 것(열기)으로 올라가지 않게 한다.
-                    event.stopPropagation();
-                    onDismissFinished(row.target);
-                  }}
-                />
-              </Tooltip>
-            </div>
-          </div>
-        );
-      })}
       {notices.map((row) => (
         <NoticeRow
           key={row.key}
@@ -299,28 +223,32 @@ function FollowUpRelease({
 function FollowUpCard({
   item,
   names,
-  source,
+  inbox,
   onOpen,
 }: {
   item: InboxFollowUp;
   names: InboxNames;
-  source: InboxSource | undefined;
+  inbox: Inbox;
   onOpen: (item: InboxFollowUp) => Promise<boolean>;
 }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<MessageKey | null>(null);
-  const live = source?.live === true;
+  const source = inbox.sourceOf(item.machine);
+  const live =
+    item.targets.some(
+      (target) => inbox.sourceOf(target.machine)?.live === true,
+    ) || source?.live === true;
   const preview = item.body.split("\n").find((line) => line.trim() !== "");
 
   async function act(action: "open" | "done" | "skipped") {
-    if (busy || source?.live !== true) return;
+    if (busy || !live) return;
     setBusy(true);
     setFailure(null);
     try {
       const ok =
         action === "open"
           ? await onOpen(item)
-          : await decideFollowUp(source.core, item.id, action);
+          : await decideInboxFollowUp(inbox, item, action);
       if (!ok) {
         setFailure(
           action === "open"
@@ -403,10 +331,10 @@ function FollowUpCard({
   );
 }
 
-type View = "todo" | "notifications" | "history";
+type View = "todo" | "follow-ups" | "notifications" | "history";
 
 export interface PanelInitial {
-  /** 처음 보일 탭. 안 주면 답할 것이 없고 알림만 있을 때 Notifications, 아니면 Needs you다. */
+  /** 처음 보일 탭. 안 주면 긴급 결정이 있을 때 Needs you, 휘발 알림이 있을 때 Notifications, follow-up만 있을 때 Follow-ups다. */
   readonly view?: View;
   /** 세부를 펼친 채 시작할 요청. 나머지는 접혀 있다. */
   readonly expanded?: readonly string[];
@@ -417,20 +345,16 @@ export interface PanelInitial {
 export function WaitingPanel({
   inbox,
   settled,
-  finished,
   initial,
   page = false,
   onOpenTab,
   onOpenSession,
-  onShowFinished,
-  onDismissFinished,
   onOpenApp,
   onFollowUpOpened,
 }: {
   /** 모든 기계의 대기 목록. 결정은 항목의 기계 core로 간다. */
   inbox: Inbox;
   settled: Settled;
-  finished: readonly FinishedRow[];
   initial?: PanelInitial;
   /** true면 탭 본문으로 그린다(떠 있는 panel의 폭·그림자·높이 제한이 없다). */
   page?: boolean;
@@ -438,8 +362,6 @@ export function WaitingPanel({
   onOpenTab?: () => void;
   /** 질문 카드의 [Open session]. 다른 기계의 session이면 그 기계(null이 이 컴퓨터)를 준다. */
   onOpenSession: (session: string, machine: string | null) => void;
-  onShowFinished: (target: NoticeTarget) => void;
-  onDismissFinished: (target: NoticeTarget) => void;
   /** 앱 알림 줄을 누르면 그 앱 공간을 연다. 다른 기계의 앱이면 그 기계(null이 이 컴퓨터)를 준다. */
   onOpenApp: (app: string, machine: string | null) => void;
   /** follow-up item을 열어 lophn 대화로 이동한 뒤 호출된다(overlay 닫기용). */
@@ -447,14 +369,15 @@ export function WaitingPanel({
 }) {
   const { entries, notices, followUps, historyUnread } = inbox;
   const namesOf = useInboxNamesOf();
-  const todoCount = entries.length + followUps.length;
-  const noteCount = finished.length + notices.length;
-  // 사람이 고르기 전에는 처음 내용이 생긴 때의 탭에 머문다: 답할 것이 없고 알림만 있으면 Notifications다.
-  // 그 뒤 목록이 바뀌어도 보던 탭을 옮기지 않는다.
+  const todoCount = entries.length;
+  const followUpCount = followUps.length;
+  const noteCount = notices.length;
+  // 사람이 고르기 전에는 처음 내용이 생긴 때의 탭에 머문다: 그 뒤 목록이 바뀌어도 보던 탭을 옮기지 않는다.
   const [picked, setView] = useState<View | null>(initial?.view ?? null);
   const first = useRef<View | null>(null);
-  if (first.current === null && todoCount + noteCount > 0) {
-    first.current = todoCount === 0 ? "notifications" : "todo";
+  if (first.current === null && todoCount + noteCount + followUpCount > 0) {
+    first.current =
+      todoCount > 0 ? "todo" : noteCount > 0 ? "notifications" : "follow-ups";
   }
   const view = picked ?? first.current ?? "todo";
   async function openFollowUp(item: InboxFollowUp) {
@@ -575,6 +498,10 @@ export function WaitingPanel({
                 {t("waiting.label.tab-todo")}
                 <TabCount count={todoCount} />
               </Tab>
+              <Tab value="follow-ups">
+                {t("waiting.label.tab-follow-ups")}
+                <TabCount count={followUpCount} />
+              </Tab>
               <Tab value="notifications">
                 {t("waiting.label.group-notifications")}
                 <TabCount count={noteCount} />
@@ -606,26 +533,28 @@ export function WaitingPanel({
                 </Group>
               );
             })}
-            {followUps.length > 0 ? (
-              <Group
-                title={t("waiting.label.group-follow-ups")}
-                count={followUps.length}
-                data-follow-ups=""
-              >
+            {settled.rows.length > 0 ? (
+              <SettledList rows={settled.rows} />
+            ) : null}
+          </TabPanel>
+          <TabPanel value="follow-ups">
+            {followUpCount === 0 ? (
+              <p className={styles.empty}>
+                {t("waiting.notice.empty-follow-ups")}
+              </p>
+            ) : (
+              <div className={styles.rows} data-follow-ups="">
                 {followUps.map((item) => (
                   <FollowUpCard
                     key={item.key}
                     item={item}
                     names={namesOf(item.machine)}
-                    source={inbox.sourceOf(item.machine)}
+                    inbox={inbox}
                     onOpen={openFollowUp}
                   />
                 ))}
-              </Group>
-            ) : null}
-            {settled.rows.length > 0 ? (
-              <SettledList rows={settled.rows} />
-            ) : null}
+              </div>
+            )}
           </TabPanel>
           <TabPanel value="notifications">
             {noteCount === 0 ? (
@@ -634,13 +563,10 @@ export function WaitingPanel({
               </p>
             ) : (
               <NotificationList
-                finished={finished}
                 notices={notices}
-                onShow={onShowFinished}
-                onDismissFinished={onDismissFinished}
                 onOpenApp={onOpenApp}
                 onDismissNotice={(notice) =>
-                  void dismissNotice(inbox.coreOf(notice.machine), notice.id)
+                  void dismissInboxNotice(inbox, notice)
                 }
               />
             )}

@@ -21,7 +21,6 @@ import { useEventClient } from "../events/hooks.tsx";
 import { dismissNotice } from "./decide.ts";
 import {
   type HistoryFilter,
-  type HistoryNotice,
   type HistorySource,
   markNoticesRead,
   NO_FILTER,
@@ -29,8 +28,12 @@ import {
   type TypeFilter,
   useHistory,
 } from "./history.ts";
+import {
+  type CoalescedHistoryNotice,
+  coalesceHistoryNotices,
+} from "./inbox.ts";
 import { useInboxNamesOf } from "./names.ts";
-import { applyNoticeAction } from "./notice-action.ts";
+import { runNoticeAction } from "./notice-action.ts";
 import { KIND_LABEL } from "./notice-kinds.ts";
 import { NoticeRow } from "./notice-row.tsx";
 import styles from "./waiting.module.css";
@@ -108,6 +111,7 @@ export function HistoryView({
 }: {
   onOpenApp: (app: string, machine: string | null) => void;
 }) {
+  const view = useMachinesView();
   const namesOf = useInboxNamesOf();
   const desktopSources = useHistorySources();
   const [filter, setFilter] = useState<HistoryFilter>(NO_FILTER);
@@ -128,7 +132,12 @@ export function HistoryView({
     filter,
     desktopSources,
   );
-  const rows = state.status === "ready" ? state.rows : [];
+  const rawRows = state.status === "ready" ? state.rows : [];
+  const selfName = view?.thisComputer?.name;
+  const rows = useMemo(
+    () => coalesceHistoryNotices(rawRows, selfName),
+    [rawRows, selfName],
+  );
   const [failed, setFailed] = useState(false);
 
   // 모든 연결된 기계의 이름 목록에서 필터 선택지를 모은다. 보관한 앱의 기록도 있으니 앱 이름은 읽은 줄에서도 모은다.
@@ -194,22 +203,42 @@ export function HistoryView({
     typed !== "";
   const filtered = dirty;
 
+  async function dismissRow(row: CoalescedHistoryNotice) {
+    const unreadTargets = row.targets.filter((t) => t.read_at === null);
+    const targets = unreadTargets.length > 0 ? unreadTargets : row.targets;
+    await Promise.all(
+      targets.map((target) => dismissNotice(coreOf(target.machine), target.id)),
+    );
+  }
+
   async function runAction(
-    row: HistoryNotice,
+    row: CoalescedHistoryNotice,
     action: NonNullable<Notice["action"]>,
   ) {
     if (runningKeys.current.has(row.key)) return;
     runningKeys.current.add(row.key);
     setRunning(new Set(runningKeys.current));
     try {
-      setFailed(
-        !(await applyNoticeAction(
-          coreOf(row.machine),
-          row,
-          action,
-          row.machine,
-        )),
+      const started = await runNoticeAction(
+        coreOf(row.machine),
+        action,
+        row.machine,
       );
+      if (started) {
+        const byMachine = new Map<MachineRef, string[]>();
+        for (const target of row.targets) {
+          if (target.read_at !== null) continue;
+          const ids = byMachine.get(target.machine) ?? [];
+          ids.push(target.id);
+          byMachine.set(target.machine, ids);
+        }
+        await Promise.all(
+          [...byMachine].map(([machine, ids]) =>
+            markNoticesRead(coreOf(machine), ids),
+          ),
+        );
+      }
+      setFailed(!started);
     } finally {
       runningKeys.current.delete(row.key);
       setRunning(new Set(runningKeys.current));
@@ -219,9 +248,12 @@ export function HistoryView({
   async function markAllRead() {
     const byMachine = new Map<MachineRef, string[]>();
     for (const row of unread) {
-      const ids = byMachine.get(row.machine) ?? [];
-      ids.push(row.id);
-      byMachine.set(row.machine, ids);
+      for (const target of row.targets) {
+        if (target.read_at !== null) continue;
+        const ids = byMachine.get(target.machine) ?? [];
+        ids.push(target.id);
+        byMachine.set(target.machine, ids);
+      }
     }
     await Promise.all(
       [...byMachine].map(async ([machine, ids]) => {
@@ -316,7 +348,7 @@ export function HistoryView({
               row={row}
               machineName={row.machineName}
               onOpen={(app) => onOpenApp(app, row.machine)}
-              onDismiss={() => void dismissNotice(coreOf(row.machine), row.id)}
+              onDismiss={() => void dismissRow(row)}
               onAction={(_one, action) => void runAction(row, action)}
               busy={running.has(row.key)}
             />

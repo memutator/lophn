@@ -3087,13 +3087,14 @@ flows:
     boundary: [shell]
     code:
       - packages/shell/renderer/desktop/connection/waiting/inbox.ts
+      - packages/shell/renderer/desktop/connection/waiting/inbox-model.ts
       - packages/shell/renderer/desktop/connection/waiting/waiting-panel.tsx
       - packages/shell/renderer/desktop/connection/waiting/decide.ts
       - packages/shell/renderer/desktop/connection/toasts/toast-host.tsx
       - packages/shell/main/desktop/wiring/notice.ts
     steps:
-      - "창이 이 컴퓨터와 연결된 기계마다 그 기계의 대기 목록을 읽어 한 목록으로 든다. 항목 key에 기계가 붙어 같은 앱의 동의가 두 컴퓨터에 있으면 두 줄이다. 다른 컴퓨터의 줄은 머리 오른쪽에 그 컴퓨터 꼬리표를 단다. 카드의 project와 앱 이름은 그 컴퓨터의 목록에서 읽는다. 배지는 모든 컴퓨터의 수를 센다"
-      - "결정(허락, 거절, 답, 승인)은 그 줄의 컴퓨터로 간다. 꺼진 컴퓨터의 줄은 마지막으로 본 채 흐리게 남고 결정 단추 대신 꺼져 있다는 한 줄이 선다"
+      - "창이 이 컴퓨터와 연결된 기계마다 그 기계의 대기 목록을 읽어 한 목록으로 든다. 항목 key에 기계가 붙어 같은 앱의 동의가 두 컴퓨터에 있으면 두 줄이고, 같은 내용의 program 알림과 같은 대상의 follow-up은 한 줄로 합쳐 컴퓨터 이름을 나열한다. 카드의 project와 앱 이름은 그 컴퓨터의 목록에서 읽는다. 배지는 긴급 결정과 휘발 알림, 안 읽은 중요 기록 수를 세고 follow-up(전용 Follow-ups 탭)과 끝난 session은 세지 않는다"
+      - "결정(허락, 거절, 답, 승인)은 그 줄의 컴퓨터로 가고, 여러 컴퓨터에서 합쳐진 program 알림 지우기·읽음과 follow-up 완료·건너뛰기는 연결된 모든 컴퓨터로 전파된다. 꺼진 컴퓨터의 줄은 마지막으로 본 채 흐리게 남고 결정 단추 대신 꺼져 있다는 한 줄이 선다"
       - "앱 SDK follow-up은 항목이 생긴 뒤 준비한 release가 활성 상태이면 결과 확인 문구를 보인다"
       - "다른 컴퓨터의 터미널 agent 신호(`TerminalAgentSignaled`)와 session 알림이 toast와 OS 알림을 고른다. 보고 있음(presence)은 컴퓨터마다 그 컴퓨터의 `presence/report`로 가고 보이는 session의 컴퓨터가 함께 간다"
       - "History 탭은 이 컴퓨터의 기록만 보인다(이슈 `inbox-history-this-computer-only`)"

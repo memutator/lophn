@@ -97,8 +97,10 @@ export interface WaitingState {
   readonly notices: readonly Notice[];
   /** 열린 follow-up item(`[Delete only]`나 업데이트 검토 backlog). 누르면 대상 그릇의 lophn 대화를 연다. */
   readonly followUps: readonly FollowUpItem[];
-  /** 안 읽은 영구 기록(History) 수. 배지에는 더하지 않고 History 탭 머리에만 보인다. */
+  /** 안 읽은 영구 기록(History) 수. */
   readonly historyUnread: number;
+  /** 안 읽은 영구 기록(History) 목록. 여러 기계의 같은 program 기록을 합쳐 세는 데 쓴다. */
+  readonly unreadHistory?: readonly Notice[];
 }
 
 const WAITING_CONDITION: EventCondition = {
@@ -150,6 +152,7 @@ export function createWaitingStore(
     notices: [],
     followUps: [],
     historyUnread: 0,
+    unreadHistory: [],
   });
   let entries = new Map<string, WaitingEntry>();
   // turn이 끝나 쉬는(idle) 터미널 agent. core가 알린 runtime(창이 붙을 때 읽는 목록과 그 뒤 event)에서 안다. 창이 뜨기 전에 끝난 turn은 그 목록이
@@ -166,6 +169,9 @@ export function createWaitingStore(
 
   function publish() {
     const list = [...entries.values()];
+    const unreadPersistent = [...notices.values()].filter(
+      (one) => one.persistent && one.read_at === null,
+    );
     state.set({
       entries: list,
       count: list.length,
@@ -173,7 +179,7 @@ export function createWaitingStore(
         (terminal) => unseen?.get().marks.has(terminal.terminalRef) ?? false,
       ),
       notices: [...notices.values()]
-        .filter((one) => !one.persistent)
+        .filter((one) => !one.persistent && one.read_at === null)
         .sort((a, b) =>
           a.created_at === b.created_at
             ? a.id < b.id
@@ -184,8 +190,8 @@ export function createWaitingStore(
               : 1,
         ),
       followUps: [...followUps],
-      historyUnread: [...notices.values()].filter((one) => one.persistent)
-        .length,
+      historyUnread: unreadPersistent.length,
+      unreadHistory: unreadPersistent,
     });
   }
 
@@ -326,7 +332,11 @@ export function createWaitingStore(
         entries.delete(event.payload.release);
         break;
       case "NoticePosted":
-        notices.set(event.payload.id, event.payload);
+        if (event.payload.read_at !== null) {
+          notices.delete(event.payload.id);
+        } else {
+          notices.set(event.payload.id, event.payload);
+        }
         publish();
         return;
       // 열린 줄은 안 읽은 것이라 지운 줄도 읽은 줄도 뺀다.
@@ -346,7 +356,10 @@ export function createWaitingStore(
           void refreshMail();
         }
         if (
-          event.payload.changes.some((change) => change.name === "follow_ups")
+          event.payload.changes.some(
+            (change) =>
+              change.name === "follow_ups" || change.name === "releases",
+          )
         ) {
           void refreshFollowUps();
         }

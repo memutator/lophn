@@ -23,6 +23,8 @@ import type {
 import {
   FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP,
   FOLLOW_UP_SESSION_SCHEMA_STEP,
+  insertFollowUp,
+  listFollowUps,
   loadLastFlowSdkReview,
   loadLastPlatformReview,
   WORKSPACE_LIFECYCLE_SCHEMA_STEP,
@@ -44,6 +46,7 @@ import {
 import { sdkReviewSchemaSteps } from "../sdk-status/schema.ts";
 import { clearAppNotices, createNoticeCommands } from "./commands.ts";
 import { programNoticeText } from "./program-text.ts";
+import { openNotices } from "./store.ts";
 import {
   noticeSchemaSteps,
   noticeUnifiedSchemaSteps,
@@ -950,4 +953,125 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
   assert.strictEqual(userRes.value.calls.length, 0);
   assert.strictEqual(userRes.value.handoff_sessions.length, 1);
   assert.strictEqual(byUser.routedTargets.length, 1);
+});
+
+test("routine program notices are recorded already read and release_activated closes open app_sdk follow-ups", () => {
+  const s = setup();
+  for (const step of [
+    ...sdkReviewSchemaSteps,
+    WORKSPACE_LIFECYCLE_SCHEMA_STEP,
+    FOLLOW_UP_SESSION_SCHEMA_STEP,
+    FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP,
+  ]) {
+    s.db.exec(step.sql);
+  }
+
+  // 앱의 열린 app_sdk follow-up과 다른 종류·다른 앱의 follow-up을 준비한다.
+  const sdkOpen = insertFollowUp(s.tx, {
+    workspace: { kind: "app", id: APP as Id<"app"> },
+    origin: "app_sdk",
+    source_ref: "agent-2.0.0.md",
+    title: "Migrate SDK",
+    body: "Upgrade @lophn/agent",
+  });
+  const otherAppSdk = insertFollowUp(s.tx, {
+    workspace: { kind: "app", id: OTHER as Id<"app"> },
+    origin: "app_sdk",
+    source_ref: "agent-2.0.0.md",
+    title: "Migrate other SDK",
+    body: "Upgrade @lophn/agent",
+  });
+  const cascadeOpen = insertFollowUp(s.tx, {
+    workspace: { kind: "app", id: APP as Id<"app"> },
+    origin: "cascade",
+    source_ref: `contract:${OTHER}`,
+    title: "Adapt contract",
+    body: "Update tool call",
+  });
+
+  // 일상 기록 세 종류는 영구 줄로 남되 처음부터 읽음(read_at !== null)이다.
+  assert.ok(s.observe("0.22.0", false).ok);
+  assert.ok(
+    s.record("machine", {
+      kind: "release_activated",
+      app: APP,
+      params: { release: "r2" },
+    }).ok,
+  );
+  assert.ok(
+    s.record("machine", {
+      kind: "app_data_migrated",
+      app: APP,
+      params: { release: "r2" },
+    }).ok,
+  );
+
+  // 실패·행동 필요 기록은 안 읽음(read_at === null)으로 남아 열린 목록에 잡힌다.
+  const unreadInputs: NoticeRecordInput[] = [
+    {
+      kind: "release_failed",
+      app: APP,
+      params: { release: "r3", reason: "start_failed" },
+    },
+    {
+      kind: "release_rolled_back",
+      app: APP,
+      params: { release: "r3", to: "r2" },
+    },
+    {
+      kind: "app_unavailable",
+      app: APP,
+      params: { reason: "crashed" },
+    },
+    {
+      kind: "app_data_restored",
+      app: APP,
+      params: { release: "r3" },
+    },
+    {
+      kind: "sdk_update_needed",
+      params: { required: 1, available: 0 },
+    },
+    {
+      kind: "app_sync_away",
+      app: APP,
+      params: { held: 1 },
+    },
+    {
+      kind: "files_received",
+      params: { files: 2, from: "Laptop" },
+    },
+    {
+      kind: "session_stopped_by_app",
+      app: APP,
+      params: { session: "ses_1", title: "Import" },
+    },
+    {
+      kind: "phone_changed",
+      params: { apps: 1 },
+    },
+  ];
+  for (const input of unreadInputs) {
+    assert.ok(s.record("machine", input).ok, input.kind);
+  }
+
+  assert.strictEqual(
+    s.count(
+      "kind in ('lophn_updated', 'release_activated', 'app_data_migrated') and persistent = 1 and read_at is not null",
+    ),
+    3,
+  );
+  const open = openNotices(s.tx.sql);
+  assert.deepStrictEqual(
+    open.map((n) => n.kind),
+    unreadInputs.map((i) => i.kind),
+  );
+
+  // APP에 새 release가 활성화됐으므로 APP의 app_sdk follow-up만 done으로 닫히고 나머지는 open이다.
+  const allFollowUps = new Map(
+    listFollowUps(s.tx.sql).map((item) => [item.id, item]),
+  );
+  assert.strictEqual(allFollowUps.get(sdkOpen.id)?.state, "done");
+  assert.strictEqual(allFollowUps.get(otherAppSdk.id)?.state, "open");
+  assert.strictEqual(allFollowUps.get(cascadeOpen.id)?.state, "open");
 });

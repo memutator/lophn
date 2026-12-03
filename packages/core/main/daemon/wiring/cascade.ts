@@ -494,16 +494,27 @@ export function persistFollowUps(
     };
     const items: FollowUpItem[] = [];
     for (const entry of entries) {
-      items.push(
-        insertFollowUp(tx, {
-          id: entry.id,
-          workspace: entry.workspace,
-          origin: "cascade",
-          source_ref: entry.source_ref,
-          title: entry.title,
-          body: entry.body,
-        }),
-      );
+      let created = insertFollowUp(tx, {
+        id: entry.id,
+        workspace: entry.workspace,
+        origin: "cascade",
+        source_ref: entry.source_ref,
+        title: entry.title,
+        body: entry.body,
+      });
+      if (
+        entry.id !== undefined &&
+        created.id !== entry.id &&
+        entry.body.includes(entry.id)
+      ) {
+        const rewritten = entry.body.replaceAll(entry.id, created.id);
+        tx.sql.run("UPDATE follow_up_items SET body = ? WHERE id = ?", [
+          rewritten,
+          created.id,
+        ]);
+        created = { ...created, body: rewritten };
+      }
+      items.push(created);
     }
     opened.value.exec("COMMIT");
     publishStateChanged(deps.bus, deps.clock.now(), [
@@ -669,7 +680,7 @@ export async function runDeleteCascade(
     const targetWorkspace = groups.length === 1 ? groups[0].workspace : null;
     const messageText =
       groups.length === 1
-        ? planned[0].entry.body
+        ? followUps[0]!.body
         : isAccount
           ? accountBody(
               planned.map((p, index) => ({
@@ -728,7 +739,7 @@ export async function runContractChangeCascade(
     return ok({ follow_ups: [], handoff_session: null });
   }
 
-  const sourceRef = `release:${info.app}:${info.nextRelease}`;
+  const sourceRef = `contract:${info.app}`;
   const planned = impact.affected_workspaces.map((affected) => {
     const key = workspaceKey(affected.workspace);
     const wsDeclared = impact.declared.filter(
@@ -776,7 +787,7 @@ export async function runContractChangeCascade(
       planned.length === 1 ? planned[0].affected.workspace : null;
     const messageText =
       planned.length === 1
-        ? planned[0].entry.body
+        ? followUps[0]!.body
         : buildMultiWorkspaceContractHandoffBody({
             appSlug: impact.slug,
             appName: impact.app_name,

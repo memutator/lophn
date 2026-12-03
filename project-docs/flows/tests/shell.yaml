@@ -360,7 +360,9 @@ files:
   - path: packages/shell/renderer/desktop/connection/events/waiting-store_test.ts
     covers:
       - session-snapshot-read:ok
-    note: "다시 붙을 때 snapshot으로 사람의 대기 목록을 맞춘다(사라진 요청은 남지 않고 같은 event는 한 번만). team 자식의 to_parent 요청은 사람 목록에 서지 않는다는 화면 필터는 flow 대상이 아니다"
+      - inbox-machines:merged
+      - inbox-machines:decided-there
+    note: "다시 붙을 때 snapshot으로 대기 목록을 맞추고, 여러 기계의 같은 program 알림·follow-up을 한 줄로 합쳐 지우기·결정을 모든 연결 기계에 전파한다"
 
   - path: packages/shell/renderer/app-frame/machine-app-source_test.ts
     covers: []

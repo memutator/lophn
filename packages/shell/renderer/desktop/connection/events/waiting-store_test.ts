@@ -12,6 +12,19 @@ import { createFakeSource, fakeAnswer } from "./fake-source.ts";
 import { reactionsOf } from "./reactions.ts";
 import { createSessionsStore } from "./sessions-store.ts";
 import { createWaitingStore, inboxKey } from "./waiting-store.ts";
+import {
+  buildInbox,
+  coalesceHistoryNotices,
+  decideInboxFollowUp,
+  dismissInboxNotice,
+  type InboxSource,
+} from "../waiting/inbox-model.ts";
+import {
+  type Notice,
+  noticeDismiss,
+} from "../../../../../protocol/apps/notice.ts";
+import type { FollowUpItem } from "../../../../../protocol/base/follow-ups.ts";
+import { followUpReport } from "../../../../../protocol/lophn-agent/follow-ups.ts";
 
 const SES = "ses_01h455vb4pex5v6nkc6gd5fd01";
 const TURN = "trn_01h455vb4pex5v6nkc6gd5fd01";
@@ -405,4 +418,346 @@ test("watch 실패와 starting 전이는 pendingWatches·sentKey를 오염시키
 test("합친 Inbox의 key는 기계를 붙여 같은 앱 id의 동의가 두 기계에서 하나로 접히지 않는다", () => {
   assert.notEqual(inboxKey(null, REL), inboxKey("mch_other", REL));
   assert.notEqual(inboxKey("mch_a", APP), inboxKey("mch_b", APP));
+});
+
+test("buildInbox coalesces multi-machine system notices and follow-ups, drops finishedCount, and fans out actions", async () => {
+  const dismissedByMachine = new Map<string, string[]>();
+  const reportedByMachine = new Map<string, string[]>();
+
+  const makeCore = (tag: string) => ({
+    call: async (req: {
+      kind: string;
+      resource: string;
+      method: string;
+      body?: unknown;
+    }) => {
+      const input = (
+        req.body as { input?: Record<string, unknown> } | undefined
+      )?.input;
+      if (
+        req.resource === noticeDismiss.resource &&
+        req.method === noticeDismiss.method
+      ) {
+        const list = dismissedByMachine.get(tag) ?? [];
+        list.push(String(input?.["id"]));
+        dismissedByMachine.set(tag, list);
+        return { ok: true as const, value: { id: input?.["id"] } };
+      }
+      if (
+        req.resource === followUpReport.resource &&
+        req.method === followUpReport.method
+      ) {
+        const list = reportedByMachine.get(tag) ?? [];
+        list.push(`${String(input?.["item"])}:${String(input?.["state"])}`);
+        reportedByMachine.set(tag, list);
+        return {
+          ok: true as const,
+          value: {
+            item: {
+              id: input?.["item"],
+              workspace: { kind: "app", id: APP },
+              origin: "app_sdk",
+              source_ref: "agent-2.0.0.md",
+              title: "Adopt files",
+              body: "Use files API",
+              state: input?.["state"],
+              created_at: AT,
+              updated_at: AT,
+              outcome: "done",
+              session: null,
+            },
+          },
+        };
+      }
+      return {
+        ok: false as const,
+        error: { code: "not_found", message: "no" },
+      };
+    },
+    onEvent: () => () => {},
+    subscribe: () => () => {},
+  });
+
+  const makeProgNotice = (
+    noticeId: string,
+    kind: Notice["kind"],
+    app: string | null,
+    title: string,
+    persistent: boolean,
+  ): Notice => ({
+    id: noticeId as Notice["id"],
+    source: "program",
+    app: app as Notice["app"],
+    app_name: app === null ? null : "Orders",
+    project: null,
+    kind,
+    key: null,
+    title,
+    body: "",
+    persistent,
+    action: null,
+    created_at: AT,
+    read_at: null,
+  });
+
+  const makeAppNotice = (noticeId: string, title: string): Notice => ({
+    id: noticeId as Notice["id"],
+    source: "app",
+    app: APP,
+    app_name: "Orders",
+    project: null,
+    kind: "app",
+    key: null,
+    title,
+    body: "",
+    persistent: false,
+    action: null,
+    created_at: AT,
+    read_at: null,
+  });
+
+  const makeFup = (
+    fupId: string,
+    sourceRef: string | null,
+    title: string,
+  ): FollowUpItem => ({
+    id: fupId as FollowUpItem["id"],
+    workspace: { kind: "app", id: APP },
+    origin: "app_sdk",
+    source_ref: sourceRef,
+    title,
+    body: "Upgrade SDK",
+    state: "open",
+    created_at: AT,
+    updated_at: AT,
+    outcome: null,
+    session: null,
+  });
+
+  const desktopCore = makeCore("desktop");
+  const vmCore = makeCore("vm");
+  const offlineCore = makeCore("laptop");
+
+  const ntcD1 = id("ntc", 11);
+  const ntcV1 = id("ntc", 12);
+  const fupD1 = id("fup", 11);
+  const fupD2 = id("fup", 12);
+  const fupV1 = id("fup", 21);
+  const fupV2 = id("fup", 22);
+  const fupL1 = id("fup", 31);
+
+  const sources: InboxSource[] = [
+    {
+      machine: null,
+      name: undefined,
+      selfName: "Desktop",
+      live: true,
+      waiting: {
+        entries: [],
+        count: 0,
+        finished: [{ terminalRef: "trm_1", harness: "claude", title: "repo" }],
+        notices: [
+          makeProgNotice(
+            ntcD1,
+            "sdk_update_needed",
+            null,
+            "SDK updates",
+            false,
+          ),
+          makeAppNotice(id("ntc", 13), "Order #10"),
+        ],
+        followUps: [
+          makeFup(fupD1, "agent-2.0.0.md", "Adopt files"),
+          makeFup(fupD2, null, "Clean up config"),
+        ],
+        historyUnread: 1,
+        unreadHistory: [
+          makeProgNotice(
+            id("ntc", 14),
+            "release_failed",
+            APP,
+            "Release r3 failed",
+            true,
+          ),
+        ],
+      },
+      sessions: [
+        {
+          session: SES,
+          state: "idle",
+          archived: false,
+          ended: null,
+          agent: "lophn_home",
+          workspace: null,
+          spawnedBy: null,
+          unseen: true,
+        },
+      ],
+      client: createEventClient(createFakeSource()),
+      core: desktopCore,
+      dismiss: () => {},
+    },
+    {
+      machine: "mch_vm",
+      name: "VM",
+      live: true,
+      waiting: {
+        entries: [],
+        count: 0,
+        finished: [{ terminalRef: "trm_2", harness: "claude", title: "vm" }],
+        notices: [
+          makeProgNotice(
+            ntcV1,
+            "sdk_update_needed",
+            null,
+            "SDK updates",
+            false,
+          ),
+          makeAppNotice(id("ntc", 23), "Order #10"),
+        ],
+        followUps: [
+          makeFup(fupV1, "agent-2.0.0.md", "Adopt files (VM)"),
+          makeFup(fupV2, null, "Clean up config"),
+        ],
+        historyUnread: 1,
+        unreadHistory: [
+          makeProgNotice(
+            id("ntc", 24),
+            "release_failed",
+            APP,
+            "Release r3 failed",
+            true,
+          ),
+        ],
+      },
+      sessions: [],
+      client: createEventClient(createFakeSource()),
+      core: vmCore,
+      dismiss: () => {},
+    },
+    {
+      machine: "mch_laptop",
+      name: "Laptop",
+      live: false,
+      waiting: {
+        entries: [],
+        count: 0,
+        finished: [],
+        notices: [],
+        followUps: [makeFup(fupL1, "agent-2.0.0.md", "Adopt files")],
+        historyUnread: 0,
+        unreadHistory: [],
+      },
+      sessions: [],
+      client: createEventClient(createFakeSource()),
+      core: offlineCore,
+      dismiss: () => {},
+    },
+  ];
+
+  const inbox = buildInbox(sources);
+
+  // finishedCount는 sidebar·탭 점과 중복되지 않게 항상 0이다.
+  assert.equal(inbox.finishedCount, 0);
+
+  // program 알림은 합쳐져 1줄("Desktop, VM")이 되고, app 출처 알림은 기계별로 따로 남는다.
+  assert.equal(inbox.notices.length, 3);
+  assert.equal(inbox.notices[0]?.title, "SDK updates");
+  assert.equal(inbox.notices[0]?.machineName, "Desktop, VM");
+  assert.equal(inbox.notices[1]?.machineName, undefined);
+  assert.equal(inbox.notices[2]?.machineName, "VM");
+
+  // 안 읽은 영구 program 기록(release_failed)도 기계 간 중복이 1로 합쳐진다.
+  assert.equal(inbox.historyUnread, 1);
+
+  // 같은 origin + workspace + (source_ref | title) follow-up은 한 줄로 합쳐진다.
+  assert.equal(inbox.followUps.length, 2);
+  assert.equal(inbox.followUps[0]?.machineName, "Desktop, VM, Laptop");
+  assert.equal(inbox.followUps[1]?.machineName, "Desktop, VM");
+
+  // 지우기와 follow-up 완료는 연결된(live) 모든 기계로 전파되고 꺼진 기계는 건너뛴다.
+  assert.equal(await dismissInboxNotice(inbox, inbox.notices[0]!), true);
+  assert.deepStrictEqual(dismissedByMachine.get("desktop"), [ntcD1]);
+  assert.deepStrictEqual(dismissedByMachine.get("vm"), [ntcV1]);
+  assert.equal(dismissedByMachine.get("laptop"), undefined);
+
+  assert.equal(
+    await decideInboxFollowUp(inbox, inbox.followUps[0]!, "done"),
+    true,
+  );
+  assert.deepStrictEqual(reportedByMachine.get("desktop"), [`${fupD1}:done`]);
+  assert.deepStrictEqual(reportedByMachine.get("vm"), [`${fupV1}:done`]);
+  assert.equal(reportedByMachine.get("laptop"), undefined);
+
+  // History 줄 합침도 한쪽이라도 안 읽었으면 read_at === null을 유지하고 기계 이름을 합친다.
+  const historyRows = coalesceHistoryNotices(
+    [
+      {
+        ...makeProgNotice(
+          "ntc_h1",
+          "lophn_updated",
+          null,
+          "lophn was updated to 0.25.0",
+          true,
+        ),
+        read_at: AT,
+        machine: null,
+        key: "here:ntc_h1",
+        machineName: undefined,
+      },
+      {
+        ...makeProgNotice(
+          "ntc_h2",
+          "lophn_updated",
+          null,
+          "lophn was updated to 0.25.0",
+          true,
+        ),
+        read_at: null,
+        machine: "mch_vm",
+        key: "mch_vm:ntc_h2",
+        machineName: "VM",
+      },
+    ],
+    "Desktop",
+  );
+  assert.equal(historyRows.length, 1);
+  assert.equal(historyRows[0]?.machineName, "Desktop, VM");
+  assert.equal(historyRows[0]?.read_at, null);
+  assert.equal(historyRows[0]?.targets.length, 2);
+});
+
+test("already-read NoticePosted events do not inflate waitingStore historyUnread", async () => {
+  const source = createFakeSource({ snapshots: [], consents: [] });
+  const store = createWaitingStore(createEventClient(source), () => AT, null);
+  const stop = store.start();
+  try {
+    await settle();
+    source.emitEvent(
+      busEventSchema.parse({
+        type: "NoticePosted",
+        subject: APP,
+        at: AT,
+        payload: {
+          id: id("ntc", 1),
+          source: "program",
+          app: APP,
+          app_name: "Orders",
+          project: null,
+          kind: "release_activated",
+          key: null,
+          title: "Release r2 is live",
+          body: "",
+          persistent: true,
+          action: null,
+          created_at: AT,
+          read_at: AT,
+        },
+      }),
+    );
+    await settle();
+    assert.equal(store.get().historyUnread, 0);
+  } finally {
+    stop();
+  }
 });

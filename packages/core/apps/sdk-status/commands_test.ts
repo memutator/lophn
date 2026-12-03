@@ -27,10 +27,14 @@ import {
   insertFlowSdkReview,
   insertFollowUp,
   insertPlatformReview,
+  listFollowUps,
   loadLastFlowSdkReview,
   loadLastPlatformReview,
+  reportFollowUp,
   WORKSPACE_LIFECYCLE_SCHEMA_STEP,
 } from "../../follow-ups/mod.ts";
+import { persistFollowUps } from "../../main/daemon/wiring/cascade.ts";
+import { openConnection } from "../../storage/ledger/mod.ts";
 import { installRouterEnvironment } from "../../router/environment.ts";
 import type { TargetSession } from "../../router/ports.ts";
 import { createTargetAuthorizer } from "../../storage/ledger/target-authorization.ts";
@@ -612,4 +616,135 @@ test("follow_up.list and follow_up.report enforce P12 workspace scoping and revi
     through: "note-2",
     at: "2026-11-20T03:00:00.000Z",
   });
+});
+
+test("insertFollowUp upserts matching open items and creates a fresh row after closure", async () => {
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const root = await mkdtemp(`${tmpdir()}/lophn-fup-upsert-`);
+  try {
+    const ledgerPath = `${root}/lophn.db`;
+    const opened = openConnection(ledgerPath);
+    assert.ok(opened.ok);
+    try {
+      for (const step of [
+        ...sdkReviewSchemaSteps,
+        WORKSPACE_LIFECYCLE_SCHEMA_STEP,
+        FOLLOW_UP_SESSION_SCHEMA_STEP,
+      ]) {
+        opened.value.exec(step.sql);
+      }
+      let seq = 1;
+      let now = "2026-11-20T00:00:00.000Z";
+      const tx = {
+        sql: opened.value.sql,
+        now: () => now,
+        newId: (prefix: string) => id(prefix, seq++),
+      };
+
+      // source_ref !== null: (workspace_kind, workspace_id, origin, source_ref) 기준 upsert
+      const first = insertFollowUp(tx, {
+        workspace: { kind: "app", id: APP as never },
+        origin: "app_sdk",
+        source_ref: "agent-2.0.0.md",
+        title: "Adopt files v1",
+        body: "Initial proposal",
+        session: APP_SESSION,
+      });
+      now = "2026-11-20T01:00:00.000Z";
+      const updated = insertFollowUp(tx, {
+        workspace: { kind: "app", id: APP as never },
+        origin: "app_sdk",
+        source_ref: "agent-2.0.0.md",
+        title: "Adopt files v2",
+        body: "Refined proposal",
+      });
+      assert.strictEqual(updated.id, first.id);
+      assert.strictEqual(updated.title, "Adopt files v2");
+      assert.strictEqual(updated.body, "Refined proposal");
+      assert.strictEqual(updated.updated_at, "2026-11-20T01:00:00.000Z");
+      assert.strictEqual(updated.session, APP_SESSION);
+
+      // source_ref === null: (workspace_kind, workspace_id, origin, title) 기준 upsert (Home null workspace 포함)
+      const homeFirst = insertFollowUp(tx, {
+        workspace: null,
+        origin: "platform_note",
+        source_ref: null,
+        title: "Review Home instructions",
+        body: "First body",
+      });
+      now = "2026-11-20T02:00:00.000Z";
+      const homeSecond = insertFollowUp(tx, {
+        workspace: null,
+        origin: "platform_note",
+        source_ref: null,
+        title: "Review Home instructions",
+        body: "Second body",
+        session: HOME_SESSION,
+      });
+      assert.strictEqual(homeSecond.id, homeFirst.id);
+      assert.strictEqual(homeSecond.body, "Second body");
+      assert.strictEqual(homeSecond.session, HOME_SESSION);
+      assert.strictEqual(listFollowUps(opened.value.sql).length, 2);
+
+      // 닫힌 뒤에는 같은 대상이어도 새 open 행이 생긴다.
+      reportFollowUp(tx, first.id, "done", "Completed");
+      now = "2026-11-20T03:00:00.000Z";
+      const reopened = insertFollowUp(tx, {
+        workspace: { kind: "app", id: APP as never },
+        origin: "app_sdk",
+        source_ref: "agent-2.0.0.md",
+        title: "Adopt files v3",
+        body: "New cycle",
+      });
+      assert.notStrictEqual(reopened.id, first.id);
+      assert.strictEqual(
+        listFollowUps(opened.value.sql, { state: "open" }).length,
+        2,
+      );
+    } finally {
+      opened.value.close();
+    }
+
+    // cascade persistFollowUps도 같은 source_ref로 반복 기록할 때 기존 id를 유지하고 본문 속 report 명령 id를 맞춘다.
+    let cascadeSeq = 50;
+    const cascadeDeps = {
+      ledgerPath,
+      ids: {
+        newId: (prefix: string) => id(prefix, cascadeSeq++),
+      },
+      clock: {
+        now: () => "2026-11-20T04:00:00.000Z",
+        nowMs: () => Date.parse("2026-11-20T04:00:00.000Z"),
+      },
+      bus: { publish: () => {} },
+    };
+    const candidateA = id("fup", 91);
+    const savedA = persistFollowUps(cascadeDeps, [
+      {
+        id: candidateA,
+        workspace: { kind: "project", id: PROJECT as never },
+        source_ref: `contract:${APP}`,
+        title: "Adapt to contract changes in Orders",
+        body: `Run \`lophn follow-up report ${candidateA} --state done\``,
+      },
+    ]);
+    assert.ok(savedA.ok);
+    const candidateB = id("fup", 92);
+    const savedB = persistFollowUps(cascadeDeps, [
+      {
+        id: candidateB,
+        workspace: { kind: "project", id: PROJECT as never },
+        source_ref: `contract:${APP}`,
+        title: "Adapt to contract changes in Orders",
+        body: `Updated diff. Run \`lophn follow-up report ${candidateB} --state done\``,
+      },
+    ]);
+    assert.ok(savedB.ok);
+    assert.strictEqual(savedB.value[0]?.id, candidateA);
+    assert.ok(savedB.value[0]?.body.includes(candidateA));
+    assert.ok(!savedB.value[0]?.body.includes(candidateB));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

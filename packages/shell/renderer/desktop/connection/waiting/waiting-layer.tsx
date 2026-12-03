@@ -5,7 +5,6 @@ import { t } from "@lophn/i18n";
 import { Tooltip } from "@lophn/ui/overlay";
 import { IconButton } from "@lophn/ui/primitives";
 import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
-import type { LophnNoticeApi } from "../../../../ipc/notice.ts";
 import { notificationsIcon } from "../../../icons/mod.ts";
 import {
   type OverlayAlign,
@@ -13,12 +12,7 @@ import {
 } from "../../../shell/overlay-layer.tsx";
 import { createValueStore } from "../events/store.ts";
 import { runToastAction } from "../toasts/toast-actions.ts";
-import {
-  type FinishedRow,
-  targetMachine,
-  unseenRefOf,
-  useFinished,
-} from "./finished.ts";
+import type { FinishedRow } from "./finished.ts";
 import { useInbox } from "./inbox.ts";
 import type { SettledRow } from "./settled.ts";
 import { useSettled } from "./settled.ts";
@@ -65,15 +59,9 @@ export function WaitingLayer({
   initial,
 }: WaitingLayerProps) {
   const inbox = useInbox();
-  const { entries, notices, followUps, historyUnread } = inbox;
-  const finished = useFinished(inbox, initial?.finished);
-  // 배지는 "지금 볼 것이 있다"는 뜻이라 끝난 줄과 휘발 알림, 열린 follow-up, 안 읽은 기록(History)도 센다.
-  const count =
-    entries.length +
-    (initial?.finished?.length ?? inbox.finishedCount) +
-    notices.length +
-    followUps.length +
-    historyUnread;
+  const { entries, notices, historyUnread } = inbox;
+  // 배지는 긴급한 결정과 휘발 알림, 안 읽은 중요 기록(History)만 센다(끝난 탭은 sidebar·탭 점이 알리고, follow-up은 비긴급 탭이다).
+  const count = entries.length + notices.length + historyUnread;
   const { open, setOpen } = useWaitingPanel();
   const settled = useSettled(inbox, initial?.settled);
   const initialOpen = initial?.open;
@@ -120,7 +108,6 @@ export function WaitingLayer({
       <WaitingPanel
         inbox={inbox}
         settled={settled}
-        finished={finished}
         initial={initial}
         onOpenTab={
           onOpenTab === undefined
@@ -136,13 +123,6 @@ export function WaitingLayer({
           if (machine === null) onOpenSession(session);
           else runToastAction({ kind: "session", session, machine });
         }}
-        onShowFinished={(target) => {
-          setOpen(false);
-          // main이 그 탭이 있는 창을 앞으로 가져오고 탭을 고른다(toast를 누를 때와 같다).
-          (globalThis as { lophnNotice?: LophnNoticeApi }).lophnNotice?.open(
-            target,
-          );
-        }}
         onOpenApp={(app, machine) => {
           setOpen(false);
           runToastAction({
@@ -153,13 +133,6 @@ export function WaitingLayer({
           });
         }}
         onFollowUpOpened={() => setOpen(false)}
-        onDismissFinished={(target) => {
-          // 그 기계의 core가 못 본 끝을 끄면 Finished 줄과 배지 수가 저절로 빠진다.
-          const ref = unseenRefOf(target);
-          if (ref !== null) {
-            inbox.sourceOf(targetMachine(target))?.dismiss(ref);
-          }
-        }}
       />
     </OverlayLayer>
   );

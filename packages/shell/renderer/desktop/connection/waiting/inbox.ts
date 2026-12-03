@@ -1,15 +1,9 @@
-// 한 창의 Inbox. 모든 기계의 대기 목록(`stores.waiting`)을 한 목록으로 합쳐 Inbox overlay·탭·배지가 쓴다. 항목은 그 기계의 값 그대로이고
-// 기계 이름과 key(`inboxKey`)만 붙는다. 결정은 항목의 기계 core로 간다(`coreOf`). hub가 없는 화면(gallery의 단독 page)은 범위의 기계
-// 하나다.
+// 한 창의 Inbox. 모든 기계의 대기 목록(`stores.waiting`)을 한 목록으로 합쳐 Inbox overlay·탭·배지가 쓴다.
+// 결정은 항목의 기계 core로 가고, 여러 기계에서 합쳐진 program 알림·follow-up 행동은 묶인 모든 기계로 퍼진다.
 import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 
-import type { Notice } from "../../../../../protocol/apps/notice.ts";
-import type { FollowUpItem } from "../../../../../protocol/base/follow-ups.ts";
 import { useMachinesView } from "../../machines/context.tsx";
-import type { OnMachine } from "../../machines/data.ts";
 import { type MachineRef, useMachineHub } from "../../machines/scope.tsx";
-import type { CoreSource } from "../connection.ts";
-import type { EventClient } from "../events/client.ts";
 import {
   useDismissUnseen,
   useEventClient,
@@ -17,107 +11,25 @@ import {
   useWaiting,
 } from "../events/hooks.tsx";
 import type { SessionEntry } from "../events/sessions-store.ts";
-import {
-  inboxKey,
-  type WaitingEntry,
-  type WaitingState,
-} from "../events/waiting-store.ts";
+import type { WaitingState } from "../events/waiting-store.ts";
+import { buildInbox, type Inbox, type InboxSource } from "./inbox-model.ts";
 
-/** 한 기계의 Inbox 재료. `name`은 이 컴퓨터가 아닌 기계의 꼬리표이고, `live`가 아니면 마지막으로 본 값이다. */
-export interface InboxSource {
-  readonly machine: MachineRef;
-  readonly name: string | undefined;
-  readonly live: boolean;
-  readonly waiting: WaitingState;
-  readonly sessions: readonly SessionEntry[];
-  readonly client: EventClient;
-  readonly core: CoreSource;
-  /** 못 본 끝을 그 기계에서 지운다. */
-  readonly dismiss: (session: string) => void;
-}
-
-interface Tag {
-  readonly key: string;
-  readonly machineName: string | undefined;
-}
-
-export type InboxEntry = OnMachine<WaitingEntry> &
-  Tag & {
-    /** 꺼진 기계의 항목은 마지막으로 본 채 남고 결정 단추가 없다. */
-    readonly offline: boolean;
-  };
-export type InboxNotice = OnMachine<Notice> & Tag;
-export type InboxFollowUp = OnMachine<FollowUpItem> & Tag;
-
-export interface Inbox {
-  readonly sources: readonly InboxSource[];
-  readonly entries: readonly InboxEntry[];
-  /** 휘발 알림. */
-  readonly notices: readonly InboxNotice[];
-  /** 열린 follow-up item(`[Delete only]`·업데이트 backlog). */
-  readonly followUps: readonly InboxFollowUp[];
-  /** 안 읽은 영구 기록 수. History 탭이 보이는 이 컴퓨터와 연결된 다른 컴퓨터의 합이다. */
-  readonly historyUnread: number;
-  /** 끝난 탭 수(배지). 줄은 `useFinished`가 짓는다. */
-  readonly finishedCount: number;
-  coreOf(machine: MachineRef): CoreSource;
-  sourceOf(machine: MachineRef): InboxSource | undefined;
-}
-
-function buildInbox(sources: readonly InboxSource[]): Inbox {
-  const entries = sources.flatMap((source) =>
-    source.waiting.entries.map(
-      (entry): InboxEntry => ({
-        ...entry,
-        machine: source.machine,
-        key: inboxKey(source.machine, entry.id),
-        machineName: source.name,
-        offline: !source.live,
-      }),
-    ),
-  );
-  const notices = sources.flatMap((source) =>
-    source.waiting.notices.map(
-      (notice): InboxNotice => ({
-        ...notice,
-        machine: source.machine,
-        key: inboxKey(source.machine, notice.id),
-        machineName: source.name,
-      }),
-    ),
-  );
-  const followUps = sources.flatMap((source) =>
-    source.waiting.followUps.map(
-      (item): InboxFollowUp => ({
-        ...item,
-        machine: source.machine,
-        key: inboxKey(source.machine, item.id),
-        machineName: source.name,
-      }),
-    ),
-  );
-  const sourceOf = (machine: MachineRef) =>
-    sources.find((source) => source.machine === machine);
-  return {
-    sources,
-    entries,
-    notices,
-    followUps,
-    historyUnread: sources.reduce(
-      (sum, source) => sum + (source.live ? source.waiting.historyUnread : 0),
-      0,
-    ),
-    finishedCount: sources.reduce(
-      (sum, source) =>
-        sum +
-        source.waiting.finished.length +
-        source.sessions.filter((entry) => entry.unseen).length,
-      0,
-    ),
-    coreOf: (machine) => (sourceOf(machine) ?? sources[0]!).core,
-    sourceOf,
-  };
-}
+export {
+  buildInbox,
+  type CoalescedHistoryNotice,
+  type CoalescedTarget,
+  coalesceHistoryNotices,
+  decideInboxFollowUp,
+  dismissInboxNotice,
+  followUpSignature,
+  type Inbox,
+  type InboxEntry,
+  type InboxFollowUp,
+  type InboxNotice,
+  type InboxSource,
+  sourceMachineLabel,
+  systemNoticeSignature,
+} from "./inbox-model.ts";
 
 // hub가 없는 화면: 범위의 기계 하나.
 function useScopeSources(): readonly InboxSource[] {
@@ -145,6 +57,7 @@ function useScopeSources(): readonly InboxSource[] {
 interface Row {
   readonly machine: MachineRef;
   readonly name: string | undefined;
+  readonly selfName?: string | undefined;
   readonly live: boolean;
 }
 
@@ -154,6 +67,7 @@ function useHubSources(
   hub: ReturnType<typeof useMachineHub>,
 ): readonly InboxSource[] {
   const view = useMachinesView();
+  const selfName = view?.thisComputer?.name;
   const rowKey = JSON.stringify(
     (view?.machines ?? [])
       .filter((one) => one.status !== "removed")
@@ -164,13 +78,13 @@ function useHubSources(
     (): readonly Row[] =>
       hasHub
         ? [
-            { machine: null, name: undefined, live: true },
+            { machine: null, name: undefined, selfName, live: true },
             ...(JSON.parse(rowKey) as [string, string, boolean][]).map(
               ([machine, name, live]) => ({ machine, name, live }),
             ),
           ]
         : [],
-    [hasHub, rowKey],
+    [hasHub, rowKey, selfName],
   );
   const datas = useMemo(
     () => (hub === null ? [] : rows.map((row) => hub.get(row.machine))),

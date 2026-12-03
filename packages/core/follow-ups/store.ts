@@ -141,6 +141,55 @@ function rowToFollowUp(row: SqlRow): FollowUpItem {
   };
 }
 
+function findOpenFollowUp(
+  sql: Query,
+  input: {
+    workspace: FollowUpWorkspace | null;
+    origin: FollowUpOrigin;
+    source_ref: string | null;
+    title: string;
+  },
+): FollowUpItem | undefined {
+  const row =
+    input.source_ref !== null
+      ? sql.get(
+          `SELECT id, workspace_kind, workspace_id, origin, source_ref, title, body, state, created_at, updated_at, outcome, session
+           FROM follow_up_items
+           WHERE state = 'open'
+             AND workspace_kind IS ?
+             AND workspace_id IS ?
+             AND origin = ?
+             AND source_ref = ?
+           ORDER BY created_at ASC, id ASC
+           LIMIT 1`,
+          [
+            input.workspace?.kind ?? null,
+            input.workspace?.id ?? null,
+            input.origin,
+            input.source_ref,
+          ],
+        )
+      : sql.get(
+          `SELECT id, workspace_kind, workspace_id, origin, source_ref, title, body, state, created_at, updated_at, outcome, session
+           FROM follow_up_items
+           WHERE state = 'open'
+             AND workspace_kind IS ?
+             AND workspace_id IS ?
+             AND origin = ?
+             AND source_ref IS NULL
+             AND title = ?
+           ORDER BY created_at ASC, id ASC
+           LIMIT 1`,
+          [
+            input.workspace?.kind ?? null,
+            input.workspace?.id ?? null,
+            input.origin,
+            input.title,
+          ],
+        );
+  return row === undefined ? undefined : rowToFollowUp(row);
+}
+
 export function insertFollowUp(
   tx: Pick<Tx, "sql" | "newId" | "now">,
   input: {
@@ -154,8 +203,28 @@ export function insertFollowUp(
     session?: string | null;
   },
 ): FollowUpItem {
-  const id = input.id ?? tx.newId("fup");
   const now = tx.now();
+  const existing = findOpenFollowUp(tx.sql, input);
+  if (existing !== undefined) {
+    const nextSession =
+      input.session !== undefined && input.session !== null
+        ? input.session
+        : existing.session;
+    tx.sql.run(
+      `UPDATE follow_up_items
+       SET title = ?, body = ?, updated_at = ?, session = ?
+       WHERE id = ?`,
+      [input.title, input.body, now, nextSession, existing.id],
+    );
+    return {
+      ...existing,
+      title: input.title,
+      body: input.body,
+      updated_at: now,
+      session: nextSession as FollowUpItem["session"],
+    };
+  }
+  const id = input.id ?? tx.newId("fup");
   tx.sql.run(
     `INSERT INTO follow_up_items (
        id, workspace_kind, workspace_id, origin, source_ref, title, body, state, created_at, updated_at, outcome, session
@@ -186,6 +255,34 @@ export function insertFollowUp(
     outcome: null,
     session: (input.session ?? null) as FollowUpItem["session"],
   };
+}
+
+// 앱의 새 release가 켜지면 그 앱에 열려 있던 SDK 후속 항목을 완료로 닫는다.
+export function closeAppSdkFollowUps(
+  tx: Pick<Tx, "sql" | "now">,
+  app: string,
+  outcome: string | null = null,
+): number {
+  const hasTable =
+    tx.sql.get(
+      "SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'follow_up_items'",
+      [],
+    ) !== undefined;
+  if (!hasTable) return 0;
+  const open = tx.sql.all(
+    `SELECT id FROM follow_up_items
+     WHERE workspace_kind = 'app' AND workspace_id = ? AND origin = 'app_sdk' AND state = 'open'`,
+    [app],
+  );
+  if (open.length === 0) return 0;
+  const now = tx.now();
+  tx.sql.run(
+    `UPDATE follow_up_items
+     SET state = 'done', outcome = COALESCE(outcome, ?), updated_at = ?
+     WHERE workspace_kind = 'app' AND workspace_id = ? AND origin = 'app_sdk' AND state = 'open'`,
+    [outcome, now, app],
+  );
+  return open.length;
 }
 
 export function listFollowUps(

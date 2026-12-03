@@ -15,6 +15,7 @@ import {
 import { parseActor } from "../../../protocol/base/mod.ts";
 import type { CommandDefinition, Tx } from "../../../protocol/server/mod.ts";
 import {
+  closeAppSdkFollowUps,
   insertPlatformReview,
   loadLastPlatformReview,
 } from "../../follow-ups/mod.ts";
@@ -93,6 +94,12 @@ export function eraseAppNotices(
   for (const row of rows) pushClosed(tx, app, String(row["id"]));
 }
 
+const ROUTINE_PROGRAM_KINDS: ReadonlySet<NoticeKind> = new Set([
+  "lophn_updated",
+  "release_activated",
+  "app_data_migrated",
+]);
+
 type Write = {
   source: "app" | "program";
   app: string | null;
@@ -103,14 +110,17 @@ type Write = {
   body: string;
   persistent: boolean;
   action: NoticeAction | null;
+  read?: boolean;
 };
 
-// 같은 (source, app, key)의 줄이 있으면 id를 두고 내용·시각을 바꾸고 안 읽음으로 되돌린다(toast도 다시 뜬다).
+// 같은 (source, app, key)의 줄이 있으면 id를 두고 내용·시각을 바꾼다. 일상 기록(lophn_updated·release_activated·app_data_migrated)은
+// History에는 남기되 배지를 올리지 않게 읽은 상태로 적는다.
 function writeNotice(
   tx: Pick<Tx, "sql" | "now" | "newId" | "port">,
   row: Write,
 ): string {
   const at = tx.now();
+  const readAt = row.read === true ? at : null;
   const found =
     row.key === null
       ? undefined
@@ -123,7 +133,7 @@ function writeNotice(
   if (found === undefined) {
     tx.sql.run(
       `insert into notices (id, source, app, project, kind, key, title, body, persistent, action, created_at, read_at)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null)`,
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         row.source,
@@ -136,11 +146,12 @@ function writeNotice(
         row.persistent ? 1 : 0,
         action,
         at,
+        readAt,
       ],
     );
   } else {
     tx.sql.run(
-      `update notices set project = ?, title = ?, body = ?, persistent = ?, action = ?, created_at = ?, read_at = null
+      `update notices set project = ?, title = ?, body = ?, persistent = ?, action = ?, created_at = ?, read_at = ?
        where id = ?`,
       [
         row.project,
@@ -149,6 +160,7 @@ function writeNotice(
         row.persistent ? 1 : 0,
         action,
         at,
+        readAt,
         id,
       ],
     );
@@ -253,6 +265,13 @@ export function recordProgramNotice(
       return ok({ id });
     }
   }
+  if (input.kind === "release_activated" && input.app !== undefined) {
+    closeAppSdkFollowUps(
+      tx,
+      input.app,
+      `Resolved when release ${input.params.release} was activated.`,
+    );
+  }
   const text = programNoticeText(input);
   const id = writeNotice(tx, {
     source: "program",
@@ -264,6 +283,7 @@ export function recordProgramNotice(
     body: text.body,
     persistent: true,
     action: input.action ?? null,
+    read: ROUTINE_PROGRAM_KINDS.has(input.kind),
   });
   const written = loadNotice(tx.sql, id);
   if (written !== undefined) pushPosted(tx, written);

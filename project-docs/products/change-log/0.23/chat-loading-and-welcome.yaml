@@ -1,5 +1,5 @@
 id: chat-loading-and-welcome
-version: 0.23.294
+version: 0.23.296
 title: 채팅을 불러오는 동안 로딩을 보이고 새 lophn 대화에 예시를 안내한다
 modules: [packages/core/harness-gui, packages/core/terminal-agents, packages/protocol, packages/design, packages/shell/renderer, packages/mobile, tools]
 platform_note: none

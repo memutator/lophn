@@ -14,6 +14,7 @@ import { Tooltip } from "@lophn/ui/overlay";
 import { Button } from "@lophn/ui/primitives";
 import { type MouseEvent, type ReactNode, useState } from "react";
 
+import { DEFAULT_HARNESS_CHOICE } from "../../../protocol/lophn-agent/agent-values.ts";
 import {
   PERMISSION_MODES,
   type PermissionMode,
@@ -24,6 +25,9 @@ import {
   type WorkflowInputField,
 } from "../../../protocol/workflows/inputs.ts";
 import { actionIcons, commonIcons } from "../icons/mod.ts";
+import { useHarnesses } from "../parts/harnesses/use-harnesses.tsx";
+import { runtimeLabel } from "../workspace/agents/agent-glance.tsx";
+import { formatHarnessModel } from "../workspace/agents/model-picker-data.ts";
 import type {
   CallableAgentOptionView,
   WorkflowEntryView,
@@ -133,6 +137,7 @@ export function StartBox({
   entry,
   callableAgents = [],
   participantModes = [],
+  participantHarnesses = [],
   faceOf,
   onStart,
   onCustomize,
@@ -179,6 +184,7 @@ export function StartBox({
   ) => Promise<boolean>;
 }) {
   const accountText = useAccountText();
+  const harnesses = useHarnesses();
   const isFlow = entry.kind === "flow";
   const steps = entry.steps ?? [];
   const declarations = entry.inputs ?? {};
@@ -200,6 +206,9 @@ export function StartBox({
   );
   const [participantModeOverrides, setParticipantModeOverrides] = useState<
     Record<string, PermissionMode>
+  >({});
+  const [harnessOverrides, setHarnessOverrides] = useState<
+    Record<string, string>
   >({});
   const [values, setValues] = useState<Record<string, unknown>>(() =>
     resolveInputDefaults(declarations),
@@ -342,16 +351,29 @@ export function StartBox({
       Object.keys(participantModeOverrides).length > 0
         ? participantModeOverrides
         : undefined;
+    const harnessChoices = Object.fromEntries(
+      participantHarnesses.flatMap((item) => {
+        const picked = harnessOverrides[item.key];
+        return picked !== undefined &&
+          item.choices.some((choice) => choice.key === picked)
+          ? [[item.key, picked] as const]
+          : [];
+      }),
+    );
     const options =
       titleOption !== undefined ||
       openOption !== undefined ||
-      participantModesOption !== undefined
+      participantModesOption !== undefined ||
+      Object.keys(harnessChoices).length > 0
         ? {
             ...(titleOption === undefined ? {} : { title: titleOption }),
             ...(openOption === undefined ? {} : { open: openOption }),
             ...(participantModesOption === undefined
               ? {}
               : { participantModes: participantModesOption }),
+            ...(Object.keys(harnessChoices).length === 0
+              ? {}
+              : { participantHarnessChoices: harnessChoices }),
           }
         : undefined;
     setStarting(true);
@@ -368,6 +390,7 @@ export function StartBox({
           setStartStep(savedStartStep);
           setSessionOpen(savedOpen);
           setParticipantModeOverrides({});
+          setHarnessOverrides({});
           setValues(resolveInputDefaults(declarations));
           setErrors({});
           setOptionsOpen(false);
@@ -382,11 +405,15 @@ export function StartBox({
       Record<string, RichWorkflowParticipantView>
     >,
   );
+  const multiChoiceHarnesses = participantHarnesses.filter(
+    (item) => item.choices.length > 1,
+  );
   const canPickStartStep = !isFlow && steps.length > 1;
   const hasRunOptions =
     isFlow ||
     participantEntries.length > 0 ||
     participantModes.length > 0 ||
+    multiChoiceHarnesses.length > 0 ||
     canPickStartStep;
   const runSummary = [
     ...(participantEntries.length > 0
@@ -605,6 +632,52 @@ export function StartBox({
                   </div>
                 </Field>
               </div>
+              {multiChoiceHarnesses.map((item) => {
+                const value =
+                  harnessOverrides[item.key] !== undefined &&
+                  item.choices.some(
+                    (choice) => choice.key === harnessOverrides[item.key],
+                  )
+                    ? harnessOverrides[item.key]!
+                    : item.configured;
+                return (
+                  <div key={item.key} data-participant-harness={item.key}>
+                    <Field
+                      label={t("workflow.label.participant-runtime", {
+                        participant: item.key,
+                      })}
+                    >
+                      <Select
+                        disabled={locked}
+                        value={value}
+                        options={item.choices.map((choice) => ({
+                          value: choice.key,
+                          label: [
+                            choice.key === DEFAULT_HARNESS_CHOICE
+                              ? t("agents.label.primary-harness-choice")
+                              : choice.key,
+                            runtimeLabel(choice.harness, harnesses),
+                            formatHarnessModel(choice.config),
+                          ]
+                            .filter((part): part is string => part !== null)
+                            .join(" · "),
+                        }))}
+                        onValueChange={(picked) =>
+                          setHarnessOverrides((prev) => {
+                            const next = { ...prev };
+                            if (picked === item.configured) {
+                              delete next[item.key];
+                            } else {
+                              next[item.key] = picked;
+                            }
+                            return next;
+                          })
+                        }
+                      />
+                    </Field>
+                  </div>
+                );
+              })}
               {participantModes.map((item) => {
                 const value = participantModeOverrides[item.key] ?? item.mode;
                 const label =

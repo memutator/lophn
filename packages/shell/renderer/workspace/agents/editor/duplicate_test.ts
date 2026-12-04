@@ -54,7 +54,7 @@ test("복제는 올린 이미지 avatar를 보존하고 agent 층 server의 secr
   assert.doesNotMatch(JSON.stringify(definition.mcp_servers), /agt_old/);
 });
 
-test("복제는 harness runtime의 harness_config·harness_account를 복사하고 옛 harness_choices는 걷어 낸다", () => {
+test("복제는 harness runtime의 harness_config·harness_account·harness_choices를 깊은 복사로 보존한다", () => {
   const original = {
     handle: "codex-high",
     name: "Codex High",
@@ -87,8 +87,11 @@ test("복제는 harness runtime의 harness_config·harness_account를 복사하�
   });
   assert.equal(definition.harness_account, "hac_01h455vb4pex5v6nkc6gd5fd01");
   assert.equal(definition.open, "tab");
-  assert.equal(definition.harness_choices, undefined);
-  assert.equal(definition.default_harness_choice, undefined);
+  assert.deepStrictEqual(definition.harness_choices, {
+    fast: { harness: "codex", config: { model: "gpt-5.2-codex" } },
+  });
+  assert.equal(definition.default_harness_choice, "fast");
+  assert.notEqual(definition.harness_choices, original.harness_choices);
   assert.notEqual(
     definition.harness_config?.options,
     original.harness_config.options,

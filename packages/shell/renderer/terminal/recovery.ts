@@ -539,16 +539,36 @@ export async function resumeSleepingTerminal(input: {
       } finally {
         release();
       }
-      if (!opened.ok) return { ok: false };
-      store.adopt(tab.key, {
-        terminalRef: opened.value.terminal,
-        generation: 0,
-        folderRef: tab.folder ?? null,
-      });
-      patchTab(tab.key, (current) =>
-        clearRestoredPatch(current, opened.value.terminal),
-      );
-      return { ok: true };
+      if (opened.ok) {
+        store.adopt(tab.key, {
+          terminalRef: opened.value.terminal,
+          generation: 0,
+          folderRef: tab.folder ?? null,
+        });
+        patchTab(tab.key, (current) =>
+          clearRestoredPatch(current, opened.value.terminal),
+        );
+        return { ok: true };
+      }
+      // 이미 다른 터미널에 살아 있는 session이면 충돌 대신 그 터미널에 바로 붙는다.
+      if (opened.code === "conflict") {
+        const live = await resolveRestoredTerminal(tab, deps);
+        if (live.kind === "reattached") {
+          store.adopt(tab.key, {
+            terminalRef: live.terminalRef,
+            generation: live.generation,
+            folderRef: live.folderRef,
+          });
+          patchTab(tab.key, (current) =>
+            clearRestoredPatch(current, live.terminalRef, {
+              ...(live.folderRef === null ? {} : { folderRef: live.folderRef }),
+            }),
+          );
+          return { ok: true };
+        }
+      }
+      // ledger 기록이 지워졌을 때만 CLI resume으로 fallback한다.
+      if (opened.code !== "not_found") return { ok: false };
     }
   }
 

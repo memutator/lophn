@@ -354,8 +354,8 @@ files:
       - workflow-activity:busy
 
   - path: packages/core/main/daemon/schema-steps_test.ts
-    covers: []
-    note: 낸 schema step의 id·순서·hash를 lock과 견주는 개발 시점 검사(기동 시 대조는 ledger-migrate가 맡는다)
+    covers: [data-steps-apply:applied, data-steps-apply:up-to-date]
+    note: 낸 schema step의 id·순서·hash를 lock과 견주고, 복수 실행 설정의 옛 migration 이력을 읽어도 프로필이 보존되는지 본다
 
   - path: packages/core/main/daemon/wiring/acp-build_test.ts
     covers:

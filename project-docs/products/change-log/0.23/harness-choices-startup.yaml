@@ -1,0 +1,10 @@
+id: harness-choices-startup
+version: 0.23.296
+title: 복수 실행 설정 migration 기록이 있는 lophn도 시작한다
+modules: [packages/core/main]
+platform_note: none
+change: |
+  agents.harness-choices migration ID를 다시 등록한다.
+  이미 적용한 data root는 이력을 인정하고, 아직 적용하지 않은 data root는 Coding Preset을 분리하지 않고 기록만 남긴다.
+why: |
+  이전 설치본이 agents.harness-choices를 적용한 뒤 새 설치본에서 그 ID를 없애면 기동 검사가 data root를 더 새 판의 것으로 분류했다.

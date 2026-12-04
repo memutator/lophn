@@ -1,3 +1,4 @@
+import { ok } from "../../../../base/mod.ts";
 import { agentAvatarStep } from "../../../lophn-agent/agents/avatar-step.ts";
 import { agentDropAppsPermissionsStep } from "../../../lophn-agent/agents/drop-apps-permissions-step.ts";
 import { agentDropRemoteAppsStep } from "../../../lophn-agent/agents/drop-remote-apps-step.ts";
@@ -23,5 +24,10 @@ export const agentHandleWiring: WiringFactory = () => ({
     agentAvatarStep,
     agentPermissionModeStep,
     agentHarnessLaunchStep,
+    // 적용 기록이 있는 data root도 열 수 있어야 하고 Coding Preset은 복수 실행 설정을 같은 파일에 둔다.
+    {
+      id: "agents.harness-choices",
+      run: async () => ok(undefined),
+    },
   ],
 });

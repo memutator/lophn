@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { sha256Hex } from "../../../base/mod.ts";
+import {
+  createIdSource,
+  manualClock,
+  seededRandom,
+  sha256Hex,
+} from "../../../base/mod.ts";
 import { ROUTES } from "../../../protocol/registry.ts";
 import {
   REMOTE_ALLOWED_ROUTES,
@@ -10,7 +17,7 @@ import {
 } from "../../../protocol/remote/mod.ts";
 import { RouteRegistry } from "../../server/mod.ts";
 import { TEAMS, WIRINGS } from "./assembly.ts";
-import { stepContent } from "../../storage/migration/mod.ts";
+import { applyDataSteps, stepContent } from "../../storage/migration/mod.ts";
 import { assemble } from "./registration.ts";
 
 // 낸 schema step의 id·순서·SQL hash를 schema-steps.lock.json에 얼려 둔다. 실제 data root(~/.lophn)는
@@ -66,6 +73,52 @@ test("낸 schema step의 id·순서·hash는 lock과 같고 새 step은 끝에�
     [],
     `lock에 없는 새 step이 있다. ${RULE}`,
   );
+});
+
+test("복수 실행 설정 migration을 적용한 data root와 아직 적용하지 않은 root 모두 기존 프로필을 보존한다", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "lophn-harness-choices-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const steps = WIRINGS.flatMap((make) => make().dataSteps ?? []);
+  const retired = "agents.harness-choices";
+  const applied = steps.map((step) => step.id).filter((id) => id !== retired);
+  const record = join(root, "data-migrations.json");
+  const agents = join(root, "agents");
+  const profile = join(agents, "agt_01hzzzzzzzzzzzzzzzzzzzzzza.md");
+  const original = [
+    "---",
+    "handle: reviewer",
+    "runtime: codex",
+    "harness_choices:",
+    "  review:",
+    "    harness: claude-code",
+    "default_harness_choice: review",
+    "---",
+    "",
+  ].join("\n");
+  await mkdir(agents);
+  await writeFile(profile, original);
+  const ids = createIdSource({
+    clock: manualClock(0),
+    random: seededRandom(1),
+  });
+  const recorded = JSON.stringify({ applied: [...applied, retired] });
+  await writeFile(record, recorded);
+  assert.deepEqual(await applyDataSteps(root, steps, false, { ids }), {
+    ok: true,
+    value: 0,
+  });
+  assert.equal(await readFile(record, "utf8"), recorded);
+  assert.equal(await readFile(profile, "utf8"), original);
+
+  await writeFile(record, JSON.stringify({ applied }));
+  assert.deepEqual(await applyDataSteps(root, steps, false, { ids }), {
+    ok: true,
+    value: 1,
+  });
+  assert.deepEqual(JSON.parse(await readFile(record, "utf8")), {
+    applied: [...applied, retired],
+  });
+  assert.equal(await readFile(profile, "utf8"), original);
 });
 
 // sandbox에서 core 기동 시험을 건너뛰어도 route 중복과 remote 허용 목록의 미등록 route를 check에서 바로 잡는다.

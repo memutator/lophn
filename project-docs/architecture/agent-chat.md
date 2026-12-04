@@ -53,6 +53,8 @@ agent chat 화면(Home·project·앱 workspace 창의 Agent 탭)이 대화를 �
 
 ### 화면이 그리는 것
 
+- 첫 snapshot을 읽는 중에는 로딩을 표시한다. 대화가 준비됐고 표시할 줄이 없으면 첫 메시지 안내를 보인다. 기본 lophn agent는 Home·Project·App에서 각각 맡길 수 있는 일의 예시를 보인다.
+
 - agent 글은 markdown, 사람 글은 plain이다. code block은 Shiki(JS regex engine)를 shell의 Worker에서 돌려 token을 span으로 칠하고, grammar는 언어마다 lazy chunk다.
 - 대화 한 줄의 단위는 ACP 항목이다. tool 항목은 하나씩이고 묶는 일은 화면의 몫이다: 이어진 read·list·search는 하나로, command·web은 category마다, other는 같은 tool끼리 묶고 사이에 agent message가 오면 끊는다. 묶음을 펼치면 call마다 제목과 시간이고, call을 펼치면 입력·출력이다.
 - 대화 밖 session 기능(model 고르기와 축, mode, `/` 명령, `/status` 사용량, 이름, fork, compact, rewind)은 ACP의 `session`(`AcpSessionMeta`)에서 읽고 ACP 입력으로 보낸다. 칸은 `session.capabilities`가 켠다.

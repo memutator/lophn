@@ -1,5 +1,5 @@
 id: workflow-editor-tabs-and-step-startbox
-version: 0.23.295
+version: 0.23.297
 platform_note: none
 title: "workflow Playbook·정의 파일을 내장 editor 탭으로 열고 StartBox 단계별 커스터마이즈를 복원·확장한다"
 modules:

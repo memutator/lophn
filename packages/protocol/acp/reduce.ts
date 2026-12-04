@@ -605,6 +605,7 @@ export function reduceAcp(state: AcpState, update: AcpUpdate): AcpState {
     case "session_reset":
       return {
         ...EMPTY_ACP_STATE,
+        ...(state.opening === true ? { opening: true } : {}),
         seq: state.seq,
         session: state.session,
         reread: state.reread,

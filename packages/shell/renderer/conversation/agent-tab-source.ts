@@ -587,6 +587,7 @@ interface PendingView {
 /** 한 session 화면 전체: 시간순 줄, 지금 turn, 다음 turn 줄, 사람이 답할 것, 쓰는 중인 글. */
 export interface ThreadView {
   readonly entries: readonly ThreadEntry[];
+  readonly opening?: true;
   readonly turn: TurnView | null;
   readonly queued: readonly QueuedView[];
   /** 사람이 Esc로 멈춰 자동 전달이 보류됐다. 줄 위에 이어 하기가 선다. */

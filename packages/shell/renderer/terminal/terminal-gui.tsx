@@ -3,6 +3,7 @@
 // (`coding_sessions/list`)이 말하고, 바꾸기는 `coding_sessions/switch`다. GUI의 대화는 core의 ACP 길(`acp/snapshot`, `AcpUpdated`,
 // `acp/send`)이고 이 화면은 그것을 접어 `AgentView`로 그린다.
 import { t } from "@lophn/i18n";
+import { Shimmer } from "@lophn/ui/feedback";
 import { Dialog, MenuIcon, Tooltip } from "@lophn/ui/overlay";
 import { Button } from "@lophn/ui/primitives";
 import {
@@ -221,7 +222,7 @@ export interface GuiFollow {
 export function followGui(
   events: EventClient,
   feed: GuiFeed,
-  onLoaded: () => void,
+  onLoaded: (opening: boolean) => void,
   frame: FrameScheduler = DEFAULT_FRAME_SCHEDULER,
   options: {
     onFailed?: () => void;
@@ -270,9 +271,10 @@ export function followGui(
       if (read.ok) {
         const updates = buffer;
         buffer = null;
-        loaded = true;
+        const opening = read.value.opening === true;
+        loaded = !opening;
         feed.apply({ snapshot: read.value, updates });
-        onLoaded();
+        onLoaded(opening);
         return;
       }
       if (!loaded && wait !== null && read.code === "unavailable") {
@@ -569,22 +571,19 @@ export function TerminalGui({
   const sideChat = coding.side_chat;
   const feed = useMemo(() => createGuiFeed(terminal, now), [terminal, now]);
   const own = useMemo(() => new DraftStore(), []);
-  const [loaded, setLoaded] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [loadState, setLoadState] = useState<
+    "loading" | "opening" | "ready" | "failed"
+  >("loading");
   const followRef = useRef<GuiFollow | null>(null);
   useEffect(() => {
-    setLoaded(false);
-    setFailed(false);
+    setLoadState("loading");
     const handle = followGui(
       core.events,
       feed,
-      () => {
-        setFailed(false);
-        setLoaded(true);
-      },
+      (opening) => setLoadState(opening ? "opening" : "ready"),
       undefined,
       {
-        onFailed: () => setFailed(true),
+        onFailed: () => setLoadState("failed"),
       },
     );
     followRef.current = handle;
@@ -598,7 +597,7 @@ export function TerminalGui({
   const list = useHarnessList(core.events);
   const label = harnessLabel(list, harness);
   const source = useMemo(() => {
-    if (!loaded) return null;
+    if (loadState !== "ready") return null;
     const api = core.events.core;
     return guiAgentTabSource({
       info: {
@@ -688,7 +687,7 @@ export function TerminalGui({
         }
       },
     });
-  }, [core, feed, loaded, harness, label, cwd, agentName, terminal]);
+  }, [core, feed, loadState, harness, label, cwd, agentName, terminal]);
   // 고른 탭만 mount되므로 탭을 고르거나 TUI에서 GUI로 바꿀 때마다 새로 붙고, 입력칸은 snapshot을 읽은 뒤에야 생긴다.
   // 탭을 고른 다음 frame의 focus는 빈 본문을 보므로 화면이 그려진 이때 옮긴다.
   const shown = source !== null;
@@ -723,7 +722,7 @@ export function TerminalGui({
   return (
     <>
       {source === null ? (
-        failed ? (
+        loadState === "failed" ? (
           <div className={styles.placeholderWrap} data-gui-load-failed="">
             <div className={styles.placeholder}>
               <p>{t("conversation.error.load-failed")}</p>
@@ -733,7 +732,7 @@ export function TerminalGui({
                   variant="secondary"
                   icon={actionIcons.retry}
                   onClick={() => {
-                    setFailed(false);
+                    setLoadState("loading");
                     followRef.current?.reload();
                   }}
                 >
@@ -743,7 +742,15 @@ export function TerminalGui({
               </div>
             </div>
           </div>
-        ) : null
+        ) : (
+          <div className={styles.placeholderWrap} data-gui-loading="">
+            <Shimmer>
+              {loadState === "opening"
+                ? t("conversation.loading.harness", { harness: label })
+                : t("conversation.loading.history")}
+            </Shimmer>
+          </div>
+        )
       ) : (
         <EventsProvider client={feed.client}>
           <HarnessListProvider list={list}>

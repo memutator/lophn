@@ -1,0 +1,13 @@
+id: transfers-modal-missing-file-path-field
+title: Transfers & Share를 열면 데스크톱 화면이 비어 버린다
+kind: bug
+status: fixed
+topic: multi-computer
+modules: [packages/shell/renderer]
+now: |
+  연결 대상 컴퓨터가 있을 때 Send & Share의 파일 경로 Input이 Field 없이 렌더링되어 예외를 던진다.
+impact: |
+  sidebar에서 Transfers & Share를 누르면 모달 대신 데스크톱 화면이 사라져 파일을 보낼 수 없다.
+closed: |
+  파일 경로 Input에 보이는 라벨과 Field를 연결했다.
+guard: 없음

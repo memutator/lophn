@@ -95,7 +95,7 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
     session.publish({
       type: "turn_ended",
       turn: ctx.ids.newId("trn"),
-      at: ctx.clock.now(),
+      at: new Date(ctx.clock.now()).toISOString(),
       outcome: "failed",
       active_ms: null,
       error,
@@ -190,7 +190,7 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
       throw new Error("background harness request needs key and cwd");
     }
     const adapter = ctx.adapterOf(harness);
-    const session = ctx.acp.open({
+    const { finishOpening, ...session } = ctx.acp.open({
       terminal,
       ...(request.key === undefined ? {} : { key: request.key }),
       harness,
@@ -200,10 +200,12 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
     });
     // plugin을 끈 사이처럼 GUI가 서지 않은 harness다. handle은 열어 두고 까닭을 끝난 turn으로 보인다.
     if (adapter === null) {
-      return fail(session, {
+      fail(session, {
         code: "unavailable",
         message: `harness ${harness} has no GUI`,
       });
+      finishOpening();
+      return;
     }
     const tab: Tab = {
       terminal,
@@ -288,6 +290,8 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
           cause instanceof Error ? cause.message : String(cause),
         ),
       });
+    } finally {
+      finishOpening();
     }
   }
 

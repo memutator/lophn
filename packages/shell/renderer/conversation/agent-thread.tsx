@@ -4,7 +4,7 @@
 // 마지막에 선다.
 
 import { t } from "@lophn/i18n";
-import { StatusMark } from "@lophn/ui/feedback";
+import { Shimmer, StatusMark } from "@lophn/ui/feedback";
 import {
   memo,
   type ReactElement,
@@ -78,10 +78,12 @@ import { ReleaseConsent } from "./thread/release-consent.tsx";
 import { ShellRun } from "./thread/shell-run.tsx";
 import { useSlotSession } from "./slot-session.ts";
 import { partsOfContent } from "./thread-layout.ts";
+import { WELCOME_EXAMPLES } from "./welcome-examples.ts";
 
 interface AgentThreadProps {
   agent: Pick<AgentFace, "agent" | "name" | "avatar">;
   entries: readonly ThreadEntry[];
+  empty?: "loading" | "unavailable" | keyof typeof WELCOME_EXAMPLES;
   detail: ViewDetail;
   /** 아직 저장되지 않은 model 호출 하나의 글. */
   live: AcpWriting | null;
@@ -333,11 +335,7 @@ function AgentThreadView(props: AgentThreadProps): ReactElement {
   return (
     <ThreadScroll
       rows={nodes}
-      empty={
-        <p className={styles.empty} data-empty-thread="">
-          {t("conversation.empty.no-messages")}
-        </p>
-      }
+      empty={<ThreadPlaceholder state={props.empty} />}
       initialPosition={props.initialScroll}
       onScroll={props.onScroll}
       renderAll={props.renderAll === true}
@@ -346,6 +344,43 @@ function AgentThreadView(props: AgentThreadProps): ReactElement {
       handle={props.scroll}
     />
   );
+}
+
+function ThreadPlaceholder({ state }: { state: AgentThreadProps["empty"] }) {
+  switch (state) {
+    case "loading":
+      return (
+        <div className={styles.empty} data-thread-loading="">
+          <Shimmer>{t("conversation.loading.history")}</Shimmer>
+        </div>
+      );
+    case "unavailable":
+      return (
+        <p className={styles.empty} role="status">
+          {t("conversation.error.load-failed")}
+        </p>
+      );
+    case undefined:
+      return (
+        <p className={styles.empty} data-empty-thread="">
+          {t("conversation.empty.no-messages")}
+        </p>
+      );
+    default:
+      return (
+        <div
+          className={`${styles.empty} ${styles.welcome}`}
+          data-empty-thread=""
+        >
+          <h2>{t("conversation.welcome.title")}</h2>
+          <ul>
+            {WELCOME_EXAMPLES[state].map((example) => (
+              <li key={example}>{t(example)}</li>
+            ))}
+          </ul>
+        </div>
+      );
+  }
 }
 
 /** 일하는 중 줄에 붙일 지금 하는 일. 글이 흐르면 그 글이 진행 표시라 붙이지 않는다. */

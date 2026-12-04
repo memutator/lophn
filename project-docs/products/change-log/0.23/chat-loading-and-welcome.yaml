@@ -1,0 +1,14 @@
+id: chat-loading-and-welcome
+version: 0.23.296
+title: 채팅을 불러오는 동안 로딩을 보이고 새 lophn 대화에 예시를 안내한다
+modules: [packages/core/harness-gui, packages/core/terminal-agents, packages/protocol, packages/design, packages/shell/renderer, packages/mobile, tools]
+platform_note: none
+change: |
+  harness GUI는 첫 snapshot을 읽거나 adapter가 첫 대화를 준비하는 동안 로딩을 보인다.
+  준비된 빈 harness 대화에는 첫 메시지 안내를, 기본 lophn agent의 빈 대화에는 Home·Project·App별로 맡길 수 있는 일의 예시를 보인다.
+why: |
+  adapter가 준비되기 전에 돌아온 빈 snapshot과 실제로 메시지가 없는 대화가 같은 화면으로 보였다.
+  새 lophn 대화에서는 workspace에 따라 바로 맡길 수 있는 일을 알려줄 필요가 있었다.
+checklist:
+  - "터미널에서 claude, codex, opencode, omp, agy를 각각 --gui로 열어 시작 중에는 로딩, 준비되면 메시지 입력 안내가 보이는지 확인한다."
+  - "Home·Project·App에서 lophn 새 대화를 열어 각각 맞는 예시가 나오는지 확인한다."

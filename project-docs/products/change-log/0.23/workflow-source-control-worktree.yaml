@@ -1,5 +1,5 @@
 id: workflow-source-control-worktree
-version: 0.23.296
+version: 0.23.298
 platform_note: none
 title: "workflow 시작 전 branch/worktree 생성, coordinator·flow worktree 배정, Run 화면↔Source Control 양방향 연계를 더한다"
 modules:

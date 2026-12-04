@@ -52,6 +52,8 @@ Claude Code, Codex, OpenCode, omp, Antigravity(`agy`)는 터미널 TUI로 쓴다
 
 **화면.** 탭의 GUI view는 lophn 채팅 화면이다. core route로 붙는다: `acp/snapshot`으로 접은 상태 하나를 읽고 이어서 `AcpUpdated`를 받아(core가 handle마다 20ms 모아 낸다) 접은 상태로 그린다. GUI source는 adapter의 capability·명령 표·model 축·mode를 그대로 내고 화면은 없는 기능의 칸을 숨긴다.
 
+첫 snapshot을 기다리거나 adapter가 첫 대화를 준비하는 동안에는 로딩을 표시한다. adapter가 준비 중이면 snapshot에 `opening: true`가 있다. 시작과 기록 복원이 끝나면 core가 그 탭의 snapshot을 다시 읽게 한다. 시작에 실패하면 실패한 turn, 읽기에 실패하면 다시 시도할 수 있는 오류, 준비된 대화가 비어 있으면 첫 메시지 안내를 보인다.
+
 **사이드 대화.** 지원하는 adapter의 `/side`와 `/btw`는 메인 대화의 context를 받아 별도 대화를 연다. `/side`는 같은 workspace의 오른쪽 split에, `/btw`는 floating 탭에 선다. 원래 handle의 turn은 계속 돌고 사이드 입력은 새 handle로 간다.
 
 **상태와 한도.** `/status`는 현재 CLI session과 model, 알고 있는 작업 폴더·이름·mode, 사용량을 함께 보인다. `/status`와 `/usage`를 열면 adapter에 구독 한도를 다시 묻고 빈 동안 조회 상태를 보인다. 한도에 리셋 시각이 오면 보는 컴퓨터의 현지 시각으로 표시하고 오늘이 아니면 날짜도 붙인다. Codex 구독 한도는 CLI와 같이 남은 비율을 표시한다.

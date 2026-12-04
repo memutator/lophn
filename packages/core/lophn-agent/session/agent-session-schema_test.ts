@@ -50,14 +50,29 @@ test("harness-ids step은 member 행의 harness_session을 사슬 첫 고리로 
         "select id, agent, harness, harness_gui as in_tab, lifecycle, created_seq, state_seq from sessions order by created_seq",
       )
       .all();
-    const triggersBefore = JSON.stringify(
-      db
+    const sessionTriggers = (database: DatabaseSync) =>
+      database
         .prepare(
-          "select name from sqlite_master where type = 'trigger' and tbl_name = 'sessions' order by name",
+          "select name from sqlite_master where type = 'trigger' and tbl_name = 'sessions'",
         )
-        .all(),
-    );
+        .all()
+        .map((row) => row.name);
+    const triggersBefore = sessionTriggers(db);
     db.close();
+
+    const harnessIds = await applyMigrations(path, steps.slice(0, mine + 1), {
+      clock,
+    });
+    assert.ok(harnessIds.ok);
+    const migratedSessions = new DatabaseSync(path);
+    try {
+      assert.deepEqual(
+        sessionTriggers(migratedSessions).sort(),
+        triggersBefore.sort(),
+      );
+    } finally {
+      migratedSessions.close();
+    }
 
     const after = await applyMigrations(path, steps, { clock });
     assert.ok(after.ok);
@@ -93,7 +108,7 @@ test("harness-ids step은 member 행의 harness_session을 사슬 첫 고리로 
       get: (query: string, params: readonly (string | number)[]) =>
         next.prepare(query).get(...params) as never,
     };
-    // 행은 하나도 잃지 않고 trigger도 그대로다.
+    // 행은 하나도 잃지 않는다.
     assert.deepEqual(
       next
         .prepare(
@@ -101,16 +116,6 @@ test("harness-ids step은 member 행의 harness_session을 사슬 첫 고리로 
         )
         .all(),
       before_rows,
-    );
-    assert.equal(
-      JSON.stringify(
-        next
-          .prepare(
-            "select name from sqlite_master where type = 'trigger' and tbl_name = 'sessions' order by name",
-          )
-          .all(),
-      ),
-      triggersBefore,
     );
     assert.deepEqual(next.prepare("pragma foreign_key_check").all(), []);
     // 옛 id는 사슬 첫 고리(created)이고 그 id로 기록을 찾는다.

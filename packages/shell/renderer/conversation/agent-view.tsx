@@ -3,7 +3,7 @@
 // AgentTabSource로만 말하고 탭을 열고 닫는 일, 파일과 설정으로 가는 일은 host가 한다.
 
 import { formatRelativeTime, t } from "@lophn/i18n";
-import { StatusMark } from "@lophn/ui/feedback";
+import { Shimmer, StatusMark } from "@lophn/ui/feedback";
 import { Dialog, type MenuItem } from "@lophn/ui/overlay";
 import { Button, IconButton } from "@lophn/ui/primitives";
 import {
@@ -30,6 +30,7 @@ import {
   textBlocks,
 } from "../../../protocol/lophn-agent/content-block.ts";
 import type { PermissionMode } from "../../../protocol/lophn-agent/turn-values.ts";
+import { isLophn } from "../../../protocol/lophn-agent/workspaces.ts";
 import type { SlotSession } from "../../../protocol/plugins/mod.ts";
 import { useKeyLabel, useWindowCommands } from "../commands/react.tsx";
 import { useStateChanged } from "../desktop/connection/core-read.ts";
@@ -1741,7 +1742,11 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
               onClick={() => void refresh()}
             />
           </div>
-        ) : null}
+        ) : (
+          <div className={styles.empty} data-thread-loading="">
+            <Shimmer>{t("conversation.loading.history")}</Shimmer>
+          </div>
+        )}
       </section>
     );
   }
@@ -1767,6 +1772,14 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
           archived: false,
         });
   const empty = messages.length === 0 && draft.outgoing === null;
+  const emptyThread =
+    session !== null && thread === null
+      ? data.failed || data.gone
+        ? "unavailable"
+        : "loading"
+      : props.harness === undefined && !readOnly && isLophn(agent.agent)
+        ? (agent.workspace?.kind ?? "home")
+        : undefined;
   // 보낸 말을 받기 전부터 turn이 끝날 때까지 일하는 중이다. 사람이 답할 것(허락·질문)을 기다리는 동안은
   // 카드가 답을 받지만, 대화 끝 줄은 그 사실을 말해야 멈춘 것처럼 보이지 않는다.
   const sending =
@@ -1976,6 +1989,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
                         key={key}
                         agent={agent}
                         entries={thread?.entries ?? NO_ENTRIES}
+                        empty={emptyThread}
                         detail={shellPrefs.chatDetail}
                         live={thread?.live ?? null}
                         outgoing={draft.outgoing}

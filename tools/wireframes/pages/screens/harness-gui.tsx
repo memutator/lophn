@@ -586,6 +586,7 @@ const CLI_SESSIONS: readonly {
 function fakeCore(
   updates: readonly AcpUpdate[],
   harness: "claude" | "omp" | "codex",
+  opening = false,
 ): FakeTerminalCore {
   let seq = 8;
   let state = updates.reduce(reduceAcp, EMPTY_ACP_STATE);
@@ -669,7 +670,7 @@ function fakeCore(
     routes(resource, method, body) {
       switch (`${resource}/${method}`) {
         case "acp/snapshot":
-          return state;
+          return opening ? { ...state, opening: true } : state;
         case "acp/send":
           return send(body);
         case "acp/tool_body": {
@@ -744,6 +745,18 @@ const OMP_META: readonly AcpUpdate[] = [
 const CODEX_META: readonly AcpUpdate[] = [
   { type: "session_changed", session: fakeHarnessMeta("codex") },
 ];
+const EMPTY_CODEX_META: readonly AcpUpdate[] = [
+  {
+    type: "session_changed",
+    session: {
+      ...fakeHarnessMeta("codex"),
+      title: null,
+      goal: null,
+      usage: null,
+    },
+  },
+];
+const now = () => NOW;
 
 function TerminalTabGui({
   steps = [],
@@ -751,6 +764,8 @@ function TerminalTabGui({
   extra = NO_UPDATES,
   harness = "claude",
   base = BASE,
+  opening = false,
+  streaming = true,
 }: {
   steps?: readonly Step[];
   /** null이면 승인 카드 없이 dock과 composer만 보인다. */
@@ -760,6 +775,8 @@ function TerminalTabGui({
   harness?: "claude" | "omp" | "codex";
   /** 대화의 바탕 갱신. 기본은 일하는 중인 turn이다. */
   base?: readonly AcpUpdate[];
+  opening?: boolean;
+  streaming?: boolean;
 }) {
   useDrive(() => runSteps(steps));
   const core = useMemo(
@@ -768,12 +785,13 @@ function TerminalTabGui({
         [
           ...base,
           ...(approval === null ? [] : [approval]),
-          ...STREAMING,
+          ...(streaming ? STREAMING : []),
           ...extra,
         ],
         harness,
+        opening,
       ),
-    [approval, extra, harness, base],
+    [approval, extra, harness, base, opening, streaming],
   );
   return (
     <HeadCard>
@@ -781,7 +799,7 @@ function TerminalTabGui({
         <TerminalGui
           core={core}
           coding={{ ...core.coding!, harness, handoff: "restart", cwd: CWD }}
-          now={() => NOW}
+          now={now}
         />
       </GalleryKeys>
     </HeadCard>
@@ -1060,6 +1078,33 @@ export const harnessGuiArea: Area = {
   summary:
     "터미널 탭에서 `claude gui`를 치면 그 탭이 바뀌는 채팅 화면. CLI session 하나를 그리고, card 머리의 단추로 터미널과 오간다.",
   pages: [
+    {
+      id: "harness-gui-loading",
+      title: "Harness GUI · opening chat",
+      description: "adapter가 첫 대화를 준비하는 동안 로딩 상태를 보인다.",
+      render: () => (
+        <TerminalTabGui
+          base={NO_UPDATES}
+          approval={null}
+          opening
+          streaming={false}
+        />
+      ),
+    },
+    {
+      id: "harness-gui-empty",
+      title: "Harness GUI · empty chat",
+      description:
+        "첫 대화를 준비했고 메시지가 없으면 입력칸과 첫 메시지 안내를 보인다.",
+      render: () => (
+        <TerminalTabGui
+          base={EMPTY_CODEX_META}
+          harness="codex"
+          approval={null}
+          streaming={false}
+        />
+      ),
+    },
     {
       id: "harness-gui-terminal-tab",
       title: "Harness GUI · terminal tab",

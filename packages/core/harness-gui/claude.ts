@@ -4488,6 +4488,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       chain = chain.then(() => run(message));
     });
 
+    await ready;
     return {
       ok: true,
       value: {

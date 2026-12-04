@@ -34,7 +34,7 @@
 
 .pathAddRow {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--space-2);
 }
 

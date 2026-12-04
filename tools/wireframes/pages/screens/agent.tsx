@@ -67,6 +67,7 @@ import {
   MentionChipsScene,
   MentionHomeMenuScene,
   MentionMenuScene,
+  WelcomeScene,
 } from "./agent-tab/scenes.tsx";
 
 export const agentArea: Area = {
@@ -74,6 +75,13 @@ export const agentArea: Area = {
   title: "Agent",
   summary: "Agent 대화 탭. 메시지, 질문·승인 card, 명령, 권한, session 전환.",
   pages: [
+    {
+      id: "new-agent-welcome",
+      title: "Agent · getting started",
+      description:
+        "첫 메시지 전에 이 project에서 lophn에게 맡길 수 있는 일의 예시를 보인다.",
+      render: () => <WelcomeScene />,
+    },
     {
       id: "new-agent-conversation",
       title: "Agent · tab",

@@ -3,7 +3,6 @@
 import type { IdSource } from "../../base/id.ts";
 import type { AcpInput } from "../../protocol/acp/input.ts";
 import type {
-  AcpSessionHandle,
   AcpTabHandlers,
   ExtensionAcp,
   GuiHarness,
@@ -49,7 +48,10 @@ export function createAcp(
         throw new Error("ACP open requires terminal or key");
       }
       const id = ids.newId("win");
-      let state: AcpState = EMPTY_ACP_STATE;
+      let state: AcpState =
+        options.terminal === null
+          ? EMPTY_ACP_STATE
+          : { ...EMPTY_ACP_STATE, opening: true };
       const attached = new Set<AcpListener>();
       const inputs: Array<(input: AcpInput) => void> = [];
       // 화면은 handle이 열리면 바로 보내지만 adapter는 CLI를 띄운 뒤에야 listener를 단다(agy는 1~2초). 그 사이 입력을 버리면
@@ -65,8 +67,14 @@ export function createAcp(
         attached.clear();
         for (const listener of closers) listener();
       };
-      const handle: AcpSessionHandle = {
+      const handle: ReturnType<ExtensionAcp["open"]> = {
         id,
+        finishOpening() {
+          if (closed || state.opening !== true) return;
+          const { opening: _opening, ...ready } = state;
+          state = ready;
+          for (const listener of [...attached]) listener.snapshot(state);
+        },
         publish(update) {
           if (closed) return;
           state = reduceAcp(state, update);

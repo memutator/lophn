@@ -217,6 +217,12 @@ export function useWorkflow({
               ? (baseEntry as RichWorkflowEntryView)
               : {
                   ...baseEntry,
+                  ...(rawEntry.folder !== undefined
+                    ? { folder: rawEntry.folder }
+                    : {}),
+                  ...(rawEntry.has_doc !== undefined
+                    ? { has_doc: rawEntry.has_doc }
+                    : {}),
                   ...(rawEntry.doc !== undefined ? { doc: rawEntry.doc } : {}),
                   ...(rawEntry.flow_code !== undefined
                     ? { flow_code: rawEntry.flow_code }

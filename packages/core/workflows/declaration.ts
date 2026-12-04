@@ -289,11 +289,14 @@ export function entryOf(
   const flowCode = file.flow
     ? sanitizeWorkflowFlowCode(file.flow_code)
     : undefined;
+  const hasDoc = file.has_doc === true || doc !== undefined;
   const base = {
     ...(file.id !== undefined ? { id: file.id as WorkflowEntry["id"] } : {}),
     key,
     project,
     name: file.name,
+    ...(file.folder !== undefined ? { folder: file.folder } : {}),
+    ...(hasDoc ? { has_doc: true } : {}),
     ...(doc !== undefined ? { doc } : {}),
     ...(flowCode !== undefined ? { flow_code: flowCode } : {}),
     artifacts: file.artifacts,

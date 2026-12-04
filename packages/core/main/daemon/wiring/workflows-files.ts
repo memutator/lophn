@@ -31,6 +31,7 @@ import {
   FLOW_SDK_VERSION,
   WORKFLOW_ARTIFACT_ENTRY,
   WORKFLOW_DECLARATION_FILE,
+  WORKFLOW_DOC_FILE,
   WORKFLOW_EXPORT_MAX_FILES,
   WORKFLOW_EXPORT_MAX_TOTAL_BYTES,
   WORKFLOW_FLOW_FILE,
@@ -778,12 +779,9 @@ export function createWorkflowFiles(
       if (!given.ok) return given;
       const files: DefinitionFile[] = [];
       for (const name of names) {
+        const dir = workflowFolder(dataRoot, project, name);
         const declaration = await readDeclaration(
-          `${workflowFolder(
-            dataRoot,
-            project,
-            name,
-          )}/${WORKFLOW_DECLARATION_FILE}`,
+          `${dir}/${WORKFLOW_DECLARATION_FILE}`,
         );
         const entry = (view: "static" | "instance") =>
           isFile(
@@ -797,10 +795,10 @@ export function createWorkflowFiles(
         files.push({
           name,
           id: given.value[name],
+          folder: resolve(dir),
           declaration,
-          flow: await isFile(
-            `${workflowFolder(dataRoot, project, name)}/${WORKFLOW_FLOW_FILE}`,
-          ),
+          flow: await isFile(`${dir}/${WORKFLOW_FLOW_FILE}`),
+          has_doc: await isFile(`${dir}/${WORKFLOW_DOC_FILE}`),
           artifacts: {
             static: await entry("static"),
             instance: await entry("instance"),

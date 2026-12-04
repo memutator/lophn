@@ -87,6 +87,7 @@ export const workflow = {
     "Use lowercase letters, numbers, and hyphens, starting with a letter.",
   "workflow.label.this-computer": "{name} (this computer)",
   "workflow.button.open-artifact": "Open artifact",
+  "workflow.button.open-playbook": "Playbook",
   "workflow.button.open-conversation": "Open conversation",
   "workflow.button.open-instance-artifact": "Open run artifact",
   "workflow.button.open-session": "Open session",

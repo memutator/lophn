@@ -1,0 +1,25 @@
+id: workflow-editor-tabs-and-step-startbox
+version: 0.23.295
+platform_note: none
+title: "workflow Playbook·정의 파일을 내장 editor 탭으로 열고 StartBox 단계별 커스터마이즈를 복원·확장한다"
+modules:
+  - packages/protocol
+  - packages/core/workflows
+  - packages/core/main
+  - packages/shell/renderer
+  - packages/design
+change: |
+  - **Playbook·정의 파일 editor 탭 열기(`workflows-files.ts`, `ports.ts`, `declaration.ts`, `instances.ts`, `source.ts`, `core-source.ts`, `use-workflow.ts`, `workflow-page.tsx`)**:
+    - `ListWorkflows` 항목에 workflow 폴더 경로(`folder`)와 `workflow.md` 존재 여부(`has_doc`)를 싣는다.
+    - `WorkflowPage`에서 inline Playbook Markdown과 inline `Inspect workflow` 접기 블록을 제거하고, 머리에 `[Playbook]`, `[flow.ts]`, `[workflow.yaml]` 단추를 두어 각각 lophn 내장 `document_editor` 별도 탭에서 읽고 편집할 수 있게 한다.
+  - **StartBox 단계별 커스터마이즈 복원·확장(`start-box.tsx`, `start-box.module.css`)**:
+    - 선언된 `steps`를 세로 `Rail` / `RailStage`로 다시 보여 단계별 `[Settings]` 칸과 접힌 요약 줄을 제공한다(서로 대신하는 step radio 선택, `default_step` 저장, `[Start here]` 시작 단계 이동과 `Skipped`/`Starts here` 배지, 단계별 `worktree`/`account` 칩 포함).
+    - YAML과 `flow.ts` workflow 모두에서 각 단계의 `[Settings]` 안에 해당 단계 입력(`field.steps`), 세션 열기 방식(`step_open` + `[Set as default]`), 참가자 멀티 runtime 선택(`harness_choices`), 권한 단계(`step_modes` / `participant_modes` + `[Set as default]`)를 직접 수정할 수 있게 하고, 단계에 붙지 않은 입력·참가자와 flow 전역 세션 열기만 `Run settings`로 정리한다.
+    - 선언적 `inputs`가 있는 workflow에서는 `Task / context note`를 선택값으로 유지한다.
+why: |
+  Playbook과 workflow 코드를 본문에 inline 읽기 전용으로 길게 펼쳐 놓는 대신 내장 editor 별도 탭에서 바로 열어 편집할 수 있게 하고, StartBox에서 단계별 설정(세션 열기, 참가자 runtime, 권한 단계, 단계별 입력, 시작 단계)을 직접 제어할 수 있게 하기 위해서다.
+decisions:
+  - text: "WorkflowPage에서 Playbook(workflow.md)과 정의 파일(flow.ts, workflow.yaml)은 inline으로 그리지 않고 머리 단추에서 내장 document_editor 별도 탭으로 연다."
+    by: person
+  - text: "StartBox에 세로 Rail 기반 단계별 Settings를 복원하고, flow.ts workflow의 선언된 step에서도 세션 열기·참가자 runtime·권한 단계·단계별 입력을 바로 수정할 수 있게 확장한다."
+    by: person

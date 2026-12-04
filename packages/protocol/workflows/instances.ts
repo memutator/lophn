@@ -523,6 +523,8 @@ export const workflowEntrySchema = z
       .nullable(),
     inputs: workflowInputsSchema.optional(),
     outputs: workflowOutputsSchema.optional(),
+    folder: z.string().optional(),
+    has_doc: z.boolean().optional(),
     doc: z.string().optional(),
     flow_code: z.string().optional(),
     default_step: stepNameSchema.optional(),

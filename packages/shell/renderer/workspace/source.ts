@@ -81,6 +81,10 @@ export interface WorkflowEntryView {
   readonly project: string;
   /** workflow의 지금 이름(slug). */
   readonly name: string;
+  /** workflow 폴더의 절대 경로(편집기 탭에서 workflow.md·flow.ts·workflow.yaml을 열 때 쓴다). */
+  readonly folder?: string;
+  /** workflow.md(Playbook)가 폴더에 있다. */
+  readonly has_doc?: boolean;
   readonly invalid: boolean;
   /** false면 시작하지 못한다(invalid 또는 flow.ts가 없다). */
   readonly startable: boolean;

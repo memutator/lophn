@@ -10,10 +10,14 @@ import {
 } from "@lophn/ui/feedback";
 import { Toast } from "@lophn/ui/overlay";
 import { Button, Icon, IconButton } from "@lophn/ui/primitives";
-import { CodeBlock, Markdown } from "@lophn/ui/reading";
 import { iconPixels } from "@lophn/ui/shared";
 import { type ReactElement, useEffect, useState } from "react";
 
+import {
+  WORKFLOW_DECLARATION_FILE,
+  WORKFLOW_DOC_FILE,
+  WORKFLOW_FLOW_FILE,
+} from "../../../protocol/workflows/paths.ts";
 import {
   actionIcons,
   commonIcons,
@@ -28,25 +32,24 @@ import type {
   WorkflowSessionNodeView,
   WorkspaceSource,
 } from "../workspace/source.ts";
-import { useAccountText } from "./account-text.ts";
-import { Fold } from "./fold.tsx";
 import {
-  assigneeText,
   type FaceOf,
   groupRuns,
   type RichWorkflowEntryView,
   runningCount,
-  stepCell,
-  whoName,
-  whoOf,
   workflowProblemText,
 } from "./model.ts";
 import { RunList } from "./run-list.tsx";
 import { RunView } from "./run-view.tsx";
 import { StartBox } from "./start-box.tsx";
 import { useWorkflow } from "./use-workflow.ts";
-import { WhoMark } from "./who.tsx";
 import styles from "./workflow-page.module.css";
+
+function joinWorkflowFile(folder: string, file: string): string {
+  const trimmed = folder.replace(/[\\/]+$/, "");
+  const sep = trimmed.includes("\\") && !trimmed.includes("/") ? "\\" : "/";
+  return `${trimmed}${sep}${file}`;
+}
 
 export interface WorkflowPageProps {
   /** prj id. */
@@ -252,6 +255,7 @@ export function WorkflowPage(props: WorkflowPageProps): ReactElement {
         <Head
           entry={entry}
           running={instances === null ? 0 : runningCount(instances)}
+          onOpenFile={props.onOpenFile ?? null}
           onOpenArtifact={() =>
             entry.id !== null &&
             props.onOpenArtifact("static", undefined, {
@@ -298,14 +302,8 @@ export function WorkflowPage(props: WorkflowPageProps): ReactElement {
             <span>{workflowProblemText(entry.problem)}</span>
           </p>
         )}
-        {entry.doc !== undefined && entry.doc.trim() !== "" ? (
-          <section className={styles.doc} data-workflow-doc="">
-            <Markdown source={entry.doc} variant="chat" />
-          </section>
-        ) : null}
         {entry.invalid ? null : (
           <>
-            <WorkflowInspector entry={entry} faceOf={faceOf} />
             {/* 도는 run은 새 run 칸보다 먼저 온다: 탭을 열면 사람을 기다리는 run이 가장 위에 있다. */}
             {active.length === 0 ? null : (
               <RunList
@@ -368,11 +366,13 @@ export function WorkflowPage(props: WorkflowPageProps): ReactElement {
 function Head({
   entry,
   running,
+  onOpenFile,
   onOpenArtifact,
   onRefresh,
 }: {
   entry: RichWorkflowEntryView | WorkflowEntryView;
   running: number;
+  onOpenFile?: ((path: string) => void) | null;
   onOpenArtifact: () => void;
   onRefresh: () => void;
 }) {
@@ -380,6 +380,13 @@ function Head({
     entry.kind === "agent" || entry.kind === "flow"
       ? t("workflow.label.sub-playbook", { count: running })
       : t("workflow.label.sub-unreadable");
+  const folder = entry.folder;
+  const canOpenFiles = onOpenFile != null && folder !== undefined;
+  const hasPlaybook =
+    entry.has_doc === true ||
+    ("doc" in entry && entry.doc !== undefined && entry.doc.trim() !== "");
+  const hasFlowCode = entry.kind === "flow";
+  const hasDeclaration = entry.problem?.reason !== "no_declaration";
   return (
     <header className={styles.head}>
       <span className={styles.headIcon}>
@@ -390,205 +397,64 @@ function Head({
         <p className={styles.sub}>{sub}</p>
       </div>
       <span className={styles.actions}>
+        {canOpenFiles && hasPlaybook ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={workspaceIcons.document}
+            trailingIcon={actionIcons.open}
+            onClick={() =>
+              onOpenFile(joinWorkflowFile(folder, WORKFLOW_DOC_FILE))
+            }
+            data-open-playbook=""
+          >
+            {t("workflow.button.open-playbook")}
+          </Button>
+        ) : null}
+        {canOpenFiles && hasFlowCode ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={workspaceIcons.document}
+            trailingIcon={actionIcons.open}
+            onClick={() =>
+              onOpenFile(joinWorkflowFile(folder, WORKFLOW_FLOW_FILE))
+            }
+            data-open-flow-code=""
+          >
+            {WORKFLOW_FLOW_FILE}
+          </Button>
+        ) : null}
+        {canOpenFiles && hasDeclaration ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={workspaceIcons.document}
+            trailingIcon={actionIcons.open}
+            onClick={() =>
+              onOpenFile(joinWorkflowFile(folder, WORKFLOW_DECLARATION_FILE))
+            }
+            data-open-workflow-yaml=""
+          >
+            {WORKFLOW_DECLARATION_FILE}
+          </Button>
+        ) : null}
+        {entry.artifacts.static ? (
+          <Button
+            size="sm"
+            trailingIcon={actionIcons.open}
+            onClick={onOpenArtifact}
+          >
+            {t("workflow.button.open-artifact")}
+          </Button>
+        ) : null}
         <IconButton
           icon={workspaceIcons.refresh}
           label={t("workflow.button.refresh")}
           size="sm"
           onClick={onRefresh}
         />
-        {entry.artifacts.static ? (
-          <Button trailingIcon={actionIcons.open} onClick={onOpenArtifact}>
-            {t("workflow.button.open-artifact")}
-          </Button>
-        ) : null}
       </span>
     </header>
-  );
-}
-
-function WorkflowInspector({
-  entry,
-  faceOf,
-}: {
-  entry: RichWorkflowEntryView;
-  faceOf: FaceOf | undefined;
-}) {
-  const accountText = useAccountText();
-  const participants = Object.entries(entry.participants ?? {});
-  const steps = entry.steps ?? [];
-  const hasFlowCode =
-    entry.flow_code !== undefined && entry.flow_code.trim() !== "";
-  if (!hasFlowCode && steps.length === 0 && participants.length === 0) {
-    return null;
-  }
-  const summaryParts: string[] = [];
-  if (hasFlowCode) summaryParts.push("flow.ts");
-  if (steps.length > 0) summaryParts.push(`${steps.length} steps`);
-  else if (participants.length > 0) {
-    summaryParts.push(`${participants.length} participants`);
-  }
-  return (
-    <Fold
-      title={t("workflow.heading.inspect-workflow")}
-      summary={summaryParts.join(" · ")}
-      data-inspect-workflow=""
-    >
-      <div className={styles.inspect}>
-        {participants.length === 0 ? null : (
-          <div className={styles.inspectBlock}>
-            <span className={styles.inspectTitle}>
-              {t("workflow.heading.participants")}
-            </span>
-            <ul className={styles.inspectList}>
-              {participants.map(([key, participant]) => {
-                const who = whoOf(entry.participants, key);
-                const resolvedName = whoName(who, faceOf);
-                const worktree =
-                  "worktree" in participant ? participant.worktree : undefined;
-                const openMode =
-                  "open" in participant ? participant.open : undefined;
-                const account =
-                  "credential" in participant &&
-                  participant.credential !== undefined
-                    ? ({
-                        kind: "provider",
-                        ref: participant.credential,
-                      } as const)
-                    : "harness_account" in participant &&
-                        participant.harness_account !== undefined
-                      ? ({
-                          kind: "harness",
-                          ref: participant.harness_account,
-                        } as const)
-                      : null;
-                return (
-                  <li
-                    key={key}
-                    className={styles.inspectItem}
-                    data-inspect-participant={key}
-                  >
-                    <div className={styles.inspectRow}>
-                      <WhoMark who={who} faceOf={faceOf} />
-                      <span className={styles.inspectName}>{resolvedName}</span>
-                      {resolvedName !== key ? (
-                        <span className={styles.inspectMeta}>({key})</span>
-                      ) : null}
-                      {worktree === undefined ? null : (
-                        <span
-                          className={styles.inspectChip}
-                          data-worktree={worktree}
-                        >
-                          {t(
-                            worktree === "new"
-                              ? "workflow.label.worktree-new"
-                              : "workflow.label.worktree-inherit",
-                          )}
-                        </span>
-                      )}
-                      {openMode === undefined ? null : (
-                        <span className={styles.inspectChip}>
-                          {t(
-                            openMode === "tab"
-                              ? "workflow.label.session-open-tab"
-                              : "workflow.label.session-open-background",
-                          )}
-                        </span>
-                      )}
-                      {account === null ? null : (
-                        <span
-                          className={styles.inspectChip}
-                          data-account={account.kind}
-                        >
-                          {t("workflow.label.task-account", {
-                            account: accountText(account),
-                          })}
-                        </span>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
-        {hasFlowCode && entry.flow_code !== undefined ? (
-          <div className={styles.inspectBlock} data-inspect-flow-code="">
-            <span className={styles.inspectTitle}>flow.ts</span>
-            <CodeBlock code={entry.flow_code} language="ts" />
-          </div>
-        ) : null}
-        {steps.length === 0 ? null : (
-          <div className={styles.inspectBlock} data-inspect-steps="">
-            <span className={styles.inspectTitle}>
-              {t("workflow.label.steps")}
-            </span>
-            <ul className={styles.inspectList}>
-              {steps.map((step) => {
-                const cell = stepCell(entry.participants, step);
-                const account =
-                  step.credential !== undefined
-                    ? ({ kind: "provider", ref: step.credential } as const)
-                    : step.harness_account !== undefined
-                      ? ({
-                          kind: "harness",
-                          ref: step.harness_account,
-                        } as const)
-                      : null;
-                return (
-                  <li
-                    key={step.name}
-                    className={styles.inspectItem}
-                    data-inspect-step={step.name}
-                  >
-                    <div className={styles.inspectRow}>
-                      <WhoMark who={cell.who} faceOf={faceOf} />
-                      <span className={styles.inspectName}>{step.name}</span>
-                      <span className={styles.inspectMeta}>
-                        {assigneeText(cell, faceOf)}
-                      </span>
-                      {step.worktree === undefined ? null : (
-                        <span
-                          className={styles.inspectChip}
-                          data-worktree={step.worktree}
-                        >
-                          {t(
-                            step.worktree === "new"
-                              ? "workflow.label.worktree-new"
-                              : "workflow.label.worktree-inherit",
-                          )}
-                        </span>
-                      )}
-                      {step.open === undefined ? null : (
-                        <span className={styles.inspectChip}>
-                          {t(
-                            step.open === "tab"
-                              ? "workflow.label.session-open-tab"
-                              : "workflow.label.session-open-background",
-                          )}
-                        </span>
-                      )}
-                      {account === null ? null : (
-                        <span
-                          className={styles.inspectChip}
-                          data-account={account.kind}
-                        >
-                          {t("workflow.label.task-account", {
-                            account: accountText(account),
-                          })}
-                        </span>
-                      )}
-                    </div>
-                    {step.prompt === undefined ||
-                    step.prompt.trim() === "" ? null : (
-                      <p className={styles.inspectPrompt}>{step.prompt}</p>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
-      </div>
-    </Fold>
   );
 }

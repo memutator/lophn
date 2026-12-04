@@ -24,8 +24,10 @@ import type {
 export type DefinitionFile = {
   name: string;
   id?: string; // ledger가 이 폴더에 준 정의 id(`workflow_definitions`)
+  folder?: string; // workflow 폴더의 절대 경로(편집기 탭에서 workflow.md·flow.ts·workflow.yaml을 열 때 쓴다)
   declaration: string | null;
   flow: boolean; // flow.ts가 있다
+  has_doc?: boolean; // workflow.md가 있다
   doc?: string | null;
   flow_code?: string | null;
   artifacts: { static: boolean; instance: boolean };

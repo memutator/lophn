@@ -1,5 +1,5 @@
 id: transfers-modal-missing-file-path-field
-version: 0.23.293
+version: 0.23.294
 title: Transfers & Share를 열 때 데스크톱 화면이 사라지는 문제를 고친다
 modules: [packages/design, packages/shell/renderer]
 change: |

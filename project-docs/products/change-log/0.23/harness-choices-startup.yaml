@@ -1,5 +1,5 @@
 id: harness-choices-startup
-version: 0.23.296
+version: 0.23.297
 title: 복수 실행 설정 migration 기록이 있는 lophn도 시작한다
 modules: [packages/core/main]
 platform_note: none

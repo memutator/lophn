@@ -27,7 +27,7 @@ import {
   type WorkflowInputField,
 } from "../../../protocol/workflows/inputs.ts";
 import { FLOW_STEP_BY } from "../../../protocol/workflows/values.ts";
-import { actionIcons, commonIcons, sourceControlIcons } from "../icons/mod.ts";
+import { actionIcons, commonIcons } from "../icons/mod.ts";
 import { useHarnesses } from "../parts/harnesses/use-harnesses.tsx";
 import { runtimeLabel } from "../workspace/agents/agent-glance.tsx";
 import { formatHarnessModel } from "../workspace/agents/model-picker-data.ts";
@@ -950,28 +950,38 @@ export function StartBox({
                 size="sm"
                 label={t("workflow.label.workspace")}
                 value={worktreeMode}
-                options={[
-                  {
-                    value: "main",
-                    label: t("workflow.label.workspace-main"),
-                    disabled: locked,
-                  },
-                  {
-                    value: "new",
-                    label: t("workflow.label.workspace-new"),
-                    icon: sourceControlIcons.branch,
-                    disabled: locked,
-                  },
-                  ...(readyWorktrees.length > 0
+                options={
+                  readyWorktrees.length > 0
                     ? [
+                        {
+                          value: "main",
+                          label: t("workflow.label.workspace-main"),
+                          disabled: locked,
+                        },
+                        {
+                          value: "new",
+                          label: t("workflow.label.workspace-new"),
+                          disabled: locked,
+                        },
                         {
                           value: "existing",
                           label: t("workflow.label.workspace-existing"),
                           disabled: locked,
                         },
                       ]
-                    : []),
-                ]}
+                    : [
+                        {
+                          value: "main",
+                          label: t("workflow.label.workspace-main"),
+                          disabled: locked,
+                        },
+                        {
+                          value: "new",
+                          label: t("workflow.label.workspace-new"),
+                          disabled: locked,
+                        },
+                      ]
+                }
                 onValueChange={(value) =>
                   setWorktreeMode(value as "main" | "new" | "existing")
                 }

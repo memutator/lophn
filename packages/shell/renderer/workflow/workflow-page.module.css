@@ -25,10 +25,10 @@
   color: var(--color-text-muted);
 }
 
-/* 이름 쪽이 줄의 반을 얻지 못하면 단추 묶음이 아래 줄로 내려간다. */
+/* 이름 쪽이 최소 폭을 얻지 못하면 단추 묶음이 아래 줄로 내려간다. */
 .headText {
   display: flex;
-  flex: 1 1 50%;
+  flex: 1 1 200px;
   flex-direction: column;
   min-width: var(--space-0);
 }

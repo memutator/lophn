@@ -347,7 +347,7 @@ export function StartFailed() {
 export function BranchStart() {
   useDrive(async () => {
     await fillStart();
-    await click('[data-workflow-workspace] [role="radio"]:nth-of-type(2)');
+    await click('[data-workflow-workspace] input[value="new"]');
     await type(
       "[data-workflow-new-branch] input",
       "feat/workflow-source-control",

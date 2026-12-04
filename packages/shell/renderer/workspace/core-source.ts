@@ -57,6 +57,7 @@ import type {
   WorkflowSessionNodeView,
   WorkflowStartedBy,
   WorkflowTaskView,
+  WorkflowWorktreeSummaryView,
   WorkspaceSource,
 } from "./source.ts";
 
@@ -113,6 +114,7 @@ interface WorkflowReadValue {
   refs?: string[];
   tasks: WorkflowTaskView[];
   children?: WorkflowChildSummaryView[];
+  worktrees?: WorkflowWorktreeSummaryView[];
   next_cursor: string | null;
 }
 

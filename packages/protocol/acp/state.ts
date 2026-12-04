@@ -168,6 +168,8 @@ export type AcpChildState = z.infer<typeof acpChildStateSchema>;
 
 export const acpStateSchema = z.strictObject({
   ...stateShape,
+  /** 터미널 GUI의 adapter가 첫 대화를 준비하는 동안 snapshot에만 있다. */
+  opening: z.literal(true).optional(),
   /** subagent의 대화. key는 subagent tool 줄의 `child`. */
   children: z.record(id, acpChildStateSchema),
   /** background task 목록. */

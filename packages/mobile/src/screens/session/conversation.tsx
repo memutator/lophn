@@ -23,7 +23,7 @@ import type { AcpCommandOpens } from "../../../../protocol/acp/mod.ts";
 import { HOME_TERMINAL_PROJECT } from "../../../../protocol/coding-agent/terminals.ts";
 import { textBlocks } from "../../../../protocol/lophn-agent/content-block.ts";
 import type { PermissionMode } from "../../../../protocol/lophn-agent/turn-values.ts";
-import { codingBuiltinOf } from "../../../../protocol/lophn-agent/workspaces.ts";
+import { codingBuiltinOf, isLophn } from "../../../../protocol/lophn-agent/workspaces.ts";
 import { duration, useSecondTick } from "../../../../shell/renderer/conversation/activity/elapsed.ts";
 import type { ToolCallView } from "../../../../shell/renderer/conversation/activity/model.ts";
 import type {
@@ -43,6 +43,7 @@ import {
 import type { SlashEntryView } from "../../../../shell/renderer/conversation/slash-menu/types.ts";
 import { chooseSlash, parseSlash, slashQuery, slashScreenOf } from "../../../../shell/renderer/conversation/slash-rule.ts";
 import { useModelPicker } from "../../../../shell/renderer/conversation/use-model-picker.ts";
+import { WELCOME_EXAMPLES } from "../../../../shell/renderer/conversation/welcome-examples.ts";
 import { newId } from "../../../../shell/renderer/prefixed-id.ts";
 import { type PlaceOf, useNav } from "../../app/nav.ts";
 import {
@@ -267,6 +268,7 @@ function ChatScreen({
   // A relayed coding session: what the phone cannot do there (permissions, archive) is not offered.
   const relayed = "coding" in target ? target.coding : null;
   const { source, thread } = conversation;
+  const loading = thread === null || thread.opening === true;
   const current = useCurrentComputer();
   const computer = current?.name ?? "";
   const machine = current?.machine;
@@ -578,8 +580,8 @@ function ChatScreen({
     return all;
   }, [settled, entries, live, outgoing, thread?.queued]);
   useEffect(() => {
-    if (thread !== null && rows.length === 0) finishOpen(true);
-  }, [thread, rows.length, finishOpen]);
+    if (!loading && rows.length === 0) finishOpen(true);
+  }, [loading, rows.length, finishOpen]);
 
   const sending = outgoing?.phase === "sending" || outgoing?.phase === "accepted";
   const working = active !== null || (sending && rows.at(-1)?.kind === "outgoing");
@@ -804,7 +806,11 @@ function ChatScreen({
     </>
   );
 
-  const loadError = conversation.gone || (conversation.failed && thread === null);
+  const loadError = conversation.gone || (conversation.failed && loading);
+  const welcome =
+    lophn !== null && isLophn(lophn.agent) && !readOnly && rows.length === 0 && !working
+      ? WELCOME_EXAMPLES[lophn.workspace?.kind ?? "home"]
+      : null;
   const retryLoad = () => {
     void conversation.refresh();
     void conversation.reload();
@@ -831,7 +837,7 @@ function ChatScreen({
           <OfflineBanner note={t("mobile.offline.note")} />
           </>
         }
-        footer={loadError ? undefined : footer}
+        footer={loadError || (relayed !== null && loading) ? undefined : footer}
       >
         {loadError ? (
           <View
@@ -852,9 +858,35 @@ function ChatScreen({
               {t("common.button.retry")}
             </Button>
           </View>
+        ) : loading ? (
+          <View
+            accessibilityLiveRegion="polite"
+            style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24 }}
+          >
+            <Text variant="body" tone="secondary" align="center">
+              {thread?.opening === true
+                ? t("conversation.loading.harness", { harness: who.name })
+                : t("conversation.loading.history")}
+            </Text>
+          </View>
+        ) : welcome !== null ? (
+          <ScrollView
+            contentContainerStyle={{ flexGrow: 1, justifyContent: "center", gap: 12, padding: 24 }}
+          >
+            <View accessibilityRole="header">
+              <Text variant="title" weight="semibold" align="center">
+                {t("conversation.welcome.title")}
+              </Text>
+            </View>
+            {welcome.map((example) => (
+              <Text key={example} variant="body" tone="secondary" align="center">
+                {t(example)}
+              </Text>
+            ))}
+          </ScrollView>
         ) : (
           <>
-            {thread !== null && rows.length === 0 && !readOnly && (
+            {rows.length === 0 && !readOnly && !working && (
               <Text variant="small" tone="muted" align="center" style={{ position: "absolute", bottom: 16, left: 24, right: 24 }}>
                 {t("conversation.empty.no-messages")}
               </Text>

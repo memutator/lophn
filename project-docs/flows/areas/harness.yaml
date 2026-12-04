@@ -4018,11 +4018,18 @@ flows:
     steps:
       - "탭의 coding session이 gui view면 화면이 그 탭(`terminal`)의 AcpUpdated를 구독하고, 구독이 서면(ready) `acp/snapshot`을 읽는다. 읽는 사이 온 갱신은 snapshot 뒤에 접는다"
       - "다시 붙거나 core가 그 탭의 상태를 갈아 끼우면(StateChanged{coding_sessions}) snapshot을 다시 읽는다"
+      - "첫 snapshot을 읽는 동안과 snapshot이 opening: true인 동안 로딩을 보인다. adapter가 첫 대화를 준비하면 snapshot을 다시 읽는다"
       - "그 탭에 handle이 없으면 not_found라 화면을 그리지 않는다. 탭을 떠나면 구독을 놓는다"
     outcomes:
       - id: attached
         when: "탭의 GUI handle이 있다. snapshot을 그리고 이어서 갱신을 접는다"
         observe: [response, screen:harness-gui-terminal-tab]
+      - id: loading
+        when: "첫 snapshot을 기다리거나 adapter가 첫 대화를 준비 중이다"
+        observe: [screen:harness-gui-loading]
+      - id: empty
+        when: "첫 대화가 준비됐고 표시할 메시지가 없다"
+        observe: [screen:harness-gui-empty]
       - id: no-handle
         when: "handle이 없다(닫혔거나 한 번도 없었다)"
         observe: [response]

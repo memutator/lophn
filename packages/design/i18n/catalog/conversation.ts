@@ -96,6 +96,21 @@ export const conversation = {
   "conversation.empty.no-agent": "lophn isn't set up for conversations yet.",
   "conversation.empty.no-messages":
     "Nothing here yet. Write what you need below.",
+  "conversation.loading.history": "Loading conversation…",
+  "conversation.loading.harness": "Opening {harness} chat…",
+  "conversation.welcome.title": "What can lophn help with?",
+  "conversation.welcome.home-plan": "Help me plan an app to track invoices.",
+  "conversation.welcome.home-check": "Check which of my apps need attention.",
+  "conversation.welcome.home-project": "Set up a project for my research.",
+  "conversation.welcome.project-notes": "Summarize the notes in this project.",
+  "conversation.welcome.project-workflow":
+    "Set up a workflow to review new reports.",
+  "conversation.welcome.project-delegate":
+    "Ask a coding agent to update this project.",
+  "conversation.welcome.app-feature": "Add a search filter to this app.",
+  "conversation.welcome.app-repair": "Find out why this app stopped working.",
+  "conversation.welcome.app-preview":
+    "Build a preview so I can try the changes.",
   "conversation.error.action-failed": "That didn't work. Try again.",
   "conversation.error.attach-failed":
     "Couldn't attach the image, so the message wasn't sent. Try again.",

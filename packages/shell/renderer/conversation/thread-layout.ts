@@ -385,12 +385,13 @@ export function layoutEntries(
 /** 자식 대화는 `children`·`tasks`·`draft`가 없는 상태다. */
 export function layoutOf(
   state: AcpChildState &
-    Partial<Pick<AcpState, "children" | "tasks" | "draft">>,
+    Partial<Pick<AcpState, "children" | "tasks" | "draft" | "opening">>,
   cache: LayoutCache = createLayoutCache(),
 ): ThreadView {
   const { turn, pending } = state;
   return {
     entries: layoutEntries(state.items, cache),
+    ...(state.opening === true ? { opening: true } : {}),
     turn:
       turn === null
         ? null

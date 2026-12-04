@@ -272,7 +272,10 @@ export type AcpTabHandlers = {
 };
 
 export type ExtensionAcp = {
-  open(options: AcpOpenTab): AcpSessionHandle;
+  open(options: AcpOpenTab): AcpSessionHandle & {
+    /** adapter 시작 결과와 첫 대화가 준비됐다. 붙어 있는 화면이 snapshot을 다시 읽는다. */
+    finishOpening(): void;
+  };
   /**
    * terminal 탭의 GUI·TUI 전환을 받을 함수. `gui`는 탭을 GUI로 바꾸라는 요청이고 `tui`는 GUI에서 TUI로 돌아가라는
    * 요청(terminal id)이다. 켜진 extension 하나가 `activate`에서 걸고 돌려받은 함수로 `deactivate`에서 푼다.

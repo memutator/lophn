@@ -39,6 +39,7 @@ function Scene({ sub, chat }: { sub: string; chat?: ChatInit }) {
 
 /** 대화와 보내기: 일하는 중에 steer로 보낸 메시지에는 steer 표시가 붙고, 시각 블록은 앱 카드뿐이다. */
 export const ConversationScene = () => <Scene sub="working" />;
+export const WelcomeScene = () => <Scene sub="new" />;
 /** 일하는 중에 보낸 메시지가 composer 위에 "다음 turn" 줄로 쌓인다. 줄 오른쪽 끝의 [Send now]를 누르면 도는 turn에 steer로 들어간다. */
 export const QueuedMessageScene = () => <Scene sub="queued" />;
 /** 줄의 글을 눌러 그 자리에서 고치는 상태. Enter 저장, Esc 취소다. */

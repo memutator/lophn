@@ -3398,6 +3398,7 @@ const start: (io: OmpIo) => Start =
         tasks: tasks.filter((one) => one.state === "running").length,
       }),
     };
+    await ready;
     return { ok: true, value: run };
   };
 

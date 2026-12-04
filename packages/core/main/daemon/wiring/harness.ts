@@ -280,10 +280,11 @@ export const harnessWiring: WiringFactory = () => {
         });
       };
 
-      // `tabs/open`의 tui가 부른다. 판정을 통과하면 그 자리에서 hold를 건다(core는 한 thread라 사이에 turn이 끼지 못한다).
+      // `tabs/open`의 tui와 `coding_sessions/open`의 resume이 부른다. 판정을 통과하면 그 자리에서 hold를 건다(core는 한 thread라 사이에 turn이 끼지 못한다).
       ctx.provide("harnessHold", {
         heartbeat: (sessions) => hold.beat(sessions),
-        open(session) {
+        open(session, options) {
+          const allowInTab = options?.allowInTab === true;
           const found = harnessSession(session);
           if (!found.ok) {
             return found.error.code === "not_found"
@@ -295,13 +296,18 @@ export const harnessWiring: WiringFactory = () => {
           }
           const row = found.value.row;
           // GUI 탭의 팀원은 그 탭이 CLI를 쥐고 있다. TUI를 따로 열면 한 CLI session을 process 둘이 쓴다.
-          if (row.in_tab) {
+          // 단, `coding_sessions/open`으로 닫혀 있던 GUI 탭을 다시 여는 경우(`allowInTab: true`)는 통과시킨다
+          // (이미 열려 있는지는 `coding_sessions/open`의 `listed()` 검사와 아래 `hold.held`가 막는다).
+          if (row.in_tab && !allowInTab) {
             return err({
               code: "invalid_input",
               message: "a tui opens harness agent sessions only",
             });
           }
-          if (row.workspace_kind !== "project") {
+          if (
+            row.workspace_kind !== "project" &&
+            !(allowInTab && row.workspace_kind === null)
+          ) {
             return err({
               code: "invalid_input",
               message: "a tui opens sessions of a project workspace only",

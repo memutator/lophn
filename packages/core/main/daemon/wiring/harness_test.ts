@@ -212,9 +212,23 @@ test("background session next/start works, and hold.open conflicts and kicks evi
       "cli-h",
     );
 
-    // TUI hold는 GUI 탭 session을 거절한다.
+    // TUI hold는 GUI 탭 session을 거절하지만, GUI resume(`allowInTab: true`)은 project·Home GUI 탭 session을 허용하고 중복 열기를 막는다.
     const tabHold = kit.hold.open(PROJECT_MEMBER as Id<"ses">);
     assert.ok(!tabHold.ok && tabHold.error.code === "invalid_input");
+    const guiResume = kit.hold.open(PROJECT_MEMBER as Id<"ses">, {
+      allowInTab: true,
+    });
+    assert.ok(guiResume.ok);
+    assert.equal(guiResume.value.external_session, "cli-p");
+    const guiResumeTwice = kit.hold.open(PROJECT_MEMBER as Id<"ses">, {
+      allowInTab: true,
+    });
+    assert.ok(!guiResumeTwice.ok && guiResumeTwice.error.code === "conflict");
+    const homeGuiResume = kit.hold.open(MEMBER as Id<"ses">, {
+      allowInTab: true,
+    });
+    assert.ok(homeGuiResume.ok);
+    assert.equal(homeGuiResume.value.external_session, "cli-m");
 
     // background handle이 살아 있는 동안 TUI hold는 conflict를 내고 유휴 handle 정리를 요청한다.
     kit.aliveBackground.add(PROJECT_BACKGROUND);

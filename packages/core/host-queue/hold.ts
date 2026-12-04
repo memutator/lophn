@@ -44,7 +44,10 @@ export type Hold = ReturnType<typeof createHold>;
 // 걸고 CLI를 다시 열 값(harness는 adapter id)을 돌려준다. `heartbeat`는 core가 resume으로 연 터미널이 쥔 session 전부다(terminal-agents).
 export type HarnessHold = {
   heartbeat(sessions: readonly Id<"ses">[]): void;
-  open(session: Id<"ses">): Result<{
+  open(
+    session: Id<"ses">,
+    options?: { allowInTab?: boolean },
+  ): Result<{
     harness: string;
     external_session: string;
     // session이 시작할 때 고정한 계정(null은 기본 로그인). 다시 열 때도 같은 계정 폴더로 띄운다.

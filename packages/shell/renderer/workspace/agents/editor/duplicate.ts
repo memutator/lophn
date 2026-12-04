@@ -50,11 +50,11 @@ export function copyDefinition(
     handle: _handle,
     name: _name,
     workspace: _workspace,
-    harness_choices: _choices,
-    default_harness_choice: _defaultChoice,
     avatar,
     runtime,
     harness_config,
+    harness_choices,
+    default_harness_choice,
     mcp_servers,
     ...rest
   } = source.definition;
@@ -82,6 +82,33 @@ export function copyDefinition(
                 : { options: { ...harness_config.options } }),
             },
           }),
+      ...(harness_choices === undefined
+        ? {}
+        : {
+            harness_choices: Object.fromEntries(
+              Object.entries(harness_choices).map(([key, choice]) => [
+                key,
+                {
+                  harness: choice.harness,
+                  ...(choice.config === undefined
+                    ? {}
+                    : {
+                        config: {
+                          ...(choice.config.model === undefined
+                            ? {}
+                            : { model: choice.config.model }),
+                          ...(choice.config.options === undefined
+                            ? {}
+                            : { options: { ...choice.config.options } }),
+                        },
+                      }),
+                },
+              ]),
+            ),
+          }),
+      ...(default_harness_choice === undefined
+        ? {}
+        : { default_harness_choice }),
       ...(mcp_servers === undefined
         ? {}
         : {

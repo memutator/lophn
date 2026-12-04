@@ -1056,7 +1056,8 @@ export const terminalAgentsWiring: WiringFactory = () => {
         activeAccount: (harness) =>
           ctx.peek.harnessAccounts?.active(runtimeOfHarness(harness)) ?? null,
         listed: () => coding.list(),
-        hold: (session) => ctx.harnessHold.open(session as Id<"ses">),
+        hold: (session) =>
+          ctx.harnessHold.open(session as Id<"ses">, { allowInTab: true }),
         held: (terminal, session) =>
           agents.holds.hold(terminal, session, "gui"),
         codingCommand: (harness) =>

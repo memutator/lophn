@@ -1,0 +1,8 @@
+id: transfers-modal-missing-file-path-field
+version: 0.23.293
+title: Transfers & Share를 열 때 데스크톱 화면이 사라지는 문제를 고친다
+modules: [packages/design, packages/shell/renderer]
+change: |
+  Send & Share의 파일 경로 입력에 Field 라벨을 달아 연결 대상 컴퓨터가 있는 상태에서도 모달이 정상적으로 열린다.
+why: |
+  파일 경로 Input에 필수 Field가 빠져 있어 전송 모달을 렌더링할 때 예외가 났다.

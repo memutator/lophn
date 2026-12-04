@@ -864,19 +864,21 @@ export function TransfersModal() {
                       </Button>
                     </div>
                     <div className={styles.pathAddRow}>
-                      <Input
-                        value={manualPath}
-                        disabled={sendBusy}
-                        placeholder={t("transfers.files.path-placeholder")}
-                        onChange={(e) => setManualPath(e.currentTarget.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" && manualPath.trim() !== "") {
-                            e.preventDefault();
-                            addUniquePaths([manualPath]);
-                            setManualPath("");
-                          }
-                        }}
-                      />
+                      <Field label={t("transfers.files.path-label")}>
+                        <Input
+                          value={manualPath}
+                          disabled={sendBusy}
+                          placeholder={t("transfers.files.path-placeholder")}
+                          onChange={(e) => setManualPath(e.currentTarget.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && manualPath.trim() !== "") {
+                              e.preventDefault();
+                              addUniquePaths([manualPath]);
+                              setManualPath("");
+                            }
+                          }}
+                        />
+                      </Field>
                       <Button
                         size="sm"
                         disabled={sendBusy || manualPath.trim() === ""}

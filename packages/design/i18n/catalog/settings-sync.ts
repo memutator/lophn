@@ -142,6 +142,7 @@ export const settingsSync = {
   "transfers.files.pick-files": "Choose files…",
   "transfers.files.pick-folder": "Pick folder…",
   "transfers.files.add-path": "Add path",
+  "transfers.files.path-label": "File path",
   "transfers.files.path-placeholder": "Absolute path to a local file…",
   "transfers.files.folder-heading": "Files in {folder}",
   "transfers.files.selected-heading":

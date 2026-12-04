@@ -14,7 +14,7 @@ import {
 } from "@lophn/ui/input";
 import { Tooltip } from "@lophn/ui/overlay";
 import { Button } from "@lophn/ui/primitives";
-import { type MouseEvent, type ReactNode, useState } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
 
 import { DEFAULT_HARNESS_CHOICE } from "../../../protocol/lophn-agent/agent-values.ts";
 import {
@@ -27,14 +27,17 @@ import {
   type WorkflowInputField,
 } from "../../../protocol/workflows/inputs.ts";
 import { FLOW_STEP_BY } from "../../../protocol/workflows/values.ts";
-import { actionIcons, commonIcons } from "../icons/mod.ts";
+import { actionIcons, commonIcons, sourceControlIcons } from "../icons/mod.ts";
 import { useHarnesses } from "../parts/harnesses/use-harnesses.tsx";
 import { runtimeLabel } from "../workspace/agents/agent-glance.tsx";
 import { formatHarnessModel } from "../workspace/agents/model-picker-data.ts";
 import type {
   CallableAgentOptionView,
   WorkflowEntryView,
+  WorkflowStartWorktreeView,
 } from "../workspace/source.ts";
+import { useWorktreeUi } from "../workspace/worktrees/context.tsx";
+import { branchLabelOf } from "../workspace/worktrees/use-worktrees.ts";
 import { useAccountText } from "./account-text.ts";
 import { InputsForm, visibleInputKeys } from "./inputs-form.tsx";
 import {
@@ -259,6 +262,7 @@ export function StartBox({
       readonly stepModes?: Record<string, PermissionMode>;
       readonly participantModes?: Record<string, PermissionMode>;
       readonly participantHarnessChoices?: Record<string, string>;
+      readonly worktree?: WorkflowStartWorktreeView;
     },
   ) => Promise<boolean>;
   /** 이번 run에 한해 대화로 수정해 시작할 lophn 세션을 split으로 연다. 없으면 단추를 그리지 않는다. */
@@ -267,6 +271,7 @@ export function StartBox({
   onSaveDefault?: (patch: {
     readonly default_step?: string | null;
     readonly open?: SessionOpenMode | null;
+    readonly worktree?: "main" | "new" | null;
     readonly step_open?: Readonly<Record<string, SessionOpenMode | null>>;
     readonly inputs?: Readonly<Record<string, unknown>>;
   }) => Promise<boolean>;
@@ -283,6 +288,7 @@ export function StartBox({
 }) {
   const accountText = useAccountText();
   const harnesses = useHarnesses();
+  const worktreeUi = useWorktreeUi();
   const isFlow = entry.kind === "flow";
   const steps: readonly EntryStep[] = (entry.steps ??
     []) as readonly EntryStep[];
@@ -298,6 +304,60 @@ export function StartBox({
       ? entry.default_step
       : (steps[0]?.name ?? "");
   const savedFlowOpen: StepOpenSetting = entry.open ?? "default";
+  const savedWorktreeMode: "main" | "new" = entry.worktree ?? "main";
+  const readyWorktrees = worktreeUi?.worktrees.ready ?? [];
+  const firstFolder = worktreeUi?.folders[0] ?? null;
+
+  const [branches, setBranches] = useState<readonly string[] | null>(null);
+  const [currentBranch, setCurrentBranch] = useState("");
+  const [worktreeMode, setWorktreeMode] = useState<"main" | "new" | "existing">(
+    savedWorktreeMode,
+  );
+  const [baseBranch, setBaseBranch] = useState("");
+  const [branchName, setBranchName] = useState("");
+  const [existingWorktreeId, setExistingWorktreeId] = useState("");
+
+  useEffect(() => {
+    if (worktreeUi === null || worktreeUi.readOnly || firstFolder === null) {
+      setBranches(null);
+      setCurrentBranch("");
+      return;
+    }
+    let live = true;
+    void worktreeUi.sourceControl
+      .branches({ project: worktreeUi.project, folder: firstFolder })
+      .then((res) => {
+        if (!live) return;
+        if (!res.ok) {
+          setBranches(null);
+          setCurrentBranch("");
+          return;
+        }
+        const names = res.value.branches
+          .filter((item) => !item.remote)
+          .map((item) => item.name);
+        const head = res.value.current ?? names[0] ?? "";
+        const ordered =
+          head !== "" && !names.includes(head) ? [head, ...names] : names;
+        setBranches(ordered);
+        setCurrentBranch(head);
+      });
+    return () => {
+      live = false;
+    };
+  }, [worktreeUi, firstFolder]);
+
+  const effectiveBaseBranch =
+    baseBranch !== "" ? baseBranch : currentBranch || (branches?.[0] ?? "");
+  const effectiveExistingWorktreeId =
+    existingWorktreeId !== "" &&
+    readyWorktrees.some((item) => item.record.id === existingWorktreeId)
+      ? existingWorktreeId
+      : (readyWorktrees[0]?.record.id ?? "");
+  const showWorkspace =
+    worktreeUi !== null &&
+    !worktreeUi.readOnly &&
+    (branches !== null || readyWorktrees.length > 0);
 
   // 입력은 `steps`가 가리키는 step이 있는 첫 단계에 붙는다. 가리키는 step이 없으면 run 전체의 설정이다.
   const panelOfInput = (key: string): string => {
@@ -693,13 +753,33 @@ export function StartBox({
           : [];
       }),
     );
+    const trimmedBranch = branchName.trim();
+    const worktreeOption: WorkflowStartWorktreeView | undefined = showWorkspace
+      ? worktreeMode === "new"
+        ? {
+            mode: "new",
+            ...(trimmedBranch !== "" ? { branch: trimmedBranch } : {}),
+            ...(effectiveBaseBranch !== ""
+              ? { base: effectiveBaseBranch }
+              : {}),
+          }
+        : worktreeMode === "existing" && effectiveExistingWorktreeId !== ""
+          ? {
+              mode: "existing",
+              worktree_id: effectiveExistingWorktreeId,
+            }
+          : savedWorktreeMode === "new"
+            ? { mode: "main" }
+            : undefined
+      : undefined;
     const options =
       titleOption !== undefined ||
       openOption !== undefined ||
       stepOpenOption !== undefined ||
       stepModesOption !== undefined ||
       participantModesOption !== undefined ||
-      Object.keys(harnessChoices).length > 0
+      Object.keys(harnessChoices).length > 0 ||
+      worktreeOption !== undefined
         ? {
             ...(titleOption === undefined ? {} : { title: titleOption }),
             ...(openOption === undefined ? {} : { open: openOption }),
@@ -715,6 +795,9 @@ export function StartBox({
             ...(Object.keys(harnessChoices).length === 0
               ? {}
               : { participantHarnessChoices: harnessChoices }),
+            ...(worktreeOption === undefined
+              ? {}
+              : { worktree: worktreeOption }),
           }
         : undefined;
     setStarting(true);
@@ -734,6 +817,8 @@ export function StartBox({
           setStepModeOverrides({});
           setParticipantModeOverrides({});
           setHarnessOverrides({});
+          setWorktreeMode(savedWorktreeMode);
+          setBranchName("");
           setValues(resolveInputDefaults(declarations));
           setErrors({});
           setOpenPanels(new Set());
@@ -853,6 +938,103 @@ export function StartBox({
       </Field>
       {inlineRunInputs && runKeys.some((key) => visible.has(key)) ? (
         <div data-inputs-form="">{inputsForm(runKeys)}</div>
+      ) : null}
+      {showWorkspace ? (
+        <div className={styles.workspaceCard} data-workflow-workspace="">
+          <Field
+            label={t("workflow.label.workspace")}
+            help={t("workflow.note.workspace")}
+          >
+            <div className={styles.controlRow}>
+              <SegmentedControl
+                size="sm"
+                label={t("workflow.label.workspace")}
+                value={worktreeMode}
+                options={[
+                  {
+                    value: "main",
+                    label: t("workflow.label.workspace-main"),
+                    disabled: locked,
+                  },
+                  {
+                    value: "new",
+                    label: t("workflow.label.workspace-new"),
+                    icon: sourceControlIcons.branch,
+                    disabled: locked,
+                  },
+                  ...(readyWorktrees.length > 0
+                    ? [
+                        {
+                          value: "existing",
+                          label: t("workflow.label.workspace-existing"),
+                          disabled: locked,
+                        },
+                      ]
+                    : []),
+                ]}
+                onValueChange={(value) =>
+                  setWorktreeMode(value as "main" | "new" | "existing")
+                }
+              />
+              {onSaveDefault !== undefined &&
+              worktreeMode !== "existing" &&
+              worktreeMode !== savedWorktreeMode
+                ? defaultButton("worktree", () =>
+                    saveDefault("worktree", {
+                      worktree: worktreeMode === "main" ? null : "new",
+                    }),
+                  )
+                : null}
+            </div>
+          </Field>
+          {worktreeMode === "new" ? (
+            <div className={styles.branchGrid} data-workflow-new-branch="">
+              {branches !== null && branches.length > 0 ? (
+                <Field label={t("workflow.label.base-branch")}>
+                  <Select
+                    disabled={locked}
+                    value={effectiveBaseBranch}
+                    options={branches.map((name) => ({
+                      value: name,
+                      label: name,
+                    }))}
+                    onValueChange={(next) => setBaseBranch(next)}
+                  />
+                </Field>
+              ) : null}
+              <Field label={t("workflow.label.branch-name")}>
+                <Input
+                  value={branchName}
+                  placeholder={t("workflow.placeholder.branch-name")}
+                  disabled={locked}
+                  onChange={(event) => setBranchName(event.target.value)}
+                />
+              </Field>
+            </div>
+          ) : null}
+          {worktreeMode === "existing" && readyWorktrees.length > 0 ? (
+            <div data-workflow-existing-worktree="">
+              <Field label={t("workflow.label.existing-worktree")}>
+                <Select
+                  disabled={locked}
+                  value={effectiveExistingWorktreeId}
+                  options={readyWorktrees.map((item) => {
+                    const branch = branchLabelOf(item);
+                    const label =
+                      item.record.label !== "" && item.record.label !== branch
+                        ? `${branch} · ${item.record.label}`
+                        : branch;
+                    return {
+                      value: item.record.id,
+                      label,
+                    };
+                  })}
+                  onValueChange={(next) => setExistingWorktreeId(next)}
+                />
+              </Field>
+            </div>
+          ) : null}
+        </div>
       ) : null}
       {stages.length === 0 ? null : (
         <div className={styles.plan}>

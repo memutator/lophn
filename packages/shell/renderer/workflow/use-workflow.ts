@@ -26,6 +26,7 @@ import { useOptionalEventClient } from "../desktop/connection/events/hooks.tsx";
 import type {
   CallableAgentOptionView,
   WorkflowInstanceSummaryView,
+  WorkflowStartWorktreeView,
   WorkspaceSource,
 } from "../workspace/source.ts";
 import {
@@ -98,6 +99,7 @@ export interface UseWorkflow {
       readonly stepModes?: Record<string, PermissionMode>;
       readonly participantModes?: Record<string, PermissionMode>;
       readonly participantHarnessChoices?: Record<string, string>;
+      readonly worktree?: WorkflowStartWorktreeView;
     },
   ): Promise<boolean>;
   stop(): void;
@@ -124,6 +126,7 @@ export interface UseWorkflow {
   saveDefaults?: (patch: {
     readonly default_step?: string | null;
     readonly open?: "tab" | "background" | null;
+    readonly worktree?: "main" | "new" | null;
     readonly step_open?: Readonly<Record<string, "tab" | "background" | null>>;
     readonly inputs?: Readonly<Record<string, unknown>>;
   }) => Promise<boolean>;
@@ -533,6 +536,9 @@ export function useWorkflow({
         ...(options?.participantHarnessChoices === undefined
           ? {}
           : { participant_harness_choices: options.participantHarnessChoices }),
+        ...(options?.worktree === undefined
+          ? {}
+          : { worktree: options.worktree }),
       });
       if (!result.ok) {
         setNotice({

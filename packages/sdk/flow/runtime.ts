@@ -3,6 +3,8 @@ import type {
   AgentAddress,
   AgentRequest,
   Checkpoint,
+  CreatedWorktree,
+  CreateWorktreeRequest,
   EscalateRequest,
   EventFilter,
   EventHandler,
@@ -17,7 +19,7 @@ import type {
   WorkflowRequest,
 } from "./wire.ts";
 
-type PrimitiveKind = "agent" | "human" | "workflow" | "tool";
+type PrimitiveKind = "agent" | "human" | "workflow" | "tool" | "worktree";
 
 type StepScope = {
   key: string;
@@ -168,6 +170,18 @@ export function createFlowRuntime(port: FlowPort) {
     }));
   }
 
+  async function createWorktree(
+    req: CreateWorktreeRequest = {},
+  ): Promise<Outcome<CreatedWorktree>> {
+    const { key } = resolvePrimitiveKey("worktree", req.key);
+    const { key: _ignoredKey, ...rest } = req;
+    return (await port.request({
+      type: "worktree_create",
+      key,
+      ...rest,
+    })) as Outcome<CreatedWorktree>;
+  }
+
   function workflow(req: WorkflowRequest): Promise<Outcome<SoftOutput>> {
     const { key } = resolvePrimitiveKey("workflow", req.key);
     const { signal, key: _ignoredKey, ...rest } = req;
@@ -271,6 +285,7 @@ export function createFlowRuntime(port: FlowPort) {
     step,
     agent,
     human,
+    createWorktree,
     workflow,
     tool,
     onEvent,

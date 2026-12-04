@@ -328,6 +328,17 @@ test("durable flow-host materializes codeSnapshot, routes all v2 wire frames, an
           result: { summary: `human:${req.key}:${req.with?.agent ?? ""}` },
         };
       },
+      async createFlowWorktree(req) {
+        return {
+          ok: true,
+          result: {
+            id: "wkt_01hzzzzzzzzzzzzzzzzzzzzzza" as Id<"wkt">,
+            branch: req.branch ?? "wt/test",
+            path: "/tmp/wt-test",
+            label: req.label ?? "test",
+          },
+        };
+      },
       async runSubWorkflow(req) {
         return {
           ok: true,

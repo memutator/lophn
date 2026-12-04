@@ -2042,7 +2042,8 @@ test("worktree inherit blocks next step with worktree_failed without failing pre
   const WKT = "wkt_01hzzzzzzzzzzzzzzzzzzzzzza" as Id<"wkt">;
   const h = makeHarness({
     worktrees: {
-      create: async () => ok({ id: WKT }),
+      create: async () =>
+        ok({ id: WKT, branch: "feat", path: "/tmp/wt-feat", label: "feat" }),
       sessionWorktree: () => WKT,
       resolveReady: () =>
         err({
@@ -2404,5 +2405,188 @@ steps:
   } finally {
     h.db.close();
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("run-level worktree, createFlowWorktree durable replay, explicit task worktree assignment, and worktree default", async () => {
+  const WKT_RUN = "wkt_01hzzzzzzzzzzzzzzzzzzzzzz1" as Id<"wkt">;
+  const WKT_TRACK = "wkt_01hzzzzzzzzzzzzzzzzzzzzzz2" as Id<"wkt">;
+  const AGENT_SES = "ses_01hzzzzzzzzzzzzzzzzzzzzzz7" as Id<"ses">;
+  let createdCount = 0;
+  let idSeq = 500;
+  const createCalls: { branch?: string; base?: string }[] = [];
+  const launchedWorktrees: (Id<"wkt"> | null | undefined)[] = [];
+  let yamlDoc = `flow_sdk: "2.9.0"\nparticipants:\n  builder:\n    agent: lophn\nsteps:\n  build:\n    by: builder\n    prompt: Build it\n    next: [end]\n`;
+
+  const h = makeHarness();
+  const reads = createWorkflowReads();
+  const readSnapshot = {
+    sql: h.sql,
+    as_of_seq: "1",
+    port: (() => undefined) as never,
+  };
+  const mockWorktrees = {
+    async create(input: {
+      project: Id<"prj">;
+      branch?: string;
+      base?: string;
+      label?: string;
+      branchSeed?: string;
+    }) {
+      createdCount += 1;
+      createCalls.push({ branch: input.branch, base: input.base });
+      const id = createdCount === 1 ? WKT_RUN : WKT_TRACK;
+      return ok({
+        id,
+        branch: input.branch ?? `wt/run-${createdCount}`,
+        path: `/tmp/${id}`,
+        label: input.label ?? `run-${createdCount}`,
+      });
+    },
+    sessionWorktree: () => null,
+    resolveReady: (_project: Id<"prj">, id: Id<"wkt">) => ok({ id }),
+  };
+  try {
+    const svc = createWorkflowService({
+      files: {
+        list: async () =>
+          ok([
+            {
+              name: "flow-wt",
+              id: "wfl_01hzzzzzzzzzzzzzzzzzzzzzz9",
+              declaration: yamlDoc,
+              flow: true,
+              artifacts: { static: false, instance: false },
+            },
+            {
+              name: "yaml-wt",
+              id: "wfl_01hzzzzzzzzzzzzzzzzzzzzzz8",
+              declaration: yamlDoc,
+              flow: false,
+              artifacts: { static: false, instance: false },
+            },
+          ]),
+        writeDeclaration: async (_project, _name, next) => {
+          yamlDoc = next;
+          return ok(undefined);
+        },
+      },
+      projects: {
+        resolve: async () => ok({ id: PRJ, name: "demo" }),
+        nameOf: async () => ok("demo"),
+      },
+      turns: {
+        stopSession: async () => ok(undefined),
+        stepTurn: async () => ok(null),
+        openOutgoingCalls: async () => ok(0),
+      },
+      store: {
+        create: (input) =>
+          Promise.resolve(h.commands.create.handle(h.tx, h.ctx, input, {})),
+        apply: (input, compare) =>
+          Promise.resolve(h.commands.apply.handle(h.tx, h.ctx, input, compare)),
+        upsertCheckpoint: (input) =>
+          Promise.resolve(
+            h.commands.upsertCheckpoint.handle(h.tx, h.ctx, input, {}),
+          ),
+        read: (instance) =>
+          Promise.resolve(
+            reads.read.handle(readSnapshot, h.ctx, {
+              instance,
+            }),
+          ),
+        running: () => Promise.resolve(ok([])),
+      },
+      remote: {
+        computer: () => err({ code: "not_found", message: "none" }),
+        workspace: () => err({ code: "not_found", message: "none" }),
+        handOf: () => ok(null),
+      },
+      flows: {
+        launch: async (start) => {
+          launchedWorktrees.push(start.worktreeId);
+          return ok(undefined);
+        },
+        stop: async () => ok(undefined),
+      },
+      worktrees: mockWorktrees,
+      ids: {
+        newId: (prefix: string) =>
+          `${prefix}_01h${String((idSeq += 1)).padStart(23, "0")}` as never,
+      },
+      logger,
+    });
+
+    // 1. Start flow workflow with run-level new branch & base
+    const started = await svc.start(
+      {
+        workflow: "demo/flow-wt",
+        text: "Build new feature",
+        worktree: { mode: "new", branch: "feat/wf-sc", base: "main" },
+      },
+      { kind: "user" },
+    );
+    assert.equal(started.ok, true);
+    assert.equal(started.value.instance.worktree_id, WKT_RUN);
+    assert.deepEqual(createCalls[0], { branch: "feat/wf-sc", base: "main" });
+    assert.equal(launchedWorktrees[0], WKT_RUN);
+
+    // 2. Durable createFlowWorktree: second call with same key replays without creating another worktree
+    const wt1 = await svc.createFlowWorktree({
+      instance: started.value.instance.id as Id<"wfi">,
+      key: "track-a/worktree#1",
+      branch: "feat/track-a",
+      base: "main",
+    });
+    assert.equal(wt1.ok, true);
+    if (wt1.ok) assert.equal(wt1.result.id, WKT_TRACK);
+    assert.equal(createdCount, 2);
+
+    const wt1Replay = await svc.createFlowWorktree({
+      instance: started.value.instance.id as Id<"wfi">,
+      key: "track-a/worktree#1",
+      branch: "feat/track-a",
+      base: "main",
+    });
+    assert.equal(wt1Replay.ok, true);
+    if (wt1Replay.ok) assert.equal(wt1Replay.result.id, WKT_TRACK);
+    assert.equal(createdCount, 2);
+
+    // 3. SetWorkflowDefaults persists top-level worktree: new in workflow.yaml
+    const saved = await svc.setDefaults({
+      project: PRJ,
+      workflow: "flow-wt",
+      worktree: "new",
+    });
+    assert.equal(saved.ok, true);
+    assert.equal(saved.value.entry.worktree, "new");
+    assert.match(yamlDoc, /^worktree:\s*new/m);
+
+    // 4. Coordinator explicit worktree assignment via workflow.add (EditWorkflow add_task)
+    const yamlStarted = await svc.start(
+      {
+        workflow: "demo/yaml-wt",
+        text: "Track work",
+        worktree: { mode: "existing", worktree_id: WKT_RUN },
+      },
+      { kind: "user" },
+    );
+    assert.equal(yamlStarted.ok, true);
+    assert.equal(yamlStarted.value.instance.worktree_id, WKT_RUN);
+
+    const added = await svc.edit(
+      {
+        instance: yamlStarted.value.instance.id as Id<"wfi">,
+        op: "add_task",
+        step: "build",
+        text: "Second parallel track",
+        worktree: WKT_TRACK,
+      },
+      { kind: "agent", session: AGENT_SES },
+    );
+    assert.equal(added.ok, true);
+    assert.equal(added.value.tasks[0]?.outcome, "handed");
+  } finally {
+    h.db.close();
   }
 });

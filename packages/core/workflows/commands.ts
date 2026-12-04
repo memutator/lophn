@@ -436,7 +436,9 @@ function editInstance(
         out: edit.out ?? "",
         next: edit.next ?? [],
         ...(edit.open !== undefined ? { open: edit.open } : {}),
-        ...(edit.worktree !== undefined ? { worktree: edit.worktree } : {}),
+        ...(edit.worktree === "new" || edit.worktree === "inherit"
+          ? { worktree: edit.worktree }
+          : {}),
       };
       return ok({ participants, steps: [...steps, def], step: edit.step });
     }
@@ -583,6 +585,9 @@ export function createWorkflowCommands(
             : {}),
           ...(input.editor_session !== undefined
             ? { editor_session: input.editor_session as Id<"ses"> | null }
+            : {}),
+          ...(input.worktree_id !== undefined
+            ? { worktree_id: input.worktree_id as Id<"wkt"> | null }
             : {}),
           participants: input.participants,
           steps: input.steps,

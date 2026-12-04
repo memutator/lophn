@@ -1,5 +1,4 @@
 import { err, ok, type Result } from "../../base/mod.ts";
-import { currentHarnessIds } from "../agent-sessions/mod.ts";
 import type { Id } from "../../protocol/base/mod.ts";
 import {
   MESSAGE_BODY_FIELD,
@@ -22,6 +21,7 @@ import type {
   WorkflowTask,
   WorkflowTaskState,
 } from "../../protocol/workflows/mod.ts";
+import { currentHarnessIds } from "../agent-sessions/mod.ts";
 import {
   instanceFromRow,
   lineColumns,
@@ -71,6 +71,7 @@ export type InstanceSessionRow = {
   harness: string | null;
   cli_session: string | null;
   runs_on: string | null;
+  worktree_id: string | null;
 };
 
 // 기록 event 없이 표 안에서 이어 센다.
@@ -99,6 +100,7 @@ export function insertInstance(
     overridden?: boolean;
     flow_agent?: string | null;
     editor_session?: Id<"ses"> | null;
+    worktree_id?: Id<"wkt"> | null;
     participants: Record<string, Participant>;
     steps: InstanceStep[];
     started_by: StartedBy;
@@ -190,6 +192,14 @@ export function insertInstance(
   ) {
     cols.push("editor_session");
     values.push(instance.editor_session);
+  }
+  if (
+    instance.worktree_id !== undefined &&
+    instance.worktree_id !== null &&
+    hasColumn(sql, "workflow_instances", "worktree_id")
+  ) {
+    cols.push("worktree_id");
+    values.push(instance.worktree_id);
   }
   const placeholders = cols.map(() => "?").join(", ");
   sql.run(
@@ -675,9 +685,10 @@ export function loadInstanceSessions(
   instance: string,
 ): InstanceSessionRow[] {
   if (!hasTable(sql, "sessions")) return [];
+  const hasWorktree = hasColumn(sql, "sessions", "worktree_id");
   const rows = sql.all(
     `SELECT id, agent, workspace_kind, workspace_id, lifecycle, in_tab, harness, runs_on, spawned_by,
-            workflow_origin ->> '$.step' AS origin_step
+            workflow_origin ->> '$.step' AS origin_step${hasWorktree ? ", worktree_id" : ""}
      FROM sessions
      WHERE workflow_origin IS NOT NULL AND workflow_origin ->> '$.instance' = ?
      ORDER BY created_seq LIMIT ?`,
@@ -721,6 +732,10 @@ export function loadInstanceSessions(
         row["runs_on"] === null || row["runs_on"] === undefined
           ? null
           : String(row["runs_on"]),
+      worktree_id:
+        row["worktree_id"] === null || row["worktree_id"] === undefined
+          ? null
+          : String(row["worktree_id"]),
     };
   });
 }

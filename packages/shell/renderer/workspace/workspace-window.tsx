@@ -4752,6 +4752,17 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
               ...(data.here && source.remote !== true
                 ? { revealInOs: (path: string) => void source.reveal(path) }
                 : {}),
+              linkedWorkflows: (worktreeId) =>
+                runningWorkflows
+                  .filter((item) => item.worktree_id === worktreeId)
+                  .map((item) => ({
+                    id: item.id,
+                    workflow: item.workflow,
+                    title: instanceTitle(item),
+                    running: item.state === "running",
+                  })),
+              onOpenWorkflowRun: (item) =>
+                openWorkflowInstance(host, item.workflow, item.id, item.title),
             },
             explorer: {
               current:

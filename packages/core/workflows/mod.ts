@@ -135,3 +135,4 @@ export {
   runSubWorkflowCall,
   type SubWorkflowRequest,
 } from "./workflow-call.ts";
+export { WORKFLOW_WORKTREE_SCHEMA_STEP } from "./worktree-schema.ts";

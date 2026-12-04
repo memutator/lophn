@@ -8,6 +8,7 @@ import {
   stepJoinModeSchema,
   stepNameSchema,
   stepNextSchema,
+  workflowDefaultWorktreeSchema,
   worktreePolicySchema,
 } from "./values.ts";
 
@@ -60,6 +61,7 @@ export const workflowDeclarationSchema = z.looseObject({
     .optional(),
   default_step: stepNameSchema.optional(),
   open: sessionOpenModeSchema.optional(),
+  worktree: workflowDefaultWorktreeSchema.optional(),
   inputs: workflowInputsSchema.optional(),
   outputs: workflowOutputsSchema.optional(),
   agent: z.string().min(1).optional(),

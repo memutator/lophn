@@ -209,12 +209,22 @@ export type WorkflowAgents = {
   defaultOpen?(address: AgentAddress): Promise<SessionOpenMode | undefined>;
 };
 
-// workflow step의 `worktree: "new" | "inherit"` 해석 port.
+// workflow의 worktree 생성·조회·해석 port.
+export type CreatedWorkflowWorktree = {
+  id: Id<"wkt">;
+  branch: string | null;
+  path: string;
+  label: string;
+};
+
 export type WorkflowWorktrees = {
   create(input: {
     project: Id<"prj">;
+    branch?: string;
+    base?: string;
+    label?: string;
     branchSeed?: string;
-  }): Promise<Result<{ id: Id<"wkt"> }>>;
+  }): Promise<Result<CreatedWorkflowWorktree>>;
   sessionWorktree(session: Id<"ses">): Id<"wkt"> | null;
   resolveReady(
     project: Id<"prj">,
@@ -262,6 +272,8 @@ export type WorkflowFlows = {
     // Phase 4 durable replay: 저장된 checkpoint 목록과 고정 code snapshot manifest.
     checkpoints?: WorkflowCheckpoint[];
     codeSnapshot?: string | null;
+    // run 단위 기본 worktree id(없으면 null = main checkout).
+    worktreeId?: Id<"wkt"> | null;
   }): Promise<Result<void>>;
   // process를 죽이고 그 instance가 연 run을 취소한다. process가 없으면 ok.
   stop(instance: Id<"wfi">): Promise<Result<void>>;

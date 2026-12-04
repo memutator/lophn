@@ -11,11 +11,21 @@ import { iconPixels, systemClipboard } from "@lophn/ui/shared";
 import { useEffect, useRef, useState } from "react";
 import { DEFAULT_HARNESS_CHOICE } from "../../../protocol/lophn-agent/agent-values.ts";
 import { workflowNameSchema } from "../../../protocol/workflows/values.ts";
-import { actionIcons, commonIcons, editorIcons } from "../icons/mod.ts";
+import {
+  actionIcons,
+  commonIcons,
+  editorIcons,
+  sourceControlIcons,
+} from "../icons/mod.ts";
 import type { SessionDot } from "../parts/agent-session/activity.ts";
 import { RuntimeName } from "../workspace/agents/agent-glance.tsx";
 import { formatHarnessModel } from "../workspace/agents/model-picker-data.ts";
 import type { WorkflowSessionNodeView } from "../workspace/source.ts";
+import { useWorktreeUi } from "../workspace/worktrees/context.tsx";
+import {
+  branchLabelOf,
+  changedCountOf,
+} from "../workspace/worktrees/use-worktrees.ts";
 import { type TaskAccount, useAccountText } from "./account-text.ts";
 import { Fold } from "./fold.tsx";
 import { lineBy, textOf } from "./lines.ts";
@@ -532,6 +542,7 @@ export function RunView({
 }) {
   const { instance } = detail;
   const accountText = useAccountText();
+  const worktreeUi = useWorktreeUi();
   const shared: Shared = {
     detail,
     accountText,
@@ -854,6 +865,110 @@ export function RunView({
         <p className={styles.saveDone} data-save-workflow-done="">
           {t("workflow.note.save-workflow-done", { name: savedName })}
         </p>
+      ) : null}
+      {detail.worktrees !== undefined && detail.worktrees.length > 0 ? (
+        <section className={styles.worktrees} data-run-worktrees="">
+          {detail.worktrees.map((wt) => {
+            const live = worktreeUi?.worktrees.byId(wt.id);
+            const branch =
+              live !== undefined
+                ? branchLabelOf(live)
+                : (wt.branch ?? wt.label);
+            const isMissing =
+              wt.status === "missing" || live?.status.presence === "missing";
+            const isRemoved = wt.status === "removed";
+            const changed =
+              live !== undefined ? changedCountOf(live.status) : null;
+            const ahead = live?.status.ahead ?? 0;
+            const behind = live?.status.behind ?? 0;
+            const canOpenSc =
+              worktreeUi !== null &&
+              !isRemoved &&
+              !isMissing &&
+              wt.status === "ready";
+            const canRemove =
+              worktreeUi !== null &&
+              !worktreeUi.readOnly &&
+              instance.state !== "running" &&
+              !isRemoved;
+            return (
+              <div
+                key={wt.id}
+                className={styles.worktreeRow}
+                data-run-worktree={wt.id}
+              >
+                <span className={styles.worktreeIcon}>
+                  <Icon
+                    icon={sourceControlIcons.branch}
+                    pixels={iconPixels("base")}
+                  />
+                </span>
+                <div className={styles.worktreeInfo}>
+                  <span className={styles.worktreeBranch}>{branch}</span>
+                  {wt.label !== "" && wt.label !== branch ? (
+                    <span className={styles.worktreeLabel}>{wt.label}</span>
+                  ) : null}
+                  {isRemoved ? (
+                    <span className={styles.worktreeChip}>
+                      {t("workflow.label.worktree-removed")}
+                    </span>
+                  ) : isMissing ? (
+                    <span className={styles.worktreeChip} data-tone="warning">
+                      {t("workflow.label.worktree-missing")}
+                    </span>
+                  ) : changed !== null ? (
+                    <span
+                      className={styles.worktreeChip}
+                      data-tone={changed > 0 ? "active" : undefined}
+                    >
+                      {changed === 0
+                        ? t("workflow.label.worktree-clean")
+                        : t("workflow.label.worktree-changed", {
+                            count: changed,
+                          })}
+                    </span>
+                  ) : null}
+                  {!isRemoved && !isMissing && (ahead > 0 || behind > 0) ? (
+                    <span className={styles.worktreeChip}>
+                      {ahead > 0 ? `↑${ahead}` : ""}
+                      {ahead > 0 && behind > 0 ? " " : ""}
+                      {behind > 0 ? `↓${behind}` : ""}
+                    </span>
+                  ) : null}
+                </div>
+                <span className={styles.worktreeActions}>
+                  {canOpenSc ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      trailingIcon={actionIcons.open}
+                      onClick={() =>
+                        worktreeUi.showInSourceControl({
+                          kind: "worktree",
+                          id: wt.id,
+                        })
+                      }
+                      data-open-source-control={wt.id}
+                    >
+                      {t("workflow.button.open-source-control")}
+                    </Button>
+                  ) : null}
+                  {canRemove ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon={actionIcons.delete}
+                      onClick={() => worktreeUi.openRemove(wt.id)}
+                      data-remove-worktree={wt.id}
+                    >
+                      {t("workflow.button.remove-worktree")}
+                    </Button>
+                  ) : null}
+                </span>
+              </div>
+            );
+          })}
+        </section>
       ) : null}
       {!hasLongInput && runInputs.length === 0 ? null : (
         <Fold

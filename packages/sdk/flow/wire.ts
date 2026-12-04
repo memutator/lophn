@@ -64,6 +64,21 @@ export type AgentMode = "turn" | "report";
 export type SessionChoice = "new" | "same" | (string & {});
 export type SessionOpenMode = "tab" | "background";
 export type WorktreePolicy = "new" | "inherit";
+export type WorktreeRef = WorktreePolicy | (string & {});
+
+export type CreateWorktreeRequest = {
+  branch?: string;
+  base?: string;
+  label?: string;
+  key?: string;
+};
+
+export type CreatedWorktree = {
+  id: string;
+  branch: string | null;
+  path: string;
+  label: string;
+};
 
 export type EventWorkspaceFilter =
   | string
@@ -94,7 +109,7 @@ export type AgentRequest = {
   mode?: AgentMode;
   session?: SessionChoice;
   open?: SessionOpenMode;
-  worktree?: WorktreePolicy;
+  worktree?: WorktreeRef;
   // 새 session이 쓸 provider 계정과 Claude Code·Codex 계정(id·이름·이메일). 없으면 그때의 active다.
   credential?: string;
   harness_account?: string;
@@ -112,6 +127,7 @@ export type HumanRequest = {
   key?: string;
   session?: SessionChoice;
   open?: SessionOpenMode;
+  worktree?: WorktreeRef;
   signal?: AbortSignal;
 };
 
@@ -157,7 +173,7 @@ export type WireRequestBody =
       mode?: AgentMode;
       session?: SessionChoice;
       open?: SessionOpenMode;
-      worktree?: WorktreePolicy;
+      worktree?: WorktreeRef;
       credential?: string;
       harness_account?: string;
       harness_choice?: string;
@@ -174,7 +190,15 @@ export type WireRequestBody =
       step?: string;
       session?: SessionChoice;
       open?: SessionOpenMode;
+      worktree?: WorktreeRef;
       cancel_id?: string;
+    }
+  | {
+      type: "worktree_create";
+      key: string;
+      branch?: string;
+      base?: string;
+      label?: string;
     }
   | {
       type: "workflow";
@@ -221,6 +245,7 @@ type StartLine = {
   input: string;
   inputs?: Record<string, unknown>;
   checkpoints?: Checkpoint[];
+  worktree?: string | null;
 };
 
 type ResponseLine = {
@@ -244,6 +269,7 @@ export type FlowPort = {
   input: string;
   inputs: Readonly<Record<string, unknown>>;
   checkpoints: readonly Checkpoint[];
+  worktree: string | null;
   request(body: WireRequestBody): Promise<Outcome>;
   registerEventListener(
     subscriptionId: string,
@@ -256,6 +282,7 @@ export type ParsedStart = {
   input: string;
   inputs: Readonly<Record<string, unknown>>;
   checkpoints: readonly Checkpoint[];
+  worktree: string | null;
 };
 
 function isValidCheckpoint(value: unknown): value is Checkpoint {
@@ -301,6 +328,7 @@ export function parseStartLine(
       input: start.input,
       inputs: Object.freeze({ ...(start.inputs ?? {}) }),
       checkpoints: Object.freeze([...(start.checkpoints ?? [])]),
+      worktree: typeof start.worktree === "string" ? start.worktree : null,
     },
   };
 }

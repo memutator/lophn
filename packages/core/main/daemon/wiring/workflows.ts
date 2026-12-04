@@ -948,7 +948,7 @@ export const workflowsWiring: WiringFactory = () => {
         flowChecker: (inputFiles) => checkFlowFiles(ctx.root.path, inputFiles),
         objects: ctx.objects,
         worktrees: {
-          async create({ project, branchSeed }) {
+          async create({ project, branch, base, label, branchSeed }) {
             const wt = ctx.peek.worktrees;
             if (wt === undefined) {
               return err({
@@ -958,10 +958,19 @@ export const workflowsWiring: WiringFactory = () => {
             }
             const created = await wt.create({
               project,
+              ...(branch !== undefined ? { branch } : {}),
+              ...(base !== undefined ? { baseRef: base } : {}),
+              ...(label !== undefined ? { label } : {}),
               ...(branchSeed !== undefined ? { branchSeed } : {}),
             });
             if (!created.ok) return created;
-            return ok({ id: created.value.record.id as Id<"wkt"> });
+            const rec = created.value.record;
+            return ok({
+              id: rec.id as Id<"wkt">,
+              branch: rec.branch,
+              path: rec.path,
+              label: rec.label,
+            });
           },
           sessionWorktree(session) {
             const found = ledgerSnapshot(

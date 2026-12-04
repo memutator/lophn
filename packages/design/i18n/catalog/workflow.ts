@@ -347,4 +347,22 @@ export const workflow = {
   "workflow.error.save-workflow-conflict":
     "A workflow named {name} already exists.",
   "workflow.title.save-workflow-failed": "Couldn't save {workflow}",
+  "workflow.label.workspace": "Workspace & branch",
+  "workflow.note.workspace":
+    "Choose whether this run works in the main checkout, creates a dedicated branch & worktree, or reuses an existing worktree.",
+  "workflow.label.workspace-main": "Main checkout",
+  "workflow.label.workspace-new": "New branch",
+  "workflow.label.workspace-existing": "Existing worktree",
+  "workflow.label.base-branch": "Base branch",
+  "workflow.label.branch-name": "Branch name",
+  "workflow.placeholder.branch-name": "Optional — auto-generated from title",
+  "workflow.label.existing-worktree": "Worktree",
+  "workflow.heading.worktrees": "Git worktree",
+  "workflow.button.open-source-control": "Open in Source Control",
+  "workflow.button.remove-worktree": "Remove worktree",
+  "workflow.label.worktree-clean": "Clean",
+  "workflow.label.worktree-changed":
+    "{count, plural, one {# changed} other {# changed}}",
+  "workflow.label.worktree-removed": "Removed",
+  "workflow.label.worktree-missing": "Missing",
 } as const;

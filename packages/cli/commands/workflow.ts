@@ -38,6 +38,7 @@ import {
   workflowStop,
   workflowTextSchema,
   workflowTitleSchema,
+  worktreeRefSchema,
 } from "../../protocol/workflows/mod.ts";
 import { defineCommand } from "./types.ts";
 
@@ -217,6 +218,11 @@ const add = defineCommand({
       .optional()
       .describe("for a new step: comma-separated next candidates"),
     open: sessionOpenModeSchema.optional(),
+    worktree: worktreeRefSchema
+      .optional()
+      .describe(
+        "worktree for this task: new, inherit, or a wkt_... worktree id",
+      ),
   }),
   positional: ["instance", "step"],
   effect: "write",

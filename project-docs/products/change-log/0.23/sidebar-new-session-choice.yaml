@@ -1,0 +1,14 @@
+id: sidebar-new-session-choice
+version: 0.23.298
+platform_note: none
+title: "왼쪽 sidebar 다른 workspace 줄의 + 목록에서 lophn 밖의 agent를 골라도 새 session이 열린다"
+modules:
+  - packages/shell/renderer
+change: |
+  - 다른 workspace(project·앱·Home) 줄의 + hover 목록에서 고른 줄을 route(`startSession.choice`)에 그대로 실어 보내고, 대상 workspace 창이 같은 창 + 목록과 같은 `startChoice`로 연다. 전에는 agent id나 터미널 명령어만 실어 대상 창에서 agent 목록을 다시 찾아 열었다.
+  - 대상 창이 아직 harness 목록·터미널·agent 화면을 쓸 수 없으면 열지 않고, 준비되면 다시 시도한다.
+why: |
+  route로 오는 길은 고른 줄의 runtime을 잃어(내장 coding agent는 profile에 runtime이 없다) Claude Code·Codex 같은 harness agent를 harness-gui 탭이 아닌 Agent 탭으로 열었고, 같은 창 + 목록과 다른 판단을 따로 두고 있었다. 고른 줄 하나를 두 길이 같이 쓰게 해 기본 lophn 말고도 모두 열리게 한다.
+decisions:
+  - text: "새 session 시작 route는 + 목록의 고른 줄(AgentChoice)을 그대로 싣는다. 대상 창이 그 기계의 harness 목록과 명령어 설정으로 연다."
+    by: agent

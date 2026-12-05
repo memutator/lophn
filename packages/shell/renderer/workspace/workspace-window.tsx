@@ -1743,25 +1743,48 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     return true;
   };
 
-  // 새 session을 연다: coding agent는 그 명령어의 새 터미널, 정의된 agent는 runtime에 따라 Agent 탭 또는 harness-gui 탭이다(안 주면 기본 lophn).
-  // agent 목록이나 터미널을 아직 쓸 수 없으면 열지 않고 false다.
+  // + hover 목록과 탭 줄 + menu가 같이 쓰는, 고른 agent로 새 session을 여는 길. 다른 workspace 줄의 + 목록도 route로 와서 이 길로 연다.
+  // 정의된 agent는 runtime에 따라 Agent 탭 또는 harness-gui 탭, coding agent는 그 명령어의 새 터미널이다.
+  // worktree를 주면 그 worktree에서 연다(+ 메뉴의 대상 고르기, Explorer의 Open agent here).
+  // agent 화면이나 터미널을 아직 쓸 수 없으면 열지 않고 false다.
+  const startChoice = (
+    choice: AgentChoice,
+    at: { readonly worktree?: string; readonly prompt?: string } = {},
+  ): boolean => {
+    if (choice.kind === "agent") {
+      return openDefinedAgent(
+        {
+          assignment: choice.id,
+          name: choice.name,
+          ...(choice.runtime === undefined ? {} : { runtime: choice.runtime }),
+        },
+        at,
+      );
+    }
+    const command = harnessCommand(harnesses, codingPrefs.commands, choice.id);
+    if (command === undefined || terminal === undefined) return false;
+    openTerminalTab(host, {
+      command,
+      docked: true,
+      ...(at.worktree === undefined ? {} : { worktree: at.worktree }),
+      ...(choice.account === undefined
+        ? {}
+        : {
+            harnessAccount: {
+              harness: choice.account.harness,
+              account: choice.account.ref,
+            },
+          }),
+    });
+    return true;
+  };
+  // 새 session을 연다. 고른 줄이 없으면 이 workspace의 기본 lophn이다.
   const openNew = (
     start: NewSessionStart,
     at: { readonly worktree?: string; readonly prompt?: string } = {},
   ): boolean => {
-    if (start.command !== undefined) {
-      if (terminal === undefined) return false;
-      openTerminalTab(host, {
-        command: start.command,
-        docked: true,
-        ...(start.harnessAccount === undefined
-          ? {}
-          : { harnessAccount: start.harnessAccount }),
-        ...(at.worktree === undefined ? {} : { worktree: at.worktree }),
-      });
-      return true;
-    }
-    const wanted = start.agent ?? lophnIdAt(workspace);
+    if (start.choice !== undefined) return startChoice(start.choice, at);
+    const wanted = lophnIdAt(workspace);
     const row = sidebarAgents.agents.find((item) => item.assignment === wanted);
     if (row === undefined) return false;
     return openDefinedAgent(row, at);
@@ -1776,38 +1799,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         ? () => openAppDetail(host)
         : undefined;
   const onSettingsAt = props.onSettingsAt;
-  // + hover 목록과 탭 줄 + menu가 같이 쓰는, 고른 agent로 새 session을 여는 길.
-  // worktree를 주면 그 worktree에서 연다(+ 메뉴의 대상 고르기, Explorer의 Open agent here).
-  const startChoice = (choice: AgentChoice, worktree?: string) => {
-    const at = worktree === undefined ? {} : { worktree };
-    if (choice.kind === "agent") {
-      openDefinedAgent(
-        {
-          assignment: choice.id,
-          name: choice.name,
-          ...(choice.runtime === undefined ? {} : { runtime: choice.runtime }),
-        },
-        at,
-      );
-      return;
-    }
-    const command = harnessCommand(harnesses, codingPrefs.commands, choice.id);
-    if (command !== undefined) {
-      openTerminalTab(host, {
-        command,
-        docked: true,
-        ...at,
-        ...(choice.account === undefined
-          ? {}
-          : {
-              harnessAccount: {
-                harness: choice.account.harness,
-                account: choice.account.ref,
-              },
-            }),
-      });
-    }
-  };
   // 이 workspace의 기계에 등록한 Claude Code·Codex 계정. 있으면 새 coding agent 탭 목록이 계정마다 한 줄이다.
   const accountCatalog = machineLists.lists.find(
     (list) => list.machine === data.machine,
@@ -2469,7 +2460,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                     (one) => `${one.kind}:${one.id}` === options.choice,
                   );
             if (choice !== undefined && options?.prompt === undefined) {
-              startChoice(choice, worktree ?? undefined);
+              startChoice(choice, worktree === null ? {} : { worktree });
               return;
             }
             openNew({}, at);
@@ -2820,6 +2811,10 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     props.revealTerminal,
     props.open,
     sidebarAgents.agents,
+    harnesses,
+    codingPrefs.commands,
+    terminal,
+    agentViewSource,
     sessionIds,
     remoteSessionIds,
   ]);
@@ -5179,7 +5174,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                         : {
                             choices: agentChoiceList,
                             onChoice: (choice) =>
-                              startChoice(choice, takeTarget().worktree),
+                              startChoice(choice, takeTarget()),
                           })}
                       {...(checkoutPicker === undefined
                         ? {}
@@ -5233,9 +5228,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                   {...(props.onNewSessionAt === undefined
                     ? {}
                     : { onNewSessionAt: props.onNewSessionAt })}
-                  onNewChoice={(choice) =>
-                    startChoice(choice, takeTarget().worktree)
-                  }
+                  onNewChoice={(choice) => startChoice(choice, takeTarget())}
                   {...(checkoutPicker === undefined
                     ? {}
                     : {

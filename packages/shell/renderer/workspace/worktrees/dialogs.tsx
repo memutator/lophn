@@ -10,9 +10,9 @@ import type {
   WorktreeRemovePreflight,
 } from "../../../../protocol/projects/worktrees.ts";
 import type { AfterCreate } from "./context.tsx";
+import styles from "./dialogs.module.css";
 import type { GitFailure } from "./source.ts";
 import { branchLabelOf, type ProjectWorktrees } from "./use-worktrees.ts";
-import styles from "./dialogs.module.css";
 
 export interface WorktreeDialogDeps {
   readonly project: string;
@@ -294,7 +294,6 @@ function RemoveDialog({
     null,
   );
   const [loadError, setLoadError] = useState<GitFailure | null>(null);
-  const [force, setForce] = useState(false);
   const [stopSessions, setStopSessions] = useState(false);
   const [deleteBranch, setDeleteBranch] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -320,11 +319,11 @@ function RemoveDialog({
   }, [id, adopted, deps.worktrees.source]);
 
   const blocked = preflight !== null && preflight.hard_blocks.length > 0;
+  const force = preflight?.requires_force === true && !blocked;
   const ready =
     adopted ||
     (preflight !== null &&
       !blocked &&
-      (!preflight.requires_force || force) &&
       (!preflight.requires_stop_sessions || stopSessions));
 
   const submit = async () => {
@@ -338,11 +337,21 @@ function RemoveDialog({
       ...(stopSessions ? { stop_sessions: true } : {}),
       ...(deleteBranch ? { delete_branch: true } : {}),
     });
-    setBusy(false);
     if (!res.ok) {
+      if (
+        !force &&
+        (res.error.reason === "dirty_worktree" ||
+          res.error.reason === "has_submodules" ||
+          res.error.reason === "git_remove_failed")
+      ) {
+        const refreshed = await source.preflight(id);
+        if (refreshed.ok) setPreflight(refreshed.value.preflight);
+      }
       setError(res.error);
+      setBusy(false);
       return;
     }
+    setBusy(false);
     deps.worktrees.reload();
     if (res.value.preserved_branch !== null) {
       setPreserved(res.value.preserved_branch);
@@ -382,7 +391,9 @@ function RemoveDialog({
                 ? t("worktree.button.untrack")
                 : busy
                   ? t("worktree.button.removing")
-                  : t("worktree.button.remove")}
+                  : force
+                    ? t("worktree.button.force-remove")
+                    : t("worktree.button.remove")}
             </Button>
           </>
         )
@@ -444,6 +455,9 @@ function RemoveDialog({
                 {preflight.has_submodules ? (
                   <p>{t("worktree.notice.submodules")}</p>
                 ) : null}
+                {force && preflight.dirty ? (
+                  <p>{t("worktree.notice.force-remove")}</p>
+                ) : null}
                 {preflight.unpushed_commits !== null &&
                 preflight.unpushed_commits > 0 ? (
                   <p>{t("worktree.notice.unpushed")}</p>
@@ -459,14 +473,6 @@ function RemoveDialog({
                         })}
                         checked={stopSessions}
                         onCheckedChange={setStopSessions}
-                        disabled={busy}
-                      />
-                    ) : null}
-                    {preflight.requires_force ? (
-                      <Checkbox
-                        label={t("worktree.label.force")}
-                        checked={force}
-                        onCheckedChange={setForce}
                         disabled={busy}
                       />
                     ) : null}

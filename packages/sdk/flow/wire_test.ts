@@ -20,6 +20,7 @@ function makeMockPort(options?: {
   const listeners = new Map<string, (event: FlowEvent) => void>();
   const port: FlowPort = {
     instance: "wfi_test",
+    worktree: null,
     input: "hello",
     inputs: Object.freeze({ mode: "full" }),
     checkpoints: Object.freeze([...(options?.checkpoints ?? [])]),

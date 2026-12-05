@@ -190,7 +190,7 @@ if (approved.ok) {
 }
 ```
 
-`@lophn/flow` (v2.9.0) exports:
+`@lophn/flow` (v2.9.1) exports:
 
 - `input: string` — start context note (may be `""` when `inputs` are declared).
 - `inputs: Readonly<Record<string, unknown>>` — frozen validated `inputs` values.

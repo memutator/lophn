@@ -1,0 +1,14 @@
+id: worktree-remove-git-status
+version: 0.23.298
+title: worktree 삭제 판단을 Git 상태에 맞춘다
+modules: [packages/protocol, packages/core/projects, packages/core/contacts, packages/core/main, packages/core/agent-workspaces, packages/design, packages/sdk, packages/shell/renderer]
+platform_note: none
+change: |
+  Worktree 상태와 삭제 preflight는 Git이 보고한 변경을 전부 센다. 삭제 창에 필요한 경우 Force remove와 삭제될 파일에 대한 안내를 보인다. 일반 삭제가 실패하면 Git 상태를 다시 읽어 버튼을 갱신한다.
+  생성 연락처는 .lophn/generated/contacts.md로 옮기고 같은 폴더의 .gitignore로 생성 파일을 제외한다. 기존 ignore 규칙과 tracked 또는 사람이 쓴 옛 연락처 file은 보존한다.
+  @lophn/flow 2.9.1 메모에 내장 agent 지침의 연락처 경로 변경을 기록한다.
+why: |
+  lophn이 자체 생성 파일을 집계에서 뺐지만 Git이 그 파일을 untracked로 판단해 일반 삭제를 거절했다.
+decisions:
+  - text: 생성 연락처와 ignore 규칙을 전용 폴더에 둔다. 기존 연락처 경로를 ignore하면 사람이 만든 같은 이름의 file도 Git 상태에서 숨는다.
+    by: agent

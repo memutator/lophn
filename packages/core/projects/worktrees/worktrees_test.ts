@@ -14,7 +14,11 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { createIdSource, ok, seededRandom } from "../../../base/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
-import { CONTACTS_MARK } from "../../../protocol/projects/lophn-files.ts";
+import {
+  CONTACTS_DIR,
+  CONTACTS_MARK,
+  CONTACTS_PATH,
+} from "../../../protocol/projects/lophn-files.ts";
 import { DEFAULT_WORKTREE_SETTINGS } from "../../../protocol/projects/worktrees.ts";
 import {
   assertSafeRefName,
@@ -29,8 +33,8 @@ import {
   parsePorcelainV2Z,
   readWorktreeGitStatus,
   redactGitUrlCredentials,
-  safeRealpath,
   type StoredWorktreeRow,
+  safeRealpath,
   validateWorktreesRoot,
   WORKTREES_SCHEMA_STEPS,
 } from "./mod.ts";
@@ -150,12 +154,12 @@ test("parsePorcelainV2Z counts staged, unstaged, untracked, conflicted, ahead/be
   assert.equal(parsed.untracked_count, 1);
 });
 
-// lophn이 만든 연락처 file이 지우기 검사를 dirty로 만들면 사람이 매번 force를 눌러야 하고, 사람의 file까지 빼면 변경을 잃는다.
-test("lophn's own files do not make a worktree dirty, a human's untracked file does", async () => {
+// 삭제 전 검사에서 Git이 보고한 파일을 빼면 지울 파일을 사용자에게 제대로 보여주지 못한다.
+test("worktree status counts every file Git reports, including generated contacts", async () => {
   const root = await mkdtemp(join(tmpdir(), "lophn-wt-status-"));
   try {
-    await mkdir(join(root, ".lophn"));
-    await writeFile(join(root, ".lophn/contacts.md"), `${CONTACTS_MARK}\nx\n`);
+    await mkdir(join(root, CONTACTS_DIR), { recursive: true });
+    await writeFile(join(root, CONTACTS_PATH), `${CONTACTS_MARK}\nx\n`);
     const status = async (lines: string[]) =>
       await readWorktreeGitStatus({
         worktreeId: "wkt_1",
@@ -164,10 +168,10 @@ test("lophn's own files do not make a worktree dirty, a human's untracked file d
         clock: FIXED_CLOCK,
         git: async () => gitOk(["# branch.head main", ...lines].join("\0")),
       });
-    assert.equal((await status(["? .lophn/contacts.md"])).dirty, false);
-    const human = await status(["? .lophn/contacts.md", "? notes.txt"]);
-    assert.equal(human.dirty, true);
-    assert.equal(human.untracked_count, 1);
+    assert.equal((await status([])).dirty, false);
+    const dirty = await status([`? ${CONTACTS_PATH}`, "? notes.txt"]);
+    assert.equal(dirty.dirty, true);
+    assert.equal(dirty.untracked_count, 2);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -590,7 +594,7 @@ test("safeRealpath resolves ancestor symlinks and unvalidated worktrees_folder n
     await mkdir(join(gitCommon, "worktrees", "admin-out"), { recursive: true });
     await mkdir(wtRoot, { recursive: true });
     await mkdir(outsideDir, { recursive: true });
-    await symlink(repoRoot, linkToRepo);
+    await symlink(repoRoot, linkToRepo, "junction");
 
     // 1. 아직 존재하지 않는 하위 경로라도 부모 symlink가 풀려 repo 내부 우회가 차단된다.
     const futureUnderLink = join(linkToRepo, "not-yet-created", "wt");

@@ -61,7 +61,7 @@
 
 그 앱 workspace의 agent session만 부른다(route actor는 agent이고 credential의 앱 조건이 그 앱과 같아야 한다. 아니면 `forbidden`). 사람 승인은 없다. 이름은 `@me/...`여야 한다. core가 순서를 정한다.
 
-1. 앱의 source 폴더에서 HEAD commit을 읽는다. agent runtime child는 git을 띄울 수 없어 core가 읽는다. source 연결이 없으면 `invalid_input`, HEAD를 못 읽으면 `unavailable`이다. commit tree만 읽고, 저장소 전체가 clean이어야 한다(tracked 변경이나 untracked가 하나라도 있으면 거절. lophn이 만든 file, 곧 연락처 file `.lophn/contacts.md`와 `.lophn-shared` 표시가 든 skill 사본 폴더는 사람의 변경으로 세지 않고 commit에 들어 있어도 bundle에 담지 않는다). symlink, 폴더 밖 경로, git metadata는 거절한다.
+1. 앱의 source 폴더에서 HEAD commit을 읽는다. agent runtime child는 git을 띄울 수 없어 core가 읽는다. source 연결이 없으면 `invalid_input`, HEAD를 못 읽으면 `unavailable`이다. commit tree만 읽고, 저장소 전체가 clean이어야 한다(tracked 변경이나 untracked가 하나라도 있으면 거절. lophn이 만든 연락처 file `.lophn/generated/contacts.md`와 그 ignore 규칙, 옛 commit의 생성 연락처 file, `.lophn-shared` 표시가 든 skill 사본 폴더는 dirty 검사와 bundle에서 뺀다). symlink, 폴더 밖 경로, git metadata는 거절한다.
 2. 입력 `path` 아래 file을 뽑는다. 비어 있으면 `invalid_input`이다. 그 폴더의 `package.json`이 있어야 하고 `name`·`version`이 입력과 같아야 한다. `@lophn`·`@me` 의존은 정확한 판이어야 하고 설치 사본 사이의 `file:` 상대 경로로 다시 쓴다.
 3. 폴더 `@lophn/cap-*` 의존이 요구하는 permission을 입력 `permissions`가 덮어야 한다. `permissions`는 선언 permission 일곱 이름(`fs.read`, `fs.write`, `net.fetch`, `net.listen`, `secret.use`, `notify.send`, `phone.use`)만 받는다.
 4. 안내는 세 절(`# Purpose`, `# API`, `# Examples`)을 core가 정해진 모양으로 이은 byte다. 각 절은 앞뒤 공백만 다듬고 나머지는 손대지 않는다. 이 byte와 bundle byte의 sha256을 만들고 blob으로 준비한다. 안내의 구조나 정확성은 검사하지 않는다.

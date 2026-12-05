@@ -207,12 +207,12 @@ turn마다 run-loop가 한 번 읽어 그 turn의 판을 고정하고, I/O 없�
 
 ### 연락처
 
-- core가 위치(project의 등록 폴더, lophn worktree, 앱 source 폴더)마다 `.lophn/contacts.md`를 쓴다. 그 위치의 workspace에서 부를 수 있는 agent(lophn, 즐겨찾기 coding agent, 정의한 agent, 그 workspace에서만 보이는 범위 agent)의 명함이다.
+- core가 위치(project의 등록 폴더, lophn worktree, 앱 source 폴더)마다 `.lophn/generated/contacts.md`를 쓴다. 그 위치의 workspace에서 부를 수 있는 agent(lophn, 즐겨찾기 coding agent, 정의한 agent, 그 workspace에서만 보이는 범위 agent)의 명함이다.
 - Settings › Agents › Contacts는 고른 workspace의 연락처를 읽고, 다른 workspace의 agent를 하나씩 등록하거나 여러 개를 한 번에 가져온다. workspace의 Agents 탭도 같은 목록을 열고 표시 이름과 메모를 바꾸거나 지운다. 가져온 항목은 원래 agent의 id를 가리킨다. 호출에는 현재 handle과 원래 workspace 주소를 써서 기존 call policy를 따른다.
 - 저장한 연락처의 scope와 메모는 사람 전용 route가 다룬다. 원본 workspace가 보관된 동안에는 생성한 파일에서 빠지고 복원되면 다시 나타난다. agent나 workspace가 영구 삭제되면 object graph가 연락처 설정을 정리한다.
 - Home과 등록 폴더가 없는 project, source가 없는 앱은 자체 data 폴더에 연락처 파일을 쓴다.
 - 설정, agent 정의, 즐겨찾기 coding agent, plugin harness, project, worktree, 앱이 바뀌면 다시 쓴다. 같은 입력이면 같은 bytes다(lophn 먼저, 그다음 handle 순, 시각 없음). 첫 줄이 lophn 표시가 아닌 같은 이름의 file은 사람의 것이라 덮지 않는다. session은 싣지 않는다(`lophn session list`).
-- 자격 없이 file로 읽힌다. lophn이 만든 이 file과 `.lophn-shared` 표시 폴더는 release 준비의 dirty 검사와 worktree 지우기 검사에서 사람의 변경으로 세지 않는다. 저장소에 넣을지는 사람과 그 저장소가 정한다.
+- 자격 없이 file로 읽힌다. 생성 폴더의 `.gitignore`는 연락처 file, 그 temp, 자신을 Git status에서 뺀다. 같은 이름의 사람 파일은 보존한다. 새 연락처를 쓴 뒤 옛 `.lophn/contacts.md`에 lophn 표시가 있고 Git이 untracked 또는 ignored로만 보고할 때 옛 파일을 정리한다. release 준비는 생성 연락처 file과 `.lophn-shared` 표시 폴더를 bundle에서 뺀다.
 ### 화면
 
 56. **사람 화면(agent 목록 카드, 편집기)도 같은 `agents/card`를 읽어 보이고 renderer는 명함을 다시 계산하지 않는다.** 편집기의 명함은 저장된 정의를 따른다. 편집기에서 modality를 고르고 한쪽 셋을 다 고르면 그쪽 칸은 file에서 빠진다. 명함 runtime 줄은 정의의 runtime 값을 그대로 보인다(custom은 `Custom`). model 줄은 `model`이 있을 때만 보이고 가격이 없으면 가격 없이 이름만 보인다.

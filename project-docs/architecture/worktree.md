@@ -68,7 +68,7 @@ creating ──(git worktree add + env prep 성공)──▶ ready ◀──(rec
 - **`managed` 3중 검증**: 디스크를 지우기 전 반드시 세 조건을 모두 만족해야 한다: (1) ledger의 `provenance === "managed"`, (2) realpath가 현재 또는 생성 시점의 검증된 관리 루트(`managed_root`) 엄격 하위이며 symlink나 `repo_root`가 아님, (3) 대상 `.git` 포인터가 해당 저장소의 `git_common_dir`을 가리킴. 하나라도 어긋나면 `forbidden`(`unsafe_path`)으로 즉시 차단한다.
 - **Hard block / Soft block**:
   - Hard block(우회 불가): `unsafe_path`, `nested_worktree`(하위에 다른 worktree 중첩), `worktree_locked`(git worktree lock 설정됨).
-  - Soft block(명시적 플래그로만 통과): `dirty_worktree`(`force: true`. lophn이 만든 file은 사람의 변경이 아니라 세지 않는다: 표시가 첫 줄인 연락처 file과 `.lophn-shared` 표시가 든 skill 사본 폴더. 규칙은 protocol의 lophn-files 하나이고 release 준비의 dirty 검사와 같다), `active_sessions`(`stop_sessions: true`로 연결된 session/터미널/command 정리 후 진행), teardown command 실패(`allow_failed_teardown: true`, teardown은 삭제 직전 최대 60초 동기 실행).
+  - Soft block(명시적 플래그로만 통과): `dirty_worktree` 또는 submodule(`force: true`), `active_sessions`(`stop_sessions: true`로 연결된 session/터미널/command 정리 후 진행), teardown command 실패(`allow_failed_teardown: true`, teardown은 삭제 직전 최대 60초 동기 실행). dirty와 untracked 수는 Git status를 따른다. 생성 연락처 file에는 Git ignore 규칙이 적용된다.
 - **브랜치 보존과 CAS 삭제**: 기본은 `delete_branch: false`로 브랜치를 보존한다. `delete_branch: true`일 때도 `created_branch === false`(기존 브랜치)는 `force_delete_branch: true` 없이는 보존(`preserved_branch.reason: "existing_branch"`)하고, 새로 만든 브랜치는 `git branch -d`로 병합 확인 뒤에만 삭제하며 미병합이면 보존(`reason: "unmerged"`)한다. 명시적 `force_delete_branch: true`가 요청된 경우에도 삭제 직전 읽은 OID와 비교하는 CAS `git update-ref -d <ref> <expected_oid>`만 사용해 그 사이 새 커밋이 쌓인 브랜치를 지우지 않는다(불일치 시 `reason: "cas_mismatch"`로 보존).
 
 ### 기동 시 복구(Crash Recovery)
@@ -109,7 +109,7 @@ core 기동 시 `creating` 또는 `removing` 상태로 남은 행을 정산한�
 - **`git_diff` 탭**: 바뀐 파일·커밋 파일을 누르면 메인 영역에 연다(한 번 누름은 preview). layout에 저장하지 않는다(다시 켜면 지운 worktree를 가리키는 탭이 남지 않게). inline·side-by-side(설정 `shell.diff_view`), 다음/이전 변경, 공백 무시, 줄 바꿈, 빠른 stage·unstage·discard, 대용량·바이너리·그림·untracked 처리.
 - **Explorer 가지**: 지금 루트 폴더에서 난 worktree가 그 폴더의 파일 위에 가지 줄로 선다. 펼치면 그 worktree의 파일이고, 파일 줄에 체크아웃별 git 상태 글자와 `.gitignore` 흐림이 선다. worktree는 `folders[]`에 넣지 않는다. shell main의 파일 adapter와 다른 컴퓨터의 `project_files/*`는 ready worktree 경로를 연결 폴더처럼 받는다(`worktrees/roots`).
 - **세션·터미널 열기와 꼬리표**: ready worktree가 있으면 + 메뉴와 왼쪽 sidebar +에 대상 고르기가 서고, worktree에 묶인 탭과 세션 줄에 브랜치 꼬리표가 선다. worktree가 없는 project는 지금과 같다.
-- **만들기·지우기·이름 바꾸기 창**: 만들기는 Explorer·+ 메뉴·Ctrl+K(`worktree.new`)에서 연다. 지우기는 managed면 preflight 결과를 보이고 adopted면 Untrack만 한다.
+- **만들기·지우기·이름 바꾸기 창**: 만들기는 Explorer·+ 메뉴·Ctrl+K(`worktree.new`)에서 연다. 지우기는 managed면 preflight 결과에 따라 Remove 또는 Force remove를 보여주고, adopted면 Untrack만 한다. 일반 삭제가 새 변경 때문에 막히면 preflight를 다시 읽고 다음 버튼 동작을 갱신한다.
 
 ### 권한, Workflow, 팀, 앱 SDK, 원격
 

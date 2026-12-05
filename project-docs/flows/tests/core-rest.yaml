@@ -1499,11 +1499,12 @@ files:
 
   - path: packages/core/projects/worktrees/worktrees_test.ts
     covers:
+      - worktrees-read:ok
       - worktrees-mutate:ok
       - worktrees-mutate:invalid-input
       - worktrees-mutate:forbidden
       - worktrees-mutate:conflict
-    note: "worktree 관리 루트·Windows 경로 예산·ref 이름 검증, porcelain v2 -z 파서, lophn이 만든 연락처 file은 dirty로 세지 않고 사람의 untracked는 셈, 3중 소유권 증명·adopted 비삭제·dirty/active_sessions 가드·브랜치 보존, gitignored 복사 안전 규칙, 기동 시 creating 크래시 복구"
+    note: "worktree 관리 루트·Windows 경로 예산·ref 이름 검증, porcelain v2 -z 파서, Git이 보고한 untracked file을 전부 셈, 3중 소유권 증명·adopted 비삭제·dirty/active_sessions 가드·브랜치 보존, gitignored 복사 안전 규칙, 기동 시 creating 크래시 복구"
 
   - path: packages/core/projects/source-control/source-control_test.ts
     covers:
@@ -1602,4 +1603,4 @@ files:
 
   - path: packages/core/contacts/contacts_test.ts
     covers: [contacts-write:written, contacts-write:skipped, agent-contacts-change:saved, agent-contacts-change:not-found]
-    note: "같은 card 목록이면 같은 bytes를 한 번만 쓰고(lophn 먼저, handle 순), 표시 없는 사람의 .lophn/contacts.md는 덮지 않고, 없는 위치에는 쓰지 않는다"
+    note: "같은 card 목록이면 같은 bytes를 한 번만 쓴다(lophn 먼저, handle 순). 사람의 연락처 file과 ignore 규칙, tracked인 옛 연락처 file을 보존한다. untracked인 생성 연락처 file은 새 경로에 쓴 뒤 지우고, 없는 위치에는 쓰지 않는다"

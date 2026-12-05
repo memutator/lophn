@@ -36,6 +36,7 @@ grep -rn '"@lophn/<part>"\|@lophn/<part>@\|sdk/<part>/' \
 - 앱 template: `packages/core/apps/packages/template/app/`의 `lophn.ts.tmpl`(`sdk_dependencies`), `package.json.tmpl`(`file:.lophn/sdk/<part>/<판>`), `AGENTS.md.tmpl`
 - `tests/support/app/sample/lophn.ts.tmpl`, `tests/support/app/local/`의 `lophn.ts.tmpl`·`package.json.tmpl`, `tools/wireframes/package.json`
 - guide의 peer 표와 예
+- `@lophn/flow`: `packages/protocol/workflows/flow-wire.ts`의 `FLOW_SDK_VERSION`·`FLOW_SDK_SUPPORTED_FROM`. core가 flow를 이 판의 설치 사본에 잇는다(이슈 `flow-sdk-version-drift`)
 - `package-lock.json`은 `npm install`로 다시 만든다.
 
 ## 3. 메모를 쓴다

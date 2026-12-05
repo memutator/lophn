@@ -1,0 +1,13 @@
+id: flow-sdk-version-drift
+version: 0.23.301
+title: flow SDK link를 설치된 `@lophn/flow` 판에 맞춘다
+modules: [packages/protocol, packages/sdk, tools]
+platform_note: none
+change: |
+  `FLOW_SDK_VERSION`을 `packages/sdk/flow/package.json`의 판(2.9.1)으로 고친다. core가 project의 `@lophn/flow` link를 설치된 사본에 다시 이어 workflow check와 flow 실행이 SDK를 찾는다.
+  check의 sdk notes 단계가 `FLOW_SDK_VERSION`·`FLOW_SDK_SUPPORTED_FROM`이 flow SDK package.json과 다르면 실패한다.
+why: |
+  0.23.299가 `@lophn/flow`를 2.9.1로 올리며 상수를 2.9.0에 두어, link가 깔리지 않은 판을 가리켜 모든 flow가 `Cannot find module '@lophn/flow'`로 깨졌다(이슈 `flow-sdk-version-drift`).
+decisions:
+  - text: 상수를 package.json에서 읽지 않고 check로 맞춘다. protocol은 base만 의존할 수 있다.
+    by: agent

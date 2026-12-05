@@ -221,6 +221,7 @@ import {
   worktreeOf,
 } from "./agent/tab-fields.ts";
 import { lophnIdAt } from "./agents/agent-key.ts";
+import { codingOpenInput } from "./agents/coding-open.ts";
 import { panelChoices, useScreensRead } from "./app-panel-tab.tsx";
 import { focusTabBody } from "./focus-tab.ts";
 import {
@@ -1711,13 +1712,15 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     ) {
       const harness = harnessOfRuntime(harnesses, target.runtime);
       void terminal.core
-        .openCoding({
-          project: projectId,
-          harness,
-          agent: target.assignment,
-          ...(at.worktree === undefined ? {} : { worktree_id: at.worktree }),
-          key: `open-${crypto.randomUUID()}`,
-        })
+        .openCoding(
+          codingOpenInput({
+            project: projectId,
+            harness,
+            agent: target.assignment,
+            ...(at.worktree === undefined ? {} : { worktree: at.worktree }),
+            key: `open-${crypto.randomUUID()}`,
+          }),
+        )
         .then((opened) => {
           if (!opened.ok) return;
           const ref = opened.value.terminal;

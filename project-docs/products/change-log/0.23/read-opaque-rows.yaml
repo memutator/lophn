@@ -1,5 +1,5 @@
 id: read-opaque-rows
-version: 0.23.302
+version: 0.23.303
 title: read 응답의 row 한도가 사용자 JSON 안의 배열을 세지 않는다
 platform_note: none
 modules: [packages/core/storage, packages/core/workflows, packages/shell/renderer]

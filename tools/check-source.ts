@@ -42,7 +42,7 @@ const FORBIDDEN: [RegExp, string][] = [
 // import.meta.url에서 URL.pathname으로 path를 얻으면 Windows에서 `/C:/…`가 되고 공백·한글이 %-인코딩된 채 남는다. 줄이 나뉘어도 잡도록 file 전체에서 본다.
 const META_URL_PATHNAME = /import\.meta\.url\s*,?\s*\)\s*\.pathname/g;
 
-const SOURCE = /\.(?:tsx?|js|css)$/;
+const SOURCE = /\.(?:[jt]sx?|css)$/;
 
 // core daemon 진입점에서 import로 닿는 file(core main graph). child worker는 new URL로 띄워서 따라가지 않으니 graph 밖이다.
 const CORE_MAIN_ENTRY = "packages/core/main/daemon/main.ts";
@@ -210,16 +210,10 @@ function checkShellRoutes(file: string, source: string): Issue[] {
 }
 
 // NATIVE_TITLE: 화면의 hover 설명은 @lophn/ui의 Tooltip으로 쓴다. DOM의 title 속성, svg <title>은 native tooltip이라 지연·모양이 따로 놀고 접근성 이름과도 섞인다.
-// 읽는 꼴: 소문자 JSX tag(DOM)의 title 속성. 대문자 component의 title prop은 DOM이 아니니 본다. document.title은 창 제목이다.
+// iframe의 title은 frame의 접근성 이름이고 document.title은 창 제목이다.
 const NATIVE_TITLE_ROOTS =
   /^(?:packages\/shell\/renderer|packages\/design\/components|packages\/sdk|tools\/wireframes)\//;
 const NATIVE_TITLE_TAG_LINES = 30;
-const NATIVE_TITLE_ALLOWED: ReadonlyMap<string, string> = new Map([
-  [
-    "tools/wireframes/gallery.tsx",
-    "화면 틀을 담은 iframe의 title은 tooltip이 아니라 접근성 이름이다",
-  ],
-]);
 
 // 주석을 같은 길이의 공백으로 바꿔 줄 번호를 지킨다. 문자열은 그대로 둔다(setAttribute("title")를 봐야 한다).
 function withoutComments(source: string): string {
@@ -232,6 +226,7 @@ function withoutComments(source: string): string {
 function titleAttributeLines(code: string): number[] {
   const found: number[] = [];
   for (const open of code.matchAll(/(?<![\w$\])/])<([a-z][\w-]*)(?=[\s/>])/g)) {
+    if (open[1] === "iframe") continue;
     const start = open.index!;
     const line = code.slice(0, start).split("\n").length;
     if (open[1] === "title") found.push(line);
@@ -272,7 +267,7 @@ function checkNativeTitle(file: string, source: string): Issue[] {
     message,
   });
   const issues: Issue[] = [];
-  if (file.endsWith(".tsx")) {
+  if (/\.[jt]sx$/.test(file)) {
     for (const line of titleAttributeLines(code)) {
       issues.push(
         at(
@@ -331,22 +326,9 @@ export async function checkSource(root: string): Promise<Issue[]> {
     });
   }
   issues.push(...(await checkExternalFetch(root, files, sources)));
-  const titleHits = new Set<string>();
   for (const [file, source] of sources) {
     if (!NATIVE_TITLE_ROOTS.test(file)) continue;
-    const found = checkNativeTitle(file, source);
-    if (found.length) titleHits.add(file);
-    if (!NATIVE_TITLE_ALLOWED.has(file)) issues.push(...found);
-  }
-  for (const [file, reason] of NATIVE_TITLE_ALLOWED) {
-    if (sources.has(file) && !titleHits.has(file)) {
-      issues.push({
-        file,
-        line: 1,
-        rule: "NATIVE_TITLE",
-        message: `위반이 없다. NATIVE_TITLE_ALLOWED에서 뺀다 (${reason})`,
-      });
-    }
+    issues.push(...checkNativeTitle(file, source));
   }
   for (const [file, source] of sources) {
     if (!SHELL_ROUTE_ROOTS.test(file) || /_test\.tsx?$/.test(file)) continue;

@@ -1,14 +1,15 @@
-import type { ButtonHTMLAttributes, Ref } from "react";
 import type { LucideIcon } from "lucide-react";
-import type { ButtonVariant } from "../button/button.tsx";
-import { Icon } from "../icon/icon.tsx";
+import type { ButtonHTMLAttributes, Ref } from "react";
 import {
+  type ControlSize,
   componentMark,
   controlIconPixels,
-  type ControlSize,
   cx,
 } from "../../_shared/shared.ts";
+import { Tooltip } from "../../overlay/tooltip/tooltip.tsx";
 import styles from "../button/button.module.css";
+import type { ButtonVariant } from "../button/button.tsx";
+import { Icon } from "../icon/icon.tsx";
 
 type NativeButton = Omit<
   ButtonHTMLAttributes<HTMLButtonElement>,
@@ -34,7 +35,7 @@ export function IconButton({
   ref,
   ...rest
 }: IconButtonProps) {
-  return (
+  const button = (
     <button
       {...rest}
       ref={ref}
@@ -52,5 +53,10 @@ export function IconButton({
     >
       <Icon icon={icon} pixels={controlIconPixels(size)} />
     </button>
+  );
+  return "data-lophn-tooltip-trigger" in rest ? (
+    button
+  ) : (
+    <Tooltip content={label}>{button}</Tooltip>
   );
 }

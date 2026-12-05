@@ -1,0 +1,19 @@
+id: harness-choices-step-retired
+version: 0.23.300
+title: 지운 agents.harness-choices data step 자리를 되살려 기동 거절 수정, data step id lock
+modules:
+  - packages/core/main
+  - packages/core/storage
+platform_note: none
+change: |
+  - 0.23.294가 지운 `agents.harness-choices` `dataStep`을 아무것도 하지 않는 step으로 같은 자리에 되살렸다. 이 step을 이미 돌린 data root는 `data-migrations.json`에 id가 남아 있어, 0.23.294부터 "설치본보다 새 판이 쓴 data root"(`newer_schema`)로 기동을 거절하고 있었다.
+  - 낸 data step id를 `packages/core/storage/migration/data-steps.lock.json`에 얼렸다. 등록 목록에서 id가 빠지거나 lock에 없는 새 id가 생기면 check의 test가 실패한다.
+why: |
+  적용 기록에 있는 data step id를 목록에서 빼면 그 data root는 더 시작하지 못한다. 이미 낸 step은 하는 일이 없어져도 id를 남겨야 하고, 그것을 사람 기억이 아니라 check로 지킨다.
+decisions:
+  - text: "step 본문은 되살리지 않고 no-op으로 둔다. 아직 돌리지 않은 root에서 분리를 다시 하지 않게 하려는 것이다(0.23.294의 결정 유지). 이미 분리된 preset 파일은 그대로 둔다."
+    by: agent
+  - text: "data step lock은 id만 얼린다. data step은 코드라 hash로 얼릴 수 없고, 기동 거절을 부르는 것은 id가 빠지는 것뿐이다."
+    by: agent
+checklist:
+  - "확인: agents.harness-choices가 적용 기록에 있는 data root로 core가 정상 기동하는지 본다"

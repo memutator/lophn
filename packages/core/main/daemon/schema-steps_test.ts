@@ -68,6 +68,30 @@ test("낸 schema step의 id·순서·hash는 lock과 같고 새 step은 끝에�
   );
 });
 
+// 낸 data step의 id를 data-steps.lock.json에 얼려 둔다. data root는 적용한 id를 기록하고 모르는 id가 있으면 기동을
+// 거절하므로, 하는 일이 없어진 step도 id는 목록에 남겨야 한다(no-op step으로). 새 step은 같은 변경에서 lock 끝에 id를 덧붙인다.
+test("낸 data step id는 모두 등록돼 있고 등록된 id는 모두 lock에 있다", async () => {
+  const locked: string[] = JSON.parse(
+    await readFile(
+      new URL("../../storage/migration/data-steps.lock.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const registered = WIRINGS.flatMap((make) =>
+    (make().dataSteps ?? []).map((step) => step.id),
+  );
+  assert.deepStrictEqual(
+    locked.filter((id) => !registered.includes(id)),
+    [],
+    "낸 data step이 목록에서 빠졌다. 적용한 data root가 기동을 거절한다. 하는 일이 없으면 같은 id의 no-op step으로 남긴다.",
+  );
+  assert.deepStrictEqual(
+    registered.filter((id) => !locked.includes(id)),
+    [],
+    "lock에 없는 새 data step이 있다. 같은 변경에서 data-steps.lock.json 끝에 id를 덧붙인다.",
+  );
+});
+
 // sandbox에서 core 기동 시험을 건너뛰어도 route 중복과 remote 허용 목록의 미등록 route를 check에서 바로 잡는다.
 test("조립된 전체 route는 중복이 없고 remote 허용 목록의 모든 route를 포함한다", () => {
   const wirings = WIRINGS.map((make) => make());

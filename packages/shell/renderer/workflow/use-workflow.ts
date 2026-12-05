@@ -177,13 +177,17 @@ export function useWorkflow({
   >([]);
   const haveDefinitions = useRef(false);
 
+  // 알림은 effect에서 뜨므로 그때의 정의 이름을 쓴다. 탭이 가진 값은 id일 수 있다.
+  const labelRef = useRef(workflow);
   const unreadable = useCallback(
     (body: string) =>
       setNotice({
-        title: t("workflow.title.read-failed", { workflow }),
+        title: t("workflow.title.read-failed", {
+          workflow: labelRef.current,
+        }),
         body,
       }),
-    [workflow],
+    [],
   );
 
   useEffect(() => {
@@ -336,6 +340,7 @@ export function useWorkflow({
   const entry = definitions.state === "ready" ? definitions.entry : null;
   // 알림에 보이는 이름이다: 정의의 지금 이름, 없으면 탭이 가진 값.
   const label = entry?.name ?? workflow;
+  labelRef.current = label;
   const callableAgents =
     definitions.state === "ready" ? definitions.callableAgents : [];
 

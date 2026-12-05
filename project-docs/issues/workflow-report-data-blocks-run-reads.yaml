@@ -1,0 +1,19 @@
+id: workflow-report-data-blocks-run-reads
+title: flow report의 data 배열이 run 목록과 run 읽기를 막는다
+kind: bug
+status: fixed
+topic: workflow
+modules: [packages/core/storage, packages/core/workflows, packages/shell/renderer]
+now: |
+  read 응답의 row 한도(500)가 응답 값을 끝까지 내려가 모든 배열 항목을 row로 셌다. flow `i18n-translate`의 scan step이
+  `report({ data: { batches } })`로 batch 460개를 넘기자, 그 report가 마지막 줄인 run의 `ReadWorkflowInstance`와
+  그 workflow의 `ListWorkflowInstances`(run마다 마지막 줄을 싣는다)가 `invalid_input "read 응답 한도를 넘었다"`로 떨어졌다.
+  화면은 "Couldn't refresh wfl_… / Couldn't load the runs."이고, flow 안의 lophn 읽기(`account/1/switch`)도 같은 오류로 실패했다.
+  toast 제목은 workflow 이름 대신 탭이 가진 id를 보였다.
+impact: |
+  사용자 flow가 넣은 data의 모양 때문에 lophn 자기 화면(run 목록, run 화면)과 flow 진행이 막힌다. page를 나눠도 줄 하나가 한도를 넘어 풀리지 않는다.
+closed: |
+  row 한도는 route output schema가 선언한 배열만 센다. `z.json()`(lazy)·`z.unknown()` 같은 자유 JSON 칸은 값 하나로 보고 안을 세지 않는다.
+  크기는 byte 한도(1 MiB)가 막는다(`packages/core/storage/ledger/response-rows.ts`). run 목록의 마지막 줄에서는 report `data`를 뺀다.
+  toast 제목은 정의 이름을 쓴다.
+guard: packages/core/storage/ledger/response-rows_test.ts

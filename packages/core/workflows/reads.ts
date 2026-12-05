@@ -16,6 +16,7 @@ import {
   type RemoteStep,
   type WorkflowChildSummary,
   type WorkflowInstance,
+  type WorkflowLine,
   type WorkflowSessionNode,
   type WorkflowState,
   type WorkflowTask,
@@ -58,6 +59,13 @@ import {
 } from "./store.ts";
 
 const LINES = 200;
+
+// 목록은 run마다 상태와 한 줄 글만 보인다. report의 data는 flow가 넣은 값이라 run을 열었을 때만 싣는다.
+function summaryLine(line: WorkflowLine | null): WorkflowLine | null {
+  if (line?.kind !== "report" || line.data === undefined) return line;
+  const { data: _data, ...rest } = line;
+  return rest;
+}
 const PAGE = 50;
 const PREVIEW_MAX_CHARS = 160;
 const PREVIEW_SOURCE = {
@@ -565,7 +573,7 @@ export function createWorkflowReads(deps: WorkflowReadDeps = {}): {
             ...(instance.overridden === true ? { overridden: true } : {}),
             created_at: instance.created_at,
             finished_at: instance.finished_at,
-            last_line: last.value,
+            last_line: summaryLine(last.value),
             derived_status: derivedStatus,
           });
         }

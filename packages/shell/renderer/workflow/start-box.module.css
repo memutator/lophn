@@ -282,7 +282,7 @@ label.choice:not([data-picked]) .stepName {
   gap: var(--space-4);
 }
 
-@media (max-width: 520px) {
+@media (max-width: 640px) {
   .branchGrid {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -7,6 +7,7 @@
 // 등록·다시 로그인·지우기는 한 줄로 돈다. 새 로그인 요청이 오면 기다리던 로그인을 먼저 취소한다.
 
 import { err, ok, type ErrorCode, type Result } from "../../base/mod.ts";
+import type { CliProcess } from "../../protocol/acp/mod.ts";
 import {
   type HarnessAccount,
   type HarnessAccountHarness,
@@ -20,14 +21,6 @@ import type { AuthenticatedContext } from "../../protocol/server/mod.ts";
 import type { CommandSuccess, Writer } from "../storage/ledger/mod.ts";
 import { pickAccount } from "../../protocol/lophn-agent/account-ref.ts";
 import { sameHarnessIdentity } from "./commands.ts";
-
-// 로그인 명령 하나. stdout·stderr 글은 줄 단위로 오고, stdin에 쓸 수 있다(Claude의 붙여 넣기 code).
-export type LoginProcess = {
-  onOutput(listener: (text: string) => void): void;
-  write(text: string): void;
-  kill(): void;
-  exited: Promise<number | null>;
-};
 
 export type Identity = {
   email: string;
@@ -76,7 +69,7 @@ export type SignInDeps = {
     harness: HarnessAccountHarness,
     env: Record<string, string>,
     headless: boolean,
-  ): Result<LoginProcess>;
+  ): Result<CliProcess>;
   accounts(who: AuthenticatedContext): Promise<Result<HarnessAccount[]>>;
   newId(): string;
   newKey(): string;
@@ -94,7 +87,7 @@ type Login = {
   id: string;
   harness: HarnessAccountHarness;
   state: HarnessSignInState;
-  process: LoginProcess | null;
+  process: CliProcess | null;
   cancelled: boolean;
 };
 
@@ -183,7 +176,7 @@ export function withHarnessAccounts(
       }
     };
     // 가짜 BROWSER가 링크 파일을 쓰는 로그인이면 stdout의 링크는 코드 붙여넣기용이라 쓰지 않는다. 그 화면에는 코드 칸이 없다.
-    proc.onOutput((text) => {
+    const showOutput = (text: string) => {
       show(
         prepared.urlFile === null
           ? (URL_PATTERN.exec(text)?.[0] ?? null)
@@ -192,10 +185,15 @@ export function withHarnessAccounts(
           ? (DEVICE_CODE.exec(text)?.[0] ?? null)
           : null,
       );
-    });
+    };
+    proc.onStdout(showOutput);
+    proc.onStderr(showOutput);
     let done = false;
-    void proc.exited.then(() => {
-      done = true;
+    const exited = new Promise<number | null>((resolve) => {
+      proc.onExit((code) => {
+        done = true;
+        resolve(code);
+      });
     });
     // 가짜 BROWSER가 링크를 파일에 쓴다. CLI가 끝날 때까지 본다.
     while (
@@ -211,11 +209,16 @@ export function withHarnessAccounts(
       }
       await wait(URL_CHECK_MS);
     }
-    const code = await proc.exited;
+    const code = await exited;
     entry.process = null;
     if (entry.cancelled) return null;
     if (code !== 0) {
-      fail(entry, "unavailable", "The sign-in did not finish.");
+      const error = await proc.startError;
+      fail(
+        entry,
+        error?.code ?? "unavailable",
+        error?.message ?? "The sign-in did not finish.",
+      );
       return null;
     }
     const identity = await deps.layout.identity(entry.harness, folder);

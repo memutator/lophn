@@ -1,5 +1,5 @@
 id: harness-choices-step-retired
-version: 0.23.300
+version: 0.23.301
 title: 지운 agents.harness-choices data step 자리를 되살려 기동 거절 수정, data step id lock
 modules:
   - packages/core/main

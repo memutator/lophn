@@ -1,5 +1,5 @@
 id: flow-sdk-version-drift
-version: 0.23.301
+version: 0.23.302
 title: flow SDK link를 설치된 `@lophn/flow` 판에 맞춘다
 modules: [packages/protocol, packages/sdk, tools]
 platform_note: none

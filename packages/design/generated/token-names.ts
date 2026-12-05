@@ -195,6 +195,8 @@ export const tokenNames = [
   "--search-select-list",
   "--dialog-width-default",
   "--dialog-width-wide",
+  "--dialog-width-large",
+  "--dialog-height-large",
   "--toast-width",
   "--toast-duration-default",
   "--toast-duration-brief",

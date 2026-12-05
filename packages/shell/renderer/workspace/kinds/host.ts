@@ -48,8 +48,10 @@ export interface AgentViewSlice {
   /** 창마다 하나인 입력 메모리. 탭을 닫았다 열어도 쓰던 글이 남는다. */
   readonly drafts: DraftStore;
   readonly now?: () => number;
-  /** 대화의 결과 링크가 파일(절대 경로)을 연다. `from`은 그 대화 탭의 key다(`showAfter`). */
-  openFile(path: string, from?: string): void;
+  /** 대화의 결과 링크가 파일(절대 경로)을 연다. `from`은 그 대화 탭의 key다(`showAfter`). `line`이 있으면 그 줄로 간다. */
+  openFile(path: string, from?: string, line?: number): void;
+  /** 대화 글 속 경로가 이 컴퓨터에 있는 파일인지 본다(절대 경로). 있을 때만 link로 그린다. */
+  fileExists(path: string): Promise<boolean>;
   /** 대화의 shell 코드 블록을 floated 새 터미널에서 실행한다. 터미널 통로가 없으면 null이다. */
   readonly runCommand: ((command: string) => void) | null;
   /** 탭 줄이 그리는 agent의 avatar 아이콘. 목록에 없으면 undefined. */

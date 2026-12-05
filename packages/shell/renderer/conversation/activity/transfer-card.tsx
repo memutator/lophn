@@ -224,7 +224,7 @@ export function TransferToolCard({
           icon={actionIcons.open}
           onClick={() =>
             openTransfersModal({
-              tab: "activity",
+              tab: "sent",
               transferId: parsed.transferId,
             })
           }

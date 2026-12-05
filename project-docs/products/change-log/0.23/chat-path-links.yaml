@@ -1,0 +1,17 @@
+id: chat-path-links
+version: 0.23.299
+title: 대화 글 속 파일 경로를 누르면 파일 탭으로 연다
+modules: [packages/shell/renderer]
+change: |
+  전: 대화 markdown은 markdown link와 workspace artifact 경로만 link로 그렸고 그 밖의 파일 경로는 글자 그대로였다.
+  터미널의 경로 link는 `/` 구분자만 알아 Windows 경로(drive로 시작하고 backslash로 나눈 것)를 놓쳤다.
+  후: agent 글과 inline code(전체가 경로 하나)의 파일 경로가 있는 파일이면 link다. hover하면 절대 경로를 보이고 click하면
+  document 탭으로 연다(`:줄`이 있으면 그 줄). harness GUI는 session cwd로 상대 경로를 풀고, lophn agent 대화는 절대 경로만 본다.
+  다른 기계의 대화와 없는 파일은 link가 아니다. 터미널과 대화가 같은 경로 찾기(`pathMatches`)를 쓰고 Windows 경로를 안다.
+why: |
+  coding agent는 답에 `file_path:line`을 자주 쓰고 CLI 터미널에서는 그것을 눌러 연다. GUI에서는 hover해도 반응이 없었다(이슈 chat-file-paths-not-linked).
+decisions:
+  - text: '파일이 디스크에 있을 때만 link로 그린다. 버린 길: 경로 꼴이면 모두 link(e.g. 같은 낱말까지 link가 된다). 같은 경로는 대화마다 한 번만 확인한다.'
+    by: agent
+checklist:
+  - 'claude gui에서 agent가 src/a.ts:12 같은 경로를 쓴 답에 hover하면 절대 경로가 보이고, 누르면 그 파일 탭이 그 줄로 열리는지 본다'

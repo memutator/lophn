@@ -248,7 +248,11 @@ export const tokens = {
   menu: { row: "32px" },
   // 검색 칸이 붙은 Select(SearchSelect)의 목록 최대 높이.
   searchSelect: { list: "320px" },
-  dialog: { width: { default: "480px", wide: "640px" } },
+  // large는 목록과 form을 같이 담는 작업 창(Transfers)이다. 창 크기의 약 70%.
+  dialog: {
+    width: { default: "480px", wide: "640px", large: "70vw" },
+    height: { large: "70vh" },
+  },
   toast: {
     width: "360px",
     duration: { default: "5000ms", brief: "2000ms" },

@@ -209,7 +209,7 @@ export function KitOverlay() {
       </Section>
       <Section
         title="Dialog"
-        note="작업을 멈추고 답을 받는 modal. 단추로 연다. default·wide 폭과 행동 줄 유무를 본다."
+        note="작업을 멈추고 답을 받는 modal. 단추로 연다. default·wide·large 크기와 행동 줄 유무를 본다."
       >
         <Stage height={320} center>
           {(container) => (
@@ -247,6 +247,21 @@ export function KitOverlay() {
                   >
                     Wide fits longer text, such as a run log or a diff that
                     needs more room to read.
+                  </Dialog>
+                )}
+              </Opens>
+              <Opens label="Large">
+                {(open, setOpen) => (
+                  <Dialog
+                    open={open}
+                    onOpenChange={setOpen}
+                    container={container}
+                    width="large"
+                    title="Transfers"
+                    actions={<Close onClick={() => setOpen(false)} />}
+                  >
+                    Large takes about 70% of the window and scrolls only the
+                    body, for a work window with lists and forms.
                   </Dialog>
                 )}
               </Opens>

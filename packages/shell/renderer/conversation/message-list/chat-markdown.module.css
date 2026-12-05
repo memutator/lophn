@@ -8,3 +8,56 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* 글 속 파일 경로 link. artifact link처럼 link 색이고 누르면 파일 탭으로 연다. */
+.pathLink {
+  padding: var(--space-0);
+  border: var(--space-0);
+  background: transparent;
+  color: var(--color-link);
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.pathLink:hover,
+.pathLinkCode:hover {
+  text-decoration: underline;
+}
+
+/* inline code 하나가 통째로 경로일 때. design Markdown의 inline code 모양을 그대로 따른다. */
+.pathCode,
+.pathLinkCode {
+  padding: var(--space-0) var(--space-2);
+  border: var(--space-0);
+  border-radius: var(--radius-xs);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
+  font-family: var(--font-mono);
+  font-size: var(--type-small-size);
+  line-height: inherit;
+}
+
+.pathLinkCode {
+  color: var(--color-link);
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.pathHover {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: var(--page-list);
+}
+
+.pathFull {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.pathAction {
+  color: var(--color-text-muted);
+}

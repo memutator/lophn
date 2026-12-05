@@ -474,7 +474,11 @@
     "dialog": {
       "width": {
         "default": "480px",
-        "wide": "640px"
+        "wide": "640px",
+        "large": "70vw"
+      },
+      "height": {
+        "large": "70vh"
       }
     },
     "toast": {

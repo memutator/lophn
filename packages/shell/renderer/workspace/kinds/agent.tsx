@@ -249,7 +249,9 @@ function viewHost(
   const machine = tab.machine ?? host.machine;
   return {
     // 편집 카드의 [Open]. 그 파일을 파일 탭으로 연다. 자리는 이 탭을 source로 `showAfter`가 정한다.
-    openFile: (path) => slice.openFile(path, tab.key),
+    openFile: (path, line) => slice.openFile(path, tab.key, line),
+    // 다른 기계의 대화는 그 기계의 경로라 이 컴퓨터에서 확인하지 않는다(터미널과 같다).
+    ...(machine === null ? { fileExists: slice.fileExists } : {}),
     runCommand: slice.runCommand,
     artifacts: slice.artifacts,
     // `/permissions`는 Agents 화면의 Permissions로 간다.

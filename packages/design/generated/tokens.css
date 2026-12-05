@@ -196,6 +196,8 @@
   --search-select-list: 320px;
   --dialog-width-default: 480px;
   --dialog-width-wide: 640px;
+  --dialog-width-large: 70vw;
+  --dialog-height-large: 70vh;
   --toast-width: 360px;
   --toast-duration-default: 5000ms;
   --toast-duration-brief: 2000ms;

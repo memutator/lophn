@@ -539,3 +539,44 @@ export const SettingsSyncRefused = () => (
     ]}
   />
 );
+
+const openTransfers = () => click("[data-sync-open-transfers]");
+
+/** Transfers 모달 Send 탭: 받을 컴퓨터를 pills로 고르고 Files를 끌어 놓을 자리가 보인다. 놓을 자리 힌트는 접혀 있다. */
+export const SettingsTransfersSend = () => (
+  <SettingsFrame
+    pane="remote"
+    machines={{ machines: sampleSyncMachines() }}
+    steps={[openTransfers]}
+  />
+);
+
+/** Transfers 모달 Send 탭의 Agents & workflows: 종류별로 묶은 한 checklist와 Share 단추. 공유할 것이 없는 상태다. */
+export const SettingsTransfersSetup = () => (
+  <SettingsFrame
+    pane="remote"
+    machines={{ machines: sampleSyncMachines() }}
+    steps={[
+      openTransfers,
+      () => click('[role="radiogroup"] label', /Agents & workflows/),
+    ]}
+  />
+);
+
+/** Transfers 모달 Received 탭: 받은 file과 대기 중인 설정 묶음이 시간순 한 목록이고 행동 단추는 줄 오른쪽 끝이다. */
+export const SettingsTransfersReceived = () => (
+  <SettingsFrame
+    pane="remote"
+    machines={{ machines: sampleSyncMachines() }}
+    steps={[openTransfers, () => press('[role="tab"]', /^Received/)]}
+  />
+);
+
+/** Transfers 모달 Sent 탭: 보낸 file마다 상태 한 줄(배달됨, hub가 들고 있음 등)과 file 이름. */
+export const SettingsTransfersSent = () => (
+  <SettingsFrame
+    pane="remote"
+    machines={{ machines: sampleSyncMachines() }}
+    steps={[openTransfers, () => press('[role="tab"]', /^Sent/)]}
+  />
+);

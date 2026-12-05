@@ -70,6 +70,10 @@ import {
   SettingsSyncEdit,
   SettingsSyncEmpty,
   SettingsSyncRefused,
+  SettingsTransfersReceived,
+  SettingsTransfersSend,
+  SettingsTransfersSent,
+  SettingsTransfersSetup,
   SettingsKeyboardApps,
   SettingsKeyboardChanged,
   SettingsKeyboardConflicts,
@@ -547,6 +551,34 @@ export const settingsArea: Area = {
       description:
         "연결이 꺼져 있고 폴더·앱·전송·대기 설정이 비어 있는 상태다.",
       render: () => <SettingsSyncEmpty />,
+    },
+    {
+      id: "transfers-send",
+      title: "Transfers · Send",
+      description:
+        "Transfers 모달의 Send 탭이다. 받을 컴퓨터 → 보낼 것(Files) → 메모 → 보내기를 위에서 아래로 한 번 지나간다.",
+      render: () => <SettingsTransfersSend />,
+    },
+    {
+      id: "transfers-send-setup",
+      title: "Transfers · Send agents & workflows",
+      description:
+        "Send 탭에서 Agents & workflows를 고른 모양이다. 종류별 묶음을 한 checklist에 두고 빈 종류는 숨긴다. gallery core에는 공유할 것이 없어 빈 안내와 permission rules 줄만 보인다.",
+      render: () => <SettingsTransfersSetup />,
+    },
+    {
+      id: "transfers-received",
+      title: "Transfers · Received",
+      description:
+        "받아서 할 일(받은 file, 대기 중인 설정 묶음)을 시간순 한 목록으로 보인다. 줄마다 행동은 오른쪽 끝이다.",
+      render: () => <SettingsTransfersReceived />,
+    },
+    {
+      id: "transfers-sent",
+      title: "Transfers · Sent",
+      description:
+        "보낸 file마다 상태 한 줄과 file 이름을 보인다. 꺼도 되는지는 상태 문구가 말한다.",
+      render: () => <SettingsTransfersSent />,
     },
     {
       id: "settings-sync-edit",

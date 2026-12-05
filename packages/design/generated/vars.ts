@@ -327,6 +327,10 @@ export const vars = {
     width: {
       default: "var(--dialog-width-default)",
       wide: "var(--dialog-width-wide)",
+      large: "var(--dialog-width-large)",
+    },
+    height: {
+      large: "var(--dialog-height-large)",
     },
   },
   toast: {

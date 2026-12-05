@@ -3,6 +3,8 @@
 // 여러 항목의 가짜 통로가 같은 `settings/list` 답을 나눠 쓴다.
 import { settingsList } from "../../../../../protocol/config/file.ts";
 import type { ChangeName } from "../../../../../protocol/events/changes.ts";
+import { settingsExportStaged } from "../../../../../protocol/folder/settings-export.ts";
+import { transfersList } from "../../../../../protocol/folder/transfers.ts";
 import { projectApi } from "../../../../../protocol/projects/project-api.ts";
 import { secretStatus } from "../../../../../protocol/secrets/secret-file.ts";
 import {
@@ -13,6 +15,10 @@ import {
 import { PROJECT_GROCERY, PROJECT_OFFICE } from "../../dev-mock/ids.ts";
 import type { SettingFolderView } from "../declared.ts";
 import type { SettingEntry } from "../source.ts";
+import {
+  sampleStagedSettings,
+  sampleTransfers,
+} from "../sync/testdata/fake-source.ts";
 
 export interface FakeCore {
   /** FakeSource의 answers에 넘긴다. 같은 route는 앞에 더한 답이 이긴다. */
@@ -81,6 +87,18 @@ export function fakeCore(): FakeCore {
         configured: secrets.get(name) === true,
       })),
     })),
+    // Transfers 모달이 core에서 바로 읽는다. My computers의 fake sync와 같은 견본이다.
+    fakeAnswer(transfersList, (input) => ({
+      transfers: sampleTransfers().filter(
+        (item) =>
+          input.direction === undefined ||
+          input.direction === "all" ||
+          item.direction === input.direction,
+      ),
+    })),
+    fakeAnswer(settingsExportStaged, {
+      batches: sampleStagedSettings().filter((b) => b.state === "pending"),
+    }),
     fakeAnswer(projectApi.list, {
       ...COMMON,
       projects: FAKE_PROJECTS.map((project) => ({

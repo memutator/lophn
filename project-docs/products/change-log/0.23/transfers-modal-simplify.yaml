@@ -1,0 +1,30 @@
+id: transfers-modal-simplify
+version: 0.23.299
+title: Transfers 모달을 Send · Received · Sent 세 탭의 큰 창으로 단순하게 바꾼다
+modules: [packages/shell/renderer, packages/design]
+change: |
+  전: `Transfers & Share` 모달은 탭 둘(Send & Share, Activity & Inbox) 안에 Files / Agents·skills·workflows 모드 단추가 또 있었고,
+  Send에 파일 경로 직접 입력, 폴더 file checklist, 선택 목록, target project, suggested path, note가 모두 펼쳐져 있었다.
+  Activity는 받은 것과 보낸 것을 섞어 보이고 보낸 것마다 상태 문구와 3단계 pipeline 그림으로 같은 정보를 두 번 그렸다.
+  후: 모달 이름은 `Transfers`, 창은 새 Dialog 크기 `large`(창의 약 70%, 본문만 scroll)이고 탭은 Send · Received(n) · Sent다.
+  Send는 받을 컴퓨터(pills) → 보낼 것(SegmentedControl) → drop zone 하나(Choose files…·Choose folder…, 고른 file은 zone 안 목록)
+  → 메모 → `Send N files` 순서이고 놓을 자리 힌트는 접어 둔다. 설정 공유는 종류별 묶음을 한 checklist에 두고 빈 종류는 숨긴다.
+  Received는 받은 file과 대기 설정 묶음을 시간순 한 목록으로, Sent는 보낸 것마다 상태 한 줄로 보인다. 파일 선택·끌어 놓기는
+  Electron에서 사라진 `File.path` 대신 preload의 `pathForFile`로 경로를 얻는다. 대화의 Transfer 카드는 Sent 탭을 연다.
+  design Tabs의 focus ring을 탭 안쪽에 그린다(탭 줄의 overflow가 바깥 ring을 잘라 첫 탭 오른쪽에 세로선 하나만 남던 것).
+why: |
+  모달이 너무 복잡하다는 피드백. 한 화면에 고를 것이 많고 정보가 겹쳐 무엇을 해야 하는지 바로 보이지 않았다. 또 `File.path`가
+  없어 파일 선택과 끌어 놓기가 경로를 얻지 못해 사실상 경로 직접 입력만 동작했다.
+decisions:
+  - text: '탭을 할 일 기준(보내기 / 받아서 처리할 것 / 보낸 것 상태)으로 셋으로 나눈다. 버린 길: Activity 한 탭에 받은 것과 보낸 것 섞기(무엇이 내 차례인지 안 보인다).'
+    by: agent
+  - text: '받은 쪽 탭 이름은 Received다. 버린 길: Inbox(앱 전체의 Inbox 화면과 이름이 겹친다).'
+    by: agent
+  - text: '파일 경로 직접 입력 칸과 폴더 file checklist를 없앤다. 폴더를 고르면 그 아래 file을 모두 목록에 넣고 목록에서 뺀다. 버린 길: 칸 유지(pathForFile로 선택·끌어 놓기가 동작하므로 필요 없다).'
+    by: agent
+  - text: '보낸 것의 3단계 pipeline 그림을 없애고 describeTransferState의 상태 한 줄만 둔다. 그 문구가 custodian과 "꺼도 되는지"를 이미 말한다.'
+    by: agent
+  - text: 'Dialog에 large 크기(70vw × 70vh token)를 더한다. 높이를 고정해 탭을 바꿔도 창이 뛰지 않고, 안의 form과 목록은 읽기 폭 기둥으로 가운데에 둔다.'
+    by: agent
+checklist:
+  - '왼쪽 sidebar의 Transfers를 열어 Send · Received · Sent 탭이 큰 창으로 보이고, Choose files…로 고른 파일이 목록에 들어가 보내지는지 본다'

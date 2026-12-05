@@ -1,0 +1,25 @@
+id: chat-file-paths-not-linked
+title: 대화 글 속 파일 경로가 link가 아니라 hover·click으로 열 수 없다
+kind: bug
+status: fixed
+topic: harness-gui
+modules: [packages/shell/renderer, packages/protocol]
+now: |
+  대화 markdown(`packages/shell/renderer/conversation/message-list/chat-markdown.tsx`)이 link로 그리는 것은 둘뿐이다.
+  `[글](url)` markdown link와, 창 workspace의 artifact 경로(`artifactMentions`, `…/projects/<prj>/artifacts/<name>`꼴이고 목록에 있는 이름)다.
+  그 밖의 파일 경로(cwd 상대 `src/a.ts:12`, 절대 `/home/…`, Windows `C:\Users\…`)는 inline code든 글이든 글자 그대로다.
+  터미널 탭은 `terminal/path-links.ts`의 `pathMatches`로 경로를 찾고 cwd로 풀어 있으면 link로 연다. 이 길이 대화에는 없다.
+  그 정규식도 `/`만 구분자로 보고 drive 문자와 `\`를 몰라 Windows 절대 경로는 터미널에서도 link가 안 된다.
+impact: |
+  coding agent(Claude Code 등)는 답에 `file_path:line`을 자주 쓰고 CLI 터미널에서는 그 경로를 눌러 연다. GUI에서는 hover해도 반응이 없고
+  복사해 손으로 열어야 한다. "그 CLI에서 되는 것은 GUI에서도 된다"에 어긋난다. lophn agent 대화도 같다.
+fix: |
+  `pathMatches`를 Windows 경로(`C:\…`, `\` 구분자)까지 받게 넓히고, ChatMarkdown의 `renderText`가 글과 inline code에서 그것을 써
+  path link를 그린다. 대화의 cwd(harness GUI는 session cwd, lophn agent는 workspace 폴더)로 풀고 파일이 있을 때만 link로 둔다(터미널과 같다).
+  click은 document 탭(줄 번호가 있으면 그 줄), hover는 절대 경로 tooltip. 먼저 Claude·Codex desktop이 경로를 어떻게 보이고 여는지 조사한다. 중간.
+closed: |
+  `pathMatches`가 Windows 경로를 받고 `resolvePath`가 drive를 남긴다. `ChatMarkdown`이 글과 inline code(전체가 경로 하나일 때)에서 경로를 찾아
+  대화의 기준 폴더(harness GUI는 session cwd, lophn agent는 기준 폴더가 없어 절대 경로만)로 풀고, 파일이 있을 때만 link로 그린다.
+  hover는 절대 경로 tooltip, click은 document 탭(줄 번호가 있으면 그 줄). 다른 기계의 대화는 이 컴퓨터에서 확인하지 않아 link가 없다.
+  Claude·Codex desktop 조사는 reference 저장소가 이 컴퓨터에 없어 하지 않았다.
+guard: 없음

@@ -13,10 +13,8 @@ import { useStateChanged } from "../../connection/core-read.ts";
 import { useOptionalEventClient } from "../../connection/events/hooks.tsx";
 import { useMachinesView } from "../../machines/context.tsx";
 import type { MachinesView } from "../../machines/source.ts";
-import {
-  PlaceInProjectInline,
-  TransfersModal,
-} from "../../transfers/transfers-modal.tsx";
+import { PlaceInProjectInline } from "../../transfers/place-in-project.tsx";
+import { TransfersModal } from "../../transfers/transfers-modal.tsx";
 import {
   describeTransferState,
   openTransfersModal,

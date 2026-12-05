@@ -29,6 +29,7 @@ import {
   terminalLive,
 } from "../../terminal/deps.ts";
 import { folderTitle, harnessOf } from "../../terminal/model.ts";
+import { fileExistsIn } from "../../terminal/path-links.ts";
 import {
   autoOf,
   cliSessionOf,
@@ -519,19 +520,8 @@ function LiveTerminalBody({
         (tab.machine ?? host.machine) !== null
           ? undefined
           : {
-              exists: async (path) => {
-                const cut = path.lastIndexOf("/");
-                const read = await host.props.source.list(
-                  path.slice(0, cut) || "/",
-                );
-                const name = path.slice(cut + 1);
-                return (
-                  read.ok &&
-                  read.value.some(
-                    (entry) => entry.kind === "file" && entry.name === name,
-                  )
-                );
-              },
+              exists: (path) =>
+                fileExistsIn((folder) => host.props.source.list(folder), path),
               open: (path, line) =>
                 openFile(host, path, {
                   from: tab.key,

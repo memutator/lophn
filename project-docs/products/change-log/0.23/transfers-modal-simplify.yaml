@@ -1,5 +1,5 @@
 id: transfers-modal-simplify
-version: 0.23.299
+version: 0.23.300
 title: Transfers 모달을 Send · Received · Sent 세 탭의 큰 창으로 단순하게 바꾼다
 modules: [packages/shell/renderer, packages/design]
 change: |

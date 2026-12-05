@@ -1,5 +1,5 @@
 id: chat-path-links
-version: 0.23.299
+version: 0.23.300
 title: 대화 글 속 파일 경로를 누르면 파일 탭으로 연다
 modules: [packages/shell/renderer]
 change: |

@@ -70,8 +70,9 @@ import { allowedConsents, waitingConsents } from "./consents.ts";
 import { desiredFromBundle, readBundleCopy } from "./desired.ts";
 import { createActivationHandlers } from "./handler.ts";
 import {
+  type ActivatedInfo,
   type ContractChangedInfo,
-  notifyContractChanges,
+  notifyActivated,
   type RunActivationHooks,
   runActivation,
 } from "./orchestrator.ts";
@@ -136,6 +137,7 @@ type ActivationLate = {
     pruneChangesets(app: string, keepRelease: string): Promise<Result<number>>;
   };
   onContractChanged?: (info: ContractChangedInfo) => Promise<void> | void;
+  onActivated?: (info: ActivatedInfo) => Promise<void> | void;
 };
 
 export type ActivationDriver = {
@@ -684,12 +686,13 @@ export function createActivationDriver(deps: ActivationDeps): ActivationDriver {
           return stored.ok ? ok(stored.value?.declaration ?? null) : stored;
         }),
       onContractChanged: late.onContractChanged,
+      onActivated: late.onActivated,
     };
     if (release.status === "activating") {
       const previousRelease = release.activation?.previous_release ?? null;
       outcome = await recoverActivation(ports, release.id);
       if (outcome.status === "active") {
-        await notifyContractChanges(
+        await notifyActivated(
           { app: release.app, previousRelease, release: release.id },
           activationHooks,
         );

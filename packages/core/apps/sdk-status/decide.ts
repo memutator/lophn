@@ -34,7 +34,11 @@ import { afterCommit } from "../../storage/ledger/after-commit.ts";
 import type { Writer } from "../../storage/ledger/mod.ts";
 import { loadApp } from "../registration/mod.ts";
 import { insertReview } from "./review-store.ts";
-import { readSdkStatus, type SdkStatusDeps } from "./status.ts";
+import {
+  readSdkStatus,
+  refuseReleasedElsewhere,
+  type SdkStatusDeps,
+} from "./status.ts";
 
 // 기록과 call을 내는 core 안 machine 자격이다(기동 때 ledger에 기록한다: wiring/apps.ts, wiring/updates.ts).
 export const SDK_REVIEW_PRINCIPAL = "machine:sdk-review";
@@ -146,15 +150,19 @@ export function sdkDecideHandler(deps: SdkDecideDeps) {
             "a required SDK update cannot be left: decide update for this app",
         });
       }
-    } else if (
-      features.length === 0 &&
-      status.sdks.every((sdk) => sdk.level === "current")
-    ) {
-      return err({
-        code: "invalid_input",
-        message:
-          "nothing to update: every SDK is current and no feature is chosen",
-      });
+    } else {
+      const elsewhere = refuseReleasedElsewhere(status);
+      if (!elsewhere.ok) return elsewhere;
+      if (
+        features.length === 0 &&
+        status.sdks.every((sdk) => sdk.level === "current")
+      ) {
+        return err({
+          code: "invalid_input",
+          message:
+            "nothing to update: every SDK is current and no feature is chosen",
+        });
+      }
     }
     const known = new Set(
       status.sdks.flatMap((sdk) => [...sdk.notes, ...sdk.unreviewed]),

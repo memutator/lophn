@@ -62,12 +62,24 @@ export const sdkReviewSummarySchema = z.object({
 });
 export type SdkReviewSummary = z.infer<typeof sdkReviewSummarySchema>;
 
+// 같은 앱을 들인 다른 컴퓨터가 이 컴퓨터의 pin보다 높은 판으로 이미 맡았다. released: 그 컴퓨터의 켜진 release가 sdk 판을 고정했고 이
+// 컴퓨터는 그 release를 따라가기로 받는다. updating: 그 컴퓨터의 home이 sdk 판까지 올리기로 정했고 release는 아직 없다.
+// 이 컴퓨터에서 또 옮기면 두 컴퓨터의 code가 갈라진다.
+export const sdkElsewhereSchema = z.object({
+  machine: idSchema("mch"),
+  name: z.string().min(1),
+  state: z.enum(["released", "updating"]),
+  sdk: z.record(z.string(), z.string()),
+});
+
 export const appSdkStatusSchema = z.object({
   app: appIdSchema,
   name: z.string().min(1),
   release: releaseIdSchema,
   sdks: z.array(sdkStatusEntrySchema),
   review: sdkReviewSummarySchema.nullable(),
+  // 이 칸을 모르는 옛 lophn 컴퓨터의 답(원격 App details)은 null로 읽는다.
+  elsewhere: sdkElsewhereSchema.nullable().default(null),
 });
 export type AppSdkStatus = z.infer<typeof appSdkStatusSchema>;
 

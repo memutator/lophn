@@ -105,6 +105,7 @@ import { bundleCopyPath, sealCopy } from "./releases/bundle/seal.ts";
 import { gitCommandRunner } from "./releases/prepare/git-extract.ts";
 import { createActivationQueueRead } from "./releases/reads.ts";
 import { loadActiveRelease, loadRelease } from "./releases/store.ts";
+import { readMachineSteps } from "./releases/machine-steps.ts";
 import type { ConnectFacts } from "./runtime/connect.ts";
 import { SUPERVISOR_OPS } from "./runtime/control-protocol.ts";
 import {
@@ -614,6 +615,13 @@ export function createAppsControl(deps: AppsControlDeps): AppsControl {
         message: "a release preparation is already running for the app",
         details: { reason: "preparing" },
       });
+    }
+    // 다른 컴퓨터는 이 file을 release를 켤 때 읽는다. 틀린 꼴은 쓴 agent가 고치도록 여기서 거절한다.
+    const steps = await readMachineSteps(sourcePath, commit);
+    if (!steps.ok) {
+      return steps.error.code === "invalid_input"
+        ? prepareFailed("release", steps.error.message)
+        : steps;
     }
     let previousSchema = input.previousSchema;
     if (previousSchema === undefined) {

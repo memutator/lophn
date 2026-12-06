@@ -38,9 +38,17 @@ export type ReleaseDeclarationLoader = (
     >
   | Result<Pick<AppDeclaration, "commands" | "skills" | "events"> | null>;
 
+export type ActivatedInfo = {
+  app: Id<"app">;
+  previousRelease: Id<"rel"> | null;
+  release: Id<"rel">;
+};
+
 export type RunActivationHooks = {
   loadDeclaration?: ReleaseDeclarationLoader;
   onContractChanged?: (info: ContractChangedInfo) => Promise<void> | void;
+  // release가 켜진 뒤 한 번. 실패해도 activation은 그대로다.
+  onActivated?: (info: ActivatedInfo) => Promise<void> | void;
 };
 
 // 도는 호출이 스스로 끝나기를 기다리는 시간. 넘으면 결과 모름으로 닫고 강제로 멈춘다.
@@ -191,10 +199,19 @@ async function advance(
   });
 }
 
-export async function notifyContractChanges(
+export async function notifyActivated(
   info: { app: string; previousRelease: string | null; release: string },
   hooks?: RunActivationHooks,
 ): Promise<void> {
+  try {
+    await hooks?.onActivated?.({
+      app: info.app as Id<"app">,
+      previousRelease: info.previousRelease as Id<"rel"> | null,
+      release: info.release as Id<"rel">,
+    });
+  } catch {
+    // 사후 일의 실패가 activation 확정을 되돌리거나 깨뜨리지 않게 한다.
+  }
   if (
     hooks?.onContractChanged === undefined ||
     hooks.loadDeclaration === undefined ||
@@ -233,7 +250,7 @@ export async function runActivation(
   const outcome = await advance(ports, attempt, release);
   await settle(ports, attempt.app, attempt.release, outcome);
   if (outcome.status === "active") {
-    await notifyContractChanges(
+    await notifyActivated(
       { app: attempt.app, previousRelease, release: attempt.release },
       hooks,
     );

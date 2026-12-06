@@ -1,4 +1,3 @@
-export { recordSdkUpdates } from "./detect.ts";
 export {
   readInstalledVersions,
   readSdkStatus,

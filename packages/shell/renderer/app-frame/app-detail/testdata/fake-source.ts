@@ -768,6 +768,7 @@ export function fakeDetail(options: FakeOptions = {}) {
             unreviewed: [],
           })),
           review: null,
+          elsewhere: null,
         },
       ],
     })),

@@ -159,6 +159,7 @@ const FOLLOW_UP_ORIGIN_LABEL = {
   flow_sdk: "waiting.label.follow-up-origin-flow-sdk",
   platform_note: "waiting.label.follow-up-origin-platform-note",
   cascade: "waiting.label.follow-up-origin-cascade",
+  machine_step: "waiting.label.follow-up-origin-machine-step",
 } as const satisfies Record<FollowUpOrigin, MessageKey>;
 
 function followUpWorkspaceLabel(

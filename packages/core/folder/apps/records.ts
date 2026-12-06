@@ -37,7 +37,9 @@ export async function writeAppRecord(
             code_commit: app.release.code_commit,
             data_schema: app.release.data_schema,
             created_at: app.release.created_at,
+            sdk: app.release.sdk,
           },
+    sdk_review: app.sdk_review,
     data: {
       head: data === null ? 0 : data.next_n - 1,
       snapshot: data?.last_snapshot_n ?? null,

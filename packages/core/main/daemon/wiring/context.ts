@@ -6,6 +6,7 @@
 //   → prepare → openRuntime → records → build → API → start → ready → afterReady
 // 종료 순서: closeIntake → server.stop → closeChildren → 감독 정지 → closeWork → runtime.close → stopped
 
+import type { SdkPeer } from "../../../apps/sdk-status/status.ts";
 import type { Clock, RandomSource, Result } from "../../../../base/mod.ts";
 import type { AcpTabHandlers } from "../../../../protocol/acp/mod.ts";
 import type { Frame, Id, Route } from "../../../../protocol/base/mod.ts";
@@ -459,6 +460,8 @@ type Late = {
     publish(): void;
     projects(): { machine: Id<"mch">; projects: SharedProject[] }[];
     lophnVersion(machine: Id<"mch">): string | null;
+    // 같은 앱을 들인 다른 기계가 앱 기록에 실은 SDK 판과 home의 마지막 결정(SDK 상태가 읽는다).
+    sdkPeers(app: string): SdkPeer[];
   };
   // mail이 낸다. 다른 컴퓨터에서 온 mail 하나를 적용하는 입구다. link의 `a2a/mail`과 폴더 길이 같이 쓴다. origin이 명단의 컴퓨터가
   // 아니면 forbidden이고, 그 컴퓨터의 터미널 입력 허락이 받은 session의 skip을 정한다.

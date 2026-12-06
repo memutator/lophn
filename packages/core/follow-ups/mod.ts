@@ -1,6 +1,7 @@
 export {
   closeAppSdkFollowUps,
   eraseWorkspaceFollowUps,
+  FOLLOW_UP_MACHINE_STEP_SCHEMA_STEP,
   FOLLOW_UP_SESSION_SCHEMA_STEP,
   type FollowUpPorts,
   followUpCommands,

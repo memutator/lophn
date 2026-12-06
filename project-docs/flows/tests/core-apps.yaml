@@ -257,8 +257,11 @@ files:
     note: "schema step apps.sync-log.machine이 표를 다시 만들어도 앱 둘의 change·skipped·snapshot, computer·device·rewind 줄이 seq와 칸 값 그대로이고 blob 참조(owner_key = seq)와 changeset bytes가 맞으며, 끝 줄을 지워 sqlite_sequence가 max(seq)보다 큰 ledger에서 다음 seq가 옛 sqlite_sequence 뒤다"
 
   - path: packages/core/apps/sdk-status/status_test.ts
-    covers: [app-sdk-status-read:listed]
-    note: "sdkEntry 판정: 지원 하한보다 낮은 고정은 required, 그 위지만 옛 판이면 available, notes는 고정 판 다음부터 지금 판까지, unreviewed는 마지막 결정의 through와 고정 판 가운데 높은 쪽 다음부터. recordSdkUpdates는 필수 앱과 검토하지 않은 메모가 있는 앱 수를 세서 sdk_update_needed 알림 입력을 만들고 필요한 앱이 없으면 기록하지 않음. sdkEntry 판정은 app-sdk-status-read:listed. 알림 입력은 notice-record 쪽"
+    covers: [app-sdk-status-read:listed, update-decide:released-elsewhere, app-sdk-decide:released-elsewhere]
+    note: "sdkEntry 판정: 지원 하한보다 낮은 고정은 required, 그 위지만 옛 판이면 available, notes는 고정 판 다음부터 지금 판까지, unreviewed는 마지막 결정의 through와 고정 판 가운데 높은 쪽 다음부터. elsewhereOf: 다른 기계의 켜진 release가 더 높은 판이면 released, update 결정만 있으면 updating, leave는 아님. elsewhere인 앱은 알림 개수에서 빠지고 released만 update가 conflict로 거절됨(두 decide가 같은 판정 함수를 부른다)"
+  - path: packages/core/apps/releases/machine-steps_test.ts
+    covers: [folder-release-follow:machine-steps-opened]
+    note: "follow_up_items를 다시 만드는 schema step이 기존 항목을 그대로 두고, machine_step follow-up은 같은 앱·같은 id면 끝낸 뒤에도 다시 열리지 않으며 다른 앱에는 따로 열린다"
   - path: packages/core/apps/sdk-status/commands_test.ts
     covers: [app-sdk-review-record:recorded, app-sdk-review-record:forbidden, app-sdk-feature:reported, app-sdk-feature:not-found, follow-up-list:ok, follow-up-list:forbidden, follow-up-report:ok, follow-up-report:already-reported, follow-up-report:not-found]
     note: "call이 거절된 update는 review도 follow_up_items도 남기지 않고, 받아들여지면 review와 open follow-up이 남는다. 앱 workspace의 agent는 다른 앱의 기능 결과를 쓰지 못하고 자기 앱의 것은 쓴다. WORKSPACE_LIFECYCLE_SCHEMA_STEP의 sdk_features -> follow_up_items SQL migration과 follow_up.list·follow_up.report의 P12 경계, flow_sdk_reviews·platform_reviews 왕복을 함께 본다"

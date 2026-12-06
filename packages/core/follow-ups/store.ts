@@ -108,6 +108,39 @@ export const FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP: SchemaStep = {
 CREATE INDEX flow_sdk_reviews_workflow_id ON flow_sdk_reviews(workflow_id, created_at, id);`,
 };
 
+// origin에 `machine_step`(다른 컴퓨터가 낸 release가 이 컴퓨터에서 확인하라고 적은 것)을 더한다. SQLite는 CHECK를 고치지 못해 표를 다시 만든다.
+export const FOLLOW_UP_MACHINE_STEP_SCHEMA_STEP: SchemaStep = {
+  id: "follow-ups.origin-machine-step",
+  sql: `
+    CREATE TABLE follow_up_items_next (
+      id TEXT PRIMARY KEY NOT NULL,
+      workspace_kind TEXT CHECK (workspace_kind IN ('project', 'app')),
+      workspace_id TEXT,
+      origin TEXT NOT NULL CHECK (origin IN ('app_sdk', 'flow_sdk', 'platform_note', 'cascade', 'machine_step')),
+      source_ref TEXT,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      state TEXT NOT NULL CHECK (state IN ('open', 'done', 'changed', 'skipped')),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      outcome TEXT,
+      session TEXT,
+      CHECK ((workspace_kind IS NULL) = (workspace_id IS NULL))
+    ) STRICT;
+    INSERT INTO follow_up_items_next (
+      id, workspace_kind, workspace_id, origin, source_ref, title, body, state, created_at, updated_at, outcome, session
+    )
+    SELECT id, workspace_kind, workspace_id, origin, source_ref, title, body, state, created_at, updated_at, outcome, session
+    FROM follow_up_items;
+    DROP INDEX follow_up_items_workspace;
+    DROP INDEX follow_up_items_state;
+    DROP TABLE follow_up_items;
+    ALTER TABLE follow_up_items_next RENAME TO follow_up_items;
+    CREATE INDEX follow_up_items_workspace ON follow_up_items(workspace_kind, workspace_id, state, created_at, id);
+    CREATE INDEX follow_up_items_state ON follow_up_items(state, created_at, id);
+  `,
+};
+
 export interface FollowUpPorts {
   sessionWorkspace(
     session: string,

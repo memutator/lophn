@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ok } from "../../../base/mod.ts";
 import type { AppSdkStatus } from "../../../protocol/apps/sdk-status.ts";
-import { recordSdkUpdates, SDK_UPDATE_NOTICE_KEY } from "./detect.ts";
-import { sdkEntry } from "./status.ts";
+import { countSdkUpdates } from "./detect.ts";
+import {
+  elsewhereOf,
+  refuseReleasedElsewhere,
+  type SdkPeer,
+  sdkEntry,
+} from "./status.ts";
 
 // 필수/가능을 가르는 경계다. 틀리면 못 뜨는 앱을 알리지 않거나 멀쩡한 앱에 필수를 띄운다.
 test("a pin below the support floor is required, above it but old is available, and notes cover pinned to current", () => {
@@ -44,53 +48,72 @@ test("a pin below the support floor is required, above it but old is available, 
   assert.deepStrictEqual(reviewed("2.1.0", "4.0.0").unreviewed, []);
 });
 
-test("one app-less row counts required apps and apps with unreviewed notes, and nothing is recorded when no app needs an update", async () => {
+// 같은 앱을 다른 컴퓨터가 이미 올렸으면 이 컴퓨터는 세지도 맡기지도 않는다. 틀리면 두 컴퓨터가 같은 migration을 따로 해 release가
+// 갈라지고 따라가기가 멈춘다.
+test("an app another computer already moved is not this computer's work, and its update is refused", () => {
+  const pins = [{ name: "@lophn/app-ui", version: "2.5.0" }];
+  const peer = (over: Partial<SdkPeer>): SdkPeer => ({
+    machine: "mch_a",
+    name: "Desk",
+    sdk: { "@lophn/app-ui": "2.5.0" },
+    review: null,
+    ...over,
+  });
+  assert.equal(elsewhereOf(pins, [peer({})]), null);
+  assert.equal(
+    elsewhereOf(pins, [peer({ sdk: { "@lophn/app-ui": "2.13.0" } })])?.state,
+    "released",
+  );
+  const deciding = peer({
+    review: {
+      decision: "update",
+      through: { "@lophn/app-ui": "2.13.0" },
+      at: "2026-12-01T00:00:00.000Z",
+    },
+  });
+  assert.equal(elsewhereOf(pins, [deciding])?.state, "updating");
+  // 그대로 두기로 한 결정은 일을 맡은 것이 아니다.
+  assert.equal(
+    elsewhereOf(pins, [
+      peer({ review: { ...deciding.review!, decision: "leave" } }),
+    ]),
+    null,
+  );
+
   const status = (
     name: string,
-    level: "required" | "available" | "current",
-    unreviewed: string[] = level === "current" ? [] : ["declaration-4.0.0.md"],
-  ) =>
-    ({
-      app: `app_${name}`,
-      name,
-      release: "rel_1",
-      sdks: [
-        {
-          sdk: "@lophn/declaration",
-          pinned: "3.0.0",
-          current: "4.0.0",
-          supported_from: "4.0.0",
-          level,
-          notes: [],
-          unreviewed,
-        },
-      ],
-    }) as unknown as AppSdkStatus;
-  const recorded: unknown[] = [];
-  const record = (input: unknown) => {
-    recorded.push(input);
-    return Promise.resolve(ok({ id: "ntc_1" }));
-  };
-  await recordSdkUpdates(
-    [
-      status("Old", "required"),
-      status("Older", "required"),
-      status("Maybe", "available"),
-      // 그대로 두기로 해서 새 메모가 없는 앱은 새 판이 있어도 세지 않는다.
-      status("Left", "available", []),
-      status("Fine", "current"),
+    elsewhere: AppSdkStatus["elsewhere"],
+  ): AppSdkStatus => ({
+    app: `app_${name}` as AppSdkStatus["app"],
+    name,
+    release: "rel_1" as AppSdkStatus["release"],
+    sdks: [
+      {
+        sdk: "@lophn/app-ui",
+        pinned: "2.5.0",
+        current: "2.13.0",
+        supported_from: "2.6.0",
+        level: "required",
+        notes: [],
+        unreviewed: [],
+      },
     ],
-    record,
-  );
-  assert.deepStrictEqual(recorded, [
-    {
-      kind: "sdk_update_needed",
-      key: SDK_UPDATE_NOTICE_KEY,
-      params: { required: 2, available: 1 },
-      action: { kind: "open_home_skill", skill: "update-apps", args: "" },
-    },
+    review: null,
+    elsewhere,
+  });
+  const moved = elsewhereOf(pins, [
+    peer({ sdk: { "@lophn/app-ui": "2.13.0" } }),
   ]);
-  recorded.length = 0;
-  await recordSdkUpdates([status("Fine", "current")], record);
-  assert.deepStrictEqual(recorded, []);
+  assert.deepStrictEqual(
+    countSdkUpdates([status("Here", null), status("There", moved)]),
+    { required: 1, available: 0 },
+  );
+  assert.equal(refuseReleasedElsewhere(status("Here", null)).ok, true);
+  const refused = refuseReleasedElsewhere(status("There", moved));
+  assert.equal(!refused.ok && refused.error.code, "conflict");
+  // 아직 release가 없는 updating은 사람이 이 컴퓨터에서 맡기로 할 수 있어 막지 않는다.
+  assert.equal(
+    refuseReleasedElsewhere(status("There", elsewhereOf(pins, [deciding]))).ok,
+    true,
+  );
 });

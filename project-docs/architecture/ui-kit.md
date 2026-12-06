@@ -111,7 +111,8 @@ card의 채우기와 질감, ink 단추의 gradient, 떠 있는 표면의 tint·
 - 보관하지 않은 앱 중 켜진 release가 있는 앱마다, 그 release에 봉인된 선언의 `sdk_dependencies`(정확한 판) 가운데 `@lophn/*`를 `{sdk, pinned, current, supported_from, level, notes, unreviewed}`로 싣고 앱마다 `review`를 싣는다. `current`는 설치 사본의 가장 높은 판이다.
 - `level`은 `required`(고정 판 < 그 SDK 설치 사본의 `supported_from`), `available`(하한 이상이지만 지금 판보다 옛것), `current`다.
 - `notes`는 `migrate-sdk` 메모 file 이름 가운데 고정 판 다음부터 지금 판까지를 판 순으로 낸 것이다. `Previous:` 사슬을 따르지 않고 file 이름으로 거른다. `current`면 비어 있다.
-- `unreviewed`는 home이 그 앱을 두고 마지막으로 결정한 판(마지막 review의 `through`)과 고정 판 가운데 높은 쪽 다음부터 지금 판까지의 메모다. 결정이 없으면 `notes`와 같다. `notes`는 앱 lophn이 판을 올릴 때 읽는 범위이고 `unreviewed`는 home이 판단할 범위다.
+- `unreviewed`는 home이 그 앱을 두고 마지막으로 결정한 판(마지막 review의 `through`)과 고정 판 가운데 높은 쪽 다음부터 지금 판까지의 메모다. 결정이 없으면 `notes`와 같다. `notes`는 앱 lophn이 판을 올릴 때 읽는 범위이고 `unreviewed`는 home이 판단할 범위다. 같은 앱을 들인 다른 컴퓨터의 home이 앱 기록(`folder-sync.md`의 `app.json`)에 실은 마지막 결정의 `through`도 견준다: 같은 사람의 같은 앱이라 한 컴퓨터에서 본 판은 다른 컴퓨터에서 다시 묻지 않는다.
+- `elsewhere`는 다른 컴퓨터가 이 앱을 이 컴퓨터의 pin보다 높게 이미 맡았다는 표시다(`{machine, name, state, sdk}`, 없으면 null). 그 컴퓨터의 앱 기록이 말하는 켜진 release의 SDK 판 가운데 하나라도 이 컴퓨터의 pin보다 높으면 `released`(이 컴퓨터는 그 release를 따라가기로 받는다), 그 컴퓨터 home의 마지막 결정이 `update`이고 그 `through`가 pin보다 높으면 `updating`이다. 둘 다 이 컴퓨터에서 code를 옮기면 두 release가 갈라진다.
 - `review`는 앱의 마지막 결정이다: `decision`(`leave`·`update`), 시각, `through`(그때의 지금 판, SDK마다), `migrated`(`update`일 때 지금 고정 판이 `through`에 닿았는지. 저장하지 않고 지금 pin과 견줘 계산하고 `leave`면 null), 고른 기능과 state·한 줄 사유. 앞선 결정의 기능이 아직 `open`이면 같이 싣는다(다음 결정이 덮어 조용히 잊히지 않게). 결정이 없으면 null이다.
 - 설치 사본에 없는 SDK 이름은 견줄 수 없어 뺀다.
 - 파일을 읽으므로 reader Worker가 아니라 메인 스레드 read다(`app.icon`·`app.skills`와 같다).
@@ -169,6 +170,8 @@ card의 채우기와 질감, ink 단추의 gradient, 떠 있는 표면의 tint·
 - action은 `{kind: "open_home_skill", skill: "update-apps", args: ""}`다(전체). 앱마다 줄·단추를 두지 않는다. 앱마다 있던 옛 줄은 ledger에 남고 단추도 그대로 동작하지만 새로 쓰지 않는다. `lophn_updated` 줄에는 SDK 갱신 수를 싣지 않는다(이 줄과 겹친다).
 - 맡기기는 늘 home을 거친다. Inbox 단추가 home lophn 대화를 `/update-apps`로 열고(앱 이름을 붙이면 그 앱만), home lophn이 `app.sdk_status`, 앱의 목적·공개 command(`app read`), `unreviewed` 메모로 앱마다 (a) 필수 migration, (b) 새 SDK 기능 중 이 앱에 쓸 만한 것(예: 한도를 넘으면 휘발 알림), (c) 그대로 두기를 정해 추천한다. home은 앱 source를 못 읽어 목적·command·메모로만 판단하고 자세한 것은 앱 lophn에게 맡긴다(내장 skill `update-apps`).
 - 진행 상태는 program이 안다: 앱이 어느 판까지 옮겼나(켜진 release의 pin), home이 어느 판까지 보고 무엇을 정했나(review), 맡긴 기능이 끝났나(feature state). home의 memory에는 계산할 수 없는 사람의 취향만 남는다(`architecture/agent-definition.md`의 memory).
+- 여러 컴퓨터가 같은 앱을 들였으면 판 올리기는 한 컴퓨터에서 한 번이다. 알림의 개수는 `elsewhere`인 앱을 세지 않고, `update.decide`와 `app.sdk_decide`는 `released`인 앱의 `update`를 `conflict`(`details.reason: released_elsewhere`)로 거절한다. `updating`은 막지 않는다(그 컴퓨터의 일이 멈췄으면 사람이 이 컴퓨터에서 맡게 한다). release가 켜질 때마다(따라가기로 켜진 것 포함) 알림 개수를 다시 센다: 따라온 release 위에서 이 컴퓨터에 남은 판 올리기가 생기거나 없어진다.
+- code 밖에서 컴퓨터마다 해야 하는 일(바깥 program, OS 설정, 바깥 도구의 sign-in)은 판을 처음 올린 앱 lophn이 앱 source의 `machine-steps.json`에 적는다. 다른 컴퓨터가 만든 release(`created_by` machine: 따라가기·들이기)가 켜지면 앞 release에 없던 항목마다 그 앱의 follow-up(`origin: machine_step`, `source_ref`는 항목 id)을 연다. 같은 앱·같은 id는 끝낸 뒤에도 다시 열지 않는다. 이 컴퓨터의 agent가 만든 release는 그 agent가 이미 한 일이라 열지 않는다. release 준비는 꼴이 틀린 file을 `release` 단계 실패로 거절한다.
 
 ### SDK 결정과 맡기기
 

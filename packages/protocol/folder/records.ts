@@ -99,8 +99,19 @@ export const appRecordSchema = z.object({
       code_commit: commitSchema,
       data_schema: count,
       created_at: atSchema,
+      // 그 release가 고정한 `@lophn/*` SDK 판. 이 칸이 없는 기록(옛 lophn)은 모르는 것이다.
+      sdk: z.record(z.string().min(1), z.string().min(1)).optional(),
     })
     .nullable(),
+  // 그 기계의 home이 이 앱을 두고 마지막으로 낸 SDK 결정. 다른 컴퓨터는 이 판까지 다시 검토하지 않는다(`architecture/ui-kit.md`).
+  sdk_review: z
+    .object({
+      decision: z.enum(["leave", "update"]),
+      through: z.record(z.string().min(1), z.string().min(1)),
+      at: atSchema,
+    })
+    .nullable()
+    .default(null),
   // head 0은 아직 쓴 file이 없다는 뜻이다.
   data: z.object({ head: count, snapshot: positive.nullable() }),
   source: z.object({ head: count }),

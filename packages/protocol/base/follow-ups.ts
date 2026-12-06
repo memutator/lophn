@@ -18,6 +18,8 @@ export const FOLLOW_UP_ORIGINS = [
   "flow_sdk",
   "platform_note",
   "cascade",
+  // 다른 컴퓨터가 낸 release를 이 컴퓨터가 켰을 때, 그 release가 컴퓨터마다 확인하라고 적은 것(`machine-steps.json`).
+  "machine_step",
 ] as const;
 export const followUpOriginSchema = z.enum(FOLLOW_UP_ORIGINS);
 export type FollowUpOrigin = z.infer<typeof followUpOriginSchema>;

@@ -6,7 +6,10 @@ import process from "node:process";
 import { err, type Result } from "../../../../base/mod.ts";
 import { GRANTS_ERASE_WINDOW_STEP } from "../../../apps/permissions/schema.ts";
 import { DECLARATION_ONE_SCREEN_STEP } from "../../../apps/releases/schema.ts";
-import { FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP } from "../../../follow-ups/mod.ts";
+import {
+  FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP,
+  FOLLOW_UP_MACHINE_STEP_SCHEMA_STEP,
+} from "../../../follow-ups/mod.ts";
 import { HARNESS_ACCOUNT_DEFAULTS_SCHEMA_STEP } from "../../../harness-accounts/schema.ts";
 import { importMemoryFiles } from "../../../lophn-agent/memory/import.ts";
 import { MEMORY_SCHEMA_STEP } from "../../../lophn-agent/memory/schema.ts";
@@ -79,6 +82,8 @@ export const agentMemoryWiring: WiringFactory = () => ({
     PROJECT_DELETE_SCHEMA_STEP,
     HARNESS_LAUNCH_SCHEMA_STEP,
     REMOTE_ORIGIN_SCHEMA_STEP,
+    // follow-up origin `machine_step`(follow-ups 소유). 낸 순서대로 맨 끝이다.
+    FOLLOW_UP_MACHINE_STEP_SCHEMA_STEP,
   ],
   dataSteps: [memoryFilesToEntriesStep],
 });

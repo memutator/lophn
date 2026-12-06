@@ -1,0 +1,40 @@
+id: update-once-across-computers
+version: 0.23.297
+title: 여러 컴퓨터에 들인 앱의 SDK 판 올리기를 한 컴퓨터에서 한 번만 한다
+platform_note: none
+modules: [packages/core/apps, packages/core/follow-ups, packages/core/folder, packages/core/main, packages/protocol, packages/protocol/folder, packages/cli, packages/shell/renderer, packages/core/agent-workspaces]
+change: |
+  - 앱 기록 `app.json`에 `active_release.sdk`(켜진 release가 고정한 `@lophn/*` 판)와 `sdk_review`(그 컴퓨터 home의 마지막 SDK
+    결정)를 싣는다. 칸이 없는 옛 기록은 모르는 것으로 읽는다.
+  - `app.sdk_status`·`update.status`의 앱마다 `elsewhere`(`released` | `updating`, 없으면 null)를 싣는다. 다른 컴퓨터의 켜진 release가
+    더 높은 판을 고정했으면 released, 그 컴퓨터 home이 update로 정했고 아직 release가 없으면 updating이다. `unreviewed`는 다른
+    컴퓨터 home이 본 판까지 뺀다.
+  - 통합 업데이트 알림은 `elsewhere`인 앱을 세지 않는다. release가 켜질 때마다(따라가기 포함) 알림을 다시 센다.
+  - `update.decide`·`app.sdk_decide`는 `released`인 앱의 `update`를 `conflict`(`details.reason: released_elsewhere`)로 거절한다.
+  - 앱 source의 `machine-steps.json`(`[{id, title, check}]`): release 준비가 꼴을 검사해 틀리면 `release` 단계 실패로 거절한다. 다른
+    컴퓨터가 만든 release(`created_by` machine)가 켜지면 앞 release에 없던 항목마다 그 앱의 follow-up(origin `machine_step`)을
+    연다. 같은 앱·같은 id는 끝낸 뒤에도 다시 열지 않는다. Inbox의 Follow-ups에 "Check on this computer"로 보인다.
+  - ledger step `follow-ups.origin-machine-step`: `follow_up_items`를 다시 만들어 origin CHECK에 `machine_step`을 더한다(행은 그대로).
+  - activation의 사후 hook에 `onActivated`를 더했다(계약 바뀜 cascade와 같은 자리, 세 길 모두).
+  - 쓰는 곳이 없던 `recordSdkUpdates`(옛 `sdk_update_needed` 줄 쓰기)를 지웠다.
+  - 지침: `update` skill(elsewhere인 앱은 건너뛴다), `migrate-sdk` skill(elsewhere면 옮기지 않는다, 컴퓨터마다 할 일은
+    `machine-steps.json`), `design-app`의 `folder-sync.md`("Steps on each computer").
+why: |
+  사람이 여러 컴퓨터에서 같은 앱을 쓰면 컴퓨터마다 lophn 업데이트 뒤 SDK 알림이 따로 떠서 같은 migration을 다시 했다. code는 이미
+  release 따라가기로 오는데, 두 번째 컴퓨터가 따로 옮기면 두 release가 서로 조상이 아니라 따라가기가 `diverged`로 멈추고 앱
+  agent가 합쳐야 했다. 사람의 말: 번들을 먼저 받고, 환경 대응이 필요하면 처음 업데이트한 agent가 심은 플래그만 점검하면 된다.
+decisions:
+  - text: 두 컴퓨터에서 거의 동시에 업데이트를 여는 경우를 막는 claim(잠금)은 두지 않는다. 동시 업데이트는 드물고 갈라지면 앱 agent가 합치는 길이 있다. 대가는 잠금을 지킬 만료와 사람이 푸는 단추다.
+    by: person
+  - text: project workflow(`flow_sdk`)는 이 범위에 넣지 않는다. workflow file은 사람의 git으로 오가 lophn이 상대의 pull 여부를 모른다.
+    by: person
+  - text: 컴퓨터마다 할 일은 앱 source의 file(`machine-steps.json`)에 둔다. commit과 같이 쌓여 따라가기가 중간 release를 건너뛰어도 빠지지 않는다. 버린 길 — 앱 기록에 싣기(마지막 release의 것만 남아 건너뛴 release의 항목을 잃는다), 선언(`lophn.ts`)의 칸(`@lophn/declaration`과 그에 묶인 SDK 판을 같이 올려야 해 비용이 크다).
+    by: agent
+  - text: 결정(review)은 앱의 것으로 보고 앱 기록으로 나눈다. 같은 사람의 같은 앱이라 한 컴퓨터에서 "그대로 둔다"고 정한 판을 다른 컴퓨터에서 다시 묻지 않는다.
+    by: agent
+  - text: 프로그램이 막는 것은 `released`의 update뿐이다. `updating`은 그 컴퓨터의 일이 멈출 수 있어(만료가 없다) 사람이 이 컴퓨터에서 맡게 둔다.
+    by: agent
+  - text: 컴퓨터마다 할 일은 follow-up item으로 열고 agent를 스스로 띄우지 않는다. 따라가기의 activation에는 session이 없고, 사람이 Inbox에서 열면 그 앱 lophn에게 항목 글이 넘어간다.
+    by: agent
+  - text: platform note는 쓰지 않는다. 동작은 program이 하고 지침은 skill이 매번 읽히며, home이 사람에게 물을 새 역량이 아니다. 앱 template·SDK guide는 바꾸지 않아 SDK 판과 migrate-sdk 메모도 없다.
+    by: agent

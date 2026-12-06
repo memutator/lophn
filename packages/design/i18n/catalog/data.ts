@@ -158,6 +158,7 @@ export const data = {
   "waiting.label.follow-up-origin-app-sdk": "App SDK",
   "waiting.label.follow-up-origin-cascade": "Clean up",
   "waiting.label.follow-up-origin-flow-sdk": "Workflow SDK",
+  "waiting.label.follow-up-origin-machine-step": "Check on this computer",
   "waiting.label.follow-up-origin-platform-note": "Platform update",
   "waiting.label.follow-up-workspace-home": "Home",
   "waiting.label.panel": "Inbox",

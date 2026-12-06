@@ -1594,12 +1594,13 @@ flows:
     actor: agent
     entries: [route:apps/sdk_status]
     boundary: [sdk]
-    code: [packages/core/apps/sdk-status/status.ts, packages/core/apps/sdk-status/review-store.ts, packages/core/apps/sdk-status/detect.ts, packages/core/apps/routes.ts]
+    code: [packages/core/apps/sdk-status/status.ts, packages/core/apps/sdk-status/review-store.ts, packages/core/apps/sdk-status/detect.ts, packages/core/apps/routes.ts, packages/core/main/daemon/wiring/folder.ts]
     steps:
       - "보관하지 않고 켜진 release가 있는 앱만 싣는다. agent는 자기 범위의 앱만 본다. 범위 판정이 실패하면 그 앱은 목록에서 빠진다."
       - "앱 bundle 사본의 @lophn/* 고정 판을 지원 하한(lophn.supported_from)과 지금 판에 견준다(required, available, current). 설치된 SDK 부분만 본다."
       - "migrate-sdk 메모 file 이름은 고정 판 다음부터 지금 판까지 옛것부터 싣는다(notes). 마지막 결정(review)의 through와 고정 판 가운데 높은 쪽 다음부터 지금 판까지는 unreviewed로 따로 싣는다."
       - "앱마다 마지막 결정(decision, 시각, through, update의 판 올리기가 끝났는지(지금 pin과 through를 견줘 계산), 고른 기능과 state·한 줄 사유)를 싣는다. 앞선 결정의 기능이 아직 open이면 같이 싣는다. 결정이 없으면 null이다."
+      - "같은 앱을 들인 다른 기계의 앱 기록(폴더 wiring의 기록 사본)에서 켜진 release의 SDK 판과 그 기계 home의 마지막 결정을 읽는다. 그 결정의 through는 unreviewed를 줄이고, 이 기계 pin보다 높은 판이면 elsewhere(released: 그 release가 고정함, updating: update로 정했고 release가 없음)를 싣는다. 폴더 wiring이 없으면 다른 기계는 없는 것이다."
       - "지정한 앱이 범위 밖이면 빈 목록이 아니라 not_found다. 범위 판정 실패도 같은 not_found로 가려진다(routes.ts)."
     outcomes:
       - id: listed
@@ -1722,7 +1723,7 @@ flows:
     code: [packages/core/apps/sdk-status/decide.ts, packages/core/apps/sdk-status/status.ts, packages/core/main/daemon/wiring/apps.ts]
     steps:
       - "메인 스레드 handler가 입력을 검사하고 호출 agent의 session·turn을 credential에서 읽는다. 앱의 지금 판을 읽어(app-sdk-status-read와 같은 읽기) 보관한 앱과 켜진 release가 없는 앱은 not_found로 닫는다."
-      - "leave는 required SDK가 있는 앱에 낼 수 없고 기능을 달 수 없다. update는 모든 SDK가 지금 판이고 기능도 없으면 낼 수 없다. 기능의 근거 메모는 그 앱의 notes나 unreviewed에 있는 file이어야 한다."
+      - "leave는 required SDK가 있는 앱에 낼 수 없고 기능을 달 수 없다. update는 다른 기계의 켜진 release가 이미 더 높은 판을 고정한 앱(elsewhere released)에 낼 수 없고, 모든 SDK가 지금 판이고 기능도 없으면 낼 수 없다. 기능의 근거 메모는 그 앱의 notes나 unreviewed에 있는 file이어야 한다."
       - "program이 through(SDK → 지금 판)와 handoff 글(옮길 SDK의 고정 판 → 목표 판과 메모 file, migrate-sdk를 따르라는 글, 기능마다 ID와 제안 글)을 채운다. agent 입력으로 받지 않는다. 기능 ID는 handler가 정한다."
       - "machine 자격의 internal command(app-sdk-review-record)로 낸다. 글은 call 본문과 같은 길로 redaction과 blob 준비를 거친다."
     outcomes:
@@ -1741,6 +1742,10 @@ flows:
         code: invalid_input
         when: "입력 모양이 틀림, required SDK가 있는 앱의 leave, leave에 기능, 할 일이 없는 update(모든 SDK가 지금 판이고 기능이 없음), 그 앱의 메모가 아닌 근거 메모"
         observe: [response]
+      - id: released-elsewhere
+        code: conflict
+        when: "update인데 다른 기계의 켜진 release가 이 기계 pin보다 높은 SDK 판을 고정했다(details.reason released_elsewhere, details.machine). 이 기계는 그 release를 따라가기로 받는다. 아무것도 남지 않는다"
+        observe: [response]
       - id: handoff-refused
         when: "handoff가 거절되거나 열리지 못했다(명함 검사, 받는 곳이 없거나 보관됨). handoff spawn은 팀 상한을 세지 않는다(사람이 update 화면에서 고른 일이라 앱이 많아도 한 결정이다). 그 오류가 그대로 돌아가고 review와 feature도 남지 않는다"
         observe: [response]
@@ -1750,7 +1755,7 @@ flows:
     crosses_process: false
     risk: [data-loss]
     docs: [architecture/ui-kit.md, architecture/agent-call.md]
-    declared_only: [conflict, unavailable]
+    declared_only: [unavailable]
     unclear:
       - "call 거절은 router가 낸 code가 그대로 온다(forbidden, not_found, conflict, unavailable). 정확한 code 목록은 app-sdk-review-record 쪽이 소유한다."
 
@@ -3163,7 +3168,9 @@ flows:
     boundary: [app-runtime, core-api]
     code: [packages/core/apps/sdk-status/decide.ts, packages/core/main/daemon/wiring/updates.ts]
     steps:
+      - 앱 update는 다른 기계의 켜진 release가 이미 더 높은 SDK 판을 고정한 앱(elsewhere released)이면 거절한다
       - 앱·workflow·플랫폼 검토 기록과 follow-up item을 한 transaction에 저장하고 대상 workspace의 lophn에게 handoff를 보낸다(그 home session이 handoff로 이미 연 열린 자식이 있으면 그 자식에게 message하고, 없을 때만 자식 session으로 spawn한다. spawn만 팀 상한을 세지 않는다). handoff에 든 항목에는 그 자식 session을 적는다
+      - 결정을 남긴 뒤와 release가 켜질 때마다 통합 업데이트 알림을 다시 센다. elsewhere인 앱은 세지 않는다
     outcomes:
       - id: recorded
         observe: [ledger:follow_up_items, response]
@@ -3171,9 +3178,13 @@ flows:
         code: forbidden
         when: Home agent 또는 user가 아니다
         observe: [response]
+      - id: released-elsewhere
+        code: conflict
+        when: 앱 update인데 다른 기계의 켜진 release가 이 기계 pin보다 높은 SDK 판을 고정했다(details.reason released_elsewhere). 아무것도 남지 않는다
+        observe: [response]
     crosses_process: false
-    docs: [architecture/activation.md]
-    declared_only: [invalid_input, not_found, conflict, unavailable]
+    docs: [architecture/activation.md, architecture/ui-kit.md]
+    declared_only: [invalid_input, not_found, unavailable]
 
   - id: app-sync-custody
     title: "폰이 꺼진 컴퓨터로 갈 앱 sync delta를 온라인 hub 컴퓨터에 맡기고, 대상 컴퓨터가 carry로 받아 적용한다"

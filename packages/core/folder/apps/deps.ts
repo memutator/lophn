@@ -20,7 +20,11 @@ export type FolderLocalApp = {
     code_commit: string;
     data_schema: number;
     created_at: string;
+    // 그 release가 고정한 `@lophn/*` SDK 판.
+    sdk: Record<string, string>;
   } | null;
+  // 이 기계 home의 마지막 SDK 결정(앱 기록에 싣는다).
+  sdk_review: AppRecord["sdk_review"];
 };
 
 /** 앱 기록에 싣는 읽은 번호(`folder-import`의 cursor)와 `settled`·`horizon`(`folder-export`). */

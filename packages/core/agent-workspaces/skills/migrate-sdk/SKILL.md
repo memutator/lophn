@@ -71,6 +71,12 @@ have. A package whose pinned version equals the target needs nothing.
 If lophn at Home or the person gave you the versions and note files, check them
 against steps 1 and 2 and use them.
 
+If `sdk-status` shows `elsewhere` for this app, another of the person's computers
+already moved it: do not migrate here, or the two computers build diverging
+releases. With `state: "released"` that computer's release arrives here by itself
+(`apps[].follow` in `lophn machine environment`); with `state: "updating"` its
+migration is not released yet. Tell the person which computer has it and stop.
+
 ## 3. Read the notes
 
 A note is `<part>-<version>.md` and is read with
@@ -109,7 +115,12 @@ migration is released (step 11).
 
 ## 6. Check
 
-`lophn declaration check`, `npm run check`, `npm test`. Fix what fails. Commit.
+`lophn declaration check`, `npm run check`, `npm test`. Fix what fails.
+
+If the new versions need something outside the app's source on every computer
+that runs the app (a program, an OS setting, a sign-in to an outside tool), do it
+here and add it to `machine-steps.json` so the other computers only check it
+(`design-app` skill, `folder-sync.md`, "Steps on each computer"). Commit.
 
 ## 7. Prepare, preview, activate
 

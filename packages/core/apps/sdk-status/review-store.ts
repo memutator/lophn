@@ -109,6 +109,28 @@ export function eraseAppReviews(tx: Pick<Tx, "sql">, app: string): void {
   tx.sql.run("DELETE FROM sdk_reviews WHERE app = ?", [app]);
 }
 
+// 앱의 마지막 review의 결정·판·시각. 앱 기록(`app.json`)에 실려 다른 컴퓨터가 같은 판을 다시 검토하지 않게 한다.
+export function lastReviewCheckpoint(
+  sql: Query,
+  app: string,
+): {
+  decision: SdkDecision;
+  through: Record<string, string>;
+  at: string;
+} | null {
+  const row = sql.get(
+    `SELECT decision, through, created_at FROM sdk_reviews
+     WHERE app = ? ORDER BY created_at DESC, id DESC LIMIT 1`,
+    [app],
+  );
+  if (row === undefined) return null;
+  return {
+    decision: row["decision"] as SdkDecision,
+    through: JSON.parse(String(row["through"])) as Record<string, string>,
+    at: String(row["created_at"]),
+  };
+}
+
 // 앱의 마지막 review와 그 feature들이다. 앞선 review의 feature가 아직 open이면 같이 낸다(다음 결정이 덮어 조용히 잊히지 않게).
 export function loadLastReview(
   sql: Query,

@@ -116,6 +116,7 @@ import {
 } from "../../../apps/registration/mod.ts";
 import { ACTIVATION_CONSENT_TOPIC } from "../../../apps/releases/activation/consents.ts";
 import { createCopyPreviewBundles } from "../../../apps/releases/activation/desired.ts";
+import { openFollowedMachineSteps } from "../../../apps/releases/machine-steps.ts";
 import { releaseFacts } from "../../../apps/releases/mod.ts";
 import {
   loadActiveDeclaration,
@@ -189,6 +190,7 @@ import {
 } from "../../../storage/ledger/mod.ts";
 import { blobReadHandler } from "../runtime.ts";
 import { runContractChangeCascade } from "./cascade.ts";
+import { refreshUpdateNotice, sdkPeersOf } from "./updates.ts";
 import {
   type AppsControl,
   createProductRedactor,
@@ -908,6 +910,40 @@ export const appsWiring: WiringFactory = () => {
               });
             }
           },
+          onActivated: async (info) => {
+            const opened = await openFollowedMachineSteps(
+              {
+                ledgerPath: ctx.ledgerPath,
+                ids,
+                now: () => ctx.clock.now(),
+              },
+              info,
+            );
+            if (!opened.ok) {
+              ctx.telemetry.logger.warn({
+                component: "apps",
+                event: "machine_steps_failed",
+                fields: {
+                  app: info.app,
+                  release: info.release,
+                  message: opened.error.message,
+                },
+              });
+            } else if (opened.value.length > 0) {
+              publishStateChanged(ctx.bus, ctx.clock.now(), [
+                { name: "follow_ups", id: null },
+              ]);
+            }
+            // 켜진 pin이 바뀌었다. 다른 컴퓨터에서 온 release면 이 컴퓨터에서 남은 SDK 일이 생길 수도 없어질 수도 있다.
+            const refreshed = await refreshUpdateNotice(ctx);
+            if (refreshed !== null && !refreshed.ok) {
+              ctx.telemetry.logger.warn({
+                component: "apps",
+                event: "workspace_update_notice_refresh_failed",
+                fields: { message: refreshed.error.message },
+              });
+            }
+          },
         });
       }
       // SDK 상태: 고정 판은 ledger, 지금 판은 설치 사본, 메모는 내장 skill 폴더에서 읽는다(파일을 읽어 메인 스레드 read다).
@@ -915,6 +951,7 @@ export const appsWiring: WiringFactory = () => {
         dataRoot: ctx.root.path,
         notesRoot: `${BUNDLED_SKILLS_ROOT}/migrate-sdk`,
         sql: link.sql,
+        peers: sdkPeersOf(ctx),
       };
       ctx.provide("appIntake", intake);
       ctx.provide("invocationLedger", ledger);

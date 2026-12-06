@@ -265,6 +265,40 @@ in `lophn machine environment`, see "Releases between computers"). The person is
 asked there only when the release asks for more than the one before. Until then
 that computer holds the new changes and does not lose them.
 
+### Steps on each computer
+
+The code reaches the other computers with the release. What lives outside the
+app does not: a program the app runs, a file outside its folder, an OS setting,
+a sign-in to an outside tool. When the app starts to need such a thing on every
+computer, do it on this computer and add an entry to `machine-steps.json` at the
+root of the app's source, in the same commit:
+
+```json
+[
+  {
+    "id": "ffmpeg",
+    "title": "Install ffmpeg",
+    "check": "Run `ffmpeg -version`. If it is missing or older than 6, install ffmpeg 6 or newer."
+  }
+]
+```
+
+- `id` is lowercase letters, digits and `-`. The same step keeps the same id.
+- Keep the entries of earlier releases: a computer may skip a release and still
+  needs them. Remove an entry only when the app no longer needs it.
+- `check` says how to see that the computer is ready and what to do if not.
+- Do not list permissions, grants or secrets: activation asks for them on each
+  computer already.
+
+When another computer turns on a release whose file lists an id it has not seen,
+the app's lophn there gets a follow-up item with the check (the person sees it in
+the Inbox under "Check on this computer"). Release preparation refuses a file
+that is not valid.
+
+If you are the app's lophn and get such an item: check and fix only that step on
+this computer, then report the item. The code already arrived; do not migrate or
+rebuild the app for it.
+
 The other computer's source arrives in the app's repository as
 `refs/remotes/<machine id>/*` and is not merged. Before you change the app on this
 computer, merge the other computer's branch if it is ahead, so two computers do not

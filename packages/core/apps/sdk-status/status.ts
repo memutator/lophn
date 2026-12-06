@@ -1,9 +1,10 @@
 // 앱이 고정한 SDK 판과 설치 사본(`<data>/sdk/<part>/<version>`)의 지금 판을 견준다. 고정 판은 앱의 켜진 release에 봉인된
 // 선언의 sdk_dependencies(정확한 판)다. 보관한 앱은 앞에서 거른다(agent에게 없는 앱이고 감지에서도 뺀다).
 import { readdir, readFile } from "node:fs/promises";
-import { errorCode, ok, type Result } from "../../../base/mod.ts";
+import { err, errorCode, ok, type Result } from "../../../base/mod.ts";
 import type {
   AppSdkStatus,
+  SdkDecision,
   SdkLevel,
   SdkStatusEntry,
 } from "../../../protocol/apps/sdk-status.ts";
@@ -130,12 +131,66 @@ export function sdkEntry(
   };
 }
 
+// 같은 앱을 들인 다른 컴퓨터가 앱 기록으로 알린 것: 켜진 release의 SDK 판과 그 컴퓨터 home의 마지막 결정.
+export type SdkPeer = {
+  machine: string;
+  name: string;
+  // 옛 lophn의 기록에는 없다.
+  sdk: Record<string, string> | null;
+  review: {
+    decision: SdkDecision;
+    through: Record<string, string>;
+    at: string;
+  } | null;
+};
+
 export type SdkStatusDeps = {
   dataRoot: string;
   // `migrate-sdk` skill 폴더(메모 file이 있는 곳).
   notesRoot: string;
   sql: Pick<Sql, "get" | "all">;
+  peers(app: string): readonly SdkPeer[];
 };
+
+const higher = (a: string | undefined, b: string | undefined) =>
+  a === undefined ? b : b === undefined || compareVersion(a, b) >= 0 ? a : b;
+
+// 다른 컴퓨터가 이 앱을 이 컴퓨터의 pin보다 높게 맡았는가. 켜진 release가 더 높은 판을 고정했으면 released(이 컴퓨터는 그 release를
+// 따라가기로 받는다), home이 판 올리기를 정했는데 아직 release로 오지 않았으면 updating이다. 이 컴퓨터가 또 옮기면 code가 갈라진다.
+export function elsewhereOf(
+  pins: readonly { name: string; version: string }[],
+  peers: readonly SdkPeer[],
+): AppSdkStatus["elsewhere"] {
+  const above = (versions: Record<string, string> | null | undefined) =>
+    versions != null &&
+    pins.some(
+      (pin) =>
+        versions[pin.name] !== undefined &&
+        compareVersion(versions[pin.name]!, pin.version) > 0,
+    );
+  const ordered = [...peers].sort((a, b) => (a.machine < b.machine ? -1 : 1));
+  const released = ordered.find((peer) => above(peer.sdk));
+  if (released !== undefined) {
+    return {
+      machine: released.machine,
+      name: released.name,
+      state: "released",
+      sdk: released.sdk ?? {},
+    };
+  }
+  const updating = ordered.find(
+    (peer) => peer.review?.decision === "update" && above(peer.review.through),
+  );
+  if (updating !== undefined) {
+    return {
+      machine: updating.machine,
+      name: updating.name,
+      state: "updating",
+      sdk: updating.review!.through,
+    };
+  }
+  return null;
+}
 
 // allow가 false를 내는 앱은 뺀다(agent가 자기 범위 밖 앱을 못 보게).
 export async function readSdkStatus(
@@ -154,9 +209,18 @@ export async function readSdkStatus(
     if (!active.ok) return active;
     if (active.value === null) continue;
     const review = loadLastReview(deps.sql, app.id);
+    const peers = deps.peers(app.id);
+    // 다른 컴퓨터의 home이 본 판까지는 이 컴퓨터도 본 것이다: 같은 사람의 같은 앱이다.
+    const reviewedThrough = (sdk: string) =>
+      peers.reduce<string | undefined>(
+        (seen, peer) => higher(seen, peer.review?.through[sdk]),
+        review?.through[sdk],
+      );
+    const pins = active.value.declaration.sdk_dependencies.filter((pin) =>
+      pin.name.startsWith(SDK_PREFIX),
+    );
     const sdks: SdkStatusEntry[] = [];
-    for (const pin of active.value.declaration.sdk_dependencies) {
-      if (!pin.name.startsWith(SDK_PREFIX)) continue;
+    for (const pin of pins) {
       const part = pin.name.slice(SDK_PREFIX.length);
       const now = installed.get(part);
       if (now === undefined) continue;
@@ -166,7 +230,7 @@ export async function readSdkStatus(
           now,
           notes.get(part) ?? [],
           part,
-          review?.through[pin.name],
+          reviewedThrough(pin.name),
         ),
       );
     }
@@ -176,6 +240,7 @@ export async function readSdkStatus(
       name: app.name,
       release: active.value.release.id,
       sdks,
+      elsewhere: elsewhereOf(pins, peers),
       review:
         review === null
           ? null
@@ -205,4 +270,18 @@ export async function readSdkStatus(
     });
   }
   return ok(statuses);
+}
+
+// 다른 컴퓨터의 켜진 release가 이미 더 높은 판을 고정했으면 이 컴퓨터에서 판 올리기를 맡기지 않는다. 맡기면 두 컴퓨터의 release가
+// 갈라져 따라가기가 멈추고 앱 agent가 합쳐야 한다. 그 release는 따라가기로 온다.
+export function refuseReleasedElsewhere(status: AppSdkStatus): Result<void> {
+  if (status.elsewhere?.state !== "released") return ok(undefined);
+  return err({
+    code: "conflict",
+    message: `${status.name} already runs newer SDK versions on ${status.elsewhere.name}: this computer gets that release by following it, so do not update it here`,
+    details: {
+      reason: "released_elsewhere",
+      machine: status.elsewhere.machine,
+    },
+  });
 }

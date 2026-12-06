@@ -442,7 +442,9 @@ async function world(): Promise<World> {
       code_commit: firstCommit,
       data_schema: 1,
       created_at: "2026-11-01T00:00:00.000Z",
+      sdk: {},
     },
+    sdk_review: null,
   };
   const progress = () => ({ read: {}, settled: null, horizon: null });
   const blobsA = createMemoryBlobs();
@@ -850,7 +852,9 @@ test("source 받기는 사람의 code를 덮지 않고, 여러 기계를 거친 
         code_commit: commitOnB,
         data_schema: 1,
         created_at: "2026-11-16T00:01:00.000Z",
+        sdk: {},
       },
+      sdk_review: null,
     };
     const folderBExport = createFolderApps({
       machine: () => B,

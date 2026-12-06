@@ -1333,6 +1333,7 @@ test("takeIn matches remote app.json by slug and rejects ambiguous slugs across 
       read: {},
       settled: null,
       horizon: null,
+      sdk_review: null,
       revision: 1,
       updated_at: "2026-11-26T00:00:00.000Z",
     },

@@ -251,7 +251,7 @@ const sdkStatus = defineCommand({
   name: "app.sdk_status",
   summary: "Read which SDK versions an app uses and which are out of date",
   description:
-    'For each app (or the one you name) with a live release: every lophn SDK package it pins with the pinned version, the version lophn has now, the oldest version lophn still runs (supported_from), a level ("required", "available", or "current"), the `migrate-sdk` note files to read, unreviewed notes, and the last review with open follow-up items. Archived apps are not listed. At Home, prefer `lophn update status` and `lophn update decide` for unified workspace updates, and report completed items with `lophn follow-up report`.',
+    'For each app (or the one you name) with a live release: every lophn SDK package it pins with the pinned version, the version lophn has now, the oldest version lophn still runs (supported_from), a level ("required", "available", or "current"), the `migrate-sdk` note files to read, unreviewed notes, the last review with open follow-up items, and elsewhere (another of the person\'s computers already moved this app: "released" means its release arrives here by itself, "updating" means Home there decided to update; do not migrate the app here). Archived apps are not listed. At Home, prefer `lophn update status` and `lophn update decide` for unified workspace updates, and report completed items with `lophn follow-up report`.',
   input: z.strictObject({ app: appIdSchema.optional() }),
   positional: ["app"],
   effect: "read",

@@ -69,6 +69,7 @@ import {
   transfersSend,
   transfersStatus,
 } from "../../../../protocol/folder/mod.ts";
+import type { AppRecord } from "../../../../protocol/folder/mod.ts";
 import { parseActor } from "../../../../protocol/base/mod.ts";
 import { machineComputers } from "../../../../protocol/machine/mod.ts";
 import { resolveMachine } from "../../../../protocol/machine/requester.ts";
@@ -88,6 +89,7 @@ import { turnOfCredential } from "../../../server/identity/model.ts";
 import { permissionRulesSetting } from "../../../approvals/permission-rules/settings.ts";
 import type { SyncHeld } from "../../../apps/calls/service.ts";
 import { PACKAGE_PUBLISH_CONTEXT } from "../../../apps/control.ts";
+import { lastReviewCheckpoint } from "../../../apps/sdk-status/review-store.ts";
 import { createFolderAppsHost } from "../../../apps/folder-host.ts";
 import { registerVersionEnvelope } from "../../../apps/packages/install.ts";
 import { readWholeBlob } from "../../../apps/packages/restore.ts";
@@ -343,7 +345,9 @@ type LocalApp = {
     code_commit: string;
     data_schema: number;
     created_at: string;
+    sdk: Record<string, string>;
   } | null;
+  sdk_review: AppRecord["sdk_review"];
 };
 
 export const folderWiring: WiringFactory = () => {
@@ -617,7 +621,13 @@ export const folderWiring: WiringFactory = () => {
                 code_commit: release.code_commit,
                 data_schema: release.data_schema,
                 created_at: release.created_at,
+                sdk: Object.fromEntries(
+                  declaration.sdk_dependencies
+                    .filter((pin) => pin.name.startsWith("@lophn/"))
+                    .map((pin) => [pin.name, pin.version]),
+                ),
               },
+              sdk_review: lastReviewCheckpoint(sql, app.id),
             },
           ];
         });
@@ -857,6 +867,21 @@ export const folderWiring: WiringFactory = () => {
             recorded !== "unknown"
             ? recorded
             : null;
+        },
+        sdkPeers: (app) => {
+          const known = importer.records();
+          return latestAppRecords(
+            known.apps.filter(
+              (row) => row.record.app === app && row.machine !== me(),
+            ),
+          ).map((row) => ({
+            machine: row.machine,
+            name:
+              known.machines.find((each) => each.machine === row.machine)
+                ?.record.name ?? row.machine,
+            sdk: row.record.active_release?.sdk ?? null,
+            review: row.record.sdk_review,
+          }));
         },
       });
       const apps = createFolderApps({

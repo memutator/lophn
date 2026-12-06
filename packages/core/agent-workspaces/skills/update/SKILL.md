@@ -31,8 +31,9 @@ Memory.
 Run `lophn update status`. It returns:
 
 - `apps`: active apps with pinned/current SDK versions, `level` (`required`,
-  `available`, `current`), `notes`, `unreviewed`, and last `review`. Archived
-  apps are excluded; skip them.
+  `available`, `current`), `notes`, `unreviewed`, last `review`, and
+  `elsewhere`. Archived apps are excluded; skip them. `unreviewed` already leaves
+  out versions that Home on another of the person's computers decided about.
 - `workflows`: active project workflows with `project`, `project_name`,
   `workflow`, `flow_sdk`, `current`, `supported_from`, `level`, `note`, and last
   review. Archived projects are excluded; skip them.
@@ -59,6 +60,15 @@ that target.
 
 ## 3. Classify every item
 
+0. **Already handled on another computer (`elsewhere` is set)**: skip the app.
+   Do not decide it, even when it is `required`: a second migration here builds
+   a release that diverges from the other computer's.
+   - `state: "released"`: that computer runs the newer release and this computer
+     installs it by itself. Say so in one line of your report.
+     `lophn update decide` refuses `update` for it (`conflict`).
+   - `state: "updating"`: Home there decided to update and the release is not out
+     yet. Say which computer has it. Decide `update` here only if the person asks
+     to take it over on this computer.
 1. **Required maintenance (no question)**:
    - Any app with a `required` SDK, any workflow with `level: "required"`, or any
      `Breaking: yes` platform note affecting an existing asset.

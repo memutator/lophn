@@ -590,5 +590,9 @@
   {
     "id": "lophn-agent.sessions.remote-origin",
     "sha256": "b8f14e65b045f23240414110eebc5fc81487f62031c16f497d2652251760380d"
+  },
+  {
+    "id": "follow-ups.origin-machine-step",
+    "sha256": "af9a367dacbfe2c1b978766745544a00a3a2ef792c0fd3556dd5216b9379f54a"
   }
 ]

@@ -541,6 +541,7 @@ test("workspace_update_needed formats required counts prominently and auto-resol
         },
       ],
       review: null,
+      elsewhere: null,
     }) as unknown as AppSdkStatus;
 
   const makeWf = (

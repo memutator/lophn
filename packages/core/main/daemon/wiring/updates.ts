@@ -38,6 +38,8 @@ import {
 import {
   compareVersion,
   readSdkStatus,
+  refuseReleasedElsewhere,
+  type SdkStatusDeps,
 } from "../../../apps/sdk-status/status.ts";
 import {
   listFollowUps,
@@ -62,7 +64,11 @@ import {
   flowSdkStatusOf,
 } from "../../../workflows/declaration.ts";
 import type { WorkflowDefinitions } from "../../../workflows/ports.ts";
-import { createProductRedactor, type WiringFactory } from "./context.ts";
+import {
+  createProductRedactor,
+  type WiringContext,
+  type WiringFactory,
+} from "./context.ts";
 import { prepareBodies } from "./router.ts";
 import {
   createWorkflowDefinitions,
@@ -202,6 +208,7 @@ export type UpdateStatusDeps = {
   sql: Query;
   dataRoot: string;
   skillsRoot?: string;
+  peers: SdkStatusDeps["peers"];
 };
 
 export async function readUpdateStatus(
@@ -211,7 +218,12 @@ export async function readUpdateStatus(
   const notesRoot = `${skillsRoot}/migrate-sdk`;
   const [appsResult, snapshotResult, flowInfo, flowNoteVersions, allNotes] =
     await Promise.all([
-      readSdkStatus({ dataRoot: deps.dataRoot, notesRoot, sql: deps.sql }),
+      readSdkStatus({
+        dataRoot: deps.dataRoot,
+        notesRoot,
+        sql: deps.sql,
+        peers: deps.peers,
+      }),
       readWorkspaceSnapshot({ sql: deps.sql, dataRoot: deps.dataRoot }),
       readInstalledFlowSdkInfo(deps.dataRoot),
       readFlowNoteVersions(notesRoot),
@@ -396,6 +408,7 @@ export type UpdateDecideDeps = {
   sessionTurn(session: string): string | null;
   openSql(): Result<{ sql: Query; close(): void }>;
   dataRoot: string;
+  peers: SdkStatusDeps["peers"];
   skillsRoot?: string;
   writer(): Writer;
   ids: IdSource;
@@ -455,6 +468,7 @@ export function updateDecideHandler(deps: UpdateDecideDeps) {
         sql: opened.value.sql,
         dataRoot: deps.dataRoot,
         skillsRoot: deps.skillsRoot,
+        peers: deps.peers,
       });
       if (!loaded.ok) return loaded;
       statusData = loaded.value;
@@ -509,15 +523,19 @@ export function updateDecideHandler(deps: UpdateDecideDeps) {
                 "a required SDK update cannot be left: decide update for this app",
             });
           }
-        } else if (
-          items.length === 0 &&
-          status.sdks.every((sdk) => sdk.level === "current")
-        ) {
-          return err({
-            code: "invalid_input",
-            message:
-              "nothing to update: every SDK is current and no item is chosen",
-          });
+        } else {
+          const elsewhere = refuseReleasedElsewhere(status);
+          if (!elsewhere.ok) return elsewhere;
+          if (
+            items.length === 0 &&
+            status.sdks.every((sdk) => sdk.level === "current")
+          ) {
+            return err({
+              code: "invalid_input",
+              message:
+                "nothing to update: every SDK is current and no item is chosen",
+            });
+          }
         }
         const through = Object.fromEntries(
           status.sdks.map((sdk) => [sdk.sdk, sdk.current]),
@@ -681,6 +699,7 @@ export function updateDecideHandler(deps: UpdateDecideDeps) {
             sql: reopened.value.sql,
             dataRoot: deps.dataRoot,
             skillsRoot: deps.skillsRoot,
+            peers: deps.peers,
             noticeRecorder,
           });
           if (refreshed !== null && !refreshed.ok) {
@@ -720,6 +739,31 @@ export function withUpdateDecide(
   };
 }
 
+// 폴더 wiring이 서기 전이나 폴더가 없으면 다른 기계를 모르는 것이다.
+export function sdkPeersOf(
+  ctx: Pick<WiringContext, "peek">,
+): SdkStatusDeps["peers"] {
+  return (app) => ctx.peek.machineRecords?.sdkPeers(app) ?? [];
+}
+
+// 이 기계의 ledger로 통합 업데이트 알림을 다시 센다. 기동과 release가 켜진 뒤에 부른다.
+export async function refreshUpdateNotice(
+  ctx: Pick<WiringContext, "ledgerPath" | "root" | "noticeRecorder" | "peek">,
+): Promise<Result<unknown> | null> {
+  const opened = openConnection(ctx.ledgerPath);
+  if (!opened.ok) return opened;
+  try {
+    return await refreshWorkspaceUpdateNotice({
+      sql: opened.value.sql,
+      dataRoot: ctx.root.path,
+      peers: sdkPeersOf(ctx),
+      noticeRecorder: ctx.noticeRecorder,
+    });
+  } finally {
+    opened.value.close();
+  }
+}
+
 export const updatesWiring: WiringFactory = () => ({
   name: "updates",
   operations: () => [
@@ -734,6 +778,7 @@ export const updatesWiring: WiringFactory = () => ({
       sessionTurn: (session) => ctx.sessionActivity.turnOf(session),
       openSql: () => openConnection(ctx.ledgerPath),
       dataRoot: ctx.root.path,
+      peers: sdkPeersOf(ctx),
       writer: () => ctx.writer,
       ids,
       definitions: createWorkflowDefinitions(ctx.ledgerPath, ids),
@@ -751,21 +796,9 @@ export const updatesWiring: WiringFactory = () => ({
     // 제품 판·SDK 판·플랫폼 메모가 바뀐 기동마다 통합 `workspace_update_needed` 알림을 갱신한다.
     ctx.productStartListeners.push(async (start) => {
       if (!start.changed && !start.sdksChanged) return;
-      const opened = openConnection(ctx.ledgerPath);
-      if (!opened.ok) {
-        throw new Error(opened.error.message);
-      }
-      try {
-        const refreshed = await refreshWorkspaceUpdateNotice({
-          sql: opened.value.sql,
-          dataRoot: ctx.root.path,
-          noticeRecorder: ctx.noticeRecorder,
-        });
-        if (refreshed !== null && !refreshed.ok) {
-          throw new Error(refreshed.error.message);
-        }
-      } finally {
-        opened.value.close();
+      const refreshed = await refreshUpdateNotice(ctx);
+      if (refreshed !== null && !refreshed.ok) {
+        throw new Error(refreshed.error.message);
       }
     });
 
@@ -806,6 +839,7 @@ export const updatesWiring: WiringFactory = () => ({
               const loaded = await readUpdateStatus({
                 sql: opened.value.sql,
                 dataRoot: ctx.root.path,
+                peers: sdkPeersOf(ctx),
               });
               if (!loaded.ok) return loaded;
               const { all_notes: _allNotes, ...output } = loaded.value;

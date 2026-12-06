@@ -1,5 +1,5 @@
 id: update-once-across-computers
-version: 0.23.297
+version: 0.23.298
 title: 여러 컴퓨터에 들인 앱의 SDK 판 올리기를 한 컴퓨터에서 한 번만 한다
 platform_note: none
 modules: [packages/core/apps, packages/core/follow-ups, packages/core/folder, packages/core/main, packages/protocol, packages/protocol/folder, packages/cli, packages/shell/renderer, packages/core/agent-workspaces]

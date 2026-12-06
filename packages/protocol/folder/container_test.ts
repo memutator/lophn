@@ -185,7 +185,11 @@ test("모르는 칸이 더해진 header와 기록은 읽히고, 판이나 format
       }),
     ),
   );
-  assert.deepStrictEqual(read, { ok: true, value: appRecord });
+  // 이 칸을 모르는 옛 lophn의 기록은 SDK 결정이 없는 것으로 읽힌다.
+  assert.deepStrictEqual(read, {
+    ok: true,
+    value: { ...appRecord, sdk_review: null },
+  });
   const machineRecord = decodeRecord(
     machineRecordSchema,
     text(

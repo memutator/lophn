@@ -1,0 +1,19 @@
+id: transfer-stays-held-at-hub
+title: 보낸 transfer가 Hub가 꺼진 뒤에도 held_at_hub와 그 Hub를 계속 보인다
+kind: bug
+status: open
+topic: multi-computer
+modules: [packages/core/folder]
+now: |
+  `packages/core/folder/transfers.ts`의 `processAcksAndGc`는 `hubInfo`가 `held_at_hub`를 낼 때만 기록을 고친다(상태가 다르거나
+  `held_by`가 바뀔 때). 대상도 Hub도 붙어 있지 않아 `hubInfo`가 `queued`를 내면 아무것도 고치지 않아, 한 번 `held_at_hub`가 된 기록은
+  `delivered`나 `expired`가 될 때까지 그대로다. 실제 사례: Hub가 보낸 뒤 1초 만에 꺼졌는데 닷새 동안 보낸 쪽 기록이 `held_at_hub`와
+  그 Hub를 보였다. Hub가 붙어 있을 때만 `at_hub{held, total}`을 물어 붙이므로(`withHubProgress`), Hub가 꺼진 뒤에는 Hub가 실제로
+  무엇을 받았는지도 보이지 않는다.
+impact: |
+  보낸 컴퓨터를 곧 끄는 사람(듀얼부트, 노트북)이 `lophn send status`나 Transfers에서 "Hub가 들고 있다"를 보고 컴퓨터를 끈다. Hub가
+  하나도 받지 못했으면 file은 어디에도 없고, 그 사실이 보이지 않는다.
+fix: |
+  - 가(추천, 작음): `hubInfo`가 `queued`를 내면 `held_at_hub` 기록을 `queued`로 내리고 `held_by`를 지운다. Hub가 받은 것은 Hub가 다시
+    붙을 때 `at_hub`로 다시 보인다. 잃는 것: Hub가 꺼진 동안은 "Hub가 다 받았다"를 말하지 못한다.
+  - 나(중간): Hub가 마지막으로 다 받은 것을 기록에 남겨(`at_hub`를 저장) Hub가 꺼져도 "Hub에 다 올라감(지금 꺼짐)"을 보인다.

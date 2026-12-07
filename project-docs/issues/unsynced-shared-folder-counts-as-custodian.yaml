@@ -1,0 +1,18 @@
+id: unsynced-shared-folder-counts-as-custodian
+title: 다른 컴퓨터와 sync되지 않는 사람의 폴더도 transfer custodian으로 세어 "다 들었다"로 보인다
+kind: bug
+status: open
+topic: multi-computer
+modules: [packages/core/folder]
+now: |
+  `packages/core/folder/transfers.ts`의 transfer 상태 읽기는 사람의 같이 보는 폴더(`folder.shared`)가 그 transfer의 file을 들고 있으면
+  (`sharedFolderHeld`) custodian `shared_folder`로 센다. 이 컴퓨터는 자기 file을 그 폴더에 늘 거울로 복사하므로(mirror), 그 폴더가
+  바깥 도구로 다른 컴퓨터와 맞춰지지 않는 local 폴더여도 늘 "n/n"이다. 실제 사례: 다른 컴퓨터의 하위 폴더가 한 번도 생기지 않은
+  폴더가 "5/5"로 보였다.
+impact: |
+  보낸 쪽 사람이 "같이 보는 폴더가 다 들었다"를 보고 컴퓨터를 끄지만, 그 폴더가 다른 컴퓨터에 닿지 않으면 받는 컴퓨터는 file을 받지
+  못한다. 무엇이 실제로 나르는지 화면에서 알 수 없다.
+fix: |
+  - 가(추천, 작음): 그 폴더에 다른 기계의 하위 폴더(`machines/<다른 mch>/`)가 한 번도 생기지 않았으면 custodian으로 세지 않는다.
+    잃는 것: 처음 맞추는 동안(다른 컴퓨터가 아직 쓰지 않음)은 실제로 맞춰지는 폴더도 세지 않는다.
+  - 나(작음): custodian으로 세되 "이 폴더가 다른 컴퓨터에 닿는지는 lophn이 모른다"를 같이 보인다.

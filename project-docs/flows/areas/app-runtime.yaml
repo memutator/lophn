@@ -2912,7 +2912,7 @@ flows:
       - "7일보다 옛 자기 event file(과 folder_written 행)을 지운다. remote가 켜져 있고 자기 항목이 있으면 명단 file roster.json(statement만, 주소 없음)을 쓴다"
       - "앱마다 apps/<app>/files.json(그 앱의 app.json, 가장 새 snapshot과 그 뒤 data file, source json, events)과 그 위 manifest.json(record.json, roster.json, 앱 목록)을 이번 내보내기가 쓴 file의 기록(folder_written)으로 만든다. 폴더를 훑지 않는다. 목록이 같으면 다시 쓰지 않는다"
       - "snapshot 뒤 data file이 2,000을 넘으면 내보내기가 computers에 새 snapshot을 쓴다. 앱 목록이나 manifest가 8 MiB를 넘게 되면 그 file을 쓰지 않고 지난 것을 두고 그 앱 stream에 too_large를 남긴다"
-      - "revision은 max(지난 revision + 1, 지금 ms)이고 지난 revision은 자기 manifest file과 다른 기계가 되돌려 준 자기 manifest의 표시 가운데 큰 것이다. 이 컴퓨터의 명단 서명 key로 서명하고 temp에 쓴 뒤 rename한다. 바뀌었으면 StateChanged(carry_files)를 낸다"
+      - "revision은 max(지난 revision + 1, 지금 ms)이고 지난 revision은 자기 manifest file과 다른 기계가 되돌려 준 자기 manifest의 표시 가운데 큰 것이다. 이 컴퓨터의 명단 서명 key로 서명하고 temp에 쓴 뒤 rename한다. 바뀌었으면 StateChanged(carry_files)를 내고 앞에 없는 폰을 깨운다(phone-wake)"
       - "같이 보는 폴더가 있으면 이어서 거울에 복사한다(carry-mirror-copy)"
     outcomes:
       - id: written

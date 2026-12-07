@@ -2536,8 +2536,8 @@ flows:
     boundary: [core, storage]
     code: [packages/core/remote/devices.ts, packages/core/main/daemon/wiring/remote.ts]
     steps:
-      - "폰이 붙을 때마다와 token이 바뀔 때 기기 자격으로 부른다. 입력은 token(없으면 null)과 prefs뿐이고 id가 없다"
-      - "자격의 principal device:<id>의 행만 고친다. 행은 이 컴퓨터에 붙은 폰만 있어 컴퓨터는 not_found다. token과 prefs(JSON)를 저장한다. token null은 push 끄기라 token만 지우고 prefs는 저장한다"
+      - "폰이 붙을 때마다와 token이 바뀔 때 기기 자격으로 부른다. 입력은 token(없으면 null), prefs, alerts(알림을 끈 폰만 false를 싣는다)이고 id가 없다. 폰은 알림을 꺼도 token을 보낸다(나르기를 깨우는 push)"
+      - "자격의 principal device:<id>의 행만 고친다. 행은 이 컴퓨터에 붙은 폰만 있어 컴퓨터는 not_found다. token, prefs(JSON), push_alerts(alerts가 false일 때만 0)를 저장한다. token null은 push 끄기라 token만 지우고 prefs는 저장한다"
       - "StateChanged{remote_devices}가 나가면 wiring이 push를 보낼 기기의 메모리 사본(devices/push_targets)을 다시 읽는다"
     outcomes:
       - id: ok
@@ -3226,10 +3226,13 @@ flows:
       - packages/mobile/src/apps/carry/carry.ts
       - packages/mobile/src/apps/carry/carrier.ts
       - packages/mobile/src/apps/carry/native.ts
+      - packages/mobile/src/apps/carry/background.ts
       - packages/mobile/src/data/local-stores.ts
+      - packages/mobile/src/data/phone.ts
     docs: [architecture/folder-sync.md, architecture/remote.md]
     steps:
-      - "계기(폰 앱이 앞에 있고 컴퓨터에 붙은 동안만): 컴퓨터의 link가 붙음, 그 컴퓨터의 StateChanged(carry_files), 붙어 있는 동안 5분마다, Wi-Fi로 돌아옴. 폰이 저장한 컴퓨터의 목록을 안 뒤부터 돌고 컴퓨터 모두에 줄 하나다"
+      - "계기(폰 앱이 앞에 있고 컴퓨터에 붙은 동안): 컴퓨터의 link가 붙음, 그 컴퓨터의 StateChanged(carry_files), 붙어 있는 동안 5분마다, Wi-Fi로 돌아옴. 폰이 저장한 컴퓨터의 목록을 안 뒤부터 돌고 컴퓨터 모두에 줄 하나다"
+      - "계기(앱이 앞에 없을 때): 컴퓨터의 보이지 않는 push(phone-wake). background task가 push의 host인 저장한 컴퓨터 하나에 link를 따로 열고(15초 안에 들어가지 못하면 그만둔다) 같은 줄에서 한 번 나른 뒤 닫고, 그 때를 Settings의 Between your computers에 남긴다. 앱이 앞에 있으면 아무것도 하지 않는다"
       - "그 컴퓨터가 든 manifest 가운데 폰이 든 것보다 revision이 큰 것의 글을 받아 두고, 폰이 든 더 새 manifest를 carry/put으로 넘긴다. 폰은 서명을 확인하지 않고 크기와 sha256만 든 목록 사슬에 맞춰 본다"
       - "그 컴퓨터가 carry/wants로 바라는 file(cursor로 끝까지 읽는다)을 폰이 들고 있으면 carry/put으로 8 MiB 조각씩 넘긴다. 받은 컴퓨터가 rejected로 답한 사본은 지운다"
       - "다른 컴퓨터가 마지막에 바란 file과 이번에 받은 manifest가 새로 싣는 file을 그 컴퓨터에서 carry/file로 받아 두고 크기·sha256이 맞을 때만 든다. 크기가 모바일 데이터 선택(256 KiB, 1 MiB, 8 MiB, 제한 없음)과 256 MiB를 넘는 file은 나르지 않는다"
@@ -3254,6 +3257,38 @@ flows:
     risk: [data-loss, sandbox]
     unclear:
       - "폰의 test(packages/mobile/src/apps/carry/carry.test.ts)는 *.test.ts라 tests/*.yaml에 오르지 않는다(git이 아는 *_test.ts만 오른다)"
+
+  - id: phone-wake
+    title: "컴퓨터가 보낼 것이 생기거나 켜지면 앞에 없는 폰을 보이지 않는 push로 깨워 나르게 한다"
+    actor: system
+    entries: [system:phone-wake]
+    uses: [system:carry-manifest, route:devices/push_targets, route:presence/report]
+    boundary: [remote, attention]
+    code:
+      - packages/core/remote/phone-wake.ts
+      - packages/core/main/daemon/wiring/remote.ts
+      - packages/core/main/daemon/wiring/folder.ts
+      - packages/core/attention/push/mod.ts
+    docs: [architecture/folder-sync.md, architecture/attention.md]
+    steps:
+      - "계기: 자기 manifest를 새로 냈다(carry-manifest-write의 written), core가 켜졌다(remote의 start 끝)"
+      - "remote가 꺼져 있거나 명단에 다른 컴퓨터가 없으면 보낼 폰이 없다. 아니면 push token이 있는 폰마다 정한다(알림을 끈 폰도). 그 폰이 앞에 있으면(presence) 보내지 않는다"
+      - "그 폰에 10분 안에 보낸 적이 없으면 바로, 있으면 10분이 찰 때 한 번 보낸다(그 사이 계기는 그 하나로 묶인다). 보낼 때 token과 앞에 있는지를 다시 본다"
+      - "글은 {host, kind: carry}만 싣고 제목과 본문이 없다(Android의 data만 실은 push). priority high, ttl 6시간. 보내기는 push-send와 같은 sender다(remote.push가 비면 나가지 않는다)"
+    outcomes:
+      - id: sent
+        when: "앞에 없는 폰에 바로 보냈다"
+        observe: ["request:expo-push"]
+      - id: deferred
+        when: "그 폰에 10분 안에 보냈다. 10분이 찰 때 한 번 보낸다"
+        observe: ["request:expo-push"]
+      - id: not-needed
+        when: "폰이 앞에 있거나, token이 있는 폰이 없거나, remote가 꺼졌거나, 명단에 다른 컴퓨터가 없다"
+        observe: ["request:expo-push"]
+    crosses_process: false
+    risk: [permission]
+    unclear:
+      - "Android가 Doze 중이거나 보이지 않는 high push가 잦을 때 언제 주는지는 실제 폰에서 확인하지 못했다"
 
   - id: carry-read
     title: "다른 컴퓨터나 폰이 이 컴퓨터가 든 manifest 목록과, 믿는 목록이 싣는데 이 컴퓨터에 아직 없는 file을 읽는다"

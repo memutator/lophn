@@ -38,7 +38,7 @@ files:
 
   - path: packages/core/attention/decide_test.ts
     covers: [push-send:not-needed]
-    note: "push를 어느 기기에 보낼지 정하는 표(앞에 있는 desktop, 90초가 지난 보고, idle 한도, 앞에 있는 폰은 자기에게만, kind computer 기기(다른 컴퓨터)의 보고는 desktop 규칙, 꺼진 설정 칸)와 to_parent·app이 연 session의 turn 끝이 계기가 되지 않는 규칙(판정 함수를 직접 부른다)"
+    note: "push를 어느 기기에 보낼지 정하는 표(앞에 있는 desktop, 90초가 지난 보고, idle 한도, 앞에 있는 폰은 자기에게만, kind computer 기기(다른 컴퓨터)의 보고는 desktop 규칙, 꺼진 설정 칸, 알림을 끈 폰)와 to_parent·app이 연 session의 turn 끝이 계기가 되지 않는 규칙(판정 함수를 직접 부른다)"
 
   - path: packages/core/attention/message_test.ts
     covers: [push-send:sent]
@@ -1270,6 +1270,10 @@ files:
   - path: packages/core/attention/push/mod_test.ts
     covers: [push-send:sent, push-send:push-off, push-send:dropped, push-send:dead-token]
     note: "remote.push가 비면 fetch를 부르지 않는지, DeviceNotRegistered가 ticket과 receipt 단계 모두 token으로 알려지는지, 네트워크 실패와 500이 던지지 않고 dropped인지 메모리 fake로 본다. 알려진 token을 devices/clear_push로 거두는 wiring은 이 test 밖이다"
+
+  - path: packages/core/remote/phone-wake_test.ts
+    covers: [phone-wake:sent, phone-wake:deferred, phone-wake:not-needed]
+    note: "폰마다 10분 안의 계기가 timer 하나로 묶여 간격이 찰 때 한 번 가고, 앞에 있는 폰은 깨우지 않다가 물러나면 다음 계기에 바로 간다(판정 함수를 직접 부른다)"
 
   - path: packages/core/remote/phone-link_test.ts
     covers:

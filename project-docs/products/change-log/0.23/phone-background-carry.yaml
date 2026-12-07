@@ -1,0 +1,38 @@
+id: phone-background-carry
+version: 0.23.304
+title: 컴퓨터가 보이지 않는 push로 폰을 깨워, 앱을 열지 않아도 폰이 컴퓨터 사이 file을 나른다
+modules: [packages/core/remote, packages/core/attention, packages/core/folder, packages/protocol, packages/mobile]
+platform_note: none
+change: |
+  전: 폰은 앱이 앞에 있을 때만 컴퓨터 사이 file을 날랐다. 같이 켜지지 않는 두 컴퓨터(듀얼부트) 사이 file은 사람이 "보낸 컴퓨터가 켜진
+  동안 앱 열기"와 "받는 컴퓨터가 켜진 동안 앱 열기"를 그 순서로 해야 닿았다. push token은 알림을 켠 폰만 보냈다.
+  후: 컴퓨터는 자기 manifest를 새로 낼 때와 core가 켜질 때, push token이 있고 앞에 없는 폰마다 data만 실은 push(`{host, kind: "carry"}`)를
+  보낸다(폰마다 10분에 한 번, 그 사이 계기는 10분이 찰 때 한 번. 명단에 다른 컴퓨터가 없으면 보내지 않는다). 폰은 background
+  notification task로 깨어 그 컴퓨터 하나에 link를 따로 열고 나르는 줄에서 한 번 나른 뒤 닫는다. 폰 Settings의 Between your
+  computers가 마지막으로 그렇게 나른 때를 보인다.
+  계약: `devices/set_push` 입력에 `alerts?: boolean`(생략하면 보인다), `devices/push_targets` 출력에 `alerts`. 폰은 알림을 꺼도 token을
+  보내고 `alerts: false`를 싣는다. 보이는 알림은 `alerts`가 켜진 폰에만 간다.
+  저장: ledger `devices.push_alerts`(schema step `remote.devices.push-alerts`, 옛 행은 1).
+  폰 앱 의존성 `expo-task-manager` 58.0.15를 더했다.
+why: |
+  한 PC에 Linux와 Windows를 듀얼부트하는 사람이 보낸 theme file 넷이 닷새 동안 닿지 않았다. Hub가 꺼져 있어 늘 곁에 있는 폰만 나를 수
+  있었는데, 폰은 앱을 열 때만 일했다.
+decisions:
+  - text: "background 일은 나르기에만 연다. 위치 같은 폰 기능의 \"앞에 있을 때만\" 결정은 그대로 둔다. 나르기는 폰 data를 읽지 않고 서명된 file만 옮긴다."
+    by: person
+  - text: "알림을 끈 폰도 깨운다. token을 알림 설정과 떼고 컴퓨터에는 alerts를 따로 알린다. background 나르기를 끄는 스위치는 두지 않는다(데이터는 크기 상한, 배터리는 OS의 앱별 제한이 다룬다)."
+    by: person
+  - text: "깨우는 계기는 \"자기 manifest를 냄\"과 \"core가 켜짐\"이다. 버린 길: \"받을 file(carry/wants)이 있을 때\"(받는 쪽이 아직 transfer를 모르면 터지지 않는다), 주기로 깨우기(나를 것이 생김은 이미 event다)."
+    by: person
+  - text: "폰마다 10분 간격, push ttl 6시간, 폰이 컴퓨터에 들어가기를 15초까지 기다린다. 깨운 컴퓨터 하나에만 붙는다(받는 컴퓨터가 켜질 때 스스로 깨우므로 다른 컴퓨터를 돌 까닭이 없다)."
+    by: agent
+  - text: "alerts는 생략하면 \"보인다\"인 optional 칸이고 알림을 켠 폰은 칸을 뺀다. 이유: 폰 앱과 core는 따로 올라가므로, 옛 폰(알림을 켠 폰만 token을 보냄)과 칸을 모르는 옛 core(strictObject) 양쪽에 그대로 붙는다. 버린 길: remote protocol 판 올리기(모든 폰과 컴퓨터를 같이 올려야 한다)."
+    by: agent
+follow_up: |
+  - 보낸 쪽 Transfers와 `lophn send status`가 "폰이 들었고 받는 컴퓨터가 켜지면 폰이 깨어 넘긴다"를 아직 말하지 않는다.
+  - 노트북이 잠에서 깨는 것은 계기가 아니다.
+checklist:
+  - "해야: 폰 앱을 새로 build해 깐다(expo-task-manager가 더해졌다)"
+  - 폰 앱을 닫은 채로 한 컴퓨터에서 꺼져 있는 다른 컴퓨터로 `lophn send`를 하고, 폰 Settings › Between your computers에 "Last carried with lophn closed"가 서는지 본다
+  - 받는 컴퓨터를 켠 뒤 폰 앱을 열지 않고 file이 닿는지 본다
+  - 알림을 끈 폰에 보이는 알림이 오지 않는지 본다

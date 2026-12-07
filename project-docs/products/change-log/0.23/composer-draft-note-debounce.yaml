@@ -1,0 +1,14 @@
+id: composer-draft-note-debounce
+version: 0.23.310
+platform_note: none
+title: Agent 탭 composer에서 글을 칠 때 창 전체를 다시 그리지 않는다
+modules: [packages/shell/renderer]
+change: |
+  전: Agent 탭은 draft가 바뀔 때마다(키, 커서 이동, 대화 scroll까지) 탭 필드(`draftKey`·`draftText`)를 `patchTab`으로 고쳤다. 탭 필드는 창 layout state라 키 하나에 사이드바·작업 공간·탭 줄이 모두 다시 그려졌고, 분리 창에서는 키마다 main으로 IPC를 보냈다.
+  후: 글이 실제로 바뀐 것만, 입력이 300ms 멈춘 뒤 한 번 알린다. draft key가 바뀌면 밀린 알림은 옛 key로 보내지 않고 버린다. 창 layout 저장은 전처럼 저장할 때 DraftStore의 최신 글을 읽어 싣는다.
+why: |
+  사람이 composer 입력이 렉이 걸린다고 했다. mock 앱에서 키 200번을 CPU profile로 재 보니 키 하나에 React 작업이 약 16.6ms(dev build)였고 대부분 창 전체 다시 그리기였다. 고친 뒤 약 4.2ms다.
+decisions:
+  - text: >-
+      알림을 AgentTab에서 늦춘다. 창, 전역 float, 분리 창의 세 host가 모두 같은 길로 받으므로 한 곳에서 고친다. 버린 길: host마다 draft를 저장 때만 읽게 바꾸기(분리 창은 탭 값을 IPC로 넘겨 저장해 고칠 곳이 넓다).
+    by: agent

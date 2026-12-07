@@ -17,6 +17,8 @@ import styles from "./agent-tab.module.css";
 import { copiesOfProject, type ProjectCopy } from "./machine-copies.ts";
 import { sourceWorkspaceOf } from "./tab-fields.ts";
 
+const DRAFT_NOTE_MS = 300;
+
 interface AgentTabProps {
   /** agent id. lophn이거나 `agt_…`다. */
   agent: string;
@@ -107,14 +109,28 @@ export function AgentTab(props: AgentTabProps) {
       });
     }
   }, [activeDraftKey, initialDraft, slice.drafts]);
+  // 탭 필드를 고치면 창 전체가 다시 그려진다. 키·커서·scroll마다 알리면 입력이 끊기므로 글이 바뀐 것만, 입력이 멈춘 뒤 한 번 알린다.
+  // key가 바뀔 때 밀린 것을 옛 key로 보내지 않는다. 탭이 이미 새 key로 옮겨 갔다.
   useEffect(() => {
     if (activeDraftKey === null) return;
-    return slice.drafts.subscribe(activeDraftKey, () => {
-      latest.current.onDraftChange?.(
-        activeDraftKey,
-        slice.drafts.draft(activeDraftKey).text,
-      );
+    let noted: string | undefined;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const note = () => {
+      timer = null;
+      const text = slice.drafts.draft(activeDraftKey).text;
+      if (text === noted) return;
+      noted = text;
+      latest.current.onDraftChange?.(activeDraftKey, text);
+    };
+    const unsubscribe = slice.drafts.subscribe(activeDraftKey, () => {
+      if (slice.drafts.draft(activeDraftKey).text === noted) return;
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(note, DRAFT_NOTE_MS);
     });
+    return () => {
+      unsubscribe();
+      if (timer !== null) clearTimeout(timer);
+    };
   }, [activeDraftKey, slice.drafts]);
   // desired가 바뀔 때만 맞춘다. 탭 줄에서 이름을 바꾼 직후의 title로 되돌리지 않고, 고친 뒤 루프도 없다.
   const desired =

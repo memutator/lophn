@@ -1,5 +1,5 @@
 id: background-harness-no-ask
-version: 0.23.305
+version: 0.23.307
 title: 터미널 없는 harness 실행은 묻지 않게 띄우고 lophn이 물음마다 판정하지 않는다
 modules: [packages/core/harness-gui, packages/core/terminal-agents, packages/core/main]
 change: |

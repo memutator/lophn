@@ -1,0 +1,26 @@
+id: sent-theme-lands-in-inbox
+title: 다른 컴퓨터로 보낸 theme이 받는 쪽 inbox에 떨어질 뿐 그 컴퓨터의 theme 목록에 오지 않는다
+kind: bug
+status: open
+topic: multi-computer
+modules: [packages/core/folder, packages/protocol/folder, packages/core/config]
+now: |
+  theme은 `<data root>/themes/<id>.json`(설정 폴더 `shell.themes`, `packages/core/config/shell-settings.ts`의 `themesSetting`)이다.
+  다른 컴퓨터로 옮기는 길은 둘인데 둘 다 받는 쪽 theme 목록에 닿지 않는다.
+  - `lophn send`(transfer)는 file을 받는 컴퓨터의 `<data root>/inbox/<trf>/`에 내려놓는다(`packages/core/folder/transfers.ts`).
+    theme인지 보지 않는다.
+  - 5종 설정 내보내기(`packages/protocol/folder/settings-export.ts`의 `SETTINGS_EXPORT_KINDS`: agent, skill, project_command,
+    permission_rules, workflow)에 theme이 없다.
+  실제 사례: Linux에서 Windows로 theme file 넷을 `lophn send`로 보냈고, 닿더라도 Windows의 inbox에 있을 뿐 theme을 고르는 곳에
+  나오지 않는다.
+impact: |
+  여러 컴퓨터를 쓰는 사람이 한 컴퓨터에서 만든 theme을 다른 컴퓨터에서 쓰려면 받는 쪽에서 inbox를 찾아 `themes/`로 손으로
+  옮겨야 한다. agent에게 "theme을 저쪽에도 보내 줘"라고 하면 agent는 send를 쓰고 끝났다고 보지만 저쪽 화면은 바뀌지 않는다.
+fix: |
+  - 가(추천, 중간): theme을 5종 설정 내보내기에 더해 6종으로 한다. 받는 쪽은 staged-settings에 pending으로 두고 사람이 적용한다.
+    agent·skill과 같은 길이라 검토 화면과 지침이 그대로 쓰인다. 바탕 그림 file도 같이 실어야 한다.
+  - 나(작음): theme을 자동 동기화되는 설정으로 둔다. 사람이 손대지 않아도 되지만, 컴퓨터마다 다른 theme을 쓰고 싶은 사람은
+    끌 길이 필요하다.
+  - 다(작음): 지금처럼 send로 보내고, 받는 쪽 inbox에서 theme file이면 "theme으로 들이기"를 보인다.
+decide: |
+  다른 컴퓨터의 theme을 쓰는 것이 "사람이 검토해 들이기"(가)인지 "늘 같이 가기"(나)인지.

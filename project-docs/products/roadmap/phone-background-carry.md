@@ -1,6 +1,6 @@
 # phone background carry: 폰이 앱을 열지 않아도 컴퓨터 사이 file을 나른다
 
-상태: 아직 계획으로 열지 않았다. 2026-12-07 사람과 이야기한 뒤 agent가 썼고 사람의 검수 전이다. `(agent)`로 적은 것은 agent가 근거를 적어 정한 것이라 검수에서 뒤집을 수 있다.
+상태: 2026-12-07 사람과 이야기한 뒤 agent가 썼고, 같은 날 사람이 "정한 것"의 추천안으로 가자고 해 branch `feat/background-carry`에서 계획 폴더 없이 바로 구현한다. `(agent)`로 적은 것은 agent가 근거를 적어 정한 것이다.
 배경 문서: `project-docs/architecture/{folder-sync,multi-computer,remote,attention}.md`.
 
 ## 사람의 말 (원문, 2026-12-07)
@@ -40,11 +40,11 @@
 event를 push로 나른다. 주기 작업(정해진 간격으로 깨기)은 두지 않는다. lophn은 이미 "나를 것이 생겼다"를 event(`StateChanged{carry_files}`)로 알리는데, 그 event가 열린 link로만 가서 background 폰이 듣지 못하는 것이 문제다. push가 그 event의 통로가 된다.
 
 ```
-컴퓨터: 폰이 나를 것이 생김 ──▶ 보이지 않는 push {kind: "carry", host} ──▶ 폰이 잠깐 깸
-  │                                                                         │
-  ├ 꺼진 기계로 가는 transfer·staged 설정을 내놓음                              ├ 그 컴퓨터(와 닿는 다른 컴퓨터)에 붙음
-  └ 켜졌는데 받을 file(carry/wants)이 있음                                     ├ carryWith 한 번
-                                                                            └ 끊고 다시 잔다
+컴퓨터: 보이지 않는 push {kind: "carry", host} ──▶ 폰이 잠깐 깸
+  │                                                │
+  ├ 자기 manifest를 새로 냄(보낼 것이 생김)              ├ 깨운 컴퓨터 하나에 붙음
+  └ core가 켜짐(폰이 이리 올 file을 들었을 수 있음)       ├ carryWith 한 번
+                                                   └ 끊고 다시 잔다
 ```
 
 - 이번 일이라면: MainHome이 보낼 때 폰이 깨서 받아 가고, Window가 켜지는 순간 폰이 깨서 넘긴다. 사람은 앱을 열지 않는다.
@@ -54,19 +54,21 @@ event를 push로 나른다. 주기 작업(정해진 간격으로 깨기)은 두�
 
 ## 단계
 
-1. **컴퓨터가 보낸다.** 나를 것이 생기는 자리 둘에서 그 컴퓨터에 push token이 있는 폰마다 보이지 않는 push를 보낸다. 앞에 있는 폰(지금 link가 열린 폰)에는 보내지 않는다. 폰 하나에 짧은 간격으로 여러 번 가지 않게 묶는다. 하나는 꺼진 기계로 가는 transfer나 staged 설정을 내놓았을 때다. 다른 하나는 켜졌는데 manifest가 싣는 file 가운데 아직 없는 것(`carry/wants`가 비지 않음)이 있을 때다. fake push server로 확인한다.
-2. **폰이 깬다.** data만 실은 push를 받으면 background task가 돈다. 저장한 컴퓨터 목록으로 link를 열고 `carryWith`를 한 번 돈 뒤 닫는다. 같은 때 두 번 돌지 않는다(지금 carrier의 줄 하나를 쓴다). 앱이 앞에 있으면 아무것도 하지 않는다.
+1. **컴퓨터가 보낸다.** 계기는 둘이다. 하나는 자기 manifest를 새로 냈을 때다(transfer, staged 설정, ack, 앱 data처럼 다른 컴퓨터로 갈 것이 생김). 다른 하나는 core가 켜졌을 때다(폰이 이 컴퓨터로 올 file을 들고 있을 수 있다). 받는 쪽이 아직 그 transfer를 몰라도 깨우도록 "받을 file이 있을 때"가 아니라 "켜졌을 때"로 잡는다. push token이 있는 폰마다 보이지 않는 push를 보내고, 지금 앞에 있는 폰(presence `focused`)에는 보내지 않는다. 폰 하나에 10분에 한 번까지로 묶고, 그 사이의 계기는 10분이 찰 때 한 번 보낸다. fake push server로 확인한다.
+2. **폰이 깬다.** data만 실은 push를 받으면 background task가 돈다. 앱이 앞에 있으면 아무것도 하지 않는다. 깨운 컴퓨터(`host`) 하나에만 link를 따로 열고 `carryWith`를 한 번 돈 뒤 닫는다. 앱 process가 살아 있으면 같은 carrier 줄을 타서 앞의 나르기와 겹치지 않는다.
 3. **보이는 것.** 보낸 쪽 `transfers/status`와 Transfers & Share가 "폰이 들었고 받는 컴퓨터가 켜지면 폰이 깨어 넘긴다"를 말한다. 폰 Settings의 carry 칸에 background로 나른 마지막 때를 보인다.
 
-## 열린 질문
+## 정한 것 (2026-12-07, 사람이 추천안으로 가자고 함)
 
-- background 일을 나르기에 한해 연다. 위치 같은 폰 기능의 "앞에 있을 때만" 결정은 그대로 둔다. 나르기는 사람의 폰 data를 읽지 않고 서명된 file을 옮길 뿐이라 같은 걱정이 없다. (agent. 사람이 "이 방향"이라 했지만 결정으로 적지는 않았다)
-- 알림을 끈 사람에게도 보낸다. data만 실은 push는 알림 권한 없이 받을 수 있지만, 지금 push token은 알림을 켤 때 받는다. token을 알림 설정과 떼어 늘 받게 할지 정해야 한다.
-- Android는 화면에 아무것도 띄우지 않는 높은 우선순위 push가 잦으면 낮춘다. 나를 것이 생길 때만 보내므로 드물다고 본다. 실제 폰에서 Doze 중 닿는지 본다.
-- iOS는 범위 밖이다(push가 Android만이다).
+- background 일은 나르기에만 연다. 위치 같은 폰 기능의 "앞에 있을 때만" 결정은 그대로 둔다. 나르기는 사람의 폰 data를 읽지 않고 서명된 file을 옮길 뿐이라 같은 걱정이 없다.
+- 알림을 끈 사람의 폰도 깨운다. push token을 알림 설정과 떼어 늘 받고, 컴퓨터에는 token과 "알림을 보일지"를 따로 알린다. 사람에게 보이는 알림은 알림을 켠 폰에만 간다.
+- background 나르기를 끄는 스위치는 두지 않는다. 지금 나르기에 켜고 끄는 스위치가 없고, 데이터는 크기 상한이, 배터리는 OS의 앱별 background 제한이 이미 다룬다. 원하는 사람이 나오면 더한다.
+- 깨우는 계기는 위 단계 1의 둘이다. "받을 file(`carry/wants`)이 있을 때"는 받는 쪽이 아직 transfer를 모르면 터지지 않아 버렸다.
+- 노트북이 잠에서 깨는 것은 core가 켜지는 것이 아니라 이번 계기에 들지 않는다. 필요해지면 더한다. (agent)
+- Android Doze와 잦은 보이지 않는 push의 우선순위 낮춤은 실제 폰에서 본다. iOS는 범위 밖이다(push가 Android만이다).
 
-## 같이 본 결함 (이슈로 올리지 않음)
+## 같이 본 결함
 
 - 보낸 쪽 transfer가 Hub가 꺼진 뒤에도 `held_at_hub`와 그 Hub를 계속 보인다. `processAcksAndGc`가 상태를 `held_at_hub` 쪽으로만 고치고 내리지 않는다(`packages/core/folder/transfers.ts`).
 - 사람의 폴더(`folder.shared`)가 다른 컴퓨터와 sync되지 않는 local 폴더여도 custodian으로 세어 "5/5"로 보인다. 그 폴더에 다른 기계의 하위 폴더가 한 번도 생기지 않았는지 볼 수 있다.
-- 보낸 theme은 받는 컴퓨터의 inbox에 떨어지고 `themes/`에 가지 않는다. theme을 다른 컴퓨터에 적용되게 보내는 길이 없다.
+- 보낸 theme은 받는 컴퓨터의 inbox에 떨어지고 `themes/`에 가지 않는다. 이슈 `sent-theme-lands-in-inbox`.

@@ -1,5 +1,5 @@
 id: open-latency-terminal-chat-source-control
-version: 0.23.304
+version: 0.23.306
 platform_note: none
 title: Windows 터미널 prompt, lophn 대화 기록, source control 읽기가 늦던 것을 계측해 고치고 느린 요청·main thread 멈춤을 log로 남긴다
 modules:

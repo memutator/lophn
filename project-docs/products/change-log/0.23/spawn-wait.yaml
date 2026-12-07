@@ -1,5 +1,5 @@
 id: spawn-wait
-version: 0.23.310
+version: 0.23.311
 platform_note: none
 title: 스크립트가 agent를 불러 결과를 기다리는 `lophn spawn --wait`
 modules: [packages/protocol, packages/core/router, packages/core/agent-workspaces, packages/core/main, packages/cli]

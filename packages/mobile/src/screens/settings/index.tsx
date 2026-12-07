@@ -201,6 +201,16 @@ function Carrying() {
               />
             </View>
           ))}
+        {carry.woken !== null && (
+          <>
+            <Divider />
+            <Row
+              lead={<Lead icon={ArrowLeftRight} />}
+              title={t("mobile.carry.label.woken")}
+              end={<Value>{t("mobile.carry.value.woken", { at: carry.woken })}</Value>}
+            />
+          </>
+        )}
       </Group>
       <Label>{t("mobile.carry.label.limit")}</Label>
       <View style={{ paddingHorizontal: 20 }}>

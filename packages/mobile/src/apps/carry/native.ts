@@ -1,6 +1,7 @@
 // The phone's carrier: the carry folder through expo-file-system, its database through modules/lophn-app-db, the
-// network kind through expo-network, and the person's limit for mobile data in SecureStore (key `carry`, like the
-// appearance). Made on first use and kept for the app's life.
+// network kind through expo-network, the person's limit for mobile data in SecureStore (key `carry`, like the
+// appearance), and when a computer last woke the phone to carry (key `carry-woken`). Made on first use and kept for the
+// app's life.
 import { Directory, File, FileMode, Paths } from "expo-file-system";
 import * as Network from "expo-network";
 import * as SecureStore from "expo-secure-store";
@@ -55,9 +56,12 @@ const files: CarryFiles = {
 };
 
 const KEY = "carry";
+const WOKEN_KEY = "carry-woken";
 // Bytes; Infinity is "Any size" (saved as null).
 let limit: number = CARRY_LIMIT_DEFAULT;
 const limitListeners = new Set<() => void>();
+// When a hidden push last had the phone carry with the app closed (ms), shown in Settings so a person can see it works.
+let woken: number | null = null;
 // Until the phone says what network it is on, it is metered.
 let metered = true;
 let instance: Carrier | undefined;
@@ -83,6 +87,12 @@ export function carrier(): Carrier {
   void SecureStore.getItemAsync(KEY).then((saved) => {
     if (saved) setLimit((JSON.parse(saved) as { limit: number | null }).limit ?? Infinity, false);
   });
+  void SecureStore.getItemAsync(WOKEN_KEY).then((saved) => {
+    if (saved !== null && woken === null) {
+      woken = Number(saved);
+      for (const listener of limitListeners) listener();
+    }
+  });
   return one;
 }
 
@@ -95,6 +105,13 @@ function setLimit(next: number, save = true) {
   instance?.all();
 }
 
+/** A computer's hidden push had the phone carry with it (background.ts). */
+export function noteWoken(at: number) {
+  woken = at;
+  for (const listener of limitListeners) listener();
+  void SecureStore.setItemAsync(WOKEN_KEY, String(at));
+}
+
 function subscribeLimit(listener: () => void) {
   limitListeners.add(listener);
   return () => {
@@ -102,10 +119,11 @@ function subscribeLimit(listener: () => void) {
   };
 }
 
-/** Settings: what the phone holds, and the biggest file it carries over mobile data. */
+/** Settings: what the phone holds, the biggest file it carries over mobile data, and when a computer last woke it. */
 export function useCarry() {
   const one = carrier();
   const held = useSyncExternalStore(one.subscribe, one.holding);
   const current = useSyncExternalStore(subscribeLimit, () => limit);
-  return { ...held, limit: current, setLimit: (next: number) => setLimit(next) };
+  const lastWoken = useSyncExternalStore(subscribeLimit, () => woken);
+  return { ...held, limit: current, woken: lastWoken, setLimit: (next: number) => setLimit(next) };
 }

@@ -11,7 +11,9 @@ export const mobileCarry = {
   "mobile.carry.limit.large": "8 MB",
   "mobile.carry.limit.any": "Any size",
   "mobile.carry.note":
-    "While lophn is open here, your phone takes what one of your computers made to the others it meets. Bigger files wait for Wi-Fi.",
+    "Your phone takes what one of your computers made to the others it meets, while lophn is open here and when a computer wakes it. Bigger files wait for Wi-Fi.",
+  "mobile.carry.label.woken": "Last carried with lophn closed",
+  "mobile.carry.value.woken": "{at, date, short} {at, time, short}",
   "mobile.carry.label.ready-for": "Ready to deliver to {computer}",
   "mobile.carry.label.held-from": "Held from {computer}",
   "mobile.carry.host.keep-running": "Keep running",

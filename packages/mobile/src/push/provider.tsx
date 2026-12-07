@@ -1,6 +1,8 @@
 // Notifications on this phone: the person's choice and switches, the permission, the push token, and what this phone tells
-// each paired computer: its token and switches (`devices/set_push`) and whether it is in front and on which session
-// (`presence/report`). Mounted once above the screens, so the start flow's Paired screen and Settings read the same state.
+// each paired computer: its token, switches and whether it shows notifications (`devices/set_push`), and whether it is in
+// front and on which session (`presence/report`). The token is asked for even with notifications off: a computer also uses
+// it for the hidden push that wakes the phone to carry files (apps/carry/background.ts). Mounted once above the screens,
+// so the start flow's Paired screen and Settings read the same state.
 import { t } from "@lophn/i18n";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
@@ -41,7 +43,7 @@ export const DEFAULT_PREFS: PushPrefs = {
  * - unavailable: no push token can be had (a release build before the Expo project exists, or the token call failed)
  * - off: the person has not turned notifications on (Not now, or not asked yet)
  * - denied: turned on, but the system does not let lophn show notifications
- * - on: this phone has a token and tells the computers
+ * - on: this phone has a token and shows notifications
  */
 export type PushStatus = "loading" | "unavailable" | "off" | "denied" | "on";
 
@@ -181,9 +183,8 @@ export function PushProvider({
     });
   }, []);
 
-  const wanted = saved?.enabled === true && granted === true;
   useEffect(() => {
-    if (!wanted || saved === null || token !== undefined) return;
+    if (saved === null || token !== undefined) return;
     if (projectId === undefined && saved.devToken === undefined) {
       if (!__DEV__) return setToken(null);
       update({
@@ -196,7 +197,7 @@ export function PushProvider({
     return () => {
       live = false;
     };
-  }, [wanted, saved, token, update]);
+  }, [saved, token, update]);
 
   const status: PushStatus =
     saved === null || granted === null
@@ -213,12 +214,17 @@ export function PushProvider({
                 ? "unavailable"
                 : "on";
 
-  // What each computer is told. Null while the choice is still being read.
+  // What each computer is told. Null while the choice is still being read. `alerts` is left out when on, so a computer
+  // from before the field still takes the token of a phone that shows notifications.
   const input = useMemo(
     () =>
       status === "loading" || saved === null
         ? null
-        : { token: status === "on" ? token : null, prefs: saved.prefs },
+        : {
+            token: token ?? null,
+            prefs: saved.prefs,
+            ...(status === "on" ? {} : { alerts: false }),
+          },
     [status, token, saved?.prefs],
   );
 

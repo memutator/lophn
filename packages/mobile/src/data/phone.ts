@@ -3,6 +3,7 @@
 import {
   type Computer,
   type Computers,
+  type Connection,
   type CoreCall,
   type CoreReply,
   createComputers,
@@ -198,5 +199,54 @@ export function callOnce(
           ),
         });
       });
+  });
+}
+
+/**
+ * Opens one link to a computer for what runs without the computer store and needs more than one call (a hidden push woke
+ * the phone to carry). Resolves with the link once the computer has let the phone in, or null after `timeoutMs`. The caller
+ * closes it. The computer's requests (location) are not answered: nobody is in front of the phone.
+ */
+export async function connectOnce(
+  computer: Computer,
+  phone: KeyPair,
+  timeoutMs: number,
+): Promise<Connection | null> {
+  const [name, signing] = await Promise.all([loadPhoneName(), signingKey()]);
+  const wait = (ms: number, fn: () => void) => {
+    const timer = setTimeout(fn, ms);
+    return () => clearTimeout(timer);
+  };
+  const connection = createConnection({
+    endpoint: { ...computer, addresses: [...new Set(withDev(computer.addresses))] },
+    key: phone,
+    dial: dialWebSocket,
+    scheduleRelay: (start) => wait(DIRECT_HEAD_START_MS, start),
+    random,
+    name,
+    capabilities: phoneCapabilities(),
+    phone: phoneScreen(),
+    signing_key: remoteKeyText(signing.publicKey),
+    now: Date.now,
+    wait,
+    // The app finds out on its next start; a background run does not change the saved list.
+    onRevoked: () => {},
+    join: () => ownStatements(loadRoster().statements, remoteKeyText(phone.publicKey)),
+  });
+  return new Promise((resolve) => {
+    let off = () => {};
+    const timer = setTimeout(() => {
+      off();
+      connection.close();
+      resolve(null);
+    }, timeoutMs);
+    const check = () => {
+      if (connection.current().state !== "ready") return;
+      clearTimeout(timer);
+      off();
+      resolve(connection);
+    };
+    off = connection.subscribe(check);
+    check();
   });
 }

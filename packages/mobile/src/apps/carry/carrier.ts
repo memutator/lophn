@@ -1,6 +1,7 @@
 // When the phone carries: a computer's link coming up, its StateChanged{carry_files}, every 5 minutes while connected
-// (local-stores.ts), and Wi-Fi coming back (native.ts). One meeting at a time over all computers, so two never touch
-// the carry folder at once; a cue for a computer already waiting adds nothing.
+// (local-stores.ts), Wi-Fi coming back (native.ts), and a computer waking the phone with a hidden push (background.ts).
+// One meeting at a time over all computers, so two never touch the carry folder at once; a cue for a computer already
+// waiting adds nothing.
 import type { Remote } from "../local/ports.ts";
 import {
   type CarryHolding,
@@ -20,6 +21,8 @@ export interface Carrier {
   changed(machine: string): void;
   /** Every connected computer again. */
   all(): void;
+  /** Carries once with that computer over a link opened only for this (`roster` is the list's machines); resolves when done. */
+  visit(machine: string, remote: Remote, roster: readonly string[]): Promise<void>;
   /** What the phone holds. */
   holding(): CarryHolding;
   subscribe(listener: () => void): () => void;
@@ -83,6 +86,17 @@ export function createCarrier(deps: CarryDeps): Carrier {
     },
     changed: kick,
     all,
+    visit(machine, remote, machines) {
+      enqueue(async () => {
+        try {
+          await carryWith(deps, remote, machine, machines);
+        } finally {
+          prune(deps, machines);
+          publish();
+        }
+      });
+      return queue;
+    },
     holding: () => held,
     subscribe(listener) {
       listeners.add(listener);

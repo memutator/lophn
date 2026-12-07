@@ -34,6 +34,7 @@ import {
   workflowCheckpointKindSchema,
   workflowCheckpointStateSchema,
   workflowDataSchema,
+  workflowDefaultWorktreeSchema,
   workflowNameSchema,
   workflowOutcomeErrorSchema,
   workflowRefsSchema,
@@ -41,6 +42,7 @@ import {
   workflowTaskStateSchema,
   workflowTextSchema,
   worktreePolicySchema,
+  worktreeRefSchema,
 } from "./values.ts";
 
 export const lineBySchema = z.discriminatedUnion("kind", [
@@ -114,6 +116,8 @@ export const workflowInstanceSchema = z
     steps: z.array(instanceStepSchema), // step 정의(task의 종류). 순서 있음. agent가 고친다
     // 이 instance를 편집·조정하기 위해 사람이 on-demand로 연 lophn agent session.
     editor_session: idSchema("ses").nullable().optional(),
+    // run 단위로 생성·연결된 기본 worktree(없으면 null = main checkout).
+    worktree_id: idSchema("wkt").nullable().optional(),
     started_by: startedBySchema,
     code_snapshot: z.string().min(1).nullable().optional(),
     open_mode: sessionOpenModeSchema.nullable().optional(),
@@ -251,7 +255,7 @@ export const addTaskSchema = z.strictObject({
   out: z.string().optional(),
   next: z.array(stepNextSchema).optional(),
   open: sessionOpenModeSchema.optional(),
-  worktree: worktreePolicySchema.optional(),
+  worktree: worktreeRefSchema.optional(),
 });
 export type AddTask = z.infer<typeof addTaskSchema>;
 
@@ -462,8 +466,22 @@ export const workflowSessionNodeSchema = z.object({
   in_tab: z.boolean().optional(),
   harness: z.string().nullable().optional(),
   cli_session: z.string().nullable().optional(),
+  worktree_id: idSchema("wkt").nullable().optional(),
 });
 export type WorkflowSessionNode = z.infer<typeof workflowSessionNodeSchema>;
+
+// instance에 묶였거나 그 안의 session이 사용한 worktree 요약. Run 화면↔Source Control 연계에 쓴다.
+export const workflowWorktreeSummarySchema = z.strictObject({
+  id: idSchema("wkt"),
+  branch: z.string().nullable(),
+  label: z.string(),
+  path: z.string(),
+  status: z.enum(["creating", "ready", "missing", "removing", "removed"]),
+  provenance: z.enum(["managed", "adopted"]),
+});
+export type WorkflowWorktreeSummary = z.infer<
+  typeof workflowWorktreeSummarySchema
+>;
 
 export const workflowCheckpointSchema = z.object({
   instance: idSchema("wfi"),
@@ -523,10 +541,13 @@ export const workflowEntrySchema = z
       .nullable(),
     inputs: workflowInputsSchema.optional(),
     outputs: workflowOutputsSchema.optional(),
+    folder: z.string().optional(),
+    has_doc: z.boolean().optional(),
     doc: z.string().optional(),
     flow_code: z.string().optional(),
     default_step: stepNameSchema.optional(),
     open: sessionOpenModeSchema.optional(),
+    worktree: workflowDefaultWorktreeSchema.optional(),
     participants: z.record(participantKeySchema, participantSchema).nullable(),
     steps: z
       .array(
@@ -588,6 +609,7 @@ export const workflowInstanceSummarySchema = z.object({
   input: z.string(),
   inputs: workflowInputValuesSchema.optional(),
   started_by: startedBySchema,
+  worktree_id: idSchema("wkt").nullable().optional(),
   one_off: z.boolean().optional(),
   overridden: z.boolean().optional(),
   created_at: atSchema,

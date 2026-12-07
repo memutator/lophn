@@ -1707,7 +1707,7 @@ flows:
     boundary: [agent-workspaces, agent-tools]
     code: [packages/core/agent-workspaces/skills/lophn-agent-protocol/, packages/core/lophn-agent/extensions/skill-read.ts, packages/core/lophn-agent/tools/bundles/skill.ts]
     steps:
-      - lophn agent가 call 바닥(받은 tag, 결과와 lophn result, spawn·message·resume, 묻기, wake·monitor, session list, 연락처 파일 .lophn/contacts.md, 자격이 없을 때)이 필요하면 skill.read로 lophn-agent-protocol 본문을 읽는다. 선언한 workspace 종류는 home, project, app이고 다른 종류는 turn의 skill 목록에 없어 forbidden으로 막힌다
+      - lophn agent가 call 바닥(받은 tag, 결과와 lophn result, spawn·message·resume, 묻기, wake·monitor, session list, 연락처 파일 .lophn/generated/contacts.md, 자격이 없을 때)이 필요하면 skill.read로 lophn-agent-protocol 본문을 읽는다. 선언한 workspace 종류는 home, project, app이고 다른 종류는 turn의 skill 목록에 없어 forbidden으로 막힌다
       - coding agent는 같은 폴더를 배포한 사본(harness-sync-skills)으로 받는다. 원본은 core의 내장 skill 폴더 하나다
     outcomes:
       - id: loaded

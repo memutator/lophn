@@ -25,10 +25,10 @@
   color: var(--color-text-muted);
 }
 
-/* 이름 쪽이 줄의 반을 얻지 못하면 단추 묶음이 아래 줄로 내려간다. */
+/* 이름 쪽이 최소 폭을 얻지 못하면 단추 묶음이 아래 줄로 내려간다. */
 .headText {
   display: flex;
-  flex: 1 1 50%;
+  flex: 1 1 var(--layout-sidebar-min);
   flex-direction: column;
   min-width: var(--space-0);
 }
@@ -56,8 +56,9 @@
 .actions {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-2) var(--space-3);
   margin-left: auto;
 }
 
@@ -145,94 +146,4 @@
   align-items: center;
   height: var(--type-small-line);
   color: var(--status-warning-text);
-}
-
-.doc {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  color: var(--color-text-primary);
-}
-
-.inspect {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-  min-width: var(--space-0);
-}
-
-.inspectBlock {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: var(--space-0);
-}
-
-.inspectTitle {
-  color: var(--color-text-secondary);
-  font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
-  font-weight: var(--font-weight-medium);
-}
-
-.inspectList {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin: var(--space-0);
-  padding: var(--space-0);
-  list-style: none;
-}
-
-.inspectItem {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-3) var(--space-4);
-  border: var(--border-width) solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-}
-
-.inspectRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  min-width: var(--space-0);
-}
-
-.inspectName {
-  color: var(--color-text-primary);
-  font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
-  font-weight: var(--font-weight-semibold);
-}
-
-.inspectMeta {
-  color: var(--color-text-muted);
-  font-size: var(--type-caption-size);
-  line-height: var(--type-caption-line);
-}
-
-.inspectChip {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--space-0) var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--role-chip-background);
-  box-shadow: var(--role-chip-elevation);
-  background-blend-mode: var(--role-chip-blend), normal;
-  backdrop-filter: var(--role-chip-backdrop);
-  color: var(--color-text-muted);
-  font-size: var(--type-caption-size);
-  line-height: var(--type-small-line);
-}
-
-.inspectPrompt {
-  margin: var(--space-0);
-  color: var(--color-text-secondary);
-  font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }

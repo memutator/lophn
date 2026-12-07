@@ -13,6 +13,7 @@ workflow의 `flow.ts`가 사람, agent, sub-workflow, 앱 tool, 앱·`lophn` eve
 ```ts
 import {
   agent,
+  createWorktree,
   escalate,
   human,
   input,
@@ -24,23 +25,26 @@ import {
   tool,
   withFallback,
   workflow,
+  worktree,
 } from "@lophn/flow";
 ```
 
 - `input: string` — 이 instance를 시작할 때 받은 입력 글이다.
 - `inputs: Readonly<Record<string, unknown>>` — `workflow.yaml`에 선언한 `inputs`로 받은 구조화 입력이다(선언이 없거나 값이 없으면 `{}`). 시작 시 core가 검증·기본값 적용·redaction을 끝낸 읽기 전용(frozen) 객체다.
 - `instance: string` — instance id다.
+- `worktree: string | null` — run 시작 시 생성·연결된 기본 worktree id(`wkt_...`)다. main checkout에서 시작했으면 `null`이다.
+- `createWorktree({ branch?, base?, label?, key? })` — `Promise<Outcome<CreatedWorktree>>`. project에 새 managed git worktree를 만들고 `{ id, branch, path, label }`을 돌려준다. `step()` 안에서 부르거나 명시적 `key`를 주며, durable checkpoint로 기록돼 재개 replay 때 같은 worktree id를 돌려준다. 병렬 구현 트랙별로 별도 worktree를 만들어 `agent({ worktree: wt.result.id })`로 배정할 때 쓴다.
 - `step<T>(key, fn)` — durable checkpoint 단위다. `key`(비어 있지 않은 고유 문자열)는 **필수**다. 이미 `completed`로 저장된 `key`는 재시작·재개 replay 때 `fn`을 다시 돌리지 않고 저장된 값을 바로 돌려준다. `step` 안에서 순차 호출하는 primitive는 `AsyncLocalStorage`로 격리된 순번(`${key}/${kind}#${n}`)을 자동 부여받는다. `Promise.all` 병렬 분기는 각 항목을 고유 `step(key, ...)`로 감싸거나 명시적 `key`를 준다.
 - `agent({ agent, prompt, input?, schema?, key?, mode?, session?, open?, worktree?, credential?, harness_account?, harness_choice?, step?, on?, signal? })` — `Promise<Outcome<SoftOutput>>`.
   - `mode`: `"turn"`(기본, turn 끝 + 열린 `agent_calls` 0개일 때 완료; 열린 call이 모두 닫혔는데 후속 turn이 없으면 `stalled`) 또는 `"report"`(세션이 받은 일의 결과를 낼 때 완료: 정상으로 끝난 turn의 마지막 글이 결과이고 `lophn result`가 적은 `--refs`·`--data`가 같이 온다. 실패하거나 멈춘 turn은 `stalled`다).
   - `session`: `"new"`(기본), `"same"`, 또는 session id.
   - `open`: `"tab"`(보이는 탭으로 열어 사람이 진행을 지켜보거나 승인·개입할 수 있게 함; project의 harness agent는 GUI 터미널 탭, lophn/custom은 workflow desk의 Agent 탭) 또는 `"background"`(탭을 자동으로 열지 않고 뒤에서 실행). 생략하면 agent 정의의 `open` 설정과 기본 규칙(내장 coding agent는 `tab`, 그 밖은 `background`)을 따른다.
-  - `worktree`: `"new"`(project에 새 git worktree를 만들어 그 session에 고정; 브랜치 이름은 instance 제목 slug 기반 `wt/<slug>-<4hex>`) 또는 `"inherit"`(앞 step session의 worktree를 그대로 물려받음). 생략하면 원본 폴더에서 연다. instance가 끝나거나 멈춰도 worktree는 자동으로 지우지 않는다.
+  - `worktree`: `"new"`(project에 새 git worktree 생성), `"inherit"`(앞 step session 또는 run 기본 worktree를 물려받음), 또는 구체적인 worktree id(`wkt_...`, 예: `createWorktree()`가 만든 id를 배정). 생략하면 run 시작 시 연결된 기본 worktree가 있을 때 그 worktree에서 열고, 없으면 원본 폴더에서 연다. instance가 끝나거나 멈춰도 worktree는 자동으로 지우지 않는다.
   - `credential`·`harness_account`: 새 session이 쓸 provider 계정과 Claude Code·Codex 계정(id, id 앞머리, 이름, 이메일). 생략하면 `step`으로 선언한 step의 것, 그다음 참가자의 것이고, 그것도 없으면 그때 쓰는 계정이다. session은 처음 정한 계정을 끝까지 쓴다. 계정을 돌려쓰는 정책은 flow가 짠다(lophn은 계정을 스스로 바꾸지 않는다).
   - `harness_choice`: 로컬 harness agent profile의 실행 설정 이름. 호출 → workflow step → 참가자 → profile 기본값 순으로 고른다. 예: `agent({ agent: "reviewer", prompt: "Review the change", harness_choice: "deep" })`. 기존 session을 이어갈 때는 그 session이 쓰던 설정을 따른다. 다른 설정을 지정하려면 새 session을 연다.
   - `on`: 다른 컴퓨터의 이름 또는 id.
   - `signal`: `AbortSignal`. 취소되면 core가 turn을 멈추고 `cancelled`를 돌려준다.
-- `human({ with, prompt, input?, step?, key?, session?, open?, signal? })` — `Promise<Outcome<SoftOutput>>`. `with`(agent 주소 또는 handle) 세션에 `human_turn`으로 입력을 넣고 사람이 논의한 뒤 session이 `lophn result`를 부르고 turn을 끝내면 그 turn의 마지막 글이 결과가 되어 완료한다(`lophn result`를 부르지 않은 turn은 결과가 아니다). `open`을 생략하면 기본은 `"tab"`이다. core가 켜져 있는 동안 process를 유지하며 stall 판정에서 제외된다.
+- `human({ with, prompt, input?, step?, key?, session?, open?, worktree?, signal? })` — `Promise<Outcome<SoftOutput>>`. `with`(agent 주소 또는 handle) 세션에 `human_turn`으로 입력을 넣고 사람이 논의한 뒤 session이 `lophn result`를 부르고 turn을 끝내면 그 turn의 마지막 글이 결과가 되어 완료한다(`lophn result`를 부르지 않은 turn은 결과가 아니다). `open`을 생략하면 기본은 `"tab"`이고, `worktree`를 주거나 run 기본 worktree가 있으면 그 worktree에서 연다. core가 켜져 있는 동안 process를 유지하며 stall 판정에서 제외된다.
 - `workflow({ workflow, input?, inputs?, key?, signal? })` — `Promise<Outcome<SoftOutput>>`. 같은 project 안의 다른 workflow를 sub-workflow로 호출한다(다른 project는 `forbidden`, 순환·최대 깊이 5 초과는 `conflict`).
 - `tool<T = unknown>({ app, tool, input?, key?, signal? })` — `Promise<Outcome<T>>`. 앱 command를 부르고 2단계 checkpoint로 기록한다. 그 앱의 skill이 flow의 agent(`workflow.yaml`의 `agent`, 없으면 lophn)에게 그 workspace에서 어느 층(전역, 그 workspace, 그 agent)으로든 닿아 있고 꺼져 있지 않아야 하며(flow는 사람에게 물을 수 없다) public command만 부른다.
 - `onEvent({ source, event, workspace? }, handler)` — `() => void`. 실행 중 앱 event(앱 slug/id)나 `lophn` event(`source: "lophn"`)를 비영속 구독한다. 반환된 disposer를 부르면 구독을 해제한다. `lophn` 이름은 `@lophn/declaration` guide의 "lophn이 내는 event" 가운데 `call.settled`와 `data.changed`를 뺀 것이고, 그 밖의 이름은 subscribe가 `invalid_input`으로 실패한다(flow log에 한 줄). 닿지 못하는 workspace의 일, 사람이 열지 않은 session의 일, 자기 instance의 `workflow.*` event는 받지 않는다. `workflow.*` event는 사람이 시작한 instance의 것만 온다: job, 상위 workflow, agent가 시작한 instance의 event는 앱과 기다림(`lophn monitor`)만 받는다.

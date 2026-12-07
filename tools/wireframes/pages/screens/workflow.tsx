@@ -1,6 +1,7 @@
 import type { Area } from "../types.ts";
 import {
   Asking,
+  BranchStart,
   Choice,
   ChoiceRun,
   ChoiceSettings,
@@ -21,6 +22,7 @@ import {
   Restarted,
   Running,
   RunSettings,
+  RunWorktree,
   Start,
   StartFailed,
   StartFlow,
@@ -230,6 +232,20 @@ export const workflowArea: Area = {
       description:
         "시작이 실패한 상태다. 적은 글이 그대로 있고 탭 위쪽에 toast가 뜬다. 멈춤이 실패해도 같은 자리다.",
       render: () => <StartFailed />,
+    },
+    {
+      id: "workflow-branch-start",
+      title: "Workflow · branch & step settings",
+      description:
+        "헤더에서 [Playbook], [workflow.yaml]을 별도 편집기 탭으로 열고, StartBox에서 New branch(Base branch + Branch name)와 단계별 Settings를 함께 설정한 상태다.",
+      render: () => <BranchStart />,
+    },
+    {
+      id: "workflow-run-worktree",
+      title: "Run · linked worktree & Source Control",
+      description:
+        "worktree에서 실행된 run 화면이다. 상단 Git worktree 바에 브랜치·변경 수·↑ahead와 [Open in Source Control], 종료 후 [Remove worktree]가 선다.",
+      render: () => <RunWorktree />,
     },
   ],
 };

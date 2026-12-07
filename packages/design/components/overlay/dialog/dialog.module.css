@@ -38,6 +38,19 @@
   width: var(--dialog-width-wide);
 }
 
+/* 높이를 고정해 탭을 바꿔도 창이 뛰지 않는다. 제목과 행동 줄은 남고 본문만 scroll한다. */
+.large {
+  width: var(--dialog-width-large);
+  height: var(--dialog-height-large);
+  overflow: hidden;
+}
+
+.large > .body {
+  flex: 1;
+  min-height: var(--space-0);
+  overflow-y: auto;
+}
+
 .title {
   margin: var(--space-0);
   font-size: var(--type-title-small-size);

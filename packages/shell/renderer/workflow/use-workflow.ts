@@ -26,6 +26,7 @@ import { useOptionalEventClient } from "../desktop/connection/events/hooks.tsx";
 import type {
   CallableAgentOptionView,
   WorkflowInstanceSummaryView,
+  WorkflowStartWorktreeView,
   WorkspaceSource,
 } from "../workspace/source.ts";
 import {
@@ -98,6 +99,7 @@ export interface UseWorkflow {
       readonly stepModes?: Record<string, PermissionMode>;
       readonly participantModes?: Record<string, PermissionMode>;
       readonly participantHarnessChoices?: Record<string, string>;
+      readonly worktree?: WorkflowStartWorktreeView;
     },
   ): Promise<boolean>;
   stop(): void;
@@ -124,6 +126,7 @@ export interface UseWorkflow {
   saveDefaults?: (patch: {
     readonly default_step?: string | null;
     readonly open?: "tab" | "background" | null;
+    readonly worktree?: "main" | "new" | null;
     readonly step_open?: Readonly<Record<string, "tab" | "background" | null>>;
     readonly inputs?: Readonly<Record<string, unknown>>;
   }) => Promise<boolean>;
@@ -174,13 +177,17 @@ export function useWorkflow({
   >([]);
   const haveDefinitions = useRef(false);
 
+  // 알림은 effect에서 뜨므로 그때의 정의 이름을 쓴다. 탭이 가진 값은 id일 수 있다.
+  const labelRef = useRef(workflow);
   const unreadable = useCallback(
     (body: string) =>
       setNotice({
-        title: t("workflow.title.read-failed", { workflow }),
+        title: t("workflow.title.read-failed", {
+          workflow: labelRef.current,
+        }),
         body,
       }),
-    [workflow],
+    [],
   );
 
   useEffect(() => {
@@ -217,6 +224,12 @@ export function useWorkflow({
               ? (baseEntry as RichWorkflowEntryView)
               : {
                   ...baseEntry,
+                  ...(rawEntry.folder !== undefined
+                    ? { folder: rawEntry.folder }
+                    : {}),
+                  ...(rawEntry.has_doc !== undefined
+                    ? { has_doc: rawEntry.has_doc }
+                    : {}),
                   ...(rawEntry.doc !== undefined ? { doc: rawEntry.doc } : {}),
                   ...(rawEntry.flow_code !== undefined
                     ? { flow_code: rawEntry.flow_code }
@@ -327,6 +340,7 @@ export function useWorkflow({
   const entry = definitions.state === "ready" ? definitions.entry : null;
   // 알림에 보이는 이름이다: 정의의 지금 이름, 없으면 탭이 가진 값.
   const label = entry?.name ?? workflow;
+  labelRef.current = label;
   const callableAgents =
     definitions.state === "ready" ? definitions.callableAgents : [];
 
@@ -527,6 +541,9 @@ export function useWorkflow({
         ...(options?.participantHarnessChoices === undefined
           ? {}
           : { participant_harness_choices: options.participantHarnessChoices }),
+        ...(options?.worktree === undefined
+          ? {}
+          : { worktree: options.worktree }),
       });
       if (!result.ok) {
         setNotice({

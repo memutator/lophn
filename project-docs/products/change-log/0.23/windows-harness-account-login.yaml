@@ -1,0 +1,10 @@
+id: windows-harness-account-login
+version: 0.23.298
+platform_note: none
+title: Windows에서 npm으로 설치한 Codex와 Claude Code의 계정 로그인을 시작한다
+modules: [packages/core/harness-accounts, packages/core/main]
+change: |
+  계정 추가와 다시 로그인에 공용 CLI launcher를 쓴다.
+  Windows에서 npm의 `.cmd` launcher를 처리하고, 취소할 때 그 자식 process까지 끝낸다.
+why: |
+  Windows에서 CLI 이름을 Node spawn에 직접 넘기면 PATH에 있는 npm `.cmd` launcher를 실행하지 못해 로그인이 시작되기 전에 실패했다.

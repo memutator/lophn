@@ -4,8 +4,9 @@ import { spawn } from "node:child_process";
 import { chmod, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { err, ok, type Result } from "../../base/mod.ts";
+import type { CliProcess, CliSpawn } from "../../protocol/acp/mod.ts";
 import type { HarnessAccountHarness } from "../../protocol/coding-agent/harness-accounts.ts";
-import type { Identity, LoginProcess } from "./sign-in.ts";
+import type { Identity } from "./sign-in.ts";
 
 const URL_FILE = ".login-url";
 const BROWSER_SCRIPT = ".login-browser";
@@ -115,49 +116,23 @@ export async function loginEnv(
 
 // 로그인 명령이다. Claude는 claude.ai 구독 로그인, Codex는 ChatGPT 로그인이다. 다른 기기가 시작했으면 Codex는 device code로 한다.
 export function spawnLogin(
+  spawnCli: CliSpawn,
   harness: HarnessAccountHarness,
   env: Record<string, string>,
   headless: boolean,
-): Result<LoginProcess> {
+): Result<CliProcess> {
   const [command, args] =
     harness === "claude-code"
       ? ["claude", ["auth", "login", "--claudeai"]]
       : ["codex", headless ? ["login", "--device-auth"] : ["login"]];
-  let child: ReturnType<typeof spawn>;
   try {
-    child = spawn(command, args, {
-      env,
-      stdio: ["pipe", "pipe", "pipe"],
-    });
+    return ok(spawnCli(command, args, { env }));
   } catch {
     return err({
       code: "unavailable",
       message: `\`${command}\` could not be started.`,
     });
   }
-  const listeners: ((text: string) => void)[] = [];
-  const emit = (chunk: Buffer | string) => {
-    const value = chunk.toString();
-    for (const listener of listeners) listener(value);
-  };
-  child.stdout?.on("data", emit);
-  child.stderr?.on("data", emit);
-  const exited = new Promise<number | null>((resolve) => {
-    child.on("error", () => resolve(null));
-    child.on("exit", (code) => resolve(code));
-  });
-  return ok({
-    onOutput(listener) {
-      listeners.push(listener);
-    },
-    write(value) {
-      child.stdin?.write(value);
-    },
-    kill() {
-      child.kill("SIGTERM");
-    },
-    exited,
-  });
 }
 
 // 그 계정 폴더를 설정 폴더로 쓰는 process가 도는가. env에 그 폴더가 든 process를 찾는다(lophn이 띄운 CLI는 env로만 계정을 안다).

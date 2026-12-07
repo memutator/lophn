@@ -35,7 +35,7 @@ import {
   workflowOutcomeErrorSchema,
   workflowRefsSchema,
   workflowTitleSchema,
-  worktreePolicySchema,
+  worktreeRefSchema,
 } from "./values.ts";
 
 // 받는 곳. CallAddressInput에 대입된다(맨 `{session}` 꼴은 plan이 만들지 않는다).
@@ -62,7 +62,7 @@ export const handoffPlanSchema = z
     session: sessionChoiceSchema.nullable(),
     open: sessionOpenModeSchema.optional(),
     permission_mode: permissionModeSchema.optional(),
-    worktree: worktreePolicySchema.optional(),
+    worktree: worktreeRefSchema.optional(),
     worktree_id: idSchema("wkt").optional(),
     credential: z.string().min(1).max(200).optional(),
     harness_account: z.string().min(1).max(200).optional(),
@@ -132,6 +132,7 @@ export const workflowInstanceCreate = defineCommand({
     overridden: z.boolean().optional(),
     flow_agent: z.string().min(1).nullable().optional(),
     editor_session: idSchema("ses").nullable().optional(),
+    worktree_id: idSchema("wkt").nullable().optional(),
     handoff: handoffPlanSchema.nullable(), // null이면 flow다. 넘기지 않는다. 있으면 첫 task를 만든다
   }),
   output: z.object({

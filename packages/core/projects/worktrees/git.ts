@@ -12,7 +12,6 @@ import {
 import { isAbsolute, join, resolve } from "node:path";
 import process from "node:process";
 import { type Clock, err, ok, type Result } from "../../../base/mod.ts";
-import { lophnCreatedPaths } from "../../../protocol/projects/lophn-files.ts";
 import type { WorktreeGitStatus } from "../../../protocol/projects/worktrees.ts";
 import { assertSafeRefName, safeRealpath } from "./paths.ts";
 
@@ -578,33 +577,6 @@ export function parsePorcelainV2Z(stdout: string): ParsedPorcelainStatus {
   };
 }
 
-// lophn이 만든 file(연락처 file, skill 사본)은 사람의 commit 안 된 변경이 아니다. 지우기 검사와 dirty 표시가 세지 않는다.
-async function withoutLophnFiles(
-  status: ParsedPorcelainStatus,
-  root: string,
-): Promise<ParsedPorcelainStatus> {
-  const lophn = await lophnCreatedPaths(
-    status.files.map((file) => file.path),
-    async (path) => await readFile(join(root, path), "utf8").catch(() => null),
-  );
-  if (lophn.size === 0) return status;
-  const next = { ...status, files: [] as ParsedPorcelainStatus["files"] };
-  for (const file of status.files) {
-    if (!lophn.has(file.path)) {
-      next.files.push(file);
-      continue;
-    }
-    // 충돌 항목은 unstaged 표시가 있어도 conflicted_count에만 센다.
-    if (file.conflicted) next.conflicted_count -= 1;
-    else if (file.untracked) next.untracked_count -= 1;
-    else {
-      if (file.staged) next.staged_count -= 1;
-      if (file.unstaged) next.unstaged_count -= 1;
-    }
-  }
-  return next;
-}
-
 async function pathReachable(target: string): Promise<boolean> {
   try {
     await access(target, fsConstants.F_OK);
@@ -669,10 +641,7 @@ export async function readWorktreeGitStatus(input: {
       updated_at: at,
     };
   }
-  const parsed = await withoutLophnFiles(
-    parsePorcelainV2Z(res.stdout),
-    input.worktreePath,
-  );
+  const parsed = parsePorcelainV2Z(res.stdout);
   const dirty =
     parsed.staged_count > 0 ||
     parsed.unstaged_count > 0 ||

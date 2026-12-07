@@ -11,6 +11,8 @@ import {
   type Checkpoint,
   type CheckpointKind,
   type CheckpointState,
+  type CreatedWorktree,
+  type CreateWorktreeRequest,
   currentPort,
   type EscalateRequest,
   type EventFilter,
@@ -28,6 +30,7 @@ import {
   type ToolRequest,
   type WorkflowRequest,
   type WorktreePolicy,
+  type WorktreeRef,
 } from "./wire.ts";
 
 export type {
@@ -37,6 +40,8 @@ export type {
   Checkpoint,
   CheckpointKind,
   CheckpointState,
+  CreatedWorktree,
+  CreateWorktreeRequest,
   EscalateRequest,
   EventFilter,
   EventHandler,
@@ -54,6 +59,7 @@ export type {
   WithFallbackOptions,
   WorkflowRequest,
   WorktreePolicy,
+  WorktreeRef,
 };
 
 function need(): FlowPort {
@@ -76,6 +82,7 @@ export const inputs: Readonly<Record<string, unknown>> = port.inputs
     : Object.freeze({ ...port.inputs })
   : Object.freeze({});
 export const instance: string = port.instance;
+export const worktree: string | null = port.worktree;
 
 export function step<T>(key: string, fn: () => Promise<T> | T): Promise<T> {
   return runtime.step(key, fn);
@@ -87,6 +94,12 @@ export function agent(req: AgentRequest): Promise<Outcome<SoftOutput>> {
 
 export function human(req: HumanRequest): Promise<Outcome<SoftOutput>> {
   return runtime.human(req);
+}
+
+export function createWorktree(
+  req?: CreateWorktreeRequest,
+): Promise<Outcome<CreatedWorktree>> {
+  return runtime.createWorktree(req);
 }
 
 export function workflow(req: WorkflowRequest): Promise<Outcome<SoftOutput>> {

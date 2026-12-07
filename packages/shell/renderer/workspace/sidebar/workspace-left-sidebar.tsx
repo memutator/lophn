@@ -48,7 +48,6 @@ import { pluginIcon } from "../../icons/mod.ts";
 import type { SessionDot } from "../../parts/agent-session/activity.ts";
 import { type AgentChoice } from "../../parts/agent-session/agent-session.tsx";
 import { codingDot } from "../../parts/agent-session/coding.ts";
-import { harnessCommand } from "../../parts/harnesses/harnesses.ts";
 import { usePluginValues, ValuePlace } from "../../plugins/value-place.tsx";
 import { newId } from "../../prefixed-id.ts";
 import { agentChoices } from "../../shell/agent-sections.tsx";
@@ -1267,31 +1266,7 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
         onNewSessionWith={(choice, ref) => {
           if (workspaceKey(ref) === workspaceKey(current)) {
             props.onNewChoice(choice);
-            return;
-          }
-          if (choice.kind === "agent") {
-            props.onNewSessionAt?.(ref, { agent: choice.id });
-            return;
-          }
-          const sidebar = sidebarByMachine.get(ref.machine ?? null);
-          if (sidebar === undefined) return;
-          const command = harnessCommand(
-            sidebar.harnesses,
-            sidebar.coding.commands,
-            choice.id,
-          );
-          if (command === undefined) return;
-          props.onNewSessionAt?.(ref, {
-            command,
-            ...(choice.account === undefined
-              ? {}
-              : {
-                  harnessAccount: {
-                    harness: choice.account.harness,
-                    account: choice.account.ref,
-                  },
-                }),
-          });
+          } else props.onNewSessionAt?.(ref, { choice });
         }}
         onOpenSession={props.onOpenSession}
         {...(props.jobs === undefined ? {} : { jobs: props.jobs })}

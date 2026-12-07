@@ -44,10 +44,11 @@ import {
   WORKFLOW_FLOW_FILE,
   type WorkflowCheckpoint,
   type WorkflowExportFile,
+  type WorkflowOutcomeReason,
   type WorkflowSoftOutput,
   type WorkflowTask,
   type WorkflowTitleRequest,
-  type WorktreePolicy,
+  type WorktreeRef,
   type workflowCheckpointUpsert,
   type workflowDataSchema,
   type workflowDelete,
@@ -99,6 +100,7 @@ import {
 } from "./oneoff-override.ts";
 import { planHandoff, retryContinueBody } from "./plan.ts";
 import type {
+  CreatedWorkflowWorktree,
   FlowSdkInfo,
   WorkflowAgents,
   WorkflowDefinitions,
@@ -334,7 +336,7 @@ export type RunAgentCallRequest = {
   schema?: Record<string, JsonValue>;
   session?: SessionChoice | Id<"ses">;
   open?: SessionOpenMode;
-  worktree?: WorktreePolicy;
+  worktree?: WorktreeRef;
   credential?: string;
   harness_account?: string;
   harness_choice?: string;
@@ -352,7 +354,16 @@ export type RunHumanStepRequest = {
   input?: JsonValue;
   session?: SessionChoice | Id<"ses">;
   open?: SessionOpenMode;
+  worktree?: WorktreeRef;
   signal?: AbortSignal;
+};
+
+export type CreateFlowWorktreeRequest = {
+  instance: Id<"wfi">;
+  key: string;
+  branch?: string;
+  base?: string;
+  label?: string;
 };
 
 export function createWorkflowService(
@@ -545,7 +556,7 @@ export function createWorkflowService(
       : null;
   }
 
-  // `worktree: "new" | "inherit"`를 concrete `worktree_id`로 푼다. 실패하면 `not_handed(worktree_failed)`로 바꿔 step을 blocked로 둔다.
+  // `worktree: "new" | "inherit" | wkt_...`와 instance 단위 기본 worktree를 concrete `worktree_id`로 푼다. 실패하면 `not_handed(worktree_failed)`로 바꿔 step을 blocked로 둔다.
   async function materializePlanWorktree(
     plan: HandoffPlan,
     ctx: {
@@ -554,6 +565,7 @@ export function createWorkflowService(
       title: string | null;
       lines: State["lines"];
       fromSession?: Id<"ses"> | null;
+      instanceWorktreeId?: Id<"wkt"> | null;
     },
     createdByStep: Map<string, Id<"wkt">>,
   ): Promise<HandoffPlan> {
@@ -561,21 +573,50 @@ export function createWorkflowService(
       plan.unresolved !== null ||
       plan.delivery === null ||
       "remote" in plan.delivery ||
-      plan.worktree_id !== undefined ||
-      plan.worktree === undefined
+      plan.worktree_id !== undefined
     ) {
       return plan;
     }
     if ("session" in plan.delivery.to) {
       return plan;
     }
-    if (plan.worktree === "inherit") {
-      const sourceSession = previousStepSessionOf(ctx.lines, ctx.fromSession);
-      const inherited =
-        sourceSession !== null && worktrees !== undefined
-          ? worktrees.sessionWorktree(sourceSession)
-          : null;
-      if (inherited === null) return plan;
+    // 명시적 worktree 지정이 없으면 run 단위 기본 worktree를 같은 project의 로컬 step에 자동 상속한다.
+    if (plan.worktree === undefined) {
+      if (ctx.instanceWorktreeId == null || worktrees === undefined) {
+        return plan;
+      }
+      const targetProject = await resolveWorktreeTargetProject(
+        plan.delivery.to.workspace,
+        ctx.project,
+      );
+      if (!targetProject.ok || targetProject.value !== ctx.project) {
+        return plan;
+      }
+      const ready = worktrees.resolveReady(ctx.project, ctx.instanceWorktreeId);
+      if (!ready.ok) {
+        return {
+          ...plan,
+          delivery: null,
+          unresolved: {
+            reason: "worktree_failed",
+            message: ready.error.message,
+          },
+        };
+      }
+      return { ...plan, worktree_id: ready.value.id };
+    }
+    // 명시적 worktree id 배정(`wkt_...`)
+    if (plan.worktree !== "inherit" && plan.worktree !== "new") {
+      if (worktrees === undefined) {
+        return {
+          ...plan,
+          delivery: null,
+          unresolved: {
+            reason: "worktree_failed",
+            message: "worktrees are not configured",
+          },
+        };
+      }
       const targetProject = await resolveWorktreeTargetProject(
         plan.delivery.to.workspace,
         ctx.project,
@@ -590,7 +631,56 @@ export function createWorkflowService(
           },
         };
       }
-      const ready = worktrees!.resolveReady(targetProject.value, inherited);
+      const ready = worktrees.resolveReady(
+        targetProject.value,
+        plan.worktree as Id<"wkt">,
+      );
+      if (!ready.ok) {
+        return {
+          ...plan,
+          delivery: null,
+          unresolved: {
+            reason: "worktree_failed",
+            message: ready.error.message,
+          },
+        };
+      }
+      return { ...plan, worktree_id: ready.value.id };
+    }
+    if (plan.worktree === "inherit") {
+      const sourceSession = previousStepSessionOf(ctx.lines, ctx.fromSession);
+      const inherited =
+        (sourceSession !== null && worktrees !== undefined
+          ? worktrees.sessionWorktree(sourceSession)
+          : null) ??
+        ctx.instanceWorktreeId ??
+        null;
+      if (inherited === null) return plan;
+      if (worktrees === undefined) {
+        return {
+          ...plan,
+          delivery: null,
+          unresolved: {
+            reason: "worktree_failed",
+            message: "worktrees are not configured",
+          },
+        };
+      }
+      const targetProject = await resolveWorktreeTargetProject(
+        plan.delivery.to.workspace,
+        ctx.project,
+      );
+      if (!targetProject.ok) {
+        return {
+          ...plan,
+          delivery: null,
+          unresolved: {
+            reason: "worktree_failed",
+            message: targetProject.error.message,
+          },
+        };
+      }
+      const ready = worktrees.resolveReady(targetProject.value, inherited);
       if (!ready.ok) {
         return {
           ...plan,
@@ -699,6 +789,11 @@ export function createWorkflowService(
                 title: state.instance.title ?? null,
                 lines: state.lines,
                 fromSession: fromSessionOf(h.task),
+                instanceWorktreeId:
+                  (state.instance.worktree_id as
+                    | Id<"wkt">
+                    | null
+                    | undefined) ?? null,
               },
               createdWorktrees,
             ),
@@ -813,6 +908,7 @@ export function createWorkflowService(
     step: string;
     text: string;
     inputs?: Record<string, unknown>;
+    instanceWorktreeId?: Id<"wkt"> | null;
   }): Promise<HandoffPlan> {
     const def = input.steps.find((s) => s.name === input.step)!;
     const choice = chooseAssignee({
@@ -844,6 +940,7 @@ export function createWorkflowService(
         workflow: input.workflow,
         title: input.title,
         lines: [],
+        instanceWorktreeId: input.instanceWorktreeId ?? null,
       },
       new Map(),
     );
@@ -1269,6 +1366,43 @@ export function createWorkflowService(
     if (!modesResolved.ok) return modesResolved;
     const { participantModes, stepModes } = modesResolved.value;
 
+    const initialTitleForWorktree =
+      explicitTitle ?? autoWorkflowTitle(input.text, validatedInputs);
+    const requestedWorktree: z.output<typeof workflowStart.input>["worktree"] =
+      input.worktree ??
+      (parsed.declaration.worktree === "new" ? { mode: "new" } : undefined);
+    let runWorktreeId: Id<"wkt"> | null = null;
+    if (requestedWorktree?.mode === "new") {
+      if (worktrees === undefined) {
+        return fail("unavailable", "worktrees are not configured");
+      }
+      const createdWt = await worktrees.create({
+        project: project.value.id,
+        ...(requestedWorktree.branch !== undefined
+          ? { branch: requestedWorktree.branch }
+          : {}),
+        ...(requestedWorktree.base !== undefined
+          ? { base: requestedWorktree.base }
+          : {}),
+        ...(requestedWorktree.label !== undefined
+          ? { label: requestedWorktree.label }
+          : {}),
+        branchSeed: initialTitleForWorktree?.trim() || name,
+      });
+      if (!createdWt.ok) return createdWt;
+      runWorktreeId = createdWt.value.id;
+    } else if (requestedWorktree?.mode === "existing") {
+      if (worktrees === undefined) {
+        return fail("unavailable", "worktrees are not configured");
+      }
+      const readyWt = worktrees.resolveReady(
+        project.value.id,
+        requestedWorktree.worktree_id as Id<"wkt">,
+      );
+      if (!readyWt.ok) return readyWt;
+      runWorktreeId = readyWt.value.id;
+    }
+
     // 실행 모드는 오직 flow.ts 파일 유무로 결정한다.
     if (file.flow) {
       if (input.step !== undefined) {
@@ -1281,8 +1415,7 @@ export function createWorkflowService(
         codeSnapshot = captured.value;
       }
       const id = ids.newId("wfi") as Id<"wfi">;
-      const initialTitle =
-        explicitTitle ?? autoWorkflowTitle(input.text, validatedInputs);
+      const initialTitle = initialTitleForWorktree;
       const flowSteps = flowStepsOf(parsed.declaration).map((s) => {
         const override = input.step_open?.[s.name];
         return override !== undefined ? { ...s, open: override } : s;
@@ -1304,6 +1437,7 @@ export function createWorkflowService(
         ...(parsed.declaration.agent !== undefined
           ? { flow_agent: parsed.declaration.agent }
           : {}),
+        ...(runWorktreeId !== null ? { worktree_id: runWorktreeId } : {}),
         participants,
         steps: flowSteps,
         started_by: by,
@@ -1336,6 +1470,7 @@ export function createWorkflowService(
         ...(created.value.instance.code_snapshot !== undefined
           ? { codeSnapshot: created.value.instance.code_snapshot }
           : {}),
+        worktreeId: runWorktreeId,
       });
       if (launched.ok) return created;
       // 시작은 성공이다. 이유가 program_exited 줄로 남아 blocked 상태가 되어 사람이 본다.
@@ -1370,8 +1505,7 @@ export function createWorkflowService(
       return fail("not_found", "step not found");
     }
     const id = ids.newId("wfi") as Id<"wfi">;
-    const initialTitle =
-      explicitTitle ?? autoWorkflowTitle(input.text, validatedInputs);
+    const initialTitle = initialTitleForWorktree;
     const startHandoff = await firstHandoff({
       id,
       project: project.value.id,
@@ -1382,6 +1516,7 @@ export function createWorkflowService(
       step,
       text: input.text,
       ...(validatedInputs !== undefined ? { inputs: validatedInputs } : {}),
+      instanceWorktreeId: runWorktreeId,
     });
     const created = await store.create({
       id,
@@ -1395,6 +1530,7 @@ export function createWorkflowService(
       ...(participantModes !== undefined
         ? { participant_modes: participantModes }
         : {}),
+      ...(runWorktreeId !== null ? { worktree_id: runWorktreeId } : {}),
       participants,
       steps,
       started_by: by,
@@ -1696,21 +1832,132 @@ export function createWorkflowService(
       declaredStepOpen ??
       req.open ??
       participantOpen;
-    const effectiveWorktreePolicy: WorktreePolicy | undefined =
+    const effectiveWorktreeRef: WorktreeRef | undefined =
       req.worktree ?? declaredStep?.worktree ?? declaredAgent?.worktree;
+    const instanceWorktreeId =
+      (state.instance.worktree_id as Id<"wkt"> | null | undefined) ?? null;
     let resolvedWorktreeId: Id<"wkt"> | undefined;
     if (
       targetOn === undefined &&
       sameSession === null &&
-      (req.session === undefined || req.session === "new") &&
-      effectiveWorktreePolicy !== undefined
+      (req.session === undefined || req.session === "new")
     ) {
-      if (effectiveWorktreePolicy === "inherit") {
+      if (effectiveWorktreeRef === undefined) {
+        if (instanceWorktreeId !== null && worktrees !== undefined) {
+          const targetProject = await resolveWorktreeTargetProject(
+            targetAgent.workspace,
+            state.instance.project as Id<"prj">,
+          );
+          if (
+            targetProject.ok &&
+            targetProject.value === (state.instance.project as Id<"prj">)
+          ) {
+            const ready = worktrees.resolveReady(
+              targetProject.value,
+              instanceWorktreeId,
+            );
+            if (!ready.ok) {
+              const failedOut: WorkflowOutcome<WorkflowSoftOutput> = {
+                ok: false,
+                reason: ready.error.code,
+                message: ready.error.message,
+              };
+              await upsertCheckpoint({
+                instance: req.instance,
+                key: req.key,
+                kind: "agent",
+                state: "failed",
+                handle_ref: null,
+                error: {
+                  reason: failedOut.reason,
+                  message: failedOut.message,
+                },
+              });
+              release();
+              return failedOut;
+            }
+            resolvedWorktreeId = ready.value.id;
+          }
+        }
+      } else if (
+        effectiveWorktreeRef !== "inherit" &&
+        effectiveWorktreeRef !== "new"
+      ) {
+        const targetProject = await resolveWorktreeTargetProject(
+          targetAgent.workspace,
+          state.instance.project as Id<"prj">,
+        );
+        if (!targetProject.ok) {
+          const failedOut: WorkflowOutcome<WorkflowSoftOutput> = {
+            ok: false,
+            reason: targetProject.error.code,
+            message: targetProject.error.message,
+          };
+          await upsertCheckpoint({
+            instance: req.instance,
+            key: req.key,
+            kind: "agent",
+            state: "failed",
+            handle_ref: null,
+            error: {
+              reason: failedOut.reason,
+              message: failedOut.message,
+            },
+          });
+          release();
+          return failedOut;
+        }
+        if (worktrees === undefined) {
+          const failedOut: WorkflowOutcome<WorkflowSoftOutput> = {
+            ok: false,
+            reason: "unavailable",
+            message: "worktrees are not configured",
+          };
+          await upsertCheckpoint({
+            instance: req.instance,
+            key: req.key,
+            kind: "agent",
+            state: "failed",
+            handle_ref: null,
+            error: {
+              reason: failedOut.reason,
+              message: failedOut.message,
+            },
+          });
+          release();
+          return failedOut;
+        }
+        const ready = worktrees.resolveReady(
+          targetProject.value,
+          effectiveWorktreeRef as Id<"wkt">,
+        );
+        if (!ready.ok) {
+          const failedOut: WorkflowOutcome<WorkflowSoftOutput> = {
+            ok: false,
+            reason: ready.error.code,
+            message: ready.error.message,
+          };
+          await upsertCheckpoint({
+            instance: req.instance,
+            key: req.key,
+            kind: "agent",
+            state: "failed",
+            handle_ref: null,
+            error: {
+              reason: failedOut.reason,
+              message: failedOut.message,
+            },
+          });
+          release();
+          return failedOut;
+        }
+        resolvedWorktreeId = ready.value.id;
+      } else if (effectiveWorktreeRef === "inherit") {
         const prevSession = previousStepSessionOf(state.lines);
         const inherited =
-          prevSession !== null && worktrees !== undefined
+          (prevSession !== null && worktrees !== undefined
             ? worktrees.sessionWorktree(prevSession)
-            : null;
+            : null) ?? instanceWorktreeId;
         if (inherited !== null) {
           const targetProject = await resolveWorktreeTargetProject(
             targetAgent.workspace,
@@ -1759,7 +2006,7 @@ export function createWorkflowService(
           }
           resolvedWorktreeId = ready.value.id;
         }
-      } else if (effectiveWorktreePolicy === "new") {
+      } else if (effectiveWorktreeRef === "new") {
         const targetProject = await resolveWorktreeTargetProject(
           targetAgent.workspace,
           state.instance.project as Id<"prj">,
@@ -2171,6 +2418,141 @@ export function createWorkflowService(
       state.instance.open_mode ?? declaredStepOpen ?? req.open ?? "tab";
     const participantMode =
       state.instance.participant_modes?.[req.participant ?? targetAgent.agent];
+    const effectiveWorktreeRef: WorktreeRef | undefined =
+      req.worktree ??
+      declaredStep?.worktree ??
+      (participant !== undefined && !("kind" in participant)
+        ? participant.worktree
+        : undefined);
+    const instanceWorktreeId =
+      (state.instance.worktree_id as Id<"wkt"> | null | undefined) ?? null;
+    let resolvedWorktreeId: Id<"wkt"> | undefined;
+    if (
+      sameSession === null &&
+      (req.session === undefined || req.session === "new")
+    ) {
+      const failHumanWorktree = async (
+        reason: WorkflowOutcomeReason,
+        message: string,
+      ): Promise<WorkflowOutcome<WorkflowSoftOutput>> => {
+        await upsertCheckpoint({
+          instance: req.instance,
+          key: req.key,
+          kind: "human",
+          state: "failed",
+          handle_ref: null,
+          error: { reason, message },
+        });
+        release();
+        return { ok: false, reason, message };
+      };
+      if (effectiveWorktreeRef === undefined) {
+        if (instanceWorktreeId !== null && worktrees !== undefined) {
+          const targetProject = await resolveWorktreeTargetProject(
+            targetAgent.workspace,
+            state.instance.project as Id<"prj">,
+          );
+          if (
+            targetProject.ok &&
+            targetProject.value === (state.instance.project as Id<"prj">)
+          ) {
+            const ready = worktrees.resolveReady(
+              targetProject.value,
+              instanceWorktreeId,
+            );
+            if (!ready.ok) {
+              return await failHumanWorktree(
+                ready.error.code,
+                ready.error.message,
+              );
+            }
+            resolvedWorktreeId = ready.value.id;
+          }
+        }
+      } else if (
+        effectiveWorktreeRef !== "inherit" &&
+        effectiveWorktreeRef !== "new"
+      ) {
+        const targetProject = await resolveWorktreeTargetProject(
+          targetAgent.workspace,
+          state.instance.project as Id<"prj">,
+        );
+        if (!targetProject.ok) {
+          return await failHumanWorktree(
+            targetProject.error.code,
+            targetProject.error.message,
+          );
+        }
+        if (worktrees === undefined) {
+          return await failHumanWorktree(
+            "unavailable",
+            "worktrees are not configured",
+          );
+        }
+        const ready = worktrees.resolveReady(
+          targetProject.value,
+          effectiveWorktreeRef as Id<"wkt">,
+        );
+        if (!ready.ok) {
+          return await failHumanWorktree(ready.error.code, ready.error.message);
+        }
+        resolvedWorktreeId = ready.value.id;
+      } else if (effectiveWorktreeRef === "inherit") {
+        const prevSession = previousStepSessionOf(state.lines);
+        const inherited =
+          (prevSession !== null && worktrees !== undefined
+            ? worktrees.sessionWorktree(prevSession)
+            : null) ?? instanceWorktreeId;
+        if (inherited !== null && worktrees !== undefined) {
+          const targetProject = await resolveWorktreeTargetProject(
+            targetAgent.workspace,
+            state.instance.project as Id<"prj">,
+          );
+          if (!targetProject.ok) {
+            return await failHumanWorktree(
+              targetProject.error.code,
+              targetProject.error.message,
+            );
+          }
+          const ready = worktrees.resolveReady(targetProject.value, inherited);
+          if (!ready.ok) {
+            return await failHumanWorktree(
+              ready.error.code,
+              ready.error.message,
+            );
+          }
+          resolvedWorktreeId = ready.value.id;
+        }
+      } else if (effectiveWorktreeRef === "new") {
+        const targetProject = await resolveWorktreeTargetProject(
+          targetAgent.workspace,
+          state.instance.project as Id<"prj">,
+        );
+        if (!targetProject.ok) {
+          return await failHumanWorktree(
+            targetProject.error.code,
+            targetProject.error.message,
+          );
+        }
+        if (worktrees === undefined) {
+          return await failHumanWorktree(
+            "unavailable",
+            "worktrees are not configured",
+          );
+        }
+        const createdWt = await worktrees.create({
+          project: targetProject.value,
+          branchSeed: state.instance.title?.trim() || state.instance.workflow,
+        });
+        if (!createdWt.ok) {
+          return await failHumanWorktree(
+            createdWt.error.code,
+            createdWt.error.message,
+          );
+        }
+        resolvedWorktreeId = createdWt.value.id;
+      }
+    }
 
     try {
       const outcome = await runAgentPrimitive(wrappedPorts, {
@@ -2183,6 +2565,9 @@ export function createWorkflowService(
         ...(harnessChoice === undefined ? {} : { harnessChoice }),
         ...(participantMode !== undefined
           ? { permissionMode: participantMode }
+          : {}),
+        ...(resolvedWorktreeId !== undefined
+          ? { worktreeId: resolvedWorktreeId }
           : {}),
         sameSession,
         origin: {
@@ -2273,6 +2658,84 @@ export function createWorkflowService(
       });
     });
     return done.ok ? ok({ line: done.value.line }) : done;
+  }
+
+  // flow code의 `createWorktree()` durable primitive. 같은 key의 완료 checkpoint가 있으면 중복 생성하지 않고 저장된 결과를 돌려준다.
+  async function createFlowWorktree(
+    req: CreateFlowWorktreeRequest,
+  ): Promise<WorkflowOutcome<CreatedWorkflowWorktree>> {
+    const existingList = await loadCheckpointsOf(req.instance);
+    if (existingList.ok) {
+      const existing = existingList.value.find((cp) => cp.key === req.key);
+      if (existing !== undefined) {
+        const replayed = checkpointToOutcome<CreatedWorkflowWorktree>(existing);
+        if (replayed !== null) return replayed;
+      }
+    }
+    const read = await store.read(req.instance);
+    if (!read.ok) {
+      return {
+        ok: false,
+        reason: read.error.code,
+        message: read.error.message,
+      };
+    }
+    const state = read.value;
+    if (state.instance.state === "stopped") {
+      return {
+        ok: false,
+        reason: "cancelled",
+        message: "workflow instance is stopped",
+      };
+    }
+    if (worktrees === undefined) {
+      return {
+        ok: false,
+        reason: "unavailable",
+        message: "worktrees are not configured",
+      };
+    }
+    await upsertCheckpoint({
+      instance: req.instance,
+      key: req.key,
+      kind: "tool",
+      state: "started",
+      handle_ref: null,
+    });
+    const created = await worktrees.create({
+      project: state.instance.project as Id<"prj">,
+      ...(req.branch !== undefined ? { branch: req.branch } : {}),
+      ...(req.base !== undefined ? { base: req.base } : {}),
+      ...(req.label !== undefined ? { label: req.label } : {}),
+      branchSeed: state.instance.title?.trim() || state.instance.workflow,
+    });
+    if (!created.ok) {
+      await upsertCheckpoint({
+        instance: req.instance,
+        key: req.key,
+        kind: "tool",
+        state: "failed",
+        handle_ref: null,
+        error: {
+          reason: created.error.code,
+          message: created.error.message,
+        },
+      });
+      return {
+        ok: false,
+        reason: created.error.code,
+        message: created.error.message,
+      };
+    }
+    await upsertCheckpoint({
+      instance: req.instance,
+      key: req.key,
+      kind: "tool",
+      state: "completed",
+      handle_ref: created.value.id,
+      output: created.value,
+    });
+    return { ok: true, result: created.value };
   }
 
   async function resume(
@@ -2386,6 +2849,8 @@ export function createWorkflowService(
       agent,
       checkpoints,
       codeSnapshot,
+      worktreeId:
+        (instance.worktree_id as Id<"wkt"> | null | undefined) ?? null,
     });
     if (!launched.ok) return launched;
 
@@ -2642,6 +3107,7 @@ export function createWorkflowService(
     loadCheckpoints: loadCheckpointsOf,
     runAgentCall,
     runHumanStep,
+    createFlowWorktree,
     runSubWorkflow,
     escalate,
     resume,
@@ -2829,6 +3295,7 @@ export function createWorkflowService(
       if (
         input.default_step === undefined &&
         input.open === undefined &&
+        input.worktree === undefined &&
         (input.step_open === undefined ||
           Object.keys(input.step_open).length === 0) &&
         (input.inputs === undefined || Object.keys(input.inputs).length === 0)
@@ -2856,12 +3323,6 @@ export function createWorkflowService(
       if (file.flow) {
         if (input.default_step !== undefined) {
           return fail("invalid_input", "a flow has no default_step");
-        }
-        if (
-          input.step_open !== undefined &&
-          Object.keys(input.step_open).length > 0
-        ) {
-          return fail("invalid_input", "a flow has no per-step open defaults");
         }
       }
 
@@ -2903,6 +3364,7 @@ export function createWorkflowService(
           ? { default_step: input.default_step }
           : {}),
         ...(input.open !== undefined ? { open: input.open } : {}),
+        ...(input.worktree !== undefined ? { worktree: input.worktree } : {}),
         ...(input.step_open !== undefined
           ? { step_open: input.step_open }
           : {}),
@@ -4237,7 +4699,7 @@ export function createWorkflowService(
               out: edit.out ?? "",
               next: edit.next ?? [],
               ...(edit.open !== undefined ? { open: edit.open } : {}),
-              ...(edit.worktree !== undefined
+              ...(edit.worktree === "new" || edit.worktree === "inherit"
                 ? { worktree: edit.worktree }
                 : {}),
             };
@@ -4291,10 +4753,21 @@ export function createWorkflowService(
           }
         }
         const current = plan as TaskPlan | null;
-        const handoffs =
+        const rawHandoffs =
           current !== null
             ? startPlansOf(state, steps, current, "edit", session)
             : undefined;
+        const addedTaskKey =
+          edit.op === "add_task" ? current?.create[0]?.key : undefined;
+        const handoffs =
+          rawHandoffs !== undefined &&
+          edit.op === "add_task" &&
+          edit.worktree !== undefined &&
+          addedTaskKey !== undefined
+            ? rawHandoffs.map((h) =>
+                h.task === addedTaskKey ? { ...h, worktree: edit.worktree } : h,
+              )
+            : rawHandoffs;
         if (options?.forbidRemote === true && current !== null) {
           const touchesRemote =
             (handoffs ?? []).some(
@@ -4381,6 +4854,9 @@ export function createWorkflowService(
               workflow: state.instance.workflow,
               title: state.instance.title ?? null,
               lines: state.lines,
+              instanceWorktreeId:
+                (state.instance.worktree_id as Id<"wkt"> | null | undefined) ??
+                null,
             },
             retryWorktrees,
           );
@@ -4618,6 +5094,9 @@ export function createWorkflowService(
             agent,
             checkpoints: item.checkpoints,
             codeSnapshot: item.instance.code_snapshot ?? null,
+            worktreeId:
+              (item.instance.worktree_id as Id<"wkt"> | null | undefined) ??
+              null,
           });
           if (!launched.ok) {
             await programExited({

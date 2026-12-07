@@ -51,6 +51,10 @@ export function instanceFromRow(
     typeof row.editor_session === "string" && row.editor_session.length > 0
       ? row.editor_session
       : undefined;
+  const worktreeId =
+    typeof row.worktree_id === "string" && row.worktree_id.length > 0
+      ? row.worktree_id
+      : undefined;
   const parsed = workflowInstanceSchema.safeParse({
     id: row.id,
     project: row.project,
@@ -66,6 +70,7 @@ export function instanceFromRow(
     participants: JSON.parse(String(row.participants)),
     steps: JSON.parse(String(row.steps)),
     ...(editorSession !== undefined ? { editor_session: editorSession } : {}),
+    ...(worktreeId !== undefined ? { worktree_id: worktreeId } : {}),
     started_by: JSON.parse(String(row.started_by)),
     ...(codeSnapshot !== undefined ? { code_snapshot: codeSnapshot } : {}),
     ...(openMode !== undefined ? { open_mode: openMode } : {}),

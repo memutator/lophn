@@ -111,6 +111,10 @@ import {
 } from "./input-request-card/input-request-card.tsx";
 import type { ArtifactsSlice } from "./message-list/artifact-text.tsx";
 import { HarnessWidgetSessionProvider } from "./message-list/harness-widget.tsx";
+import {
+  ChatPathsProvider,
+  createChatPaths,
+} from "./message-list/path-link.tsx";
 import { FillShellProvider, RunCodeProvider } from "./message-list/run-code.ts";
 import {
   type SurfaceRows,
@@ -153,8 +157,10 @@ import { windowPathOf, windowReadImage } from "./window-paths.ts";
 
 /** Agent 화면이 자기 밖에 맡기는 일: 탭·파일·설정으로 가는 길. 없는 길은 그리로 가는 단추와 명령이 빠진다. */
 export interface AgentViewHost {
-  /** 편집 카드의 [Open]이 그 파일(프로젝트 안 경로)의 탭을 연다. */
-  openFile?: (path: string) => void;
+  /** 편집 카드의 [Open]과 글 속 경로 link가 그 파일(절대 경로)의 탭을 연다. `line`이 있으면 그 줄로 간다. */
+  openFile?: (path: string, line?: number) => void;
+  /** 글 속 경로가 있는 파일인지 본다(절대 경로). 없으면 글 속 경로는 link가 아니다. */
+  fileExists?: (path: string) => Promise<boolean>;
   /** 대화의 shell 코드 블록을 새 터미널에서 실행한다. 없거나 null이면 실행 단추가 없다. */
   runCommand?: ((command: string) => void) | null;
   /** 글 안 artifact path의 link. 없는 창은 글 그대로 그린다. */
@@ -494,6 +500,23 @@ export function AgentView(props: AgentViewProps) {
 
 function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
   const { source, drafts, session, host, data } = props;
+  // 글 속 파일 경로 link. host는 render마다 새 값이라 ref로 읽고, 값은 기준 폴더가 바뀔 때만 새로 만든다(대화 전체를 다시 그리지 않게).
+  const pathHostRef = useRef(host);
+  pathHostRef.current = host;
+  const canOpenPaths =
+    host.fileExists !== undefined && host.openFile !== undefined;
+  const chatPaths = useMemo(
+    () =>
+      canOpenPaths
+        ? createChatPaths({
+            cwd: props.workingDirectory || null,
+            exists: (path) =>
+              pathHostRef.current.fileExists?.(path) ?? Promise.resolve(false),
+            open: (path, line) => pathHostRef.current.openFile?.(path, line),
+          })
+        : null,
+    [canOpenPaths, props.workingDirectory],
+  );
   // 보던 session이 사라진 읽기와 지운 쓰기가 같은 말을 두 번 하지 않게 한다.
   const current = useRef(session);
   current.current = session;
@@ -2467,11 +2490,13 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
   // 전체 펼치기 값은 tool 줄만 읽는다. 그 값이 바뀌어도 대화의 나머지는 다시 그리지 않는다.
   return (
     <DesktopPartsProvider value={host.desktop ?? null}>
-      <ToolDetailsContext.Provider value={details}>
-        <ConversationSlotsProvider value={slots}>
-          {view}
-        </ConversationSlotsProvider>
-      </ToolDetailsContext.Provider>
+      <ChatPathsProvider value={chatPaths}>
+        <ToolDetailsContext.Provider value={details}>
+          <ConversationSlotsProvider value={slots}>
+            {view}
+          </ConversationSlotsProvider>
+        </ToolDetailsContext.Provider>
+      </ChatPathsProvider>
     </DesktopPartsProvider>
   );
 }

@@ -13,6 +13,7 @@ import {
 import type { ReaderConnection } from "./reader-connection.ts";
 import { createTargetAuthorizer } from "./target-authorization.ts";
 import { validateOutput } from "./output.ts";
+import { responseRows } from "./response-rows.ts";
 import type { StorageReason } from "./sqlite.ts";
 
 export const READ_MAX_ROWS = 500;
@@ -46,22 +47,6 @@ function synchronousResult(value: unknown): Result<unknown> {
     if (body.ok) return err(body.value.error);
   }
   throw new Error("read handler returned an invalid Result");
-}
-
-// 배열의 각 항목이 한 row다. 중첩된 목록도 응답 한도에 포함한다.
-function responseRows(value: unknown): number {
-  if (Array.isArray(value)) {
-    return (
-      value.length + value.reduce((sum, item) => sum + responseRows(item), 0)
-    );
-  }
-  if (value && typeof value === "object" && !(value instanceof Uint8Array)) {
-    return Object.values(value).reduce<number>(
-      (sum, item) => sum + responseRows(item),
-      0,
-    );
-  }
-  return 0;
 }
 
 export type ReaderRegistration = {
@@ -201,7 +186,10 @@ function executeSnapshot(
     const value = output.value;
     const serialized = JSON.stringify(value);
     const bytes = Buffer.byteLength(serialized);
-    if (responseRows(value) > READ_MAX_ROWS || bytes > READ_MAX_BYTES) {
+    if (
+      responseRows(definition.route.output, value) > READ_MAX_ROWS ||
+      bytes > READ_MAX_BYTES
+    ) {
       return err({
         code: "invalid_input",
         message: "read 응답 한도를 넘었다. 더 작은 page로 요청해야 한다",

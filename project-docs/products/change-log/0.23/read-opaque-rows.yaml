@@ -1,0 +1,17 @@
+id: read-opaque-rows
+version: 0.23.303
+title: read 응답의 row 한도가 사용자 JSON 안의 배열을 세지 않는다
+platform_note: none
+modules: [packages/core/storage, packages/core/workflows, packages/shell/renderer]
+change: |
+  - read 응답의 row 한도(500)는 route output schema가 선언한 배열의 항목만 센다. 자유 JSON 칸(`z.json()`, `z.unknown()`)은 값 하나다. byte 한도는 그대로다.
+  - `ListWorkflowInstances`의 `last_line`이 report면 `data`를 싣지 않는다. 그 값은 `ReadWorkflowInstance`에서 읽는다.
+  - workflow 화면의 읽기 실패 toast 제목이 id 대신 workflow 이름을 보인다.
+why: |
+  flow report의 data에 든 batch 460개가 run 목록과 run 읽기 전체를 invalid_input으로 막았다(이슈 `workflow-report-data-blocks-run-reads`).
+  lophn은 사용자가 넘긴 값을 보관하고 전할 뿐 그 모양을 해석하지 않는다.
+decisions:
+  - text: report data는 남기고 lophn이 열어 보지 않는 값으로 다룬다. 버린 길은 report data를 없애고 글과 파일 경로만 받는 것(상위 workflow가 하위 run 결과를 값으로 못 받는다).
+    by: person
+  - text: 자유 JSON을 가르는 표지는 schema 쪽(`z.json()`이 lazy, `z.unknown()`)이다. protocol에 다른 lazy schema가 없다. 새 재귀 schema를 lazy로 만들면 그 안도 세지 않는다(byte 한도는 남는다).
+    by: agent

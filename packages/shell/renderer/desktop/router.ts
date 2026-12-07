@@ -1,16 +1,14 @@
 import { HOME_TERMINAL_PROJECT } from "../../../protocol/coding-agent/terminals.ts";
+import type { AgentChoice } from "../parts/agent-session/agent-session.tsx";
 import type { WorkspaceRef } from "../shell/desk-model.ts";
-import type { TerminalHarnessAccount } from "../terminal/store.ts";
 import type { SettingsPane } from "./settings/model.ts";
 
 // 창 안의 자리. 새 기본 창은 언제나 Home에서 시작한다.
 type Space = "home" | "project" | "app" | "app-window" | "detached";
 
-/** 새 session의 시작: command는 coding agent 터미널, agent는 그 lophn agent, 둘 다 없으면 기본 lophn이다. */
+/** 새 session의 시작: + 목록에서 고른 줄을 그대로 실어 그 workspace 창이 같은 + 목록처럼 연다. 없으면 기본 lophn이다. */
 export interface NewSessionStart {
-  readonly agent?: string;
-  readonly command?: string;
-  readonly harnessAccount?: TerminalHarnessAccount;
+  readonly choice?: AgentChoice;
 }
 
 export interface Route {

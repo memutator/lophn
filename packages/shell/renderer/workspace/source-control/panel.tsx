@@ -48,15 +48,15 @@ import {
   type ProjectWorktrees,
 } from "../worktrees/use-worktrees.ts";
 import { BranchPicker } from "./branch-picker.tsx";
-import { type FileAction, Changes } from "./changes.tsx";
+import { Changes, type FileAction } from "./changes.tsx";
 import { CommitBox } from "./commit-box.tsx";
 import { ErrorCard, hintOf } from "./error-card.tsx";
 import { History } from "./history.tsx";
 import { baseName, groupFiles, type Section } from "./model.ts";
 import { ConfirmDialog, DiscardDialog, NameDialog } from "./sc-dialogs.tsx";
+import styles from "./source-control.module.css";
 import type { SectionKey, SourceControlStore } from "./store.ts";
 import { useCheckoutStatus } from "./use-checkout-status.ts";
-import styles from "./source-control.module.css";
 
 /** workspace-window가 SidebarCtx로 내리는 것. */
 export interface SourceControlPanelDeps {
@@ -73,6 +73,19 @@ export interface SourceControlPanelDeps {
   revealInExplorer?(path: string): void;
   /** OS 파일 관리자. 이 컴퓨터의 project만. */
   revealInOs?(path: string): void;
+  /** 현재 보고 있는 worktree에 연결된 실행 중 workflow run 목록. */
+  linkedWorkflows?(worktreeId: string): readonly {
+    readonly id: string;
+    readonly workflow: string;
+    readonly title: string;
+    readonly running: boolean;
+  }[];
+  /** 연결된 workflow run 탭을 연다. */
+  onOpenWorkflowRun?(item: {
+    readonly id: string;
+    readonly workflow: string;
+    readonly title: string;
+  }): void;
 }
 
 /** 버릴 것: 고른 파일들, 추적하는 파일의 고친 것 전부("tracked"), 추적하지 않는 파일까지 전부("all"). */
@@ -924,8 +937,48 @@ export function SourceControlPanel({
       </PanelSection>
     );
 
+  const linkedRuns =
+    entry !== undefined && deps.linkedWorkflows !== undefined
+      ? deps.linkedWorkflows(entry.record.id)
+      : [];
+
   return frame(
     <>
+      {linkedRuns.length > 0 ? (
+        <div className={styles.workflowLinks} data-sc-workflow-links="">
+          {linkedRuns.slice(0, 2).map((run) => (
+            <div
+              key={run.id}
+              className={styles.workflowLinkRow}
+              data-sc-workflow-run={run.id}
+            >
+              <span className={styles.workflowLinkIcon}>
+                <Icon
+                  icon={commonIcons.workflow}
+                  pixels={iconPixels("small")}
+                />
+              </span>
+              <span className={styles.workflowLinkText}>
+                <span className={styles.workflowLinkLabel}>
+                  {t("source-control.label.linked-workflow")}
+                </span>
+                <span className={styles.workflowLinkTitle}>{run.title}</span>
+              </span>
+              {deps.onOpenWorkflowRun !== undefined ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  trailingIcon={actionIcons.open}
+                  onClick={() => deps.onOpenWorkflowRun?.(run)}
+                  data-sc-open-workflow={run.id}
+                >
+                  {t("source-control.button.open-workflow")}
+                </Button>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
       {readOnly && deps.remote ? (
         <Notice
           tone="neutral"

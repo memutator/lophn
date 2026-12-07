@@ -5,20 +5,17 @@ import { useSyncExternalStore } from "react";
 
 import type { TransferRecord } from "../../../../protocol/folder/transfers.ts";
 
-export type TransfersModalTab = "send" | "activity";
-export type TransfersSendMode = "files" | "setup";
+export type TransfersModalTab = "send" | "received" | "sent";
 
 export interface TransfersModalState {
   readonly open: boolean;
   readonly tab: TransfersModalTab;
-  readonly mode: TransfersSendMode;
   readonly focusTransferId: string | null;
 }
 
 const INITIAL_STATE: TransfersModalState = {
   open: false,
   tab: "send",
-  mode: "files",
   focusTransferId: null,
 };
 
@@ -31,13 +28,11 @@ function emit(): void {
 
 export function openTransfersModal(options?: {
   tab?: TransfersModalTab;
-  mode?: TransfersSendMode;
   transferId?: string | null;
 }): void {
   currentState = {
     open: true,
-    tab: options?.tab ?? (options?.transferId ? "activity" : "send"),
-    mode: options?.mode ?? currentState.mode,
+    tab: options?.tab ?? "send",
     focusTransferId: options?.transferId ?? null,
   };
   emit();
@@ -51,11 +46,6 @@ export function closeTransfersModal(): void {
 
 export function setTransfersModalTab(tab: TransfersModalTab): void {
   currentState = { ...currentState, tab };
-  emit();
-}
-
-export function setTransfersSendMode(mode: TransfersSendMode): void {
-  currentState = { ...currentState, mode };
   emit();
 }
 

@@ -118,10 +118,13 @@ function kit(signedInAs: Identity) {
       layout,
       spawn: () =>
         ok({
-          onOutput: () => {},
+          pid: 1,
+          onStdout: () => {},
+          onStderr: () => {},
           write: () => {},
+          end: () => {},
           kill: () => {},
-          exited: Promise.resolve(0),
+          onExit: (listener) => queueMicrotask(() => listener(0)),
         }),
       accounts: async () => ok([EXISTING]),
       newId: () => "hac_00000000000000000000000002",

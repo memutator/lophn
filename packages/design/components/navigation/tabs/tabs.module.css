@@ -64,9 +64,10 @@
   cursor: not-allowed;
 }
 
+/* 탭 줄은 가로 scroll이라(overflow) 바깥 ring은 위·아래·첫 탭 왼쪽이 잘려 세로선 하나만 남는다. ring을 탭 안쪽에 그린다. */
 .tab:focus-visible {
   outline: var(--border-focus-width) solid var(--color-focus);
-  outline-offset: var(--border-focus-offset);
+  outline-offset: calc(var(--border-focus-width) * -1);
 }
 
 .panel {

@@ -183,24 +183,36 @@ export function DeskSwitcher({
         {desk.key !== renaming && (canRename || canDelete) ? (
           <span className={styles.actions}>
             {canRename ? (
-              <button
-                type="button"
-                className={styles.action}
-                aria-label={t("shell.button.desk-rename", { name: desk.label })}
-                onClick={() => setRenaming(desk.key)}
+              <Tooltip
+                content={t("shell.button.desk-rename", { name: desk.label })}
               >
-                <Icon icon={actionIcons.edit} pixels={14} />
-              </button>
+                <button
+                  type="button"
+                  className={styles.action}
+                  aria-label={t("shell.button.desk-rename", {
+                    name: desk.label,
+                  })}
+                  onClick={() => setRenaming(desk.key)}
+                >
+                  <Icon icon={actionIcons.edit} pixels={14} />
+                </button>
+              </Tooltip>
             ) : null}
             {canDelete ? (
-              <button
-                type="button"
-                className={styles.action}
-                aria-label={t("shell.button.desk-delete", { name: desk.label })}
-                onClick={() => onDelete(desk.key)}
+              <Tooltip
+                content={t("shell.button.desk-delete", { name: desk.label })}
               >
-                <Icon icon={shellIcons.close} pixels={14} />
-              </button>
+                <button
+                  type="button"
+                  className={styles.action}
+                  aria-label={t("shell.button.desk-delete", {
+                    name: desk.label,
+                  })}
+                  onClick={() => onDelete(desk.key)}
+                >
+                  <Icon icon={shellIcons.close} pixels={14} />
+                </button>
+              </Tooltip>
             ) : null}
           </span>
         ) : null}

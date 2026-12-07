@@ -4,7 +4,8 @@ import { useReturnFocus } from "../return-focus.ts";
 import { componentMark, cx } from "../../_shared/shared.ts";
 import styles from "./dialog.module.css";
 
-export type DialogWidth = "default" | "wide";
+// large는 창의 약 70% 크기로 고정하고 본문만 scroll한다. 목록과 form을 같이 담는 작업 창에 쓴다.
+export type DialogWidth = "default" | "wide" | "large";
 
 export interface DialogProps {
   open: boolean;

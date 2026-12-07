@@ -76,6 +76,36 @@ export const WORKTREE_POLICIES = ["new", "inherit"] as const;
 export const worktreePolicySchema = z.enum(WORKTREE_POLICIES);
 export type WorktreePolicy = z.infer<typeof worktreePolicySchema>;
 
+// step·agent 호출·task 더하기가 받는 worktree 지정: 새 worktree, 이어받기, 또는 이미 있는 worktree id.
+export const worktreeRefSchema = z.union([
+  worktreePolicySchema,
+  idSchema("wkt"),
+]);
+export type WorktreeRef = z.infer<typeof worktreeRefSchema>;
+
+// workflow.yaml 최상위 기본 worktree 정책(없으면 main checkout).
+export const WORKFLOW_DEFAULT_WORKTREES = ["main", "new"] as const;
+export const workflowDefaultWorktreeSchema = z.enum(WORKFLOW_DEFAULT_WORKTREES);
+export type WorkflowDefaultWorktree = z.infer<
+  typeof workflowDefaultWorktreeSchema
+>;
+
+// StartWorkflow에서 사람이 고르는 run 단위 workspace/worktree.
+export const workflowStartWorktreeSchema = z.discriminatedUnion("mode", [
+  z.strictObject({ mode: z.literal("main") }),
+  z.strictObject({
+    mode: z.literal("new"),
+    branch: z.string().trim().min(1).max(200).optional(),
+    base: z.string().trim().min(1).max(200).optional(),
+    label: z.string().trim().min(1).max(120).optional(),
+  }),
+  z.strictObject({
+    mode: z.literal("existing"),
+    worktree_id: idSchema("wkt"),
+  }),
+]);
+export type WorkflowStartWorktree = z.infer<typeof workflowStartWorktreeSchema>;
+
 // step을 받는 참가자다. agent 이름과 workspace 이름(없으면 instance의 project)이거나,
 // with의 참가자 session에 사람 차례를 적는 human이다. harness agent는 이름이 있는 agent라 agent 참가자다.
 // on은 그 agent가 있는 사람의 다른 컴퓨터(명단의 이름이나 `mch_`)다. 넘길 때마다 푼다.

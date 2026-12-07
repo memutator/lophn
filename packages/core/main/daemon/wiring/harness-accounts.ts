@@ -53,6 +53,7 @@ import {
 } from "../../../harness-accounts/store.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
 import type { MemoryHandler } from "../../../server/mod.ts";
+import { createCliProcesses } from "../../../supervision/responsiveness/cli-processes.ts";
 import { cliEnv } from "../../../terminal-agents/spawner.ts";
 import type { WiringFactory } from "./context.ts";
 
@@ -67,6 +68,7 @@ const key = (route: { resource: string; method: string }) =>
   `${route.resource}/${route.method}`;
 
 export const harnessAccountsWiring: WiringFactory = () => {
+  const loginProcesses = createCliProcesses((env) => env ?? {});
   let ending: (() => void) | undefined;
   return {
     name: "harness-accounts",
@@ -273,7 +275,8 @@ export const harnessAccountsWiring: WiringFactory = () => {
         writer: (inner) => {
           handler = withHarnessAccounts(inner, {
             layout,
-            spawn: spawnLogin,
+            spawn: (harness, env, headless) =>
+              spawnLogin(loginProcesses.spawn, harness, env, headless),
             accounts,
             newId: () => ids.newId("hac"),
             newKey: () => ids.newId("idk"),
@@ -324,9 +327,9 @@ export const harnessAccountsWiring: WiringFactory = () => {
         ],
       });
     },
-    closeIntake() {
+    async closeIntake() {
       ending?.();
-      return Promise.resolve();
+      await loginProcesses.stopAll();
     },
   };
 };

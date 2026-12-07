@@ -16,9 +16,11 @@ import {
   type RemoteStep,
   type WorkflowChildSummary,
   type WorkflowInstance,
+  type WorkflowLine,
   type WorkflowSessionNode,
   type WorkflowState,
   type WorkflowTask,
+  type WorkflowWorktreeSummary,
   workflowFolder,
   workflowInstanceActivity,
   workflowInstanceList,
@@ -57,6 +59,13 @@ import {
 } from "./store.ts";
 
 const LINES = 200;
+
+// 목록은 run마다 상태와 한 줄 글만 보인다. report의 data는 flow가 넣은 값이라 run을 열었을 때만 싣는다.
+function summaryLine(line: WorkflowLine | null): WorkflowLine | null {
+  if (line?.kind !== "report" || line.data === undefined) return line;
+  const { data: _data, ...rest } = line;
+  return rest;
+}
 const PAGE = 50;
 const PREVIEW_MAX_CHARS = 160;
 const PREVIEW_SOURCE = {
@@ -298,6 +307,9 @@ function buildSessionNodes(
       ...(row.in_tab ? { in_tab: true } : {}),
       ...(row.harness !== null ? { harness: row.harness } : {}),
       ...(row.cli_session !== null ? { cli_session: row.cli_session } : {}),
+      ...(row.worktree_id !== null
+        ? { worktree_id: row.worktree_id as Id<"wkt"> }
+        : {}),
     };
   });
 }
@@ -413,6 +425,47 @@ export function createWorkflowReads(deps: WorkflowReadDeps = {}): {
         const lines = loaded.value.slice(0, LINES);
         const remoteSteps = remoteStepsOf(snapshot.sql, input.instance);
         const sessions = buildSessionNodes(snapshot, input.instance, deps);
+        const worktreeIds = new Set<string>();
+        if (found.value.worktree_id != null) {
+          worktreeIds.add(found.value.worktree_id);
+        }
+        for (const s of sessions) {
+          if (s.worktree_id != null) worktreeIds.add(s.worktree_id);
+        }
+        const worktrees: WorkflowWorktreeSummary[] = [];
+        if (
+          worktreeIds.size > 0 &&
+          hasTable(snapshot.sql, "project_worktrees")
+        ) {
+          const ids = [...worktreeIds];
+          const placeholders = ids.map(() => "?").join(", ");
+          const wtRows = snapshot.sql.all(
+            `SELECT id, branch, label, path, status, provenance
+             FROM project_worktrees
+             WHERE id IN (${placeholders})`,
+            ids,
+          );
+          const byId = new Map(wtRows.map((r) => [String(r["id"]), r]));
+          for (const id of ids) {
+            const row = byId.get(id);
+            if (row === undefined) continue;
+            worktrees.push({
+              id: String(row["id"]) as Id<"wkt">,
+              branch:
+                row["branch"] === null || row["branch"] === undefined
+                  ? null
+                  : String(row["branch"]),
+              label: String(row["label"] ?? ""),
+              path: String(row["path"] ?? ""),
+              status: String(
+                row["status"],
+              ) as WorkflowWorktreeSummary["status"],
+              provenance: String(
+                row["provenance"],
+              ) as WorkflowWorktreeSummary["provenance"],
+            });
+          }
+        }
         const refs = loadReportRefs(snapshot.sql, input.instance);
         const flow = !isYamlInstance(snapshot.sql, input.instance);
         const derivedStatus = deriveWorkflowStatus({
@@ -466,6 +519,7 @@ export function createWorkflowReads(deps: WorkflowReadDeps = {}): {
             return launch == null ? task : { ...task, harness_launch: launch };
           }),
           children,
+          ...(worktrees.length > 0 ? { worktrees } : {}),
           ...(codeChanged === undefined ? {} : { code_changed: codeChanged }),
           as_of_seq: snapshot.as_of_seq,
           next_cursor:
@@ -512,11 +566,14 @@ export function createWorkflowReads(deps: WorkflowReadDeps = {}): {
               ? { inputs: instance.inputs }
               : {}),
             started_by: instance.started_by,
+            ...(instance.worktree_id != null
+              ? { worktree_id: instance.worktree_id }
+              : {}),
             ...(instance.one_off === true ? { one_off: true } : {}),
             ...(instance.overridden === true ? { overridden: true } : {}),
             created_at: instance.created_at,
             finished_at: instance.finished_at,
-            last_line: last.value,
+            last_line: summaryLine(last.value),
             derived_status: derivedStatus,
           });
         }

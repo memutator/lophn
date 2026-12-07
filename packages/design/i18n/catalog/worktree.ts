@@ -8,6 +8,7 @@ export const worktree = {
   "worktree.button.create": "Create worktree",
   "worktree.button.creating": "Creating…",
   "worktree.button.remove": "Remove",
+  "worktree.button.force-remove": "Force remove",
   "worktree.button.removing": "Removing…",
   "worktree.button.untrack": "Untrack",
   "worktree.button.rename": "Rename",
@@ -44,6 +45,8 @@ export const worktree = {
     "lophn can't prove it owns this folder, so it won't delete it.",
   "worktree.notice.submodules":
     "This worktree has submodules. Commits in them that were never pushed are lost.",
+  "worktree.notice.force-remove":
+    "Uncommitted changes and untracked files in this worktree will be permanently deleted.",
   "worktree.notice.unpushed":
     "The branch has commits that aren't on its upstream. The branch is kept unless you delete it.",
   "worktree.label.stop-sessions":

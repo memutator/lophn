@@ -57,6 +57,7 @@ import type {
   WorkflowSessionNodeView,
   WorkflowStartedBy,
   WorkflowTaskView,
+  WorkflowWorktreeSummaryView,
   WorkspaceSource,
 } from "./source.ts";
 
@@ -113,6 +114,7 @@ interface WorkflowReadValue {
   refs?: string[];
   tasks: WorkflowTaskView[];
   children?: WorkflowChildSummaryView[];
+  worktrees?: WorkflowWorktreeSummaryView[];
   next_cursor: string | null;
 }
 
@@ -422,6 +424,8 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
           key: entry.key,
           project: entry.project,
           name: entry.name,
+          ...(entry.folder === undefined ? {} : { folder: entry.folder }),
+          ...(entry.has_doc === undefined ? {} : { has_doc: entry.has_doc }),
           invalid: entry.state === "invalid",
           startable: entry.startable,
           kind: entry.kind,
@@ -432,6 +436,7 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
             ? {}
             : { default_step: entry.default_step }),
           ...(entry.open === undefined ? {} : { open: entry.open }),
+          ...(entry.worktree === undefined ? {} : { worktree: entry.worktree }),
           participants: entry.participants ?? null,
           steps: entry.steps,
           artifacts: entry.artifacts,
@@ -468,6 +473,9 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
             input: entry.input,
             ...(entry.inputs === undefined ? {} : { inputs: entry.inputs }),
             started_by: startedByOf(entry.started_by, titles),
+            ...(entry.worktree_id === undefined
+              ? {}
+              : { worktree_id: entry.worktree_id }),
             created_at: entry.created_at,
             finished_at: entry.finished_at,
             last_line: entry.last_line,
@@ -520,6 +528,9 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
             : { inputs: last!.instance.inputs }),
           tasks: last!.tasks,
           ...(last!.children === undefined ? {} : { children: last!.children }),
+          ...(last!.worktrees === undefined
+            ? {}
+            : { worktrees: last!.worktrees }),
         },
       };
     },
@@ -535,6 +546,7 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
       step_modes,
       participant_modes,
       participant_harness_choices,
+      worktree,
     }) {
       const reply = await core.call({
         kind: workflowStart.kind,
@@ -553,6 +565,7 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
           ...(participant_harness_choices === undefined
             ? {}
             : { participant_harness_choices }),
+          ...(worktree === undefined ? {} : { worktree }),
         },
       });
       if (!reply.ok) {
@@ -775,6 +788,7 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
       workflow,
       default_step,
       open,
+      worktree,
       step_open,
       inputs,
     }) {
@@ -787,6 +801,7 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
           workflow,
           ...(default_step === undefined ? {} : { default_step }),
           ...(open === undefined ? {} : { open }),
+          ...(worktree === undefined ? {} : { worktree }),
           ...(step_open === undefined ? {} : { step_open }),
           ...(inputs === undefined ? {} : { inputs }),
         },
@@ -807,6 +822,8 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
             key: raw.key,
             project: raw.project,
             name: raw.name,
+            ...(raw.folder === undefined ? {} : { folder: raw.folder }),
+            ...(raw.has_doc === undefined ? {} : { has_doc: raw.has_doc }),
             invalid: raw.state === "invalid",
             startable: raw.startable,
             kind: raw.kind,
@@ -817,6 +834,7 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
               ? {}
               : { default_step: raw.default_step }),
             ...(raw.open === undefined ? {} : { open: raw.open }),
+            ...(raw.worktree === undefined ? {} : { worktree: raw.worktree }),
             participants: raw.participants ?? null,
             steps: raw.steps,
             artifacts: raw.artifacts,

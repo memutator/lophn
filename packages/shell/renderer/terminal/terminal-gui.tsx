@@ -894,7 +894,11 @@ export function GuiSwitch({
         ...(agentView === null
           ? {}
           : {
-              openFile: (path: string) => agentView.openFile(path, tab.key),
+              openFile: (path: string, line?: number) =>
+                agentView.openFile(path, tab.key, line),
+              ...((tab.machine ?? host.machine) === null
+                ? { fileExists: agentView.fileExists }
+                : {}),
               runCommand: agentView.runCommand,
               artifacts: agentView.artifacts,
               openAgentSettings: (target: "skills" | "mcp" | "rules") =>

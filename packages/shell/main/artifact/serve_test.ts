@@ -69,15 +69,15 @@ test("only an agy conversation folder's file source gets the Tailwind URL in its
 });
 
 test("only a root inside brain/<conversation> counts as an agy folder, even when $HOME is a symlink", async () => {
-  const home = "/tmp/x";
-  const brain = `${home}/.gemini/antigravity-cli/brain`;
+  const home = join(tmpdir(), "lophn-agy-home");
+  const brain = agyBrainRoot(home);
   for (const [root, expected] of [
     [`${brain}/c`, true],
     [`${brain}/c/sub`, true],
-    [`${home}/.gemini/antigravity-cli/brain-evil/c`, false],
+    [`${brain}-evil/c`, false],
     [brain, false],
     [`${brain}/`, false],
-    [`${home}/other${brain}/c`, false],
+    [join(home, "other", "brain", "c"), false],
     [`${brain}/c/../../..`, false],
     [`${brain}/..`, false],
     [`${brain}/./c`, false],
@@ -88,7 +88,7 @@ test("only a root inside brain/<conversation> counts as an agy folder, even when
   // /home -> /var/home 같은 symlink home: file source의 root는 realpath라 brain도 realpath로 풀어 맞춘다.
   const real = await mkdtemp(join(tmpdir(), "lophn-agy-real-"));
   const link = join(await mkdtemp(join(tmpdir(), "lophn-agy-link-")), "home");
-  await symlink(real, link);
+  await symlink(real, link, "junction");
   await mkdir(join(real, ".gemini", "antigravity-cli", "brain", "c"), {
     recursive: true,
   });

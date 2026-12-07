@@ -3,6 +3,7 @@
 // 이 컴퓨터가 그 기계에서 터미널 입력을 허락받지 못했으면(항목을 열 때마다 묻는다) 열 항목 자리는 그 까닭 한 줄이다.
 import { t } from "@lophn/i18n";
 import { FieldContext, Input } from "@lophn/ui/input";
+import { Tooltip } from "@lophn/ui/overlay";
 import { Icon } from "@lophn/ui/primitives";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -141,17 +142,19 @@ export function SettingsTabView({
                   <Icon icon={commonIcons.search} pixels={14} />
                 </span>
               ) : (
-                <button
-                  type="button"
-                  className={styles.searchClear}
-                  aria-label={t("common.button.clear")}
-                  onClick={() => {
-                    setQuery("");
-                    searchRef.current?.focus();
-                  }}
-                >
-                  <Icon icon={actionIcons.remove} pixels={14} />
-                </button>
+                <Tooltip content={t("common.button.clear")}>
+                  <button
+                    type="button"
+                    className={styles.searchClear}
+                    aria-label={t("common.button.clear")}
+                    onClick={() => {
+                      setQuery("");
+                      searchRef.current?.focus();
+                    }}
+                  >
+                    <Icon icon={actionIcons.remove} pixels={14} />
+                  </button>
+                </Tooltip>
               )}
             </div>
           </FieldContext.Provider>

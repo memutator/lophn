@@ -18,6 +18,7 @@ import {
   WORKFLOW_DOC_MAX_BYTES,
   WORKFLOW_FLOW_CODE_MAX_BYTES,
   type WorkflowDeclaration,
+  type WorkflowDefaultWorktree,
   type WorkflowEntry,
   workflowDeclarationSchema,
 } from "../../protocol/workflows/mod.ts";
@@ -289,11 +290,14 @@ export function entryOf(
   const flowCode = file.flow
     ? sanitizeWorkflowFlowCode(file.flow_code)
     : undefined;
+  const hasDoc = file.has_doc === true || doc !== undefined;
   const base = {
     ...(file.id !== undefined ? { id: file.id as WorkflowEntry["id"] } : {}),
     key,
     project,
     name: file.name,
+    ...(file.folder !== undefined ? { folder: file.folder } : {}),
+    ...(hasDoc ? { has_doc: true } : {}),
     ...(doc !== undefined ? { doc } : {}),
     ...(flowCode !== undefined ? { flow_code: flowCode } : {}),
     artifacts: file.artifacts,
@@ -343,6 +347,9 @@ export function entryOf(
       problem,
       ...io,
       ...(declaration.open !== undefined ? { open: declaration.open } : {}),
+      ...(declaration.worktree !== undefined
+        ? { worktree: declaration.worktree }
+        : {}),
       participants,
       steps: flowStepsOf(declaration).map((s) => {
         const by = participants?.[s.by];
@@ -395,6 +402,9 @@ export function entryOf(
     ...io,
     ...(defaultStep !== undefined ? { default_step: defaultStep } : {}),
     ...(declaration.open !== undefined ? { open: declaration.open } : {}),
+    ...(declaration.worktree !== undefined
+      ? { worktree: declaration.worktree }
+      : {}),
     participants,
     steps: parsedSteps.map((s) => {
       const by = participants[s.by];
@@ -435,6 +445,7 @@ export function entryOf(
 export type WorkflowDefaultsPatch = {
   default_step?: string | null;
   open?: SessionOpenMode | null;
+  worktree?: WorkflowDefaultWorktree | null;
   step_open?: Record<string, SessionOpenMode | null>;
   inputs?: Record<string, unknown>;
 };
@@ -476,6 +487,12 @@ export function patchWorkflowDeclarationYaml(
     doc.delete("open");
   } else if (patch.open !== undefined) {
     doc.set("open", patch.open);
+  }
+
+  if (patch.worktree === null || patch.worktree === "main") {
+    doc.delete("worktree");
+  } else if (patch.worktree !== undefined) {
+    doc.set("worktree", patch.worktree);
   }
 
   if (patch.step_open !== undefined) {

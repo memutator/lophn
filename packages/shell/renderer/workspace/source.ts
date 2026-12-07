@@ -81,6 +81,10 @@ export interface WorkflowEntryView {
   readonly project: string;
   /** workflow의 지금 이름(slug). */
   readonly name: string;
+  /** workflow 폴더의 절대 경로(편집기 탭에서 workflow.md·flow.ts·workflow.yaml을 열 때 쓴다). */
+  readonly folder?: string;
+  /** workflow.md(Playbook)가 폴더에 있다. */
+  readonly has_doc?: boolean;
   readonly invalid: boolean;
   /** false면 시작하지 못한다(invalid 또는 flow.ts가 없다). */
   readonly startable: boolean;
@@ -97,6 +101,8 @@ export interface WorkflowEntryView {
   readonly default_step?: string;
   /** flow workflow의 기본 세션 열기 방식(없으면 각 호출/agent 기본값). */
   readonly open?: "tab" | "background";
+  /** workflow.yaml 기본 worktree 정책(없으면 main checkout). */
+  readonly worktree?: "main" | "new";
   /** 선언의 참가자(key → agent handle이나 사람). 틀린 선언이면 null이다. */
   readonly participants: Readonly<
     Record<
@@ -170,7 +176,29 @@ export interface WorkflowSessionNodeView {
   readonly in_tab?: boolean;
   readonly harness?: string | null;
   readonly cli_session?: string | null;
+  readonly worktree_id?: string | null;
 }
+
+/** instance에 묶였거나 session이 사용한 git worktree 요약. */
+export interface WorkflowWorktreeSummaryView {
+  readonly id: string;
+  readonly branch: string | null;
+  readonly label: string;
+  readonly path: string;
+  readonly status: "creating" | "ready" | "missing" | "removing" | "removed";
+  readonly provenance: "managed" | "adopted";
+}
+
+/** StartWorkflow에 넘기는 run 단위 worktree 선택. */
+export type WorkflowStartWorktreeView =
+  | { readonly mode: "main" }
+  | {
+      readonly mode: "new";
+      readonly branch?: string;
+      readonly base?: string;
+      readonly label?: string;
+    }
+  | { readonly mode: "existing"; readonly worktree_id: string };
 
 export type WorkflowTaskKind = "step" | "agent" | "human" | "workflow" | "tool";
 
@@ -399,6 +427,7 @@ export interface WorkflowInstanceView {
     readonly harness_account?: string;
   }[];
   readonly editor_session?: string | null;
+  readonly worktree_id?: string | null;
   readonly started_by: WorkflowStartedBy;
   readonly code_snapshot?: string | null;
   readonly one_off?: boolean;
@@ -427,6 +456,7 @@ export interface WorkflowInstanceSummaryView {
   readonly input: string;
   readonly inputs?: Readonly<Record<string, unknown>>;
   readonly started_by: WorkflowStartedBy;
+  readonly worktree_id?: string | null;
   readonly one_off?: boolean;
   readonly overridden?: boolean;
   readonly created_at: string;
@@ -457,6 +487,7 @@ export interface WorkflowInstanceDetailView {
   readonly inputs?: Readonly<Record<string, unknown>>;
   readonly tasks: readonly WorkflowTaskView[];
   readonly children?: readonly WorkflowChildSummaryView[];
+  readonly worktrees?: readonly WorkflowWorktreeSummaryView[];
 }
 
 export type ReadResult<T> =
@@ -545,6 +576,7 @@ export interface WorkspaceSource {
     step_modes?: Record<string, PermissionMode>;
     participant_modes?: Record<string, PermissionMode>;
     participant_harness_choices?: Record<string, string>;
+    worktree?: WorkflowStartWorktreeView;
   }): Promise<ReadResult<{ instance: string; title?: string | null }>>;
   /** core 설정 `approvals.workflow_modes`에 기억해 둔 workflow 권한 단계를 읽는다. */
   readWorkflowModes?(
@@ -619,6 +651,7 @@ export interface WorkspaceSource {
     readonly workflow: string;
     readonly default_step?: string | null;
     readonly open?: "tab" | "background" | null;
+    readonly worktree?: "main" | "new" | null;
     readonly step_open?: Readonly<Record<string, "tab" | "background" | null>>;
     readonly inputs?: Readonly<Record<string, unknown>>;
   }): Promise<ReadResult<{ readonly entry: WorkflowEntryView }>>;

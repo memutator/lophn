@@ -463,7 +463,8 @@ flows:
     code: [packages/core/workflows/reads.ts, packages/core/workflows/store.ts]
     steps:
       - "read는 instance 행(저장된 inputs 포함), 모든 task(더한 순서: step, 그때의 맡은 쪽, after, 상태, 결과, session과 기록된 하네스 실행 설정), step마다 가장 나중 report, 줄 200개씩(cursor), 그리고 one_off가 아닌 flow instance의 현재 폴더가 code_snapshot과 달라졌는지(code_changed)를 준다. derived_status는 YAML이면 task 상태에서 계산한다"
-      - "list는 project(와 workflow, state)로 거르고 새것이 앞이며 50개씩, 줄마다 마지막 줄, 저장된 inputs, 열린 task(open_tasks)를 붙인다"
+      - "list는 project(와 workflow, state)로 거르고 새것이 앞이며 50개씩, 줄마다 마지막 줄(report의 data는 뺀다), 저장된 inputs, 열린 task(open_tasks)를 붙인다"
+      - "응답의 row 한도는 route schema가 선언한 배열만 센다. report data, task output, inputs 같은 자유 JSON 안의 배열은 세지 않는다"
     outcomes:
       - id: ok
         observe: [response]

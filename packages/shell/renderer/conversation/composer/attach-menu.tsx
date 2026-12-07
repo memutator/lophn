@@ -1,7 +1,7 @@
 // composer 아래 줄의 `+` Popover menu: file 고르기, 그림 고르기, 그리고 `picked` source 줄들.
 // `picked` source를 고르면 같은 popover 안에 그 source 찾기 칸이 서고, 고른 항목을 caret 자리에 칩으로 넣는다.
 import { t } from "@lophn/i18n";
-import { Popover, PopoverRow } from "@lophn/ui/overlay";
+import { Popover, PopoverRow, Tooltip } from "@lophn/ui/overlay";
 import { Icon, IconButton } from "@lophn/ui/primitives";
 import { iconPixels } from "@lophn/ui/shared";
 import {
@@ -319,14 +319,16 @@ function SourceSearchPanel({
       data-key-context="modal"
     >
       <div className={styles.header}>
-        <button
-          type="button"
-          className={styles.back}
-          aria-label={t("conversation.button.mention-back")}
-          onClick={onBack}
-        >
-          <Icon icon={conversationIcons.back} pixels={iconPixels("small")} />
-        </button>
+        <Tooltip content={t("conversation.button.mention-back")}>
+          <button
+            type="button"
+            className={styles.back}
+            aria-label={t("conversation.button.mention-back")}
+            onClick={onBack}
+          >
+            <Icon icon={conversationIcons.back} pixels={iconPixels("small")} />
+          </button>
+        </Tooltip>
         <span className={styles.headerTitle}>
           <Icon icon={pluginIconOf(source.icon)} pixels={iconPixels("small")} />
           {source.title}

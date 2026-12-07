@@ -15,7 +15,19 @@ import {
 import { workflowTab } from "../../../../../packages/shell/renderer/workspace/kinds/workflow.tsx";
 import { PaddedTab } from "../../../../../packages/shell/renderer/workspace/padded-tab.tsx";
 import type { WorkspaceSource } from "../../../../../packages/shell/renderer/workspace/source.ts";
+import {
+  type WorktreeUi,
+  WorktreeUiContext,
+} from "../../../../../packages/shell/renderer/workspace/worktrees/context.tsx";
+import { createSourceControlSource } from "../../../../../packages/shell/renderer/workspace/worktrees/source.ts";
 import { click, type, useDrive } from "../../../mock/drive.ts";
+import {
+  fakeSourceControlCore,
+  fakeWorktrees,
+  SC_FOLDER,
+  SC_STATUS,
+  SC_WORKTREE,
+} from "../../../mock/source-control-data.ts";
 
 const noop = () => {};
 
@@ -72,6 +84,7 @@ function WorkflowWindow({
   instance = null,
   source: given,
   asking = false,
+  withWorktreeUi = false,
 }: {
   name: string;
   /** 탭이 처음 고른 run. 없으면 workflow 화면이다. */
@@ -79,11 +92,94 @@ function WorkflowWindow({
   source?: WorkspaceSource;
   /** step을 받은 session이 사람의 답을 기다린다. */
   asking?: boolean;
+  /** StartBox Workspace & branch와 RunView worktree 바를 그리기 위한 fake WorktreeUi. */
+  withWorktreeUi?: boolean;
 }) {
-  const source = useMemo(() => given ?? fakeWorkspaceSource(), [given]);
+  const source = useMemo(() => {
+    const base = given ?? fakeWorkspaceSource();
+    if (!withWorktreeUi) return base;
+    return {
+      ...base,
+      async workflows(project: string) {
+        const res = await base.workflows(project);
+        if (!res.ok) return res;
+        return {
+          ...res,
+          value: res.value.map((item) => ({
+            ...item,
+            folder: `/Users/me/.lophn/projects/${project}/workflows/${item.name}`,
+            has_doc: true,
+          })),
+        };
+      },
+      async workflowInstance(id: string) {
+        const res = await base.workflowInstance(id);
+        if (!res.ok) return res;
+        return {
+          ok: true as const,
+          value: {
+            ...res.value,
+            instance: {
+              ...res.value.instance,
+              worktree_id: SC_WORKTREE,
+            },
+            worktrees: [
+              {
+                id: SC_WORKTREE,
+                branch: "wt/split-plan",
+                label: "split-plan",
+                path: "/Users/me/.lophn/worktrees/grocery-wt",
+                status: "ready" as const,
+                provenance: "managed" as const,
+              },
+            ],
+          },
+        };
+      },
+    };
+  }, [given, withWorktreeUi]);
+  const worktreeUi = useMemo((): WorktreeUi | null => {
+    if (!withWorktreeUi) return null;
+    const core = fakeSourceControlCore(SC_STATUS.worktree);
+    return {
+      project: PROJECT,
+      machine: null,
+      here: true,
+      readOnly: false,
+      folders: [SC_FOLDER],
+      worktrees: fakeWorktrees(false),
+      sourceControl: createSourceControlSource(core),
+      openCreate: noop,
+      openRemove: noop,
+      openRename: noop,
+      agentChoices: [],
+      openAgent: noop,
+      openTerminal: noop,
+      showInSourceControl: noop,
+      revealInExplorer: noop,
+      openDiff: noop,
+      openFile: noop,
+    };
+  }, [withWorktreeUi]);
   const client = useMemo(() => createEventClient(createFakeSource()), []);
   const [selected, setSelected] = useState(instance);
   const tab = workflowTab(name);
+  const pageBody = (
+    <PaddedTab bare>
+      <WorkflowPage
+        project={PROJECT}
+        workflow={name}
+        instance={selected}
+        source={source}
+        faceOf={faceOf}
+        dotOf={() => (asking ? "waiting" : "working")}
+        onInstance={setSelected}
+        onOpenArtifact={noop}
+        onOpenFile={noop}
+        onOpenSession={noop}
+      />
+    </PaddedTab>
+  );
   return (
     <EventsProvider client={client}>
       <div
@@ -101,21 +197,14 @@ function WorkflowWindow({
             {
               key: tab.key,
               crumbs: ["phroner", tab.title],
-              body: (
-                <PaddedTab bare>
-                  <WorkflowPage
-                    project={PROJECT}
-                    workflow={name}
-                    instance={selected}
-                    source={source}
-                    faceOf={faceOf}
-                    dotOf={() => (asking ? "waiting" : "working")}
-                    onInstance={setSelected}
-                    onOpenArtifact={noop}
-                    onOpenSession={noop}
-                  />
-                </PaddedTab>
-              ),
+              body:
+                worktreeUi === null ? (
+                  pageBody
+                ) : (
+                  <WorktreeUiContext.Provider value={worktreeUi}>
+                    {pageBody}
+                  </WorktreeUiContext.Provider>
+                ),
             },
           ]}
           focus="a"
@@ -254,3 +343,20 @@ export function StartFailed() {
   });
   return <WorkflowWindow name="eval-loop" source={source} />;
 }
+
+export function BranchStart() {
+  useDrive(async () => {
+    await fillStart();
+    await click('[data-workflow-workspace] input[value="new"]');
+    await type(
+      "[data-workflow-new-branch] input",
+      "feat/workflow-source-control",
+    );
+    await click('[data-stage="plan"] [data-settings-toggle]');
+  });
+  return <WorkflowWindow name="eval-loop" withWorktreeUi />;
+}
+
+export const RunWorktree = () => (
+  <WorkflowWindow name="eval-loop" instance={ENDED} withWorktreeUi />
+);

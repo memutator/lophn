@@ -507,6 +507,11 @@ files:
       - agent-create:created
     note: "새 agent는 저장 전에 받은 id로 만들어지고, mcp credential 이름의 주인이 그 id와 같다"
 
+  - path: packages/shell/renderer/workspace/agents/coding-open_test.ts
+    covers:
+      - agent-tab-new:opened
+    note: "+ 목록에서 harness runtime agent를 여는 coding_sessions/open 입력이 core schema를 통과한다. 내장 coding agent는 agent 없이, 직접 만든 프로필은 agent와 worktree를 싣는다"
+
   - path: packages/shell/renderer/workspace/agents/editor/duplicate_test.ts
     covers: []
     note: "복제 정의를 짓는 순수 함수. handle이 쓰인 handle과 겹치지 않고 40자 안이며, 이미지 avatar를 빼고 agent 층 MCP server의 secret 이름을 새 id로 바꾼다. agent-create의 화면 쪽 규칙이지만 flow outcome에 없다"

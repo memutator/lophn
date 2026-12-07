@@ -77,6 +77,8 @@ export const sourceControl = {
   "source-control.heading.remote": "Remote",
   "source-control.label.badge-remote": "remote",
   "source-control.label.badge-worktree": "worktree",
+  "source-control.label.linked-workflow": "Workflow",
+  "source-control.button.open-workflow": "Open run",
   "source-control.note.checked-out-in": "Checked out in {path}",
   "source-control.note.open-worktree": "Show the worktree that uses it",
   "source-control.button.new-branch": "New branch…",

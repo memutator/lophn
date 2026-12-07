@@ -1,0 +1,13 @@
+id: coding-builtin-open-from-plus
+version: 0.23.302
+platform_note: none
+title: "+ 목록에서 Claude Code·Codex 같은 내장 coding agent를 고르면 project에 harness-gui 탭이 열린다"
+modules:
+  - packages/shell/renderer
+change: |
+  - project workspace에서 harness runtime agent를 여는 `coding_sessions/open` 요청이 내장 coding agent(`coding_<harness>`)이면 `agent`를 싣지 않고 그 harness를 그냥 연다. 직접 만든 harness 프로필(`agt_`)만 `agent`를 싣는다.
+why: |
+  `coding_sessions/open`의 `agent`는 직접 만든 프로필 id(`agt_`)만 받는데, renderer가 내장 coding agent의 id를 그대로 실어 core가 입력을 거절했다. renderer는 실패를 조용히 버려 + 목록에서 lophn agent 말고는 눌러도 아무 일이 없었다. 앞 수정(sidebar-new-session-choice)은 다른 workspace 줄의 경로만 고쳐 이 원인을 못 잡았다.
+decisions:
+  - text: "core 계약(`agent`는 직접 만든 프로필 전용, mobile도 agent 없이 연다)은 그대로 두고 renderer가 내장 coding agent를 프로필 없는 harness 열기로 보낸다."
+    by: agent

@@ -24,10 +24,8 @@ export const agentHandleWiring: WiringFactory = () => ({
     agentAvatarStep,
     agentPermissionModeStep,
     agentHarnessLaunchStep,
-    // 적용 기록이 있는 data root도 열 수 있어야 하고 Coding Preset은 복수 실행 설정을 같은 파일에 둔다.
-    {
-      id: "agents.harness-choices",
-      run: async () => ok(undefined),
-    },
+    // 0.23.293까지 `harness_choices`를 독립 preset 파일로 가르던 step이다. 0.23.294가 그 분리를 버렸지만, 이미 돌린
+    // data root가 id를 기록하고 있어 목록에서 빼면 기동을 거절한다. 아직 돌리지 않은 root에서는 아무것도 하지 않는다.
+    { id: "agents.harness-choices", run: () => Promise.resolve(ok(undefined)) },
   ],
 });

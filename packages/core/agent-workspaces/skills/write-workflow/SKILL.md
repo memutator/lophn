@@ -190,20 +190,22 @@ if (approved.ok) {
 }
 ```
 
-`@lophn/flow` (v2.8.0) exports:
+`@lophn/flow` (v2.9.1) exports:
 
 - `input: string` — start context note (may be `""` when `inputs` are declared).
 - `inputs: Readonly<Record<string, unknown>>` — frozen validated `inputs` values.
 - `instance: string` — `wfi_...` instance id.
+- `worktree: string | null` — run-level default `wkt_...` worktree id if started in a worktree, else `null`.
+- `createWorktree({ branch?, base?, label?, key? })` — creates a managed git worktree with a durable checkpoint and returns `Outcome<{ id, branch, path, label }>` for assigning to parallel tracks.
 - `step(key, fn)` — mandatory unique checkpoint key. Completed steps return
   saved output on replay without re-running `fn`. Wrap each `Promise.all`
   parallel branch in its own `step(key, ...)`.
 - `agent({ agent, prompt, input?, schema?, key?, mode?, session?, open?, worktree?, credential?, harness_account?, harness_choice?, step?, on?, signal? })` —
   returns `Outcome<SoftOutput>`. `mode`: `"turn"` (default) or `"report"`.
   `session`: `"new"` (default), `"same"`, or session id. `open`: `"tab"` or
-  `"background"`. `worktree`: `"new"` or `"inherit"`.
-- `human({ with, prompt, input?, step?, key?, session?, open?, signal? })` —
-  opens a human-agent conversation (`open` defaults to `"tab"`) and settles when
+  `"background"`. `worktree`: `"new"`, `"inherit"`, or a `wkt_...` worktree id (defaults to the run's `worktree` when omitted).
+- `human({ with, prompt, input?, step?, key?, session?, open?, worktree?, signal? })` —
+  opens a human-agent conversation (`open` defaults to `"tab"`, `worktree` defaults to the run's `worktree`) and settles when
   the session calls `lophn result` and finishes its turn.
 - `workflow({ workflow, input?, inputs?, key?, signal? })` — calls a sibling
   workflow in the same project (max depth 5).

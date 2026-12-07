@@ -1,7 +1,15 @@
-// 위치(project 폴더, lophn worktree, 앱 source)마다 `.lophn/contacts.md`를 쓴다(`core/contacts`). 기동 때 한 번 다 쓰고,
+// 위치(project 폴더, lophn worktree, 앱 source)마다 연락처 file을 쓴다(`core/contacts`). 기동 때 한 번 다 쓰고,
 // agent·연락처·worktree와 원본 workspace 주소가 바뀌면 닿는 위치를 다시 쓴다.
 // card는 machine 자격으로 읽는다(`a2a-lists`와 같은 읽기).
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  readFile,
+  rename,
+  stat,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import { err, ok, type Result } from "../../../../base/mod.ts";
 import {
   type ContactDirectory,
@@ -39,6 +47,7 @@ import {
   projectStatusOf,
 } from "../../../projects/lookups.ts";
 import { loadProjects } from "../../../projects/registry/store.ts";
+import { runGit } from "../../../projects/worktrees/git.ts";
 import { loadProjectWorktrees } from "../../../projects/worktrees/store.ts";
 import {
   type LedgerConnection,
@@ -70,21 +79,60 @@ const EVERYWHERE = new Set([
 // id가 workspace(prj, app)인 변경은 그 workspace의 위치만 다시 쓴다. worktrees의 id도 project다.
 const PER_WORKSPACE = new Set(["worktrees"]);
 
+function missingFile(cause: NodeJS.ErrnoException): null {
+  if (cause.code === "ENOENT") return null;
+  throw cause;
+}
+
+async function readRegularFile(path: string): Promise<string | null> {
+  const info = await lstat(path).catch(missingFile);
+  if (info === null) return null;
+  if (!info.isFile()) throw new Error(`Not a regular file: ${path}`);
+  return await readFile(path, "utf8").catch(missingFile);
+}
+
 const nodeFs: ContactsFs = {
-  read: async (path) =>
-    await readFile(path, "utf8").catch((cause: NodeJS.ErrnoException) => {
-      if (cause.code === "ENOENT" || cause.code === "EISDIR") return null;
-      throw cause;
-    }),
+  read: readRegularFile,
   isDirectory: async (path) =>
     await stat(path).then(
       (info) => info.isDirectory(),
       () => false,
     ),
-  mkdir: async (path) => {
-    await mkdir(path, { recursive: true });
+  mkdir: async (path, recursive = false) => {
+    await mkdir(path, { recursive }).catch((cause: NodeJS.ErrnoException) => {
+      if (cause.code !== "EEXIST") throw cause;
+    });
+    if (!(await lstat(path)).isDirectory())
+      throw new Error(`Not a regular directory: ${path}`);
   },
-  write: (path, text) => writeFile(path, text),
+  create: async (path, text) => {
+    await writeFile(path, text, { flag: "wx" }).catch(
+      (cause: NodeJS.ErrnoException) => {
+        if (cause.code !== "EEXIST") throw cause;
+      },
+    );
+  },
+  write: async (path, text) => {
+    await readRegularFile(path);
+    await writeFile(path, text);
+  },
+  async isUntrackedOrIgnored(root, path) {
+    const git = await runGit(root, [
+      "--no-optional-locks",
+      "status",
+      "--porcelain=v1",
+      "--untracked-files=all",
+      "--ignored",
+      "-z",
+      "--",
+      path,
+    ]);
+    // A staged removal can also have an untracked copy at the same path.
+    return git.code === 0 && /^(\?\?|!!) [^\0]+\0$/.test(git.stdout);
+  },
+  async remove(path) {
+    await unlink(path).catch(missingFile);
+  },
   rename,
 };
 

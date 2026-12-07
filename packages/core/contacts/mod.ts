@@ -1,8 +1,9 @@
-// 위치(project 폴더, lophn worktree, 앱 source)마다 `.lophn/contacts.md`를 쓴다. 위치 목록과 card 읽기는 인자로 받는다.
+// 위치(project 폴더, lophn worktree, 앱 source)마다 연락처 file을 쓴다. 위치 목록과 card 읽기는 인자로 받는다.
 // 지운 위치의 file은 지우러 가지 않는다(남은 file은 사람 것일 수 있다).
 import type { Result } from "../../base/mod.ts";
 import { contactWorkspaceKey } from "../../protocol/lophn-agent/contacts.ts";
 import type { AgentCard, Workspace } from "../../protocol/lophn-agent/mod.ts";
+import { CONTACTS_PATH } from "../../protocol/projects/lophn-files.ts";
 import { contactsText, type ImportedContact } from "./format.ts";
 import { type ContactsFs, writeContacts } from "./write.ts";
 
@@ -59,12 +60,12 @@ export function createContacts(deps: ContactsDeps) {
       if (result == null) continue;
       try {
         if (location.managed && result.imports > 0)
-          await deps.fs.mkdir(location.path);
+          await deps.fs.mkdir(location.path, true);
         const done = await writeContacts(deps.fs, location.path, result.text);
         if (done === "foreign" && !warned.has(location.path)) {
           warned.add(location.path);
           deps.log(
-            `skipped ${location.path}/.lophn/contacts.md: it is not made by lophn`,
+            `skipped ${location.path}/${CONTACTS_PATH}: it is not made by lophn`,
           );
         }
       } catch (cause) {

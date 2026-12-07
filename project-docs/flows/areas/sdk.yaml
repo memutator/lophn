@@ -612,6 +612,7 @@ flows:
       - sdk:flow/step
       - sdk:flow/agent
       - sdk:flow/human
+      - sdk:flow/createWorktree
       - sdk:flow/workflow
       - sdk:flow/tool
       - sdk:flow/onEvent
@@ -791,3 +792,4 @@ ignore:
   - {entry: "sdk:flow/input", reason: "start 줄의 입력 글을 옮겨 담은 상수다. 시작은 workflow-start-flow가 한다"}
   - {entry: "sdk:flow/inputs", reason: "start 줄의 선언적 inputs 객체(없으면 빈 객체, frozen)를 옮겨 담은 상수다. 시작은 workflow-start-flow가 한다"}
   - {entry: "sdk:flow/instance", reason: "start 줄의 instance id를 옮겨 담은 상수다. 시작은 workflow-start-flow가 한다"}
+  - {entry: "sdk:flow/worktree", reason: "start 줄의 run 기본 worktree id(없으면 null)를 옮겨 담은 상수다. 시작은 workflow-start-flow가 한다"}

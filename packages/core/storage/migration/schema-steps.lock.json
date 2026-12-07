@@ -592,6 +592,10 @@
     "sha256": "b8f14e65b045f23240414110eebc5fc81487f62031c16f497d2652251760380d"
   },
   {
+    "id": "workflows.instances-worktree",
+    "sha256": "c9b821e06a067364cffae9a0f728d781bd25fa210dbdacbb227d447c82101f36"
+  },
+  {
     "id": "follow-ups.origin-machine-step",
     "sha256": "af9a367dacbfe2c1b978766745544a00a3a2ef792c0fd3556dd5216b9379f54a"
   }

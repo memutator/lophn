@@ -63,6 +63,7 @@ export type FlowHostWorkflows = Pick<
   | "loadCheckpoints"
   | "runAgentCall"
   | "runHumanStep"
+  | "createFlowWorktree"
   | "runSubWorkflow"
 >;
 
@@ -110,7 +111,10 @@ export type FlowHost = WorkflowFlows & {
 };
 
 export function startMessage(
-  start: Pick<FlowLaunchStart, "instance" | "input" | "inputs" | "checkpoints">,
+  start: Pick<
+    FlowLaunchStart,
+    "instance" | "input" | "inputs" | "checkpoints" | "worktreeId"
+  >,
 ): FlowStartMessage {
   return {
     type: "start",
@@ -120,6 +124,7 @@ export function startMessage(
     ...(start.checkpoints !== undefined
       ? { checkpoints: start.checkpoints }
       : {}),
+    ...(start.worktreeId !== undefined ? { worktree: start.worktreeId } : {}),
   };
 }
 
@@ -676,12 +681,38 @@ export function createFlowHost(deps: FlowHostDeps): FlowHost {
                     ? { session: request.session as "new" | "same" | Id<"ses"> }
                     : {}),
                   ...(request.open !== undefined ? { open: request.open } : {}),
+                  ...(request.worktree !== undefined
+                    ? { worktree: request.worktree }
+                    : {}),
                   signal: controller.signal,
                 });
                 return closing ? null : toFlowOutcome(outcome);
               } finally {
                 release();
               }
+            },
+            (message) => failure("internal", message),
+          ).then((outcome) => {
+            if (outcome !== null) entry.respond(request.id, outcome);
+          });
+          return;
+        }
+
+        case "worktree_create": {
+          void guard(
+            async (): Promise<FlowOutcome | null> => {
+              const outcome = await deps.workflows.createFlowWorktree({
+                instance,
+                key: request.key,
+                ...(request.branch !== undefined
+                  ? { branch: request.branch }
+                  : {}),
+                ...(request.base !== undefined ? { base: request.base } : {}),
+                ...(request.label !== undefined
+                  ? { label: request.label }
+                  : {}),
+              });
+              return closing ? null : toFlowOutcome(outcome);
             },
             (message) => failure("internal", message),
           ).then((outcome) => {

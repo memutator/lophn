@@ -32,6 +32,7 @@ import {
   sessionWorkflowDesk,
 } from "./sidebar/panel-sessions.ts";
 import type { WorkspaceSource } from "./source.ts";
+import { fileExistsIn } from "../terminal/path-links.ts";
 
 interface TabHostSlicesInput {
   /** 이 창의 workspace. */
@@ -116,11 +117,15 @@ export function useTabHostSlices(input: TabHostSlicesInput) {
           ...(input.machines === undefined ? {} : { machines: input.machines }),
           drafts: conversation?.drafts ?? localDrafts,
           ...(conversation?.now === undefined ? {} : { now: conversation.now }),
-          openFile: (path, from) =>
-            openFile(
-              hostRef.current(),
+          openFile: (path, from, line) =>
+            openFile(hostRef.current(), path, {
+              ...(from === undefined ? {} : { from }),
+              ...(line === undefined ? {} : { line }),
+            }),
+          fileExists: (path) =>
+            fileExistsIn(
+              (folder) => hostRef.current().props.source.list(folder),
               path,
-              from === undefined ? {} : { from },
             ),
           runCommand:
             terminalStore === undefined || input.floats === false

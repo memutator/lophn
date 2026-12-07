@@ -1,0 +1,32 @@
+id: workflow-source-control-worktree
+version: 0.23.298
+platform_note: none
+title: "workflow 시작 전 branch/worktree 생성, coordinator·flow worktree 배정, Run 화면↔Source Control 양방향 연계를 더한다"
+modules:
+  - packages/protocol
+  - packages/core/workflows
+  - packages/core/main
+  - packages/core/storage
+  - packages/sdk
+  - packages/cli
+  - packages/shell/renderer
+  - packages/design
+change: |
+  - **Run 단위 Worktree & StartBox Workspace/Branch 선택(`worktree-schema.ts`, `service.ts`, `declaration.ts`, `start-box.tsx`)**:
+    - `workflow_instances.worktree_id` 열(`workflows.instances-worktree` schema step)을 추가하고, `StartWorkflow`가 `worktree: { mode: "main" | "new"(branch, base, label) | "existing"(worktree_id) }`를 받아 시작 전에 worktree/branch를 생성·연결한다. `workflow.yaml` 최상위 `worktree: main | new` 기본값 저장(`SetWorkflowDefaults`)도 지원한다.
+    - 별도 worktree 지정이 없는 같은 project의 로컬 step·`agent()`·`human()`은 run의 `worktree_id`를 자동 상속한다.
+    - `StartBox`에 `Workspace & branch` 컨트롤(`Main checkout` | `New branch`(Base branch 선택 + Branch name 입력) | `Existing worktree` + `[Set as default]`)을 추가한다.
+  - **Coordinator & `@lophn/flow` 2.9.0 명시적 Worktree 배정(`flow-wire.ts`, `host.ts`, `packages/sdk/flow/*`, `packages/cli/commands/workflow.ts`)**:
+    - `agent({ worktree })`, `human({ worktree })`, `lophn workflow add --worktree`가 `"new" | "inherit"` 외에 구체적인 `wkt_...` worktree id를 받게 확장한다.
+    - `@lophn/flow` `2.9.0`에 run 기본 worktree 상수 `worktree: string | null`과 durable checkpoint 기반 `createWorktree({ branch?, base?, label?, key? })`를 추가한다.
+  - **Run 화면 ↔ Source Control 양방향 연계(`reads.ts`, `run-view.tsx`, `source-control/panel.tsx`, `workspace-window.tsx`)**:
+    - `ReadWorkflowInstance`가 instance와 소속 세션이 사용한 `worktrees` 요약을 돌려주고, `ListWorkflowInstances`가 `worktree_id`를 싣는다.
+    - `RunView` 상단에 연결된 worktree의 브랜치·변경 수·↑↓와 `[Open in Source Control]`, 종료/중단 후 `[Remove worktree]`(기존 preflight 가드 다이얼로그) 단추를 둔다.
+    - `SourceControlPanel`이 보고 있는 worktree에 연결된 실행 중 workflow run이 있으면 상단에 `[Open run]` 배너를 띄운다.
+why: |
+  workflow 실행 전에 전용 branch/worktree를 고르거나 만들고, coordinator나 flow 코드가 병렬 작업에 worktree를 직접 배정하며, 실행 중·종료 후 Run 화면과 Source Control 패널을 한 클릭으로 오갈 수 있게 하기 위해서다.
+decisions:
+  - text: "workflow 종료·중단 시 worktree를 자동 삭제하거나 자동 머지하지 않는 안전 원칙을 유지하고, Run 화면에서 [Open in Source Control]과 [Remove worktree](preflight 가드)로 바로 이어지게 한다."
+    by: person
+  - text: "workflow.yaml 최상위 worktree 기본값이 없으면 Main checkout을 기본으로 두고, StartBox에서 New branch로 전환하거나 [Set as default]로 저장할 수 있게 한다."
+    by: person

@@ -34,6 +34,7 @@ import { openConnection } from "../../../storage/ledger/mod.ts";
 import type { DataStep, DataStepDeps } from "../../../storage/migration/mod.ts";
 import { WORKFLOW_DEFINITIONS_SCHEMA_STEP } from "../../../workflows/definitions.ts";
 import { WORKFLOW_ID_SCHEMA_STEP } from "../../../workflows/store.ts";
+import { WORKFLOW_WORKTREE_SCHEMA_STEP } from "../../../workflows/worktree-schema.ts";
 import type { WiringFactory } from "./context.ts";
 
 export const memoryFilesToEntriesStep: DataStep = {
@@ -82,6 +83,7 @@ export const agentMemoryWiring: WiringFactory = () => ({
     PROJECT_DELETE_SCHEMA_STEP,
     HARNESS_LAUNCH_SCHEMA_STEP,
     REMOTE_ORIGIN_SCHEMA_STEP,
+    WORKFLOW_WORKTREE_SCHEMA_STEP,
     // follow-up origin `machine_step`(follow-ups 소유). 낸 순서대로 맨 끝이다.
     FOLLOW_UP_MACHINE_STEP_SCHEMA_STEP,
   ],

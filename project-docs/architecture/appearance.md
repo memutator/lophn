@@ -117,6 +117,7 @@ preset은 token과 같은 경로 모양이라 CSS 변수 이름이 token과 같�
 - `color.surface.shell`은 창 바탕(sidebar·title bar 뒤)이고 content card는 `surface.base`다.
 - 모서리 `radius`는 xs 6, sm 8, md 10, lg 14, xl 20, full 9999px이다. preset으로는 바뀌지 않고 theme의 `shape.radius`가 xs~xl에 배율을 곱한다. Dialog·Sheet·Palette는 xl, 떠 있는 표면(FloatPanel·Menu·Popover·Toast)은 lg, Tooltip·입력·Button은 md, SegmentedControl은 full이다.
 - accent를 따르는 것: 고른 tab의 강조선(`TabStrip`의 focus 칸, design `Tabs`의 밑줄), primary Button·Switch·badge, focus ring, 고른 행의 selection 바탕.
+- 웹 `IconButton`과 `IconToggle`은 `label`을 접근성 이름으로 쓰고 hover·focus에 공통 Tooltip으로 보여 준다. 단축키나 비활성 사유처럼 추가 설명을 주는 Tooltip이 버튼을 trigger로 받으면 그 설명을 우선한다.
 - `theme`은 모드별 theme의 `fonts`를 따른다. 빠진 UI·코드 글꼴은 번들 기본값, 빠진 읽기 글꼴은 UI 글꼴을 쓴다. 저장한 명시적 선택이 theme보다 우선한다.
 - 글꼴 stack: custom은 `"<이름>", "Pretendard Variable", system-ui, sans-serif`처럼 기본 stack으로 이어진다. 이름의 글꼴이 설치돼 있지 않아도 깨지지 않는다. reading의 custom은 `font.reading`의 기본 stack으로 이어진다.
 - 글꼴 고르기: 화면은 이름을 직접 받지 않는다. 글꼴 줄은 design `SearchSelect`(목록 위 검색 칸)에 preset과 설치된 글꼴을 두고, 설치된 글꼴을 고르면 `*_custom`에 family 이름을 쓰고 줄 값을 `custom`으로 한다. 옆 Select가 그 글꼴에 있는 굵기를 고르고, 글꼴을 바꿔 지금 굵기가 없으면 가장 가까운 굵기로 옮긴다. 앱에 실은 Pretendard·JetBrains Mono는 400~600, OS stack(system, serif)과 목록에 없는 이름은 400·700으로 고정한 목록이다.

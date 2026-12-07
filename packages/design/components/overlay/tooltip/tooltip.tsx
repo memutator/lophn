@@ -80,11 +80,14 @@ export function Tooltip({
       >
         <Radix.Trigger
           asChild
+          // IconButton과 IconToggle이 이 tooltip만 쓰도록 trigger에 표시한다.
+          data-lophn-tooltip-trigger=""
           onPointerEnter={show}
           onPointerMove={skipRadixDelay}
           onPointerLeave={hide}
           onFocus={show}
           onBlur={hide}
+          onClick={hide}
         >
           {children}
         </Radix.Trigger>

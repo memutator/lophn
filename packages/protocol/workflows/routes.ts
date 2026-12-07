@@ -21,6 +21,7 @@ import {
   workflowLineSchema,
   workflowSessionNodeSchema,
   workflowTaskSchema,
+  workflowWorktreeSummarySchema,
 } from "./instances.ts";
 import {
   derivedStatusSchema,
@@ -30,9 +31,11 @@ import {
   stepJoinModeSchema,
   stepNameSchema,
   stepNextSchema,
+  workflowDefaultWorktreeSchema,
   workflowKeySchema,
   workflowNameSchema,
   workflowRefsSchema,
+  workflowStartWorktreeSchema,
   workflowStateSchema,
   workflowTitleSchema,
   worktreePolicySchema,
@@ -81,6 +84,7 @@ export const workflowStart = defineMemory({
     participant_modes: z
       .record(participantKeySchema, permissionModeSchema)
       .optional(),
+    worktree: workflowStartWorktreeSchema.optional(),
   }),
   // flow는 넘기지 않아 handed가 null이다.
   output: z.object({
@@ -181,6 +185,7 @@ export const workflowInstanceRead = defineRead({
       refs: workflowRefsSchema.optional(),
       tasks: z.array(workflowTaskSchema),
       children: z.array(workflowChildSummarySchema).optional(),
+      worktrees: z.array(workflowWorktreeSummarySchema).optional(),
       code_changed: z.boolean().optional(),
     }),
   ),
@@ -349,6 +354,7 @@ export const workflowSetDefaults = defineMemory({
     workflow: workflowNameSchema,
     default_step: stepNameSchema.nullable().optional(),
     open: sessionOpenModeSchema.nullable().optional(),
+    worktree: workflowDefaultWorktreeSchema.nullable().optional(),
     step_open: z
       .record(stepNameSchema, sessionOpenModeSchema.nullable())
       .optional(),

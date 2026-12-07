@@ -17,6 +17,11 @@ import {
   pluginDeclarationSchema,
   SLOTS,
 } from "../packages/protocol/plugins/mod.ts";
+import {
+  FLOW_SDK_NAME,
+  FLOW_SDK_SUPPORTED_FROM,
+  FLOW_SDK_VERSION,
+} from "../packages/protocol/workflows/flow-wire.ts";
 
 type Issue = { where: string; message: string };
 type Sdk = { folder: string; part: string; version: string; floor: unknown };
@@ -169,6 +174,7 @@ export async function checkSdkNotes(root: string): Promise<Issue[]> {
       });
     }
   }
+  issues.push(...checkFlowConstants(sdks));
   issues.push(...(await checkTemplatePins(root, sdks)));
   issues.push(...checkPluginContract(files));
   issues.push(...(await checkPluginLock(root)));
@@ -268,6 +274,27 @@ async function checkPluginLock(root: string): Promise<Issue[]> {
     ];
   }
   return [];
+}
+
+// core는 flow SDK를 FLOW_SDK_VERSION의 설치 사본에 잇는다. package.json과 어긋나면 없는 판을 가리켜 모든 flow가 깨진다.
+function checkFlowConstants(sdks: Sdk[]): Issue[] {
+  const flow = sdks.find((sdk) => `@lophn/${sdk.part}` === FLOW_SDK_NAME);
+  if (flow === undefined) return [];
+  const where = "packages/protocol/workflows/flow-wire.ts";
+  const issues: Issue[] = [];
+  if (flow.version !== FLOW_SDK_VERSION) {
+    issues.push({
+      where,
+      message: `FLOW_SDK_VERSION ${FLOW_SDK_VERSION}이 ${flow.folder}/package.json의 version ${flow.version}과 다르다.`,
+    });
+  }
+  if (flow.floor !== FLOW_SDK_SUPPORTED_FROM) {
+    issues.push({
+      where,
+      message: `FLOW_SDK_SUPPORTED_FROM ${FLOW_SDK_SUPPORTED_FROM}이 ${flow.folder}/package.json의 lophn.supported_from ${String(flow.floor)}과 다르다.`,
+    });
+  }
+  return issues;
 }
 
 // 설치는 packages/sdk의 지금 판 하나만 data root에 깐다. template과 e2e 샘플 앱이 다른 판을 걸면

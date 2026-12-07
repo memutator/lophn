@@ -43,10 +43,10 @@ test("core main graph의 bare fetch는 check가 막는다", async () => {
 test("DOM tag의 title 속성은 check가 막고 component prop과 document.title은 둔다", async () => {
   const root = await mkdtemp(join(tmpdir(), "lophn-check-source-"));
   try {
-    const dir = `${root}/packages/design/components/x`;
+    const dir = `${root}/tools/wireframes`;
     await mkdir(dir, { recursive: true });
     await writeFile(
-      `${dir}/x.tsx`,
+      `${dir}/gallery.jsx`,
       [
         "export const a = <Card title={t('a')} />;",
         "export const b = (",
@@ -57,6 +57,7 @@ test("DOM tag의 title 속성은 check가 막고 component prop과 document.titl
         ");",
         "document.title = 'w';",
         "el.setAttribute('title', 'x');",
+        "export const frame = <iframe title='Preview' />;",
         "",
       ].join("\n"),
     );

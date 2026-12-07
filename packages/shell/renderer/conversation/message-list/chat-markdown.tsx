@@ -12,6 +12,7 @@ import styles from "./chat-markdown.module.css";
 import { artifactMentions } from "../../../../protocol/projects/artifact.ts";
 import { useDesktopParts } from "../desktop-parts.ts";
 import type { ArtifactsSlice } from "./artifact-text.tsx";
+import { pathPieces, useChatPaths } from "./path-link.tsx";
 import {
   ArtifactLink,
   artifactPieces,
@@ -44,26 +45,34 @@ export function ChatMarkdown({
   const open = desktop?.linkOpener();
   const run = useRunCode();
   const fillShell = useFillShell();
+  const paths = useChatPaths();
+  // artifact 경로가 먼저다. 그 밖의 파일 경로는 있는 파일일 때 파일 탭 link가 된다.
   const renderText =
-    artifacts === undefined
+    artifacts === undefined && paths === null
       ? undefined
-      : (piece: string, kind: "text" | "code"): ReactNode => {
-          if (kind === "text") return artifactPieces(piece, artifacts);
-          // agent는 path를 backtick에 넣는 일이 많다. inline code 전체가 path이면 그것도 link로 둔다.
-          if (artifacts.workspace === null) return undefined;
-          const mentions = artifactMentions(
-            piece,
-            artifacts.workspace,
-            artifacts.items.map((item) => item.name),
-          );
-          const one = mentions[0];
-          return mentions.length === 1 &&
-            one !== undefined &&
-            one.start === 0 &&
-            one.end === piece.length ? (
-            <ArtifactLink artifacts={artifacts} name={one.name} label={piece} />
-          ) : undefined;
-        };
+      : (piece: string, kind: "text" | "code"): ReactNode =>
+          artifactText(piece, kind) ??
+          (paths === null
+            ? undefined
+            : pathPieces(piece, paths, kind === "code"));
+  const artifactText = (piece: string, kind: "text" | "code"): ReactNode => {
+    if (artifacts === undefined) return undefined;
+    if (kind === "text") return artifactPieces(piece, artifacts);
+    // agent는 path를 backtick에 넣는 일이 많다. inline code 전체가 path이면 그것도 link로 둔다.
+    if (artifacts.workspace === null) return undefined;
+    const mentions = artifactMentions(
+      piece,
+      artifacts.workspace,
+      artifacts.items.map((item) => item.name),
+    );
+    const one = mentions[0];
+    return mentions.length === 1 &&
+      one !== undefined &&
+      one.start === 0 &&
+      one.end === piece.length ? (
+      <ArtifactLink artifacts={artifacts} name={one.name} label={piece} />
+    ) : undefined;
+  };
   return (
     // display: contents라 layout은 그대로이고, 코드 블록을 줄바꿈하는 규칙만 아래로 건다.
     <div className={styles.chat}>

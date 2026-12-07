@@ -182,6 +182,7 @@ export const conversation = {
   "conversation.error.turn-usage-limit":
     "This provider's usage limit is reached. Check your plan or billing, or pick another model below.",
   "conversation.label.approval": "Approval",
+  "conversation.label.open-path": "Click to open in a file tab",
   "conversation.label.approval-app": "App {id}",
   "conversation.label.approval-allowed": "Allowed",
   "conversation.label.approval-always": "Always allow adds",

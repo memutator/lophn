@@ -35,7 +35,6 @@ agent 정의는 꼴이 하나다. 자리는 `<data>/agents/<id>.md`(올린 avata
 - **runtime**은 `lophn | custom | claude-code | codex | opencode | omp | antigravity`이고 없으면 lophn이다(내장 lophn은 lophn 밖의 값을 거절한다). harness 값은 run-loop가 아니라 core 안 단일 상주 harness runtime 어댑터(`tab`·`background` 모드)가 돌리고(`architecture/coding-agent.md`), resolve는 고른 tool·skill·MCP를 비운다.
 - **`harness_config`**는 harness runtime 전용 불투명 launch 번들(`{ model?, options? }`)이다. `lophn`·`custom` runtime은 `model`을 쓰고 `harness_config`를 거절하며, harness runtime은 `harness_config`를 쓰고 `model`을 거절한다. 없거나 비면 그 CLI의 기본 설정을 따른다. `harness_config.model`이 지정된 harness agent는 명함(`AgentCard.model`)과 카드 앞면에 `provider`(runtime)·`model_name`·`options`(`price: null`)를 노출해 coordinator가 같은 harness의 다른 모델·effort 프로필을 구분할 수 있다. 편집기 `Runs on`의 기본 선택지는 `Settings › Coding agents`의 즐겨찾기 순서를 따르며, 그 외 지원 harness는 보조 선택지로 안내하고 이미 저장된 runtime과 `harness_config`는 catalog 조회 실패나 즐겨찾기 해제 뒤에도 보존한다.
 - **복수 실행 설정(`harness_choices`)과 기본 계정(`harness_account`)**: 사용자 정의 harness 프로필(Coding Preset) 하나에 기본 `runtime`·`harness_config`(`default` key) 외에 이름별 `{ harness, config? }` 실행 설정을 `harness_choices`로 여러 개 두고 `default_harness_choice`로 기본 실행 설정을 고를 수 있다(예: `reviewer`·`implement` 프로필에 모델·하네스 조합을 여러 개 등록해 두고 워크플로 `StartBox`나 기본 선택으로 번갈아 사용). 선택적 `harness_account`(기본 CLI 계정)도 함께 저장할 수 있으며, 새 session 열기 시 명시 계정이 없으면 preset의 `harness_account`를 우선 적용한다(다른 컴퓨터에 동기화돼 해당 계정이 없으면 active 계정으로 내려간다). 내장 coding agent는 자기 하네스 설정 하나를 쓴다.
-- **`agents.harness-choices` migration은 적용 이력을 유지한다.** 아직 적용 이력이 없는 data root에서는 프로필을 바꾸지 않고 기록만 추가한다.
 - **`open`**은 agent call·workflow가 session을 열 때의 기본 열기 방식(`tab | background`)이다. 없으면 내장 coding agent는 `tab`, 그 밖의 agent는 `background`다. harness runtime 편집기 `Runs on`에서 사람이 고를 수 있으며, workflow 선언(`steps`·`participants`·`agent()`·`human()`)과 시작 시점 덮어쓰기가 우선한다. 사람이 project workspace UI에서 custom harness agent 프로필을 직접 새 탭으로 열 때는 `open` 기본값과 무관하게 그 정의가 실린 대화형 `harness-gui` 탭으로 연다.
 - **description**은 한 줄 목적(줄바꿈 없음, 200자 이하)이다.
 - **tools**는 custom이 고른 tool 이름(내장 tool, `mcp__<server>__<tool>`, `local__<name>`)이고 runtime이 custom일 때만 받는다(lophn에서 쓰면 `invalid_input`). lophn 명령(`spawn`, `message` 등)과 앱 command(`<slug>.<command>`)는 이름으로 적지 않는다: custom이 `lophn` tool로 늘 받는다. 저장은 셋 중 어느 꼴도 아닌 이름(명령 이름과 `lophn` 포함)을 `invalid_input`으로 거절한다. 꼴만 보고 배포와 설정은 보지 않는다(나중에 바뀐다). 옛 정의의 명령 이름은 data step `agents.tools-no-commands`가 file에서 뺀다. **skills**는 custom이 고른 skill 이름이고 같은 규칙이다. custom이 skill을 하나라도 고르면 `skill.read`를 program이 더한다(목록을 읽을 tool이 없으면 목록이 소용없다).
@@ -208,12 +207,12 @@ turn마다 run-loop가 한 번 읽어 그 turn의 판을 고정하고, I/O 없�
 
 ### 연락처
 
-- core가 위치(project의 등록 폴더, lophn worktree, 앱 source 폴더)마다 `.lophn/contacts.md`를 쓴다. 그 위치의 workspace에서 부를 수 있는 agent(lophn, 즐겨찾기 coding agent, 정의한 agent, 그 workspace에서만 보이는 범위 agent)의 명함이다.
+- core가 위치(project의 등록 폴더, lophn worktree, 앱 source 폴더)마다 `.lophn/generated/contacts.md`를 쓴다. 그 위치의 workspace에서 부를 수 있는 agent(lophn, 즐겨찾기 coding agent, 정의한 agent, 그 workspace에서만 보이는 범위 agent)의 명함이다.
 - Settings › Agents › Contacts는 고른 workspace의 연락처를 읽고, 다른 workspace의 agent를 하나씩 등록하거나 여러 개를 한 번에 가져온다. workspace의 Agents 탭도 같은 목록을 열고 표시 이름과 메모를 바꾸거나 지운다. 가져온 항목은 원래 agent의 id를 가리킨다. 호출에는 현재 handle과 원래 workspace 주소를 써서 기존 call policy를 따른다.
 - 저장한 연락처의 scope와 메모는 사람 전용 route가 다룬다. 원본 workspace가 보관된 동안에는 생성한 파일에서 빠지고 복원되면 다시 나타난다. agent나 workspace가 영구 삭제되면 object graph가 연락처 설정을 정리한다.
 - Home과 등록 폴더가 없는 project, source가 없는 앱은 자체 data 폴더에 연락처 파일을 쓴다.
 - 설정, agent 정의, 즐겨찾기 coding agent, plugin harness, project, worktree, 앱이 바뀌면 다시 쓴다. 같은 입력이면 같은 bytes다(lophn 먼저, 그다음 handle 순, 시각 없음). 첫 줄이 lophn 표시가 아닌 같은 이름의 file은 사람의 것이라 덮지 않는다. session은 싣지 않는다(`lophn session list`).
-- 자격 없이 file로 읽힌다. lophn이 만든 이 file과 `.lophn-shared` 표시 폴더는 release 준비의 dirty 검사와 worktree 지우기 검사에서 사람의 변경으로 세지 않는다. 저장소에 넣을지는 사람과 그 저장소가 정한다.
+- 자격 없이 file로 읽힌다. 생성 폴더의 `.gitignore`는 연락처 file, 그 temp, 자신을 Git status에서 뺀다. 같은 이름의 사람 파일은 보존한다. 새 연락처를 쓴 뒤 옛 `.lophn/contacts.md`에 lophn 표시가 있고 Git이 untracked 또는 ignored로만 보고할 때 옛 파일을 정리한다. release 준비는 생성 연락처 file과 `.lophn-shared` 표시 폴더를 bundle에서 뺀다.
 ### 화면
 
 56. **사람 화면(agent 목록 카드, 편집기)도 같은 `agents/card`를 읽어 보이고 renderer는 명함을 다시 계산하지 않는다.** 편집기의 명함은 저장된 정의를 따른다. 편집기에서 modality를 고르고 한쪽 셋을 다 고르면 그쪽 칸은 file에서 빠진다. 명함 runtime 줄은 정의의 runtime 값을 그대로 보인다(custom은 `Custom`). model 줄은 `model`이 있을 때만 보이고 가격이 없으면 가격 없이 이름만 보인다.

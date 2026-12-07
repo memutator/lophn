@@ -1,5 +1,5 @@
 id: phone-background-carry
-version: 0.23.304
+version: 0.23.305
 title: 컴퓨터가 보이지 않는 push로 폰을 깨워, 앱을 열지 않아도 폰이 컴퓨터 사이 file을 나른다
 modules: [packages/core/remote, packages/core/attention, packages/core/folder, packages/protocol, packages/mobile]
 platform_note: none

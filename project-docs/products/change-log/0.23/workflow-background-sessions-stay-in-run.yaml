@@ -1,5 +1,5 @@
 id: workflow-background-sessions-stay-in-run
-version: 0.23.308
+version: 0.23.309
 platform_note: none
 title: background로 연 workflow step의 session은 탭과 sidebar에 띄우지 않고 run 화면에서만 보인다
 modules: [packages/protocol, packages/core/router, packages/core/lophn-agent, packages/shell/renderer]

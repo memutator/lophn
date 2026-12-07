@@ -2640,6 +2640,8 @@ test("다시 짠 agent_calls와 messages에 옛 행이 칸 그대로 옮겨진�
       workflow_instance: null,
       workflow_task: null,
       result_meta: null,
+      wait: 0,
+      wait_result: null,
     })),
   );
   assert.deepStrictEqual(

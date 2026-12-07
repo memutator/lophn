@@ -602,5 +602,9 @@
   {
     "id": "remote.devices.push-alerts",
     "sha256": "8508db677fba5f278455ca00b356f404e059ecbb4d197e9844f3b951f3bd3b72"
+  },
+  {
+    "id": "router.agent-calls.wait",
+    "sha256": "72c4584edc71524ccd88d66b79c32d9081234d91e686f380738b3ab9ff72170e"
   }
 ]

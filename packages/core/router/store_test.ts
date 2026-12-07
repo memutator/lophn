@@ -9,16 +9,16 @@ import type {
 import type { Sql, Tx } from "../../protocol/server/mod.ts";
 import { appSenderSchemaSteps } from "./app-sender-schema.ts";
 import { remoteSenderCallsSchemaSteps } from "./remote-sender-schema.ts";
-import { ROUTER_SCHEMA_STEPS } from "./schema.ts";
-import { workflowCallSchemaSteps } from "./workflow-call-schema.ts";
+import { AGENT_CALLS_WAIT_STEP, ROUTER_SCHEMA_STEPS } from "./schema.ts";
 import {
   callsOfSession,
+  countOpenOutgoingCalls,
   createCallStore,
   deleteAppCallsReceivedBy,
-  countOpenOutgoingCalls,
   deleteCallsSentByApp,
   openResultCallsTakenBy,
 } from "./store.ts";
+import { workflowCallSchemaSteps } from "./workflow-call-schema.ts";
 
 // 답 없는 call(handoff)이 받는 turn이 가져간 뒤에도 accepted로 남으면, 받는 session을 닫을 때 보낸 쪽에 거짓 실패가 간다.
 // 가져가기 전에 끝나 버리면, 켤 때 잃은 call로 닫히지 않고 조용히 사라진다.
@@ -39,6 +39,7 @@ test("답 없는 call은 받는 turn이 가져갈 때 done이 되고, 가져가�
   );
   db.exec(remoteSenderCallsSchemaSteps[0]!.sql);
   db.exec(workflowCallSchemaSteps[0]!.sql);
+  db.exec(AGENT_CALLS_WAIT_STEP.sql);
   // 열린 session이 받은 call만 켤 때 되돌린다.
   db.exec("create table sessions (id text primary key, lifecycle text)");
   db.prepare("insert into sessions values (?, 'open')").run(RECEIVER);
@@ -72,6 +73,7 @@ test("답 없는 call은 받는 turn이 가져갈 때 done이 되고, 가져가�
       created_at: AT,
       state_changed_at: AT,
       result: null,
+      wait: false,
       delivery: null,
       remote_session: null,
     });
@@ -117,6 +119,7 @@ test("앱이 받은 답 글은 받은 session을 지울 때 같이 지워지고 
   );
   db.exec(remoteSenderCallsSchemaSteps[0]!.sql);
   db.exec(workflowCallSchemaSteps[0]!.sql);
+  db.exec(AGENT_CALLS_WAIT_STEP.sql);
   // 열린 session이 받은 call만 켤 때 되돌린다.
   db.exec("create table sessions (id text primary key, lifecycle text)");
   db.prepare("insert into sessions values (?, 'open')").run(RECEIVER);
@@ -156,6 +159,7 @@ test("앱이 받은 답 글은 받은 session을 지울 때 같이 지워지고 
     created_at: AT,
     state_changed_at: AT,
     result: null,
+    wait: false,
     delivery: null,
     remote_session: null,
   });
@@ -212,6 +216,7 @@ test("끝난 call의 delivery는 null로 읽힌다", () => {
   );
   db.exec(remoteSenderCallsSchemaSteps[0]!.sql);
   db.exec(workflowCallSchemaSteps[0]!.sql);
+  db.exec(AGENT_CALLS_WAIT_STEP.sql);
   // 열린 session이 받은 call만 켤 때 되돌린다.
   db.exec("create table sessions (id text primary key, lifecycle text)");
   db.prepare("insert into sessions values (?, 'open')").run(RECEIVER);
@@ -246,6 +251,7 @@ test("끝난 call의 delivery는 null로 읽힌다", () => {
         created_at: AT,
         state_changed_at: AT,
         result: null,
+        wait: false,
         delivery: "running",
         remote_session: null,
       }).ok,
@@ -267,6 +273,7 @@ test("쥐고 있는 result call은 가져간 result call만이고 ask·답 없�
   );
   db.exec(remoteSenderCallsSchemaSteps[0]!.sql);
   db.exec(workflowCallSchemaSteps[0]!.sql);
+  db.exec(AGENT_CALLS_WAIT_STEP.sql);
   db.exec("create table turns (id text primary key, session text, state text)");
   const sql: Sql = {
     run: (query, params) => db.prepare(query).run(...params),
@@ -304,6 +311,7 @@ test("쥐고 있는 result call은 가져간 result call만이고 ask·답 없�
       created_at: AT,
       state_changed_at: AT,
       result: null,
+      wait: false,
       delivery: null,
       remote_session: null,
     });

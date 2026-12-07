@@ -293,8 +293,11 @@ export const agentCallRowSchema = z
     unattended: z.boolean(),
     // 질문이나 승인을 부모에게 보낸 call이면 그 종류.
     ask: callAskKindSchema.nullable(),
-    // 앱이 보낸 result call의 답 글. 앱 말고는 보낸 쪽에 답이 가는 곳이 call 행이 아니라 queue라 늘 null이다.
+    // 답이 call 행에 남는 call의 답 글: 앱이 보낸 result call, workflow call, 보낸 agent가 행에서 기다리는 call(`wait`). 그 밖에는 답이
+    // 보낸 쪽 queue로 가서 늘 null이다.
     result: z.string().nullable(),
+    // 보낸 agent가 이 행에서 결과를 기다린다(`spawn --wait`). 결과와 늦은 실패를 보낸 session의 입력으로 넣지 않는다.
+    wait: z.boolean(),
     // 다른 컴퓨터로 보낸 행의 배달 상태다. 이 기계의 session이 받아 Esc로 보류된 call은 `held`다. 그 밖에는 null이다.
     delivery: mailDeliverySchema.nullable(),
     // 다른 컴퓨터로 보낸 call을 그 기계에서 받은 session(알면).
@@ -317,14 +320,14 @@ export const callSentSchema = z.object({
   waiting: z.literal("tui").optional(),
 });
 
-// 상태 구독은 없다. 누를 때 읽는다. 사람의 화면(call card)과 core 안 machine이 읽는다.
+// 상태 구독은 없다. 누를 때 읽는다. 사람의 화면(call card)과 core 안 machine이 읽고, agent는 자기가 보낸 call만 읽는다(`spawn --wait`).
 export const agentCallRead = defineRead({
   resource: "calls",
   method: "read",
   name: "ReadCall",
   input: z.strictObject({ call: idSchema("cal") }),
   output: withReadCommon(z.object({ call: agentCallRowSchema })),
-  actors: ["user", "machine"],
+  actors: ["user", "machine", "agent"],
   errors: [...readErrors],
 });
 

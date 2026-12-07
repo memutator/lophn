@@ -10,11 +10,19 @@ import { memberDeliveryOf, readCall } from "./store.ts";
 // call을 누를 때 그때의 상태를 읽는다. 상태 구독은 없다. 사람의 화면(call card)과 core 안 machine이 읽는다.
 const readCallRead: ReadDefinition<typeof agentCallRead> = {
   route: agentCallRead,
-  handle(snapshot, _ctx, input) {
+  handle(snapshot, ctx, input) {
     const read = readCall(snapshot, calId(input.call));
     if (!read.ok) return read;
     const record = read.value;
     if (record === null) {
+      return err({ code: "not_found", message: "call not found" });
+    }
+    // agent는 자기가 보낸 call만 읽는다. 남의 call은 있는지도 알리지 않는다.
+    const actor = parseActor(ctx.actor);
+    if (
+      actor?.kind === "agent" &&
+      !(record.from.kind === "agent" && record.from.session === actor.id)
+    ) {
       return err({ code: "not_found", message: "call not found" });
     }
     // 이 기계의 session이 받은 call은 그 session이 Esc로 보류되면 보류됨이다(시간으로 닫히지 않고 기다린다).

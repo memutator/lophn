@@ -15,6 +15,7 @@ import {
   a2aSessionEnd,
   a2aSpawn,
 } from "../../protocol/lophn-agent/a2a.ts";
+import { agentCallRead } from "../../protocol/lophn-agent/calls.ts";
 import {
   type ContentBlock,
   textBlocks,
@@ -29,7 +30,12 @@ import {
   workspaceNameSchema,
 } from "../../protocol/lophn-agent/workspaces.ts";
 import { uploadAttachments } from "./send.ts";
-import { type CommandContext, defineCommand } from "./types.ts";
+import {
+  type CommandContext,
+  type CommandResult,
+  defineCommand,
+} from "./types.ts";
+import { parseDuration } from "./wait.ts";
 
 // 본문은 글 하나다. `--image <path>`는 file을 image block으로 더한다: 받는 쪽에 읽기 허락을 주지 않고 값을 싣는다.
 export const bodyFields = {
@@ -92,6 +98,69 @@ export async function bodyOf(
   return ok(blocks);
 }
 
+const WAIT_POLL_MS = 1_000;
+const WAIT_DEFAULT_MS = 30 * 60_000;
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((done) => {
+    const timer = setTimeout(done, ms);
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        done();
+      },
+      { once: true },
+    );
+  });
+}
+
+// `spawn --wait`: 자식의 call이 끝날 때까지 행을 읽고 결과 글을 돌려준다. 끝나면(결과, 실패, 시간 넘김) 자식을 끝낸다: 한 번 부르고 버리는
+// 자식이라 남기면 팀 상한을 채운다. 명령이 중간에 죽으면 자식과 call은 남고, 같은 `--idempotency-key`로 다시 부르면 그 call을 이어 기다린다.
+async function awaitChild(
+  spawned: { session: string; call: string },
+  timeoutMs: number,
+  ctx: CommandContext,
+): Promise<Result<CommandResult>> {
+  const until = ctx.clock.nowMs() + timeoutMs;
+  const endChild = () =>
+    ctx.core.command(
+      a2aSessionEnd,
+      { session: spawned.session },
+      { key: `${ctx.key}:end` },
+    );
+  for (;;) {
+    const read = await ctx.core.read(agentCallRead, { call: spawned.call });
+    if (!read.ok) return read;
+    const { state, fail_reason, result } = read.value.call;
+    if (state !== "accepted") {
+      await endChild();
+      const content = { ...spawned, state, fail_reason, result };
+      return state === "done"
+        ? ok({ summary: result ?? "", content, text: result ?? "" })
+        : ok({
+            summary: `call ${spawned.call} ${state}`,
+            content,
+            failed: `the child did not return a result: ${fail_reason ?? state}`,
+          });
+    }
+    if (ctx.signal.aborted) {
+      return fail(
+        "unavailable",
+        `interrupted; session ${spawned.session} is still working on call ${spawned.call}`,
+      );
+    }
+    if (ctx.clock.nowMs() >= until) {
+      await endChild();
+      return fail(
+        "unavailable",
+        `no result within the timeout; session ${spawned.session} was ended`,
+      );
+    }
+    await sleep(WAIT_POLL_MS, ctx.signal);
+  }
+}
+
 const spawn = defineCommand({
   name: "spawn",
   summary: "Open a new session of an agent under you and hand it work",
@@ -102,6 +171,7 @@ const spawn = defineCommand({
     "--worktree new|inherit|<wkt_id> sets its git worktree when it opens in a project (inherit by default). " +
     "--credential <id|label|email> picks the provider account the child uses and --account <id|label|email|default> the Claude Code or Codex account (without them, the account in use now); the child keeps that account for its whole life. See `lophn provider list` and `lophn harness account list`. " +
     "body is text; repeat --image <path> to attach an image file (png, jpeg, gif or webp, under 180 KB) from a folder this session can read; the child gets the image itself and no read access to the file. " +
+    "--wait is for scripts: the command blocks until the child's turn ends, prints the child's final message, and ends the child (--timeout 90s|5m|2h, 30m by default; on timeout the child is ended and the command fails). The result does not come to you as input, the child gets no tab, and it runs unattended: nobody answers its questions. If the command is killed, run it again with the same --idempotency-key to keep waiting on the same child instead of opening a new one. Without --wait never block on a child. " +
     "The team is limited in size and depth (conflict when full): do the work yourself or ask your parent. " +
     "To hand work to a coding agent the person will continue in a terminal, use `lophn tab open --coding <harness> --handoff <text>`. " +
     "--on <computer> opens the child on another computer of the person (machine computers): agent is a handle from agent list --on there, --workspace by its cross-computer id (project pri_…, app slug or home; without it, your own workspace). Only text goes; repeat --attach <path> to upload local files with it. It returns at once even when that computer is off; the child counts in your team here, cannot spawn itself, and problems there (no such agent, the person there skipped it) come back later as the call failing.",
@@ -115,14 +185,35 @@ const spawn = defineCommand({
     ...bodyFields,
     attach: z.array(z.string().min(1)).max(32).default([]),
     on: z.string().min(1).optional(),
+    wait: z.boolean().optional(),
+    timeout: z.string().min(2).max(12).optional(),
   }),
   positional: ["agent"],
   effect: "read",
-  routes: [a2aSpawn, a2aSpawnRemote, messageImagePrepare, transfersSend],
+  routes: [
+    a2aSpawn,
+    a2aSpawnRemote,
+    messageImagePrepare,
+    transfersSend,
+    agentCallRead,
+    a2aSessionEnd,
+  ],
   workspaces: WORKSPACE_KINDS,
   run: async (input, ctx) => {
-    const { on, attach, as: relation, account, ...rest } = input;
+    const { on, attach, as: relation, account, wait, timeout, ...rest } = input;
+    if (timeout !== undefined && wait !== true) {
+      return fail("invalid_input", "--timeout goes with --wait");
+    }
+    let timeoutMs = WAIT_DEFAULT_MS;
+    if (timeout !== undefined) {
+      const parsed = parseDuration(timeout);
+      if (!parsed.ok) return parsed;
+      timeoutMs = parsed.value;
+    }
     if (on !== undefined) {
+      if (wait === true) {
+        return fail("invalid_input", "--wait is not supported with --on");
+      }
       if (input.image.length > 0) {
         return fail("invalid_input", "only text goes to another computer");
       }
@@ -169,12 +260,14 @@ const spawn = defineCommand({
         ...local,
         ...(relation === undefined ? {} : { relation }),
         ...(account === undefined ? {} : { harness_account: account }),
+        ...(wait === true ? { wait: true } : {}),
         body: body.value,
         dedup: ctx.key,
       },
       { key: ctx.key },
     );
     if (!spawned.ok) return spawned;
+    if (wait === true) return awaitChild(spawned.value, timeoutMs, ctx);
     return ok({
       summary: `session ${spawned.value.session} opened, call ${spawned.value.call}`,
       content: spawned.value,

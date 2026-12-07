@@ -61,3 +61,12 @@ end;`,
 alter table agent_calls add column ask text check (ask is null or ask in ('question', 'approval'));`,
   },
 ];
+
+// 보낸 agent가 call 행에서 결과를 기다리는 call(`spawn --wait`)의 표시와 그 답 글. `result`의 CHECK가 앱·workflow 행만 받아 답 글 칸을 따로 둔다.
+// 낸 step 목록의 끝에 붙어야 해서 WIRINGS 맨 뒤 wiring의 schemaStepsAfterTeams 끝에 둔다.
+export const AGENT_CALLS_WAIT_STEP: SchemaStep = {
+  id: "router.agent-calls.wait",
+  sql: `
+alter table agent_calls add column wait integer not null default 0 check (wait in (0, 1));
+alter table agent_calls add column wait_result text;`,
+};

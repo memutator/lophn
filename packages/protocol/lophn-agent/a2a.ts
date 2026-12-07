@@ -93,6 +93,9 @@ export const a2aSpawn = defineCommand({
     credential: z.string().trim().min(1).max(200).optional(),
     // Claude Code·Codex 자식이 쓸 그 harness 계정(`default`는 사람의 기본 로그인). 없으면 그 harness의 active다.
     harness_account: z.string().trim().min(1).max(200).optional(),
+    // 보낸 쪽이 call 행에서 결과를 기다린다(`spawn --wait`). 결과와 늦은 실패가 부모의 새 입력으로 가지 않고 행에 남으며, 자식은 탭 없이
+    // unattended로 돈다.
+    wait: z.boolean().optional(),
     // 보낸 쪽 tool call ID. 같은 호출을 다시 보내도 session이 하나만 생긴다.
     dedup: z.string().min(1),
   }),

@@ -2,13 +2,13 @@ import { z } from "zod";
 import { err, ok, type Result } from "../../base/mod.ts";
 import { type Id, idSchema } from "../../protocol/base/ids.ts";
 import { defineCommand, parseActor } from "../../protocol/base/mod.ts";
-import { a2aResult } from "../../protocol/lophn-agent/call-result.ts";
 import {
   a2aAskAnswer,
   a2aMessage,
   a2aResume,
   a2aSpawn,
 } from "../../protocol/lophn-agent/a2a.ts";
+import { a2aResult } from "../../protocol/lophn-agent/call-result.ts";
 import {
   type CallFrom,
   callAddressInputSchema,
@@ -472,8 +472,12 @@ const spawnCommand: CommandDefinition<typeof a2aSpawn> = {
       dedup: input.dedup,
       kind: "call",
       delivery: "next_turn",
-      unattended: unattended.value,
+      // 기다리는 spawn의 자식은 물음에 답할 쪽이 없고(부모는 그 명령에 막혀 있다) 탭도 열지 않는다.
+      unattended: unattended.value || input.wait === true,
       spawn: true,
+      ...(input.wait === true
+        ? { wait: true, open: "background" as const }
+        : {}),
       ...(input.worktree !== undefined && input.worktree !== "inherit"
         ? { worktreeId: input.worktree as Id<"wkt"> }
         : {}),
@@ -490,11 +494,13 @@ const spawnCommand: CommandDefinition<typeof a2aSpawn> = {
       const reason = fail_reason ?? "not_found";
       return err({ code: failureCode(reason), message: FAILURE_TEXTS[reason] });
     }
-    tx.port(afterCommit).push(TEAM_SPAWNED_TOPIC, {
-      parent: parent.value,
-      child: session,
-      relation: input.relation ?? "peer",
-    });
+    if (input.wait !== true) {
+      tx.port(afterCommit).push(TEAM_SPAWNED_TOPIC, {
+        parent: parent.value,
+        child: session,
+        relation: input.relation ?? "peer",
+      });
+    }
     return ok({ session: sesId(session), call: calId(call) });
   },
 };

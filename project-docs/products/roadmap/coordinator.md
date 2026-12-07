@@ -63,8 +63,9 @@ lophn core가 workflow 엔진이다. step, task, 넘기기, 재시도, stall 판
 
 작게, coordinator가 실제로 막히는 것만.
 
-1. **`lophn spawn --wait`**: 자식을 띄우고 결과가 올 때까지 막았다가 결과를 출력한다. 스크립트가 엔진 없이 agent를 부르는 길이다.
-2. **끝난 자식 정리**: `spawn --ephemeral`(가칭)로 띄운 자식은 결과를 돌려주면 보관된다. batch마다 session이 쌓이지 않는다.
+1. **`lophn spawn --wait`** (됨, `architecture/agent-call.md` 29b): 자식을 띄우고 결과가 올 때까지 막았다가 결과를 출력하고 자식을 끝낸다. 스크립트가 엔진 없이 agent를 부르는 길이다. 결과는 coordinator의 입력으로 가지 않고, 자식은 탭 없이 unattended로 돈다. 같은 `--idempotency-key`로 다시 부르면 이어 기다리거나 끝난 결과를 바로 받는다.
+   - 스크립트가 agent 자격을 갖는 것은 coordinator가 harness agent(Claude Code, Codex 등)이고 그 turn 안에서 돌 때다. turn이 끝나면 남은 스크립트는 `forbidden`이다. 그래서 긴 일은 스크립트가 몇 분 돌고 "N개 남음"으로 끝나고 coordinator가 다시 돌린다: 그때마다 coordinator가 진행을 본다. turn 밖에서 도는 스크립트의 자격은 필요해지면 다시 본다.
+2. **끝난 자식 정리**: 1에 합쳤다(`--wait`의 자식은 명령이 끝낸다). 따로 `--ephemeral`은 두지 않는다. 기다리지 않는 spawn의 자식은 coordinator가 `session end`로 끝낸다.
 3. **팀 한도**: 기본 8명·깊이 2는 그대로 두고 run의 root는 정의가 정한 한도를 쓴다.
 4. **조용한 자식 알림**: 자식이 N분 조용하면 부모에게 한 번 알린다(죽이지 않는다). 판단은 부모가 한다.
 5. **끝 알림 묶기**: 짧은 사이에 끝난 자식의 결과는 부모의 입력 하나로 묶는다.

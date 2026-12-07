@@ -512,6 +512,8 @@ export function createRouter(deps: RouterDeps): Router {
     // 이유의 기본 글 대신 쓸 글(가져간 뒤 재시작, 다른 컴퓨터가 실은 글).
     body?: ContentBlock[],
   ): Result<void> {
+    // 행에서 기다리는 call(`spawn --wait`)의 끝은 보낸 쪽이 행에서 읽는다.
+    if (store.read(tx, calId(call))?.wait === true) return ok(undefined);
     const target = directory.find(sesId(sender));
     if (target === null || !target.accepting) return ok(undefined);
     const input = failureInput(calId(call), reason, unattended);
@@ -548,6 +550,7 @@ export function createRouter(deps: RouterDeps): Router {
       created_at: at,
       state_changed_at: at,
       result: null,
+      wait: from.kind === "agent" && input.wait === true,
       delivery: null,
       remote_session: null,
     };
@@ -1102,8 +1105,13 @@ export function createRouter(deps: RouterDeps): Router {
       }
       return ok({ delivered: true, closed: false });
     }
-    if (record.from.kind === "app" || record.from.kind === "program") {
+    if (
+      record.from.kind === "app" ||
+      record.from.kind === "program" ||
+      record.wait
+    ) {
       // 앱과 workflow(program)에는 받을 queue가 없다. 답은 call 행에 글로 남고 앱은 `call.settled`를, workflow는 `WORKFLOW_CALL_SETTLED_TOPIC`을 받아 읽는다.
+      // 보낸 agent가 행에서 기다리는 call(`spawn --wait`)도 queue에 넣지 않고 행에 남긴다.
       const closed = finish(tx, record, "done", null, blocksText(input.body));
       return closed.ok ? ok({ delivered: true, closed: false }) : closed;
     }
@@ -1400,6 +1408,7 @@ export function createRouter(deps: RouterDeps): Router {
       unattended: input.unattended,
       ask: input.ask,
       result: null,
+      wait: false,
       created_at: at,
       state_changed_at: at,
       delivery: "pending",
@@ -2273,6 +2282,7 @@ export function createRouter(deps: RouterDeps): Router {
       unattended: true,
       ask: null,
       result: null,
+      wait: false,
       created_at: at,
       state_changed_at: at,
       delivery: "pending",
@@ -2442,6 +2452,7 @@ export function createRouter(deps: RouterDeps): Router {
       unattended: input.unattended,
       ask: null,
       result: null,
+      wait: false,
       created_at: at,
       state_changed_at: at,
       delivery: null,

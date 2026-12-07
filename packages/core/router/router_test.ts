@@ -706,6 +706,45 @@ test("a reply can close the same parent's other result calls with its one input"
   assert.deepStrictEqual(world.delivered.length, 1);
 });
 
+// `spawn --wait`: 부르는 스크립트가 행에서 결과를 읽는다. 결과나 늦은 실패가 부모의 입력으로도 가면 batch마다 부모의 turn이 하나씩 열린다.
+test("a waited call keeps its result and its late failure on the row and puts nothing in the sender's queue", () => {
+  const sessions = { [SENDER]: target(SENDER, true), [RECEIVER]: child() };
+  const give = (world: ReturnType<typeof setup>) => {
+    const routed = world.router.route(world.tx, {
+      ...base,
+      to: { session: RECEIVER },
+      dedup: "k1",
+      wait: true,
+    });
+    assert.ok(routed.ok && routed.value.call !== null);
+    world.delivered.length = 0;
+    return routed.value.call;
+  };
+  const world = setup(sessions);
+  const call = give(world);
+  const done = world.router.reply(
+    world.tx,
+    { session: RECEIVER },
+    { call, body: textBlocks("the result"), refs: [], auto: true },
+  );
+  assert.ok(done.ok);
+  assert.deepStrictEqual(world.rows.get(call)!.state, "done");
+  assert.deepStrictEqual(world.rows.get(call)!.result, "the result");
+  assert.deepStrictEqual(world.delivered.length, 0);
+
+  const failing = setup(sessions);
+  const lost = give(failing);
+  const ended = failing.router.abandoned(failing.tx, {
+    call: null,
+    session: RECEIVER,
+    ended: "failed",
+    notify: true,
+  });
+  assert.ok(ended.ok);
+  assert.deepStrictEqual(failing.rows.get(lost)!.fail_reason, "receiver_ended");
+  assert.deepStrictEqual(failing.delivered.length, 0);
+});
+
 // 쥐고 있던 일을 영영 못 닫는 일이 없어야 한다: 자식을 기다리며 결과를 쥔 session의 뒤 turn이 끝나지 못하거나 core가 다시 켜지면
 // 쥔 call이 모두 닫혀 부모가 영영 기다리지 않는다.
 test("a later turn that fails closes every result call the session holds, and a restart closes the held ones", () => {

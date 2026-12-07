@@ -76,7 +76,7 @@ export {
   type RouterDeps,
   type SendRemoteInput,
 } from "./router.ts";
-export { ROUTER_SCHEMA_STEPS } from "./schema.ts";
+export { AGENT_CALLS_WAIT_STEP, ROUTER_SCHEMA_STEPS } from "./schema.ts";
 export { workflowCallSchemaSteps } from "./workflow-call-schema.ts";
 export {
   callsOfSession,

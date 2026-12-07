@@ -21,7 +21,7 @@ export type SqlView = {
 };
 
 const COLUMNS = `call, from_session, from_app, from_machine, "to", receiver_session, reply, state, fail_reason, dedup,
-   unattended, ask, created_at, state_at, result, delivery, remote_session`;
+   unattended, ask, created_at, state_at, result, delivery, remote_session, wait, wait_result`;
 
 function senderOf(row: Record<string, unknown>): CallFrom {
   if (row["from_session"] !== null && row["from_session"] !== undefined) {
@@ -60,7 +60,9 @@ function recordOf(row: Record<string, unknown>): Result<AgentCallRow> {
     ask: (row["ask"] ?? null) as AgentCallRow["ask"],
     created_at: String(row["created_at"]),
     state_changed_at: String(row["state_at"]),
-    result: (row["result"] ?? null) as string | null,
+    // 기다리는 call의 답 글은 따로 칸(`wait_result`)에 있다: `result`의 CHECK가 앱·workflow 행만 받는다.
+    result: (row["result"] ?? row["wait_result"] ?? null) as string | null,
+    wait: Number(row["wait"]) === 1,
     // 끝난 call은 배달 중이 아니다(이 판 앞에 끝난 행에는 값이 남아 있을 수 있다).
     delivery:
       row["state"] === "accepted"
@@ -218,8 +220,8 @@ export function createCallStore(): CallStore {
       tx.sql.run(
         `insert into agent_calls (call, from_session, from_app, from_machine, "to", receiver_session,
            reply, state, fail_reason, dedup, consumed, unattended, ask,
-           created_at, state_at, delivery, remote_session, workflow_instance, workflow_task)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           created_at, state_at, delivery, remote_session, workflow_instance, workflow_task, wait)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           record.call,
           record.from.kind === "agent" ? record.from.session : null,
@@ -239,6 +241,7 @@ export function createCallStore(): CallStore {
           record.remote_session,
           workflow?.instance ?? null,
           workflow?.task ?? null,
+          record.wait ? 1 : 0,
         ],
       );
       return ok(undefined);
@@ -289,9 +292,16 @@ export function createCallStore(): CallStore {
       const at = tx.now();
       // 끝난 행은 배달 중인 상태를 남기지 않는다(다른 컴퓨터로 보낸 행의 delivery).
       tx.sql.run(
-        `update agent_calls set state = ?, fail_reason = ?, state_at = ?, result = ?, delivery = null
+        `update agent_calls set state = ?, fail_reason = ?, state_at = ?, result = ?, wait_result = ?, delivery = null
          where call = ?`,
-        [to, reason, at, result ?? null, call],
+        [
+          to,
+          reason,
+          at,
+          current.value.wait ? null : (result ?? null),
+          current.value.wait ? (result ?? null) : null,
+          call,
+        ],
       );
       return ok({
         ...current.value,
@@ -403,7 +413,7 @@ export function deleteAppCallsReceivedBy(
 ): Result<void> {
   tx.sql.run(
     `delete from agent_calls
-     where (from_app is not null or workflow_instance is not null) and receiver_session = ?`,
+     where (from_app is not null or workflow_instance is not null or wait = 1) and receiver_session = ?`,
     [session],
   );
   return ok(undefined);

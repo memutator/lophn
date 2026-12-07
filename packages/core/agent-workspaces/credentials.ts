@@ -10,6 +10,7 @@ import {
 import { appGet, appList, packagesList } from "../../protocol/apps/mod.ts";
 import { appUsage } from "../../protocol/apps/usage.ts";
 import { a2aSessionList } from "../../protocol/lophn-agent/a2a.ts";
+import { agentCallRead } from "../../protocol/lophn-agent/calls.ts";
 import {
   agentList,
   recordRewindWrite,
@@ -40,6 +41,8 @@ const WORKSPACE_READS: readonly string[] = [
   appUsage.name,
   packagesList.name,
   a2aSessionList.name,
+  // `spawn --wait`가 자기가 보낸 call의 끝과 결과를 읽는다.
+  agentCallRead.name,
   // 아직 session이 없는 상대도 부를 수 있는 목록의 후보(agent 목록).
   agentList.name,
 ];

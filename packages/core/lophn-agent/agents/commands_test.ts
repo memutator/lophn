@@ -26,6 +26,7 @@ import {
   createCallStore,
   remoteSenderCallsSchemaSteps,
   workflowCallSchemaSteps,
+  AGENT_CALLS_WAIT_STEP,
   ROUTER_SCHEMA_STEPS,
 } from "../../router/mod.ts";
 import { LEDGER_SCHEMA_STEPS } from "../../storage/ledger/schema.ts";
@@ -487,6 +488,7 @@ const GRAPH_STEPS = [
   ...appSenderSchemaSteps,
   ...remoteSenderCallsSchemaSteps,
   ...workflowCallSchemaSteps,
+  AGENT_CALLS_WAIT_STEP,
   ...jobsTestSteps,
   MEMORY_SCHEMA_STEP,
 ];

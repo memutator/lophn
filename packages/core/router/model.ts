@@ -63,6 +63,8 @@ export type RouteInput = {
   ui_action?: UiActionInput | null;
   // 팀 자식의 질문·승인이 부모에게 가는 call이면 그 종류. 답은 보낸 session의 queue로 가지 않고 topic으로 main thread에 간다.
   ask?: CallAskKind | null;
+  // 보낸 agent가 call 행에서 결과를 기다린다(`spawn --wait`).
+  wait?: boolean;
   // `spawn`이면 true: 받는 곳의 새 session은 보낸 session의 자식(spawned_by)으로 열리고 workspace를 빼면 보낸 session의 workspace다.
   spawn?: boolean;
   // 다른 컴퓨터에서 받은 call은 보낸 기계가 정한 call id를 그대로 쓴다.

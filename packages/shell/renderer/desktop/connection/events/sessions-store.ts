@@ -38,8 +38,6 @@ export interface SessionEntry {
   readonly unseen: boolean;
   /** 마지막 turn이 실패했다. 다시 일하기 시작하면 지운다. */
   readonly failed?: boolean;
-  /** 줄에 서서 다음 turn을 기다리는 입력 수. */
-  readonly queued?: number;
   /** 열 때 묶은 worktree(`wkt_…`). 원래 폴더거나 아직 snapshot을 읽지 않았으면 null. */
   readonly worktree?: string | null;
 }
@@ -87,7 +85,6 @@ interface Record_ {
   base: "idle" | "unknown" | "waiting";
   turnActive: boolean;
   failed: boolean;
-  queued: number;
   pending: Set<string>;
   ended: EndReason | null;
   agent: AgentId | null;
@@ -132,7 +129,6 @@ export function createSessionsStore(
         unseen: unseen?.get().marks.has(session) ?? false,
         failed:
           record.failed || unseen?.get().marks.get(session)?.kind === "failed",
-        queued: record.queued,
         worktree: record.worktree,
       });
     }
@@ -172,7 +168,6 @@ export function createSessionsStore(
       base: state === "running" || waitingForReply ? "idle" : state,
       turnActive: state === "running" || waitingForReply,
       failed: snapshot.last_turn?.outcome === "failed",
-      queued: snapshot.queued,
       pending,
       ended: null,
       agent: snapshot.agent,
@@ -227,7 +222,6 @@ export function createSessionsStore(
         base: "unknown",
         turnActive: false,
         failed: false,
-        queued: 0,
         pending: new Set(),
         ended: null,
         agent: null,
@@ -257,7 +251,6 @@ export function createSessionsStore(
           base: "idle",
           turnActive: false,
           failed: false,
-          queued: 0,
           pending: new Set(),
           ended: null,
           agent,

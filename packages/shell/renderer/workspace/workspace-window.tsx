@@ -2389,22 +2389,19 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     }
     return null;
   };
+  // 꼬리표는 worktree에서 도는 것만 단다. 원래 폴더의 것까지 달면 거의 모든 탭과 줄이 같은 브랜치(main)를 달아 소음이 된다.
   const branchTagOfCheckout = (
     checkout: CheckoutRef | null,
   ): BranchTagInfo | undefined => {
-    if (checkout === null || !hasWorktrees) return undefined;
-    if (checkout.kind === "worktree") {
-      const entry = projectWorktrees.byId(checkout.id);
-      if (entry === undefined) return undefined;
-      return {
-        branch: branchLabelOf(entry),
-        label: entry.record.label,
-        path: entry.record.path,
-        dirty: entry.status.dirty,
-      };
-    }
-    const branch = mainBranchOf(checkout.path);
-    return branch === null ? undefined : { branch, path: checkout.path };
+    if (checkout?.kind !== "worktree") return undefined;
+    const entry = projectWorktrees.byId(checkout.id);
+    if (entry === undefined) return undefined;
+    return {
+      branch: branchLabelOf(entry),
+      label: entry.record.label,
+      path: entry.record.path,
+      dirty: entry.status.dirty,
+    };
   };
   const branchTagOfTab = (tab: TabItem): BranchTagInfo | undefined =>
     branchTagOfCheckout(checkoutOfTab(tab));
@@ -2424,15 +2421,9 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     if (item.kind !== "session") return null;
     const worktree =
       sessionStates.find((one) => one.session === item.ref)?.worktree ?? null;
-    return (
-      branchTagOfCheckout(
-        worktree !== null
-          ? { kind: "worktree", id: worktree }
-          : projectFolderPaths[0] === undefined
-            ? null
-            : { kind: "folder", path: projectFolderPaths[0] },
-      ) ?? null
-    );
+    return worktree === null
+      ? null
+      : (branchTagOfCheckout({ kind: "worktree", id: worktree }) ?? null);
   };
   const worktreeUi: WorktreeUi | null =
     projectId === null

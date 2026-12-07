@@ -35,6 +35,19 @@
   display: none;
 }
 
+/* scroll되어 한쪽에 가려진 tab이 있으면 그쪽의 밖으로 나간 자리를 잘라 tab이 desk 단추·+ 단추 밑으로 들어가지 않게 한다. */
+.list[data-clip-start] {
+  clip-path: inset(var(--space-0) var(--space-0) var(--space-0) var(--space-6));
+}
+
+.list[data-clip-end] {
+  clip-path: inset(var(--space-0) var(--space-6) var(--space-0) var(--space-0));
+}
+
+.list[data-clip-start][data-clip-end] {
+  clip-path: inset(var(--space-0) var(--space-6));
+}
+
 .list > * {
   pointer-events: auto;
 }

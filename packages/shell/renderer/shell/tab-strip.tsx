@@ -191,6 +191,7 @@ export function TabStrip({
     if (pick === null) delete element.dataset.fold;
     else element.dataset.fold = pick;
     setFold(pick);
+    markScrolledEdges(element);
   });
 
   // 고른 칸이 줄 밖이면 줄 안에서만 scroll해 보이게 한다.
@@ -326,6 +327,7 @@ export function TabStrip({
         data-fold={fold ?? undefined}
         data-sorting={drag?.origin === "strip" ? "" : undefined}
         onWheel={onWheel}
+        onScroll={(event) => markScrolledEdges(event.currentTarget)}
       >
         {entries.map((entry, index) => {
           const active = entry.key === selected;
@@ -771,6 +773,16 @@ export function TabStrip({
         </>
       )}
     </div>
+  );
+}
+
+// 줄은 glow 자리로 양옆 밖에 나가 있어서, scroll되면 잘린 tab이 그 자리에 들어가 desk 단추나 + 단추와 겹친다.
+// 그쪽에 가려진 tab이 있을 때만 나간 자리를 잘라 낸다(CSS가 본다). 끝까지 scroll되어 있으면 glow 자리를 그대로 둔다.
+function markScrolledEdges(element: HTMLElement) {
+  element.toggleAttribute("data-clip-start", element.scrollLeft > 0);
+  element.toggleAttribute(
+    "data-clip-end",
+    element.scrollLeft + element.clientWidth < element.scrollWidth - 1,
   );
 }
 

@@ -1,0 +1,20 @@
+id: titlebar-desk-overlap-badges
+version: 0.23.306
+platform_note: none
+title: title bar에서 scroll된 탭이 desk 단추 밑으로 비치던 것을 막고, 원래 폴더의 main 브랜치 꼬리표와 lophn session 줄의 waiting 꼬리표를 없앤다
+modules:
+  - packages/shell/renderer
+change: |
+  - 탭 줄은 고른 탭의 glow 자리로 양옆 밖에 나가 있다. 줄이 scroll되어 한쪽에 가려진 탭이 있으면 그쪽의 나간 자리를 잘라, 잘린 탭이 desk 단추나 + 단추 밑에 비치지 않는다. scroll되지 않은 쪽은 glow 자리를 그대로 둔다.
+  - 브랜치 꼬리표는 worktree에서 도는 탭과 세션 줄에만 단다. 원래 폴더의 탭과 줄은 project에 worktree가 있어도 달지 않는다.
+  - lophn session 줄은 줄 선 입력 수(`N waiting`)를 보이지 않는다. 보낸 직후 turn이 받기 전까지 잠깐 떴다 사라졌다. 대기 메시지는 대화 탭의 Queued 목록에 있다. 터미널 agent 줄의 `N waiting`은 그대로다.
+why: |
+  사람이 desk 단추와 탭이 겹쳐 보인다고 했고, 거의 모든 탭과 세션 줄에 붙는 `main` 꼬리표와 채팅을 보낸 뒤 세션 줄에 잠깐 뜨는 꼬리표를 지워 달라고 했다.
+decisions:
+  - text: "원래 폴더의 꼬리표만 없애고 worktree 꼬리표는 남긴다. 꼬리표가 있으면 worktree라는 뜻 하나가 된다. 버린 길: 꼬리표 전부 없애기(worktree 탭을 구분할 표시가 없어진다)."
+    by: agent
+  - text: "터미널 agent의 waiting 수는 남긴다. 사람이 chat 보기로 바꿀 때까지 정말 쌓여 있는 메시지라서다."
+    by: agent
+checklist:
+  - 탭을 많이 열어 탭 줄이 scroll될 때 desk 단추 오른쪽에 잘린 탭 글자가 비치지 않는지 본다
+  - lophn 대화에서 메시지를 보낸 뒤 세션 줄에 꼬리표가 뜨지 않는지 본다

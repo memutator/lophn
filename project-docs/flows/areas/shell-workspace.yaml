@@ -2593,7 +2593,7 @@ flows:
     uses: [route:terminals/open, route:sessions/open, route:coding_sessions/open]
     steps:
       - "ready worktree가 0개면 지금과 같다. 1개 이상이면 Main(<branch>)·worktree들·+ New worktree… 고르기가 서고 고른 체크아웃의 worktree_id로 agent·터미널을 연다. 단축키는 늘 Main이다"
-      - "worktree에 묶인 탭·세션 줄은 브랜치 꼬리표를 늘 달고 원래 폴더의 것은 worktree가 있을 때만 단다"
+      - "worktree에 묶인 탭·세션 줄만 브랜치 꼬리표를 단다. 원래 폴더의 것은 달지 않는다"
     outcomes:
       - id: opened
         observe: ["screen:shell-project"]

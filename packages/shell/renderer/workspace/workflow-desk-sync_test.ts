@@ -33,6 +33,7 @@ const origin = (
   workflow: "feature-cleanroom",
   instance: INSTANCE,
   step,
+  open: "tab",
   ...overrides,
 });
 
@@ -107,6 +108,10 @@ test("실행 중 workflow instance의 cross-project session과 GUI 터미널을 
     sessions: [
       sessionEntry("ses_worker_1"),
       sessionEntry("ses_archived", { archived: true }),
+      // background로 연 step은 탭으로 열지 않고 run 화면에서만 본다.
+      sessionEntry("ses_background", {
+        workflowOrigin: origin("research", { open: "background" }),
+      }),
       sessionEntry("ses_other_project", {
         workflowOrigin: origin("research", { project: OTHER_PROJECT }),
       }),

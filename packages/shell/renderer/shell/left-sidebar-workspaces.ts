@@ -326,6 +326,14 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
         : {};
     const read = input.known.get(entry.session);
     const tabTitle = input.openTitles.get(workspace)?.get(entry.session);
+    // background로 연 workflow step의 session은 run 화면에서만 본다. 사람이 거기서 탭으로 열었을 때만 줄이 선다.
+    if (
+      entry.workflowOrigin != null &&
+      entry.workflowOrigin.open !== "tab" &&
+      tabTitle === undefined
+    ) {
+      continue;
+    }
     const dot = lophnSessionDot(input.entries, entry.session);
     const item: SidebarSession = {
       kind: "session",

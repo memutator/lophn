@@ -1,0 +1,17 @@
+id: workflow-background-sessions-stay-in-run
+version: 0.23.308
+platform_note: none
+title: background로 연 workflow step의 session은 탭과 sidebar에 띄우지 않고 run 화면에서만 보인다
+modules: [packages/protocol, packages/core/router, packages/core/lophn-agent, packages/shell/renderer]
+change: |
+  전: 화면의 workflow desk 동기화가 `workflow_origin`이 있는 열린 session을 열기 방식과 상관없이 모두 instance desk에 Agent 탭으로 만들었고, sidebar에도 줄을 세웠다. batch마다 새 session을 여는 workflow는 탭과 줄이 수백 개 생겼다.
+  후: router가 workflow call을 넘길 때 정한 열기 방식을 `workflow_origin.open`(`tab | background`)에 적는다. desk 동기화와 sidebar는 `open: "tab"`인 session만 탭·줄로 만든다. background session은 run 화면에서만 보이고, 사람이 거기서 열면 탭이 된다. 앱에 주는 session 정보의 `workflow`에는 `open`을 싣지 않는다.
+why: |
+  설계(`architecture/workflow.md`)는 background면 탭을 자동으로 열지 않는다인데, 11-27의 상태 기반 desk 투영이 이 규칙을 빠뜨렸다. 번역 workflow가 batch마다 연 agy session이 모두 탭으로 떴다.
+decisions:
+  - text: >-
+      열기 방식을 session의 `workflow_origin`에 둔다. 투영이 상태에서 오므로(원격·재접속 화면) 1회성 `tab_open` 알림만으로는 가를 수 없다. 칸이 생기기 전에 넘긴 session에는 값이 없고, 없으면 탭으로 모으지 않는다(옛 탭 session은 이미 열린 탭이 그대로 남는다). 버린 길: sessions 표에 열을 더하기(step을 넘길 때마다 origin과 함께 바뀌는 값이라 같은 칸이 맞다).
+    by: agent
+  - text: >-
+      background workflow session은 탭도 sidebar 줄도 만들지 않고 run 화면에서만 본다.
+    by: person

@@ -103,6 +103,8 @@ export function planWorkflowDeskSync(input: {
     const origin = entry.workflowOrigin;
     if (
       origin == null ||
+      // background로 연 step의 session은 탭으로 열지 않는다. run 화면에서만 본다.
+      origin.open !== "tab" ||
       origin.project !== projectId ||
       !instances.has(origin.instance) ||
       entry.archived ||

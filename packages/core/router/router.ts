@@ -976,8 +976,18 @@ export function createRouter(deps: RouterDeps): Router {
     const delivered = transport.deliver(tx, target, inputOf(input, call));
     if (!delivered.ok) return delivered;
     const receiver = target.session;
-    if (input.workflowOrigin) {
-      directory.setWorkflowOrigin(tx, receiver, input.workflowOrigin);
+    // workflow가 이 step을 탭으로 열었는지. 화면은 이 값이 tab인 session만 workflow desk에 탭으로 모은다.
+    const workflowOpen =
+      input.workflowOrigin == null
+        ? null
+        : (input.open ?? directory.defaultOpen?.(target.agent.agent)) === "tab"
+          ? ("tab" as const)
+          : ("background" as const);
+    if (input.workflowOrigin && workflowOpen !== null) {
+      directory.setWorkflowOrigin(tx, receiver, {
+        ...input.workflowOrigin,
+        open: workflowOpen,
+      });
       // 기존 session을 재사용(`session: same`)하거나 workflow_origin이 갱신될 때 화면 store도 따라가게 알린다.
       announce(tx, STATE_CHANGED_TOPIC, [{ name: "sessions", id: receiver }]);
     }
@@ -997,14 +1007,8 @@ export function createRouter(deps: RouterDeps): Router {
       changedIfRemote(tx, record);
     }
     // spawn의 자식 탭은 그 command가 relation과 같이 따로 요청한다. 앱이 연 session은 앱 화면이 자리다.
-    if (input.workflowOrigin != null) {
-      const effectiveOpen =
-        input.open ?? directory.defaultOpen?.(target.agent.agent);
-      if (effectiveOpen === "tab") {
-        announce(tx, WORKFLOW_SESSION_OPENED_TOPIC, {
-          session: receiver,
-        });
-      }
+    if (workflowOpen === "tab") {
+      announce(tx, WORKFLOW_SESSION_OPENED_TOPIC, { session: receiver });
     }
     return ok({
       call,

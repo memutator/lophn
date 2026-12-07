@@ -89,7 +89,12 @@ function workspaceOfRow(row: Record<string, unknown>): Workspace | null {
 function workflowOfRow(raw: string | null): SessionInfo["workflow"] {
   if (raw === null) return null;
   try {
-    const parsed = sessionWorkflowOriginSchema.safeParse(JSON.parse(raw));
+    // `open`(desk에 탭으로 모을지)은 화면만 쓴다. 앱에는 소속(instance·step)만 준다.
+    const { open: _open, ...origin } = JSON.parse(raw) as Record<
+      string,
+      unknown
+    >;
+    const parsed = sessionWorkflowOriginSchema.safeParse(origin);
     return parsed.success ? parsed.data : null;
   } catch {
     return null;

@@ -41,6 +41,7 @@ import type {
 import type { Dial } from "../../../../remote-client/mod.ts";
 import {
   DEVICES_KIND_STEPS,
+  DEVICES_PUSH_ALERTS_STEP,
   DEVICES_SCHEMA_STEPS,
   devicesListRead,
   devicesPushTargetsRead,
@@ -81,6 +82,7 @@ const STEPS = [
   ...DEVICES_KIND_STEPS,
   ...ROSTER_SCHEMA_STEPS,
   ...GRANTS_SCHEMA_STEPS,
+  DEVICES_PUSH_ALERTS_STEP,
 ];
 
 const open = (root: string) => new DatabaseSync(join(root, "devices.db"));

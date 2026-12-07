@@ -1327,7 +1327,10 @@ test("devices/set_push는 부른 기기 자기 행만 고치고, 알림을 끈 �
     ]);
 
     // 알림을 끈 폰도 token을 둔다(나르기를 깨우는 push). 보이는 알림은 `alerts`로 가른다.
-    assert.equal(code(setPush(`device:${b}`, "ExponentPushToken[b]", false)), "ok");
+    assert.equal(
+      code(setPush(`device:${b}`, "ExponentPushToken[b]", false)),
+      "ok",
+    );
     const quiet = targets();
     assert.ok(quiet.ok);
     assert.deepEqual(quiet.value.devices[1], {

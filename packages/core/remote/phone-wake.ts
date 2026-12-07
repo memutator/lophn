@@ -58,10 +58,13 @@ export function createPhoneWake(deps: {
           sendNow(target.id);
           continue;
         }
-        const handle = deps.timers.set(() => {
-          later.delete(target.id);
-          sendNow(target.id);
-        }, last + WAKE_GAP_MS - now);
+        const handle = deps.timers.set(
+          () => {
+            later.delete(target.id);
+            sendNow(target.id);
+          },
+          last + WAKE_GAP_MS - now,
+        );
         later.set(target.id, handle);
       }
     },

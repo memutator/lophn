@@ -1140,7 +1140,8 @@ export function remoteWiring(
         roster
           .view()
           .devices.some(
-            (each) => each.body.kind === "computer" && each.body.key !== hostText,
+            (each) =>
+              each.body.kind === "computer" && each.body.key !== hostText,
           );
       wake = createPhoneWake({
         clock: ctx.clock,

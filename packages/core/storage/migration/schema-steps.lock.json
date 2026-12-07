@@ -598,5 +598,9 @@
   {
     "id": "follow-ups.origin-machine-step",
     "sha256": "af9a367dacbfe2c1b978766745544a00a3a2ef792c0fd3556dd5216b9379f54a"
+  },
+  {
+    "id": "remote.devices.push-alerts",
+    "sha256": "8508db677fba5f278455ca00b356f404e059ecbb4d197e9844f3b951f3bd3b72"
   }
 ]

@@ -115,7 +115,9 @@ const pushTokenSchema = z
   .max(200);
 
 // 폰이 자기 push token과 알림 설정을 core에 둔다. 부른 기기 자기 행만 고친다(id를 받지 않는다). 기기 자격이 아니면 forbidden, 행이 없는 기기(컴퓨터)는 not_found다.
-// `token: null`은 이 기기의 push를 끄는 것이다(token을 지우고 prefs는 저장한다).
+// `token: null`은 이 기기의 push를 끄는 것이다(token을 지우고 prefs는 저장한다). token은 보이지 않는 나르기 push에도 쓰여 알림을 끈
+// 폰도 보낸다. `alerts: false`면 사람에게 보이는 알림은 보내지 않는다. 생략하면 보인다: 알림을 켠 폰만 token을 보내던 옛 폰이 그대로
+// 맞고, 알림을 켠 새 폰은 칸을 빼고 보내 이 칸을 모르는 옛 core에도 붙는다.
 export const devicesSetPush = defineCommand({
   resource: "devices",
   method: "set_push",
@@ -124,6 +126,7 @@ export const devicesSetPush = defineCommand({
   input: z.strictObject({
     token: pushTokenSchema.nullable(),
     prefs: pushPrefsSchema,
+    alerts: z.boolean().optional(),
   }),
   output: z.object({ id: deviceIdSchema }),
   actors: ["user"],
@@ -142,7 +145,7 @@ export const devicesClearPush = defineCommand({
   errors: ["invalid_input", "forbidden", "not_found", "unavailable"],
 });
 
-// push를 보낼 기기: token이 있는 기기의 token과 알림 설정. core 안 machine 자격만 읽는다. 폰은 부를 수 없다.
+// push를 보낼 기기: token이 있는 기기의 token, 알림 설정, 보이는 알림을 받는지(`alerts`). core 안 machine 자격만 읽는다. 폰은 부를 수 없다.
 export const devicesPushTargets = defineRead({
   resource: "devices",
   method: "push_targets",
@@ -156,6 +159,7 @@ export const devicesPushTargets = defineRead({
           id: deviceIdSchema,
           token: pushTokenSchema,
           prefs: pushPrefsSchema,
+          alerts: z.boolean(),
         }),
       ),
     }),

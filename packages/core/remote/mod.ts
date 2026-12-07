@@ -8,6 +8,7 @@ export {
 export {
   DEVICES_COMMANDS,
   DEVICES_KIND_STEPS,
+  DEVICES_PUSH_ALERTS_STEP,
   DEVICES_SCHEMA_STEPS,
   DEVICES_TOPIC,
   type DeviceFold,
@@ -68,6 +69,7 @@ export {
   validateRemoteSkill,
   writeRemoteAppSkillCache,
 } from "./remote-skills.ts";
+export { createPhoneWake, type PhoneWake } from "./phone-wake.ts";
 export {
   createRoster,
   type Roster,

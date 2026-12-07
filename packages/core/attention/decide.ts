@@ -20,7 +20,7 @@ export function decide(input: {
   const desktopPresent = anyDesktopPresent(presence, now);
   const messages: PushMessage[] = [];
   for (const device of input.devices) {
-    if (!device.prefs[setting]) continue;
+    if (!device.alerts || !device.prefs[setting]) continue;
     // 그 폰을 사람이 지금 보고 있으면 그 폰에는 보내지 않는다(다른 기기에는 보낸다).
     const own = presence.get(`device:${device.id}`);
     if (own !== undefined && isPresent(own, now)) continue;

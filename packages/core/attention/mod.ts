@@ -139,6 +139,8 @@ export function createAttention(deps: {
     },
     forgetReporter: presence.forget,
     checkPresence: presence.check,
+    // 그 principal(`device:<id>`)이 지금 앞에 있다. 나르기를 깨우는 push는 앞에 있는 폰에 보내지 않는다(열린 link가 나른다).
+    present: presence.present,
     event(event: BusEvent): Promise<void> {
       if (
         event.type === "AcpUpdated" &&

@@ -20,10 +20,15 @@ const ALL_ON: PushPrefs = {
   quiet_when_present: true,
   show_names: true,
 };
-const phone = (id: string, prefs: Partial<PushPrefs> = {}): PushDevice => ({
+const phone = (
+  id: string,
+  prefs: Partial<PushPrefs> = {},
+  alerts = true,
+): PushDevice => ({
   id,
   token: `ExponentPushToken[${id}]`,
   prefs: { ...ALL_ON, ...prefs },
+  alerts,
 });
 const WHO = { title: "t", agent: "a", harness: null };
 const NEEDS_YOU: Cause = { kind: "approval", session: "ses_a", who: WHO };
@@ -47,6 +52,12 @@ const run = (
     now: NOW,
     host: "host",
   }).map((message) => message.to);
+
+test("알림을 끈 폰은 token이 있어도 보이는 알림을 받지 않는다", () => {
+  assert.deepEqual(run(NEEDS_YOU, [phone("on"), phone("off", {}, false)]), [
+    "ExponentPushToken[on]",
+  ]);
+});
 
 test("앞에 있는 desktop은 quiet_when_present가 켜진 기기에만 보내지 않게 한다", () => {
   const devices = [

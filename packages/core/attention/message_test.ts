@@ -126,6 +126,7 @@ test("push 글과 data 어디에도 대화 글, 명령, 질문 글, 앱 body가 
     const device: PushDevice = {
       id: "dev_1",
       token: "ExponentPushToken[x]",
+      alerts: true,
       prefs: {
         needs_you: true,
         long_finish: true,

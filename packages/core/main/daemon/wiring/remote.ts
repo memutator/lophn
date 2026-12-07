@@ -155,6 +155,7 @@ import {
   createRemoteCall,
   createRemoteHost,
   createRemoteSkillSync,
+  createPhoneWake,
   createRoster,
   DEVICES_COMMANDS,
   DEVICES_KIND_STEPS,
@@ -169,6 +170,7 @@ import {
   loadRemoteKeys,
   openRemoteListener,
   type PhoneLink,
+  type PhoneWake,
   type RemoteDevices,
   type RemoteHost,
   type RemoteKeys,
@@ -467,6 +469,7 @@ export function remoteWiring(
   // host key의 공개 key 글(push 글의 `data.host`). key를 풀기 전과 remote가 꺼진 동안은 보낼 곳이 없는 것으로 친다.
   let hostText: string | undefined;
   let sender: ReturnType<typeof createExpoPushSender> | undefined;
+  let wake: PhoneWake | undefined;
   // 켜고 끄기와 명단 버리기는 하나씩 한다. 설정이 빨리 여러 번 바뀌어도 마지막 값으로 맞는다.
   let reconciling = Promise.resolve();
   // remote 연결만의 한도다. 기기는 principal마다 따로 서고 사람 token(loopback API)의 자리를 쓰지 않는다.
@@ -1132,6 +1135,23 @@ export function remoteWiring(
         send: (message) => sender!.send(message),
         host: () => hostText ?? "",
       });
+      // 명단에 다른 컴퓨터가 없으면 폰이 나를 곳이 없다.
+      const carriesFor = () =>
+        roster
+          .view()
+          .devices.some(
+            (each) => each.body.kind === "computer" && each.body.key !== hostText,
+          );
+      wake = createPhoneWake({
+        clock: ctx.clock,
+        timers: systemTimers,
+        targets: () =>
+          hostText === undefined || !carriesFor() ? [] : pushDevices,
+        present: (id) => ctx.attention.present(`device:${id}`),
+        host: () => hostText ?? "",
+        send: (push) => sender!.send(push),
+      });
+      ctx.provide("phoneWake", () => wake?.wake());
       roster = createRoster({
         clock: ctx.clock,
         random: ctx.random,
@@ -1910,10 +1930,13 @@ export function remoteWiring(
       await refreshing;
       reconciling = reconciling.then(() => reconcile(ctx));
       await reconciling;
+      // 이 컴퓨터가 켜졌다. 꺼져 있던 동안 폰이 이리 올 file을 들었을 수 있다(받는 쪽은 아직 그 file을 모를 수 있어 묻지 않고 깨운다).
+      wake?.wake();
       return ok(undefined);
     },
     async closeIntake() {
       unsubscribe?.();
+      wake?.close();
       sender?.close();
       await reconciling;
       carry.stop();

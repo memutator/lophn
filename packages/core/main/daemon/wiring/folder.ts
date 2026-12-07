@@ -1281,7 +1281,10 @@ export const folderWiring: WiringFactory = () => {
           log("manifest_not_written", published.error.message);
           return { ok: false, more: false };
         }
-        if (published.value) carryChanged();
+        if (published.value) {
+          carryChanged();
+          ctx.peek.phoneWake?.();
+        }
         const shared = sharedFolder();
         if (shared !== null) {
           const copied = await mirror.copyOut(shared);

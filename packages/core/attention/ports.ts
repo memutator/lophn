@@ -18,8 +18,13 @@ export type PushMessage = {
   ttl: number;
 };
 
-// token이 있는 기기만 준다.
-export type PushDevice = { id: string; token: string; prefs: PushPrefs };
+// token이 있는 기기만 준다. `alerts`가 거짓인 폰(알림을 끔)은 보이는 알림을 받지 않고 나르기를 깨우는 push만 받는다.
+export type PushDevice = {
+  id: string;
+  token: string;
+  prefs: PushPrefs;
+  alerts: boolean;
+};
 
 export type PushPorts = {
   devices(): readonly PushDevice[];

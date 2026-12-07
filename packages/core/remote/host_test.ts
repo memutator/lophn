@@ -128,6 +128,7 @@ import {
 import {
   DEVICES_COMMANDS,
   DEVICES_KIND_STEPS,
+  DEVICES_PUSH_ALERTS_STEP,
   DEVICES_SCHEMA_STEPS,
   devicesListRead,
   devicesPushTargetsRead,
@@ -1230,13 +1231,14 @@ test("같은 이름의 기기는 shell.devices 항목을 따로 갖고, 끊거�
   assert.ok(devicesSetting.type.safeParse(list).success);
 });
 
-test("devices/set_push는 부른 기기 자기 행만 고치고, clear_push는 token이 그대로일 때만 지우고, 폰은 token을 읽지 못한다", () => {
+test("devices/set_push는 부른 기기 자기 행만 고치고, 알림을 끈 폰의 token도 두고, clear_push는 token이 그대로일 때만 지우고, 폰은 token을 읽지 못한다", () => {
   const db = new DatabaseSync(":memory:");
   try {
     for (const step of [
       ...DEVICES_SCHEMA_STEPS,
       ...DEVICES_KIND_STEPS,
       ...ROSTER_SCHEMA_STEPS,
+      DEVICES_PUSH_ALERTS_STEP,
     ])
       db.exec(step.sql);
     const sql = createSql(db, () => true);
@@ -1267,11 +1269,15 @@ test("devices/set_push는 부른 기기 자기 행만 고치고, clear_push는 t
       show_names: true,
     };
     const tokenA = "ExponentPushToken[a]";
-    const setPush = (principal: string, token: string | null) =>
+    const setPush = (
+      principal: string,
+      token: string | null,
+      alerts?: boolean,
+    ) =>
       command("set_push").handle(
         tx,
         { principal, actor: "user" } as never,
-        { token, prefs } as never,
+        { token, prefs, ...(alerts === undefined ? {} : { alerts }) } as never,
         {} as never,
       );
     const clearPush = (id: string, token: string) =>
@@ -1316,7 +1322,20 @@ test("devices/set_push는 부른 기기 자기 행만 고치고, clear_push는 t
     assert.doesNotMatch(JSON.stringify(listed.value), /PushToken|prefs/);
     const read = targets();
     assert.ok(read.ok);
-    assert.deepEqual(read.value.devices, [{ id: a, token: tokenA, prefs }]);
+    assert.deepEqual(read.value.devices, [
+      { id: a, token: tokenA, prefs, alerts: true },
+    ]);
+
+    // 알림을 끈 폰도 token을 둔다(나르기를 깨우는 push). 보이는 알림은 `alerts`로 가른다.
+    assert.equal(code(setPush(`device:${b}`, "ExponentPushToken[b]", false)), "ok");
+    const quiet = targets();
+    assert.ok(quiet.ok);
+    assert.deepEqual(quiet.value.devices[1], {
+      id: b,
+      token: "ExponentPushToken[b]",
+      prefs,
+      alerts: false,
+    });
 
     // token이 그 사이 바뀌었으면 죽은 옛 token을 거두는 요청은 새 token을 지우지 않는다.
     assert.equal(code(setPush(`device:${a}`, "ExponentPushToken[new]")), "ok");

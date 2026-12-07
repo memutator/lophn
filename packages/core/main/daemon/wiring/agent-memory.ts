@@ -28,6 +28,7 @@ import { REMOTE_ORIGIN_SCHEMA_STEP } from "../../../lophn-agent/session/remote-o
 import { workflowCallMessagesSchemaSteps } from "../../../lophn-agent/session/workflow-call-schema.ts";
 import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../../object-graph/schema.ts";
 import { PROJECT_DELETE_SCHEMA_STEP } from "../../../projects/registry/schema.ts";
+import { DEVICES_PUSH_ALERTS_STEP } from "../../../remote/mod.ts";
 import { WORKTREES_FOLDER_SCHEMA_STEP } from "../../../projects/worktrees/schema.ts";
 import { workflowCallSchemaSteps } from "../../../router/workflow-call-schema.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
@@ -86,6 +87,8 @@ export const agentMemoryWiring: WiringFactory = () => ({
     WORKFLOW_WORKTREE_SCHEMA_STEP,
     // follow-up origin `machine_step`(follow-ups 소유). 낸 순서대로 맨 끝이다.
     FOLLOW_UP_MACHINE_STEP_SCHEMA_STEP,
+    // 기기 행의 보이는 알림 칸(remote 소유). 낸 순서대로 맨 끝이다.
+    DEVICES_PUSH_ALERTS_STEP,
   ],
   dataSteps: [memoryFilesToEntriesStep],
 });

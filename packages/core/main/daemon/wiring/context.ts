@@ -416,6 +416,8 @@ type Late = {
   };
   // remote가 낸다. 이 컴퓨터의 명단 서명 key로 manifest 글을 만든다. key가 없으면 null이다.
   manifestSign: (body: ManifestBody) => string | null;
+  // remote가 낸다. 앞에 없는 폰을 보이지 않는 push로 깨워 이 컴퓨터와 나르게 한다. folder가 자기 manifest를 새로 낼 때 부른다.
+  phoneWake: () => void;
   // remote가 낸다. 명단 view에서 그 machine의 컴퓨터 항목이 하나뿐일 때 그 서명 key. 없거나 둘 이상이면 null이다.
   computerSigningKey: (machine: string) => string | null;
   // remote가 낸다. 그 machine의 컴퓨터가 이 컴퓨터에서 터미널 입력을 허락한 기기인가(명단 view에 그 machine의 컴퓨터 항목이 하나뿐일
@@ -574,6 +576,7 @@ const LATE_KEYS: Record<keyof Late, true> = {
   folderEnvironment: true,
   rosterCarry: true,
   manifestSign: true,
+  phoneWake: true,
   computerSigningKey: true,
   computerGranted: true,
   computerRemoved: true,

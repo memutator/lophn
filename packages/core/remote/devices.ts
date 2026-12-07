@@ -105,6 +105,13 @@ alter table devices_next rename to devices;`,
   },
 ];
 
+// 사람에게 보이는 알림을 받는지. token과 따로다: token은 알림을 끈 폰에도 있어 나르기를 깨우는 보이지 않는 push에 쓴다. 옛 행의 token은
+// 알림을 켤 때만 생겼으므로 1이다. 낸 step 목록의 끝에 붙어야 해서 WIRINGS 맨 뒤 wiring의 schemaStepsAfterTeams 끝에 둔다.
+export const DEVICES_PUSH_ALERTS_STEP: SchemaStep = {
+  id: "remote.devices.push-alerts",
+  sql: `alter table devices add column push_alerts integer not null default 1 check (push_alerts in (0, 1));`,
+};
+
 // 내 기기 명단. statement는 canonical 글 하나가 한 행이고 `key`는 그 body의 key다. 주소는 기기마다 한 행(JSON)이다.
 // 옛 기기 표의 phone 행은 SQL이 서명하지 못해 여기서 옮기지 않는다: 명단에 그 key의 statement가 하나도 없는 행이 "이 컴퓨터가
 // 서명할 것"이고, main thread가 서명 key를 가진 첫 때(listener·relay를 열기 전) 그 행마다 항목(id, key, 이름, 허락 그대로)에
@@ -380,8 +387,13 @@ const setPush: CommandDefinition<typeof devicesSetPush> = {
     const found = exists(tx.sql, id);
     if (!found.ok) return found;
     tx.sql.run(
-      "update devices set push_token = ?, push_prefs = ? where id = ?",
-      [input.token, JSON.stringify(input.prefs), id],
+      "update devices set push_token = ?, push_prefs = ?, push_alerts = ? where id = ?",
+      [
+        input.token,
+        JSON.stringify(input.prefs),
+        input.alerts === false ? 0 : 1,
+        id,
+      ],
     );
     return ok({ id: id as RemoteDevice["id"] });
   },
@@ -466,7 +478,7 @@ export const devicesPushTargetsRead: ReadDefinition<typeof devicesPushTargets> =
     handle(snapshot) {
       const devices = snapshot.sql
         .all(
-          "select id, push_token, push_prefs from devices where push_token is not null order by created_at, id",
+          "select id, push_token, push_prefs, push_alerts from devices where push_token is not null order by created_at, id",
           [],
         )
         .flatMap((row) => {
@@ -479,6 +491,7 @@ export const devicesPushTargetsRead: ReadDefinition<typeof devicesPushTargets> =
                   id: row.id as RemoteDevice["id"],
                   token: row.push_token as string,
                   prefs: prefs.data,
+                  alerts: Number(row.push_alerts) === 1,
                 },
               ]
             : [];

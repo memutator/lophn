@@ -2,9 +2,9 @@
 // 보내지 못한 글은 버린다: Inbox가 기록이라 queue를 두지 않는다.
 
 import type { Clock } from "../../../base/mod.ts";
-import type { PushMessage } from "./types.ts";
+import type { PushMessage, WakeMessage } from "./types.ts";
 
-export type { PushMessage } from "./types.ts";
+export type { PushMessage, WakeMessage } from "./types.ts";
 
 // feature module(runs)를 import하지 않으려고 core의 다른 module처럼 자기 timer 꼴을 둔다. runs의 Timers가 그대로 들어간다.
 export type PushTimers = {
@@ -22,7 +22,7 @@ export type ExpoPushDeps = {
 };
 
 export type ExpoPushSender = {
-  send(message: PushMessage): Promise<"sent" | "dropped">;
+  send(message: PushMessage | WakeMessage): Promise<"sent" | "dropped">;
   close(): void;
 };
 
@@ -95,7 +95,9 @@ export function createExpoPushSender(deps: ExpoPushDeps): ExpoPushSender {
     return isRecord(entry.details) ? entry.details.error : undefined;
   }
 
-  async function send(message: PushMessage): Promise<"sent" | "dropped"> {
+  async function send(
+    message: PushMessage | WakeMessage,
+  ): Promise<"sent" | "dropped"> {
     const url = deps.url();
     if (url === "" || closed) return "dropped";
     try {

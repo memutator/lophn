@@ -100,6 +100,7 @@ test("GUI 탭 coding session의 승인·질문 AcpUpdated는 push를 보내고 T
       {
         id: "dev_1",
         token: "ExponentPushToken[1]",
+        alerts: true,
         prefs: {
           needs_you: true,
           long_finish: true,

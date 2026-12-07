@@ -499,6 +499,12 @@ async function open(
     ready: () => ctx.ready,
     checks: () => ctx.componentChecks,
     readers: () => runtime.readers.health(),
+    onStall: (stalledMs) =>
+      telemetry.logger.warn({
+        component: "core",
+        event: "event_loop_stalled",
+        fields: { stalled_ms: stalledMs },
+      }),
   });
   let server: ApiServer;
   try {

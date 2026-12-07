@@ -17,7 +17,7 @@ import { loadMessage, loadSession } from "./model.ts";
 // agent·machine만 읽고, 그 밖 메시지는 없는 메시지와 똑같이 not_found다.
 
 export type MessageBodyEnvironment = {
-  // ledger snapshot 하나에서 판정한다. 연결은 판정을 마치면 닫는다.
+  // ledger를 읽어 판정한다. 판정 안의 문장은 같은 connection에서 돈다.
   snapshot<T>(
     read: (sql: Pick<Sql, "get" | "all">, asOfSeq: string) => Result<T>,
   ): Result<T>;

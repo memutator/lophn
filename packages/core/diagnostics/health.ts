@@ -14,6 +14,8 @@ export type Health = {
 type ReaderHealth = "healthy" | "unhealthy" | "closed";
 
 const MB = 1024 * 1024;
+const STALL_CHECK_MS = 1000;
+const STALL_LOG_MS = 1000;
 // core가 없으면 아무것도 못 하고, ledger가 없으면 읽기·쓰기가 다 실패한다. 나머지는 일부 기능만 빠진다.
 const REQUIRED = new Set(["core", "ledger"]);
 
@@ -35,6 +37,8 @@ export function createHealth(options: {
   ready(): boolean;
   checks(): readonly ComponentCheck[];
   readers(): readonly ReaderHealth[];
+  /** main thread가 STALL_LOG_MS 넘게 멈췄다 풀릴 때 한 번 부른다. */
+  onStall?(stalledMs: number): void;
 }): Health {
   const LOOP_RESOLUTION_MS = 10;
   const startedMs = options.clock.nowMs();
@@ -42,6 +46,15 @@ export function createHealth(options: {
   // histogram은 timer 간격(resolution)까지 센다. 그 몫을 빼야 쉬는 loop가 0 가까이 나온다.
   const loop = monitorEventLoopDelay({ resolution: LOOP_RESOLUTION_MS });
   loop.enable();
+  // histogram은 /readyz를 읽을 때만 보인다. 멈춤은 그 순간 지나가므로 풀릴 때 log로 남겨야 나중에 "그때 느렸다"를 짚는다.
+  let lastTick = options.clock.nowMs();
+  const stallTimer = setInterval(() => {
+    const now = options.clock.nowMs();
+    const stalled = now - lastTick - STALL_CHECK_MS;
+    lastTick = now;
+    if (stalled >= STALL_LOG_MS) options.onStall?.(Math.round(stalled));
+  }, STALL_CHECK_MS);
+  stallTimer.unref?.();
   const uptime = () =>
     Math.round((options.clock.nowMs() - startedMs) / 100) / 10;
   const eventLoop = () => {
@@ -103,6 +116,9 @@ export function createHealth(options: {
         },
       };
     },
-    close: () => loop.disable(),
+    close: () => {
+      clearInterval(stallTimer);
+      loop.disable();
+    },
   };
 }

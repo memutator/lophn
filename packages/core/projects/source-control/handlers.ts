@@ -41,11 +41,11 @@ import type { AuthenticatedContext } from "../../../protocol/server/mod.ts";
 import type { MemoryHandler, ReadHandler } from "../../server/mod.ts";
 import {
   assertSafeRefName,
+  type GitCheckoutLocation,
   type GitRunner,
-  inspectGitRepo,
   listGitWorktrees,
+  locateGitCheckout,
   parsePorcelainV2Z,
-  readGitDirectoryPath,
   RepoGitMutex,
   runGit,
   safeRealpath,
@@ -372,22 +372,15 @@ export function createSourceControlHandlers(deps: SourceControlHandlersDeps) {
     if (target.worktree !== undefined) {
       const wt = deps.resolveReadyWorktree(project, target.worktree);
       if (!wt.ok) return wt;
-      const inspected = await inspectGitRepo(wt.value.path, git);
-      if (!inspected.ok) return inspected;
-      const gitDir = await readGitDirectoryPath(wt.value.path, git);
-      if (gitDir === null) {
-        return err({
-          code: "unavailable",
-          message: "could not determine git directory for worktree",
-        });
-      }
+      const located = await locateGitCheckout(wt.value.path, git);
+      if (!located.ok) return located;
       return ok({
         project,
         worktreeId: wt.value.id as Id<"wkt">,
         cwd: wt.value.path,
         repoRoot: wt.value.repo_root,
         gitCommonDir: wt.value.git_common_dir,
-        gitDir,
+        gitDir: located.value.git_dir,
       });
     }
 
@@ -399,10 +392,10 @@ export function createSourceControlHandlers(deps: SourceControlHandlersDeps) {
         message: "project has no registered folder",
       });
     }
-    let chosen: string | undefined;
+    let located: GitCheckoutLocation | undefined;
     if (target.folder !== undefined) {
       const wanted = safeRealpath(target.folder);
-      chosen = folders.value.find(
+      const chosen = folders.value.find(
         (folder) => folder === target.folder || safeRealpath(folder) === wanted,
       );
       if (chosen === undefined) {
@@ -411,15 +404,18 @@ export function createSourceControlHandlers(deps: SourceControlHandlersDeps) {
           message: "folder is not registered in this project",
         });
       }
+      const check = await locateGitCheckout(chosen, git);
+      if (!check.ok) return check;
+      located = check.value;
     } else {
       for (const folder of folders.value) {
-        const check = await inspectGitRepo(folder, git);
+        const check = await locateGitCheckout(folder, git);
         if (check.ok) {
-          chosen = folder;
+          located = check.value;
           break;
         }
       }
-      if (chosen === undefined) {
+      if (located === undefined) {
         return err({
           code: "invalid_input",
           message: "project has no git repository folder",
@@ -427,23 +423,13 @@ export function createSourceControlHandlers(deps: SourceControlHandlersDeps) {
         });
       }
     }
-
-    const inspected = await inspectGitRepo(chosen, git);
-    if (!inspected.ok) return inspected;
-    const gitDir = await readGitDirectoryPath(inspected.value.repo_root, git);
-    if (gitDir === null) {
-      return err({
-        code: "unavailable",
-        message: "could not determine git directory",
-      });
-    }
     return ok({
       project,
       worktreeId: null,
-      cwd: inspected.value.repo_root,
-      repoRoot: inspected.value.repo_root,
-      gitCommonDir: inspected.value.git_common_dir,
-      gitDir,
+      cwd: located.repo_root,
+      repoRoot: located.repo_root,
+      gitCommonDir: located.git_common_dir,
+      gitDir: located.git_dir,
     });
   }
 
@@ -1178,39 +1164,31 @@ export function createSourceControlHandlers(deps: SourceControlHandlersDeps) {
     const target = await resolveTarget(parsed.data);
     if (!target.ok) return target;
 
-    const currentRes = await git(target.value.cwd, [
-      "symbolic-ref",
-      "--short",
-      "HEAD",
+    const refPatterns =
+      parsed.data.include_remote === true
+        ? ["refs/heads", "refs/remotes"]
+        : ["refs/heads"];
+    const [currentRes, wtListed, res] = await Promise.all([
+      git(target.value.cwd, ["symbolic-ref", "--short", "HEAD"]),
+      listGitWorktrees(target.value.repoRoot, target.value.gitCommonDir, git),
+      git(target.value.cwd, [
+        "--no-optional-locks",
+        "for-each-ref",
+        `--format=%(refname)${COMMIT_FIELD_SEP}%(refname:short)${COMMIT_FIELD_SEP}%(objectname)${COMMIT_FIELD_SEP}%(upstream:short)${COMMIT_FIELD_SEP}%(upstream:track,nobracket)`,
+        ...refPatterns,
+      ]),
     ]);
     const current =
       currentRes.code === 0 && currentRes.stdout.trim() !== ""
         ? currentRes.stdout.trim()
         : null;
     const detached = current === null;
-
-    const wtListed = await listGitWorktrees(
-      target.value.repoRoot,
-      target.value.gitCommonDir,
-      git,
-    );
     const worktreeByBranch = new Map<string, string>();
     if (wtListed.ok) {
       for (const wt of wtListed.value) {
         if (wt.branch !== null) worktreeByBranch.set(wt.branch, wt.path);
       }
     }
-
-    const refPatterns =
-      parsed.data.include_remote === true
-        ? ["refs/heads", "refs/remotes"]
-        : ["refs/heads"];
-    const res = await git(target.value.cwd, [
-      "--no-optional-locks",
-      "for-each-ref",
-      `--format=%(refname)${COMMIT_FIELD_SEP}%(refname:short)${COMMIT_FIELD_SEP}%(objectname)${COMMIT_FIELD_SEP}%(upstream:short)${COMMIT_FIELD_SEP}%(upstream:track,nobracket)`,
-      ...refPatterns,
-    ]);
     if (res.code !== 0) {
       return err({
         code: "unavailable",

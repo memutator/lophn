@@ -247,10 +247,87 @@ export type InspectedGitRepo = {
   branch: string | null;
 };
 
+export type GitCheckoutLocation = {
+  repo_root: string;
+  git_common_dir: string;
+  git_dir: string;
+};
+
+// checkout의 위치(최상위, 공통 git 폴더, 이 checkout의 git 폴더)를 rev-parse 한 번으로 읽는다. Windows는 git을 한 번
+// 띄우는 데 수십~수백 ms라 단계마다 따로 부르면 source control route마다 그만큼 늦었다. 저장소가 아니거나 bare거나
+// `--path-format`이 없는 옛 git이면 null이고, 부른 쪽이 단계별 검사로 정확한 이유를 낸다.
+async function locateOnce(
+  dir: string,
+  git: GitRunner,
+): Promise<GitCheckoutLocation | null> {
+  const res = await git(dir, [
+    "rev-parse",
+    "--is-bare-repository",
+    "--show-toplevel",
+    "--path-format=absolute",
+    "--git-common-dir",
+    "--git-dir",
+  ]);
+  if (res.code !== 0) return null;
+  const [bare, top, common, gitDir] = res.stdout.split(/\r?\n/);
+  if (bare !== "false" || !top || !common || !gitDir) return null;
+  return {
+    repo_root: safeRealpath(top),
+    git_common_dir: safeRealpath(common),
+    git_dir: safeRealpath(gitDir),
+  };
+}
+
+export async function locateGitCheckout(
+  dir: string,
+  git: GitRunner = runGit,
+): Promise<Result<GitCheckoutLocation>> {
+  const quick = await locateOnce(dir, git);
+  if (quick !== null) return ok(quick);
+  const inspected = await locateStepwise(dir, git);
+  if (!inspected.ok) return inspected;
+  const gitDir = await readGitDirectoryPath(dir, git);
+  if (gitDir === null) {
+    return err({
+      code: "unavailable",
+      message: "could not determine git directory",
+    });
+  }
+  return ok({ ...inspected.value, git_dir: gitDir });
+}
+
 export async function inspectGitRepo(
   dir: string,
   git: GitRunner = runGit,
 ): Promise<Result<InspectedGitRepo>> {
+  const quick = await locateOnce(dir, git);
+  const located = quick === null ? await locateStepwise(dir, git) : ok(quick);
+  if (!located.ok) return located;
+  const repoRoot = located.value.repo_root;
+  const [head, branchRes] = await Promise.all([
+    git(repoRoot, ["rev-parse", "--verify", "HEAD"]),
+    git(repoRoot, ["symbolic-ref", "--short", "HEAD"]),
+  ]);
+  const isUnborn = head.code !== 0 || head.stdout.trim() === "";
+  const branch =
+    branchRes.code === 0 && branchRes.stdout.trim() !== ""
+      ? branchRes.stdout.trim()
+      : null;
+
+  return ok({
+    repo_root: repoRoot,
+    git_common_dir: located.value.git_common_dir,
+    is_bare: false,
+    is_unborn: isUnborn,
+    head_sha: isUnborn ? null : head.stdout.trim(),
+    branch,
+  });
+}
+
+async function locateStepwise(
+  dir: string,
+  git: GitRunner,
+): Promise<Result<{ repo_root: string; git_common_dir: string }>> {
   const bareCheck = await git(dir, ["rev-parse", "--is-bare-repository"]);
   if (bareCheck.notFound) {
     return err({
@@ -295,22 +372,7 @@ export async function inspectGitRepo(
   const gitCommonDir = safeRealpath(
     isAbsolute(commonRaw) ? commonRaw : resolve(repoRoot, commonRaw),
   );
-  const head = await git(repoRoot, ["rev-parse", "--verify", "HEAD"]);
-  const isUnborn = head.code !== 0 || head.stdout.trim() === "";
-  const branchRes = await git(repoRoot, ["symbolic-ref", "--short", "HEAD"]);
-  const branch =
-    branchRes.code === 0 && branchRes.stdout.trim() !== ""
-      ? branchRes.stdout.trim()
-      : null;
-
-  return ok({
-    repo_root: repoRoot,
-    git_common_dir: gitCommonDir,
-    is_bare: false,
-    is_unborn: isUnborn,
-    head_sha: isUnborn ? null : head.stdout.trim(),
-    branch,
-  });
+  return ok({ repo_root: repoRoot, git_common_dir: gitCommonDir });
 }
 
 export type ParsedGitWorktree = {

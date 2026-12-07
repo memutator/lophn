@@ -203,7 +203,10 @@ export function useAgentTabData(
   }, [readAcp]);
   useEffect(() => source.changed?.(() => void readAcp()), [source, readAcp]);
   // Manage models나 Settings에서 쓸 모델·provider·agent 설정이 바뀌면 열린 대화의 model picker도 바로 다시 읽는다.
-  useStateChanged(MODEL_CHANGES, () => void readAcp());
+  // 구독이 처음 붙을 때의 ready는 위 첫 읽기가 맡는다. 같이 부르면 탭을 열 때마다 core가 대화 기록을 두 번 지었다.
+  useStateChanged(MODEL_CHANGES, () => {
+    if (acpLoaded.current === session) void readAcp();
+  });
 
   // 끊겼다 다시 붙으면 놓친 갱신을 하나씩 다시 보이지 않고 현재 기록으로 맞춘다.
   const previous = useRef(stream.status);

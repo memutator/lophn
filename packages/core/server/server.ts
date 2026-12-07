@@ -181,12 +181,27 @@ export async function startApiServer(
     span.setAttribute("http.response.status_code", response.status);
     if (response.status >= 500) span.setStatus("error");
     span.end();
+    const durationMs = performance.now() - started;
     telemetry.red.observe({
       route,
       method: request.method,
       status: response.status,
-      durationMs: performance.now() - started,
+      durationMs,
     });
+    // trace를 켜지 않은 사람 PC에서도 "느리다"를 나중에 route 단위로 짚을 수 있게, 느린 요청만 남긴다.
+    if (durationMs >= SLOW_REQUEST_MS) {
+      options.logger?.warn({
+        component: "api",
+        event: "slow_request",
+        fields: {
+          route,
+          method: request.method,
+          status: response.status,
+          duration_ms: Math.round(durationMs),
+          trace_id: span.context.traceId,
+        },
+      });
+    }
     return response;
   }
 
@@ -619,6 +634,8 @@ function commandRefused(): { status: number; json: unknown } {
   };
 }
 
+// 이보다 오래 걸린 요청은 warn으로 남긴다.
+const SLOW_REQUEST_MS = 1000;
 const HEALTHZ = "/healthz";
 const READYZ = "/readyz";
 

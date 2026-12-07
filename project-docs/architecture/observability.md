@@ -184,6 +184,8 @@ core process env:
 
 Reader 응답이 dispatch 후 2초 뒤에 처리되면 `reader_reply_delayed`에 read 이름, slot, worker에서 작업을 마칠 때까지 걸린 시간과 그 뒤 core가 처리할 때까지 걸린 시간을 남긴다. Worker에 응답할 추가 시간을 주고, 끝내 답을 보내지 못해 격리되면 `reader_isolated`에 원인을 남긴다.
 
+"느렸다"를 trace를 켜지 않은 사람 PC에서도 나중에 짚을 수 있게 느린 것만 늘 남긴다. HTTP 요청 하나가 1초 넘게 걸리면 `api slow_request`(route, method, status, duration_ms, trace_id), core main thread가 1초 넘게 멈췄다 풀리면 `core event_loop_stalled`(stalled_ms)다. 멈춤은 `/readyz`의 `event_loop` 분포로도 보이지만 읽을 때만 보여 지나간 멈춤은 log로 남겨야 한다.
+
 ## 결정
 
 - OpenTelemetry SDK를 들이지 않고 W3C Trace Context와 OTLP JSON 모양을 직접 만든다. 이유: core는 `node:http` loopback API와 SQLite Worker라 auto-instrumentation이 거의 걸리지 않고, base는 바깥 import를 못 한다. 버린 안: `@opentelemetry/*` 6~8개 의존. (agent)

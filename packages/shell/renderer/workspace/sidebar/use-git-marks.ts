@@ -86,28 +86,45 @@ export function useGitMarks(
     .map((one) => `${checkoutKey(one.checkout)}@${one.stamp ?? ""}`)
     .join("|");
 
+  // 읽는 중에 온 박자·focus는 하나로 모아 끝난 뒤 한 번 더 읽는다. 한 번 읽기가 박자보다 길면 요청이 쌓여 core가
+  // 동시 한도로 거절했다.
+  const running = useRef(false);
+  const again = useRef(false);
   const readAll = useCallback(async () => {
     if (sc === null || project === null) return;
-    const list = latest.current.checkouts;
-    const results = await Promise.all(
-      list.map(async (one) => {
-        const res = await sc.status(targetOf(project, one.checkout));
-        if (!res.ok) return [checkoutKey(one.checkout), null] as const;
-        const files = new Map<string, GitLetter>();
-        for (const file of res.value.files) {
-          files.set(`${trim(res.value.cwd)}/${file.path}`, letterOf(file));
-        }
-        return [
-          checkoutKey(one.checkout),
-          { cwd: trim(res.value.cwd), files },
-        ] as const;
-      }),
-    );
-    setReads(() => {
-      const next = new Map<string, Read>();
-      for (const [key, read] of results) if (read !== null) next.set(key, read);
-      return next;
-    });
+    if (running.current) {
+      again.current = true;
+      return;
+    }
+    running.current = true;
+    try {
+      do {
+        again.current = false;
+        const list = latest.current.checkouts;
+        const results = await Promise.all(
+          list.map(async (one) => {
+            const res = await sc.status(targetOf(project, one.checkout));
+            if (!res.ok) return [checkoutKey(one.checkout), null] as const;
+            const files = new Map<string, GitLetter>();
+            for (const file of res.value.files) {
+              files.set(`${trim(res.value.cwd)}/${file.path}`, letterOf(file));
+            }
+            return [
+              checkoutKey(one.checkout),
+              { cwd: trim(res.value.cwd), files },
+            ] as const;
+          }),
+        );
+        setReads(() => {
+          const next = new Map<string, Read>();
+          for (const [key, read] of results)
+            if (read !== null) next.set(key, read);
+          return next;
+        });
+      } while (again.current);
+    } finally {
+      running.current = false;
+    }
   }, [sc, project]);
 
   useEffect(() => {

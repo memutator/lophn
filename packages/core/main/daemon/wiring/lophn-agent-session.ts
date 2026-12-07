@@ -37,51 +37,58 @@ import {
 } from "./context.ts";
 
 // 메시지 본문을 싣는 command는 writer 앞에서 값을 redaction해 blob으로 준비한다.
-export const lophnAgentSessionWiring: WiringFactory = () => ({
-  name: "lophn-agent-session",
-  // 메시지 본문·질문 글을 읽는 통로. 참조 판정은 ledger snapshot, 바이트는 blob 읽기다.
-  environment(ctx) {
-    // 사람 화면이 turn 본문을 볼 때 쓰는 지금의 redaction. 알려진 secret 값은 runtime이 열린 뒤에 채운다.
-    // 채우기 전에 읽으면 알려진 값을 모른 채 내보내지 않도록 ready가 false다.
-    const bodyRedactor = createProductRedactor({
-      get ready() {
-        return ctx.peek.knownSecrets?.ready ?? false;
-      },
-      match: (text: string) => ctx.peek.knownSecrets?.match(text),
-    });
-    return {
-      // ReadMessageBody의 참조 판정과 blob 바이트 읽기 통로.
-      messageBody: messageBodyEnvironment({
-        ledgerPath: ctx.ledgerPath,
-        read: (hash, offset, length) =>
-          ctx.blobRead.deps.read(hash, offset, length),
+export const lophnAgentSessionWiring: WiringFactory = () => {
+  let messageBody: ReturnType<typeof messageBodyEnvironment> | undefined;
+  return {
+    name: "lophn-agent-session",
+    // 메시지 본문·질문 글을 읽는 통로. 참조 판정은 ledger, 바이트는 blob 읽기다.
+    environment(ctx) {
+      // 사람 화면이 turn 본문을 볼 때 쓰는 지금의 redaction. 알려진 secret 값은 runtime이 열린 뒤에 채운다.
+      // 채우기 전에 읽으면 알려진 값을 모른 채 내보내지 않도록 ready가 false다.
+      const bodyRedactor = createProductRedactor({
+        get ready() {
+          return ctx.peek.knownSecrets?.ready ?? false;
+        },
+        match: (text: string) => ctx.peek.knownSecrets?.match(text),
+      });
+      return {
+        // ReadMessageBody의 참조 판정과 blob 바이트 읽기 통로.
+        messageBody: (messageBody = messageBodyEnvironment({
+          ledgerPath: ctx.ledgerPath,
+          read: (hash, offset, length) =>
+            ctx.blobRead.deps.read(hash, offset, length),
+        })),
+        // ReadRunBodyView가 본문을 내보내기 전에 거치는 지금의 redaction.
+        redactBody: (text: string) =>
+          bodyRedactor(
+            {
+              concern: "lophn-agent/observability",
+              revision: "1",
+              scope: "turn-body",
+            },
+            "text/plain",
+            text,
+          ),
+      };
+    },
+    build: (ctx) =>
+      ok({
+        writer: (inner) =>
+          withMessageBody(
+            inner,
+            createMessageBodyPreparer({
+              relay: () => ctx.bodyPrepare,
+              // 알려진 secret 값도 pattern과 함께 가린다. 값을 다 모르는 동안은 막는다.
+              known: () => ctx.knownSecrets,
+            }),
+          ),
       }),
-      // ReadRunBodyView가 본문을 내보내기 전에 거치는 지금의 redaction.
-      redactBody: (text: string) =>
-        bodyRedactor(
-          {
-            concern: "lophn-agent/observability",
-            revision: "1",
-            scope: "turn-body",
-          },
-          "text/plain",
-          text,
-        ),
-    };
-  },
-  build: (ctx) =>
-    ok({
-      writer: (inner) =>
-        withMessageBody(
-          inner,
-          createMessageBodyPreparer({
-            relay: () => ctx.bodyPrepare,
-            // 알려진 secret 값도 pattern과 함께 가린다. 값을 다 모르는 동안은 막는다.
-            known: () => ctx.knownSecrets,
-          }),
-        ),
-    }),
-});
+    closeWork() {
+      messageBody?.close();
+      messageBody = undefined;
+    },
+  };
+};
 
 export const lophnAgentRewindWiring: WiringFactory = () => {
   let sweepTimer: ReturnType<typeof setInterval> | undefined;

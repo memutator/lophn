@@ -421,18 +421,26 @@ set -e __lophn_kind
 // 지금 실제 외부 명령으로 잡히는 것만 감싼다. 감싼 경로를 call operator로 불러 자기 함수를 다시 부르지 않는다.
 // 경로는 `$global:`에 둔다. `$script:`는 함수를 부른 script의 scope로 풀려서 사용자 .ps1 안에서 부르면 비어 있었다.
 // GUI 다섯은 `--` 앞에 `--gui` flag가 있을 때 분기하고, private server wrapper 넷은 bash·zsh·fish의 `FUNCTIONS`와 같은 규칙을 쓴다.
+// 외부 명령은 Get-Command 대신 PATH·PATHEXT를 직접 본다. 새 process의 첫 Get-Command는 command discovery를 초기화하고,
+// 없는 이름이면 PSModulePath의 module을 모두 훑어 터미널마다 prompt가 1초 넘게(OneDrive 문서 폴더면 수십 초) 늦었다.
 const POWERSHELL = `# lophn shell integration (PowerShell 7·5.1)
 function __lophn_native {
   param([string] $Name)
   # 사용자가 alias나 function을 두었으면 그대로 둔다.
-  if ($null -ne (Get-Command -Name $Name -CommandType Alias, Function -ErrorAction SilentlyContinue)) {
+  if ((Test-Path -LiteralPath "Function:\\$Name") -or (Test-Path -LiteralPath "Alias:\\$Name")) {
     return $null
   }
-  $found = Get-Command -Name $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-  if ($null -eq $found) {
-    return $null
+  $exts = @(([string] $env:PATHEXT) -split ';' | Where-Object { $_ -ne '' })
+  foreach ($dir in (([string] $env:PATH) -split ';')) {
+    if ($dir -eq '' -or -not [IO.Path]::IsPathRooted($dir)) { continue }
+    try { $hits = [IO.Directory]::GetFiles($dir, "$Name.*") } catch { continue }
+    foreach ($ext in $exts) {
+      foreach ($hit in $hits) {
+        if ([IO.Path]::GetFileName($hit) -ieq "$Name$ext") { return $hit }
+      }
+    }
   }
-  return $found.Path
+  return $null
 }
 
 function __lophn_has_gui {

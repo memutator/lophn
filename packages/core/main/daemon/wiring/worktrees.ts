@@ -102,7 +102,10 @@ import {
   worktreesStoreCommand,
 } from "../../../projects/worktrees/mod.ts";
 import { NO_CONVERSATION_SCHEMA_STEP } from "../../../router/no-conversation-schema.ts";
-import { openConnection } from "../../../storage/ledger/mod.ts";
+import {
+  type LedgerConnection,
+  openConnection,
+} from "../../../storage/ledger/mod.ts";
 import { WORKFLOW_TASKS_SCHEMA_STEP } from "../../../workflows/mod.ts";
 import type { WiringFactory } from "./context.ts";
 import { SHARE_REQUESTS_DROP_STEP } from "./share-requests-retired.ts";
@@ -149,6 +152,7 @@ export function createCoreRegistration() {
 export const worktreesWiring: WiringFactory = () => {
   let service: WorktreeService | undefined;
   let watcher: WorktreeWatcher | undefined;
+  let kept: LedgerConnection | undefined;
   let startup: Promise<void> = Promise.resolve();
   const statusTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -185,13 +189,22 @@ export const worktreesWiring: WiringFactory = () => {
       const mutex = new RepoGitMutex();
       const homeDir = homedir() || null;
 
+      // source control·worktree 읽기는 몇 초마다 돈다. 부를 때마다 열고 닫으면 pragma 설정과 닫기가 core main thread를
+      // 한 번에 5~25ms 막았다. connection 하나를 열어 두고 다시 쓴다(문장마다 autocommit이라 snapshot을 쥐지 않는다).
       const withSql = <T>(read: (sql: Sql) => T): Result<T> => {
-        const opened = openConnection(ctx.ledgerPath);
-        if (!opened.ok) return opened;
+        if (kept === undefined) {
+          const opened = openConnection(ctx.ledgerPath);
+          if (!opened.ok) return opened;
+          kept = opened.value;
+        }
+        const connection = kept;
         try {
-          return ok(read(opened.value.sql));
-        } finally {
-          opened.value.close();
+          return ok(read(connection.sql));
+        } catch (error) {
+          // 읽지 못한 connection은 버리고 다음에 새로 연다.
+          connection.close();
+          if (kept === connection) kept = undefined;
+          throw error;
         }
       };
 
@@ -333,13 +346,10 @@ export const worktreesWiring: WiringFactory = () => {
           return res.ok ? res.value : [];
         },
         loadProjectWorktrees: (project, options) => {
-          const opened = openConnection(ctx.ledgerPath);
-          if (!opened.ok) return opened;
-          try {
-            return loadProjectWorktrees(opened.value.sql, project, options);
-          } finally {
-            opened.value.close();
-          }
+          const res = withSql((sql) =>
+            loadProjectWorktrees(sql, project, options),
+          );
+          return res.ok ? res.value : res;
         },
         loadWorktreeById: (id) => {
           const res = withSql((sql) => loadWorktreeById(sql, id));
@@ -356,13 +366,8 @@ export const worktreesWiring: WiringFactory = () => {
           return res.ok ? res.value : [];
         },
         loadSettings: (project) => {
-          const opened = openConnection(ctx.ledgerPath);
-          if (!opened.ok) return opened;
-          try {
-            return loadWorktreeSettings(opened.value.sql, project);
-          } finally {
-            opened.value.close();
-          }
+          const res = withSql((sql) => loadWorktreeSettings(sql, project));
+          return res.ok ? res.value : res;
         },
         upsert: (project, record) => storeWrite(project, { upsert: record }),
         patch: (project, patch) => storeWrite(project, { patch }),
@@ -578,13 +583,8 @@ export const worktreesWiring: WiringFactory = () => {
           return res.ok ? res.value : [];
         },
         loadSettings: (project) => {
-          const opened = openConnection(ctx.ledgerPath);
-          if (!opened.ok) return opened;
-          try {
-            return loadWorktreeSettings(opened.value.sql, project);
-          } finally {
-            opened.value.close();
-          }
+          const res = withSql((sql) => loadWorktreeSettings(sql, project));
+          return res.ok ? res.value : res;
         },
         saveSettings: (project, settings) => storeWrite(project, { settings }),
         detectFs: nodeIncludeDetectFs,
@@ -761,6 +761,8 @@ export const worktreesWiring: WiringFactory = () => {
     },
     async closeWork() {
       await startup;
+      kept?.close();
+      kept = undefined;
     },
   };
 };

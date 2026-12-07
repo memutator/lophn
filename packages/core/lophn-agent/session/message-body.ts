@@ -36,6 +36,7 @@ import type { AuthenticatedContext } from "../../../protocol/server/mod.ts";
 import { parseActor } from "../../../protocol/base/mod.ts";
 import {
   type CommandEnvelope,
+  type LedgerConnection,
   openConnection,
   type Writer,
 } from "../../storage/ledger/mod.ts";
@@ -385,28 +386,39 @@ export function withMessageBody(
   };
 }
 
-// ReadMessageBody가 core 안에서 읽는 통로. 참조 행은 ledger를 읽기 전용 connection으로
-// 짧게 열어 읽고, 바이트는 blob 읽기 통로로 받는다.
+// ReadMessageBody가 core 안에서 읽는 통로. 참조 행은 ledger connection 하나를 열어 두고 다시 써서 읽고, 바이트는 blob
+// 읽기 통로로 받는다. 읽을 때마다 열고 닫으면 pragma 설정과 닫기가 message 하나에 5~25ms씩 core main thread를 막아,
+// 긴 대화를 여는 acp/snapshot이 수 초 걸렸다. 문장마다 autocommit이라 열어 두어도 snapshot을 쥐지 않는다.
 export function messageBodyEnvironment(input: {
   ledgerPath: string;
   read: MessageBodyEnvironment["bytes"];
-}): MessageBodyEnvironment {
+}): MessageBodyEnvironment & { close(): void } {
+  let kept: LedgerConnection | undefined;
   return {
     snapshot(read) {
-      const opened = openConnection(input.ledgerPath);
-      if (!opened.ok) return opened;
+      if (kept === undefined) {
+        const opened = openConnection(input.ledgerPath);
+        if (!opened.ok) return opened;
+        kept = opened.value;
+      }
+      const connection = kept;
       try {
-        const head = opened.value.sql.get(
+        const head = connection.sql.get(
           "select coalesce(max(seq), 0) as seq from events",
           [],
         );
-        return read(opened.value.sql, String(head?.["seq"] ?? 0));
+        return read(connection.sql, String(head?.["seq"] ?? 0));
       } catch {
+        // 읽지 못한 connection은 버리고 다음에 새로 연다.
+        connection.close();
+        if (kept === connection) kept = undefined;
         return err({ code: "unavailable", message: "message를 읽지 못했다" });
-      } finally {
-        opened.value.close();
       }
     },
     bytes: (hash, offset, length) => input.read(hash, offset, length),
+    close() {
+      kept?.close();
+      kept = undefined;
+    },
   };
 }

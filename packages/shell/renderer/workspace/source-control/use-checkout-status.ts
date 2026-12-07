@@ -32,29 +32,53 @@ export function useCheckoutStatus(input: {
   const [status, setStatus] = useState<SourceControlStatusValue | null>(null);
   const [failure, setFailure] = useState<GitFailure | null>(null);
   const [loading, setLoading] = useState(true);
-  const round = useRef(0);
-  const latest = useRef(checkout);
-  latest.current = checkout;
+  const running = useRef(false);
+  const again = useRef(false);
+  const latest = useRef({ project, checkout });
+  latest.current = { project, checkout };
 
+  // 한 번에 하나만 읽고, 읽는 동안 온 요청(박자, focus, event, 대상 바뀜)은 하나로 모아 끝난 뒤 다시 읽는다.
+  // 전에는 새 요청이 앞 응답을 버려서, 한 번 읽기가 박자(3초)보다 길면 패널이 계속 비어 있었다.
   const load = useCallback(async () => {
-    const target = latest.current;
-    const mine = ++round.current;
-    if (target === null) {
-      setStatus(null);
-      setLoading(false);
+    if (running.current) {
+      again.current = true;
       return;
     }
-    const res = await source.status(targetOf(project, target));
-    if (mine !== round.current) return;
-    setLoading(false);
-    if (res.ok) {
-      setStatus(res.value);
-      setFailure(null);
-    } else {
-      setStatus(null);
-      setFailure(res.error);
+    running.current = true;
+    try {
+      do {
+        again.current = false;
+        const asked = latest.current;
+        if (asked.checkout === null) {
+          setStatus(null);
+          setLoading(false);
+          continue;
+        }
+        const res = await source.status(
+          targetOf(asked.project, asked.checkout),
+        );
+        const now = latest.current;
+        if (
+          now.project !== asked.project ||
+          now.checkout === null ||
+          checkoutKey(now.checkout) !== checkoutKey(asked.checkout)
+        ) {
+          again.current = true;
+          continue;
+        }
+        setLoading(false);
+        if (res.ok) {
+          setStatus(res.value);
+          setFailure(null);
+        } else {
+          setStatus(null);
+          setFailure(res.error);
+        }
+      } while (again.current);
+    } finally {
+      running.current = false;
     }
-  }, [source, project]);
+  }, [source]);
 
   // 대상이 바뀌면 앞 대상의 상태를 지우고 새로 읽는다.
   useEffect(() => {
@@ -62,7 +86,7 @@ export function useCheckoutStatus(input: {
     setFailure(null);
     setLoading(true);
     void load();
-  }, [key, load]);
+  }, [key, project, load]);
 
   useEffect(() => {
     if (key === null) return;

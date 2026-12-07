@@ -147,9 +147,9 @@ export function parseDeclaration(file: DefinitionFile): ParsedDeclaration {
       };
     }
   }
-  // 실행 모드는 오직 flow.ts 존재 여부로 결정한다(옛 YAML의 kind 칸은 무시한다).
+  // coordinator workflow는 step도 flow code도 읽지 않는다. 그 밖의 실행 모드는 flow.ts 존재 여부로 결정한다(옛 YAML의 kind 칸은 무시한다).
   const isFlow = file.flow;
-  if (!isFlow) {
+  if (!isFlow && shaped.data.coordinator === undefined) {
     const steps = shaped.data.steps;
     if (steps === undefined || Object.keys(steps).length === 0) {
       return {
@@ -323,6 +323,28 @@ export function entryOf(
       ? { outputs: declaration.outputs }
       : {}),
   };
+  if (declaration.coordinator !== undefined) {
+    // 지침(workflow.md)이 coordinator가 받는 전부다. 없으면 시작할 것이 없다.
+    const problem = hasDoc
+      ? null
+      : {
+          reason: "invalid_declaration" as const,
+          message: "workflow.md: a coordinator workflow needs its playbook",
+        };
+    return {
+      ...base,
+      state: "ok",
+      kind: "coordinator",
+      coordinator: declaration.coordinator,
+      flow_sdk: null,
+      flow_sdk_status: null,
+      startable: problem === null,
+      problem,
+      ...io,
+      participants: null,
+      steps: null,
+    };
+  }
   if (file.flow) {
     const flowSdk = declaration.flow_sdk ?? DEFAULT_MISSING_FLOW_SDK;
     const flowSdkStatus = flowSdkStatusOf(flowSdk, flowSdkInfo);

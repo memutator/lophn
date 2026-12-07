@@ -88,7 +88,9 @@ export interface WorkflowEntryView {
   readonly invalid: boolean;
   /** false면 시작하지 못한다(invalid 또는 flow.ts가 없다). */
   readonly startable: boolean;
-  readonly kind: "agent" | "flow" | null;
+  readonly kind: "agent" | "flow" | "coordinator" | null;
+  /** coordinator workflow면 조율하는 agent의 handle. */
+  readonly coordinator?: string;
   readonly problem: {
     readonly reason: WorkflowProblemReason | (string & {});
     readonly message: string;

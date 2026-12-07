@@ -97,6 +97,13 @@ export const workflow = {
   "workflow.button.retry": "Retry",
   "workflow.button.show-all-runs": "Show all {count, number}",
   "workflow.button.start": "Start",
+  "workflow.coordinator.start": "Start",
+  "workflow.coordinator.open": "Open conversation",
+  "workflow.coordinator.children": "{count} agents working",
+  "workflow.coordinator.note":
+    "Starting opens a conversation with {agent}. It coordinates the work and you can talk to it there.",
+  "workflow.coordinator.note-placeholder": "Anything to add (optional)",
+  "workflow.coordinator.failed": "Couldn't start: {reason}",
   "workflow.button.stop": "Stop",
   "workflow.empty.instances":
     "No runs yet. Describe what the first one should work on and start it.",

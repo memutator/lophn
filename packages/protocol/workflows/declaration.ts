@@ -65,6 +65,8 @@ export const workflowDeclarationSchema = z.looseObject({
   inputs: workflowInputsSchema.optional(),
   outputs: workflowOutputsSchema.optional(),
   agent: z.string().min(1).optional(),
+  // 있으면 coordinator workflow다: 이 handle의 agent가 workflow.md(지침)와 입력을 받아 조율한다. step, participant, flow code는 읽지 않는다.
+  coordinator: z.string().min(1).optional(),
   participants: z
     .record(participantKeySchema, declarationParticipantSchema)
     .optional(),

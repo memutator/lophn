@@ -1,0 +1,23 @@
+id: coordinator-runs
+version: 0.23.311
+platform_note: none
+title: agent 하나가 조율하는 coordinator workflow를 입력 폼으로 시작하고 run 목록에서 본다
+modules: [packages/protocol, packages/core/coordinator, packages/core/workflows, packages/core/main, packages/shell/renderer, packages/shell/main, packages/design]
+change: |
+  전: workflow는 엔진이 돌리는 것(step을 넘기는 agent workflow, flow code)뿐이었다.
+  후: `workflow.yaml`에 `coordinator: <agent handle>`이 있으면 coordinator workflow다. Workflows 탭이 그 정의에는 입력 폼과 run 목록을 보인다. [Start]는 `coordinator_runs/start`로 그 agent의 session 하나를 열고 지침(`workflow.md`), 입력 값, 정의 폴더 경로를 첫 메시지로 넣은 뒤 탭으로 연다. run은 `coordinator_runs` 한 행(session, 정의, 입력)이고 상태는 그 session의 상태다. run 줄을 펴면 대화 열기와 그 아래 열린 자식 session이 선다. 엔진의 시작(`workflows/start`)은 coordinator 정의를 `conflict`로 거절한다. `workflows/list` 항목에 `kind: "coordinator"`와 `coordinator`가 생겼다. schema step `coordinator.runs`.
+why: |
+  coordinator roadmap(`products/roadmap/coordinator.md`)의 2단계다. 엔진이 step과 재시도를 program으로 알아 run이 자꾸 막혔다. 조율과 실패 판단을 agent에게 넘긴다.
+decisions:
+  - text: >-
+      시작 폼과 전용 run 화면을 둔다. 버린 안은 run을 대화로만 두기와 workflow를 skill로만 두기다.
+    by: person
+  - text: >-
+      run은 session 하나이고 상태 칸을 두지 않는다. run 표는 sessions의 칸이 아니라 새 module의 표다.
+    by: agent
+  - text: >-
+      run 화면은 대화를 품지 않고 탭으로 연다. 끝난 자식은 아직 보이지 않는다(자식을 부모로 읽는 route가 없다).
+    by: agent
+  - text: >-
+      조용한 자식 알림과 끝 알림 묶기는 만들지 않는다. `lophn wake`와 `session list`, `spawn --wait --timeout`으로 한다.
+    by: agent

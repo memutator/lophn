@@ -91,6 +91,8 @@ const RENDERER_MEMORY_ROUTES: readonly string[] = [
   "memory:workflows/import",
   "memory:workflows/set-defaults",
   "memory:workflows/open-editor",
+  // coordinator workflow의 run 시작(Workflows 탭의 시작 폼). run 목록은 read라 아래에서 자동으로 열린다.
+  "memory:coordinator_runs/start",
   "memory:impact/read",
   "memory:app_tray/list",
   "memory:roster/list",

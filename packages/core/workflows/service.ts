@@ -164,6 +164,10 @@ type WorkflowResultOutcome = {
 
 const STATUS_KIND_SET: ReadonlySet<string> = new Set(STATUS_LINE_KINDS);
 
+// coordinator workflow는 엔진이 돌리지 않는다. 시작하는 길은 `coordinator_runs/start`다.
+const COORDINATOR_START_TEXT =
+  "this is a coordinator workflow; start it from its page (coordinator_runs/start), not as an engine run";
+
 const fail = (
   code: "invalid_input" | "not_found" | "conflict" | "unavailable",
   message: string,
@@ -1282,6 +1286,9 @@ export function createWorkflowService(
         "conflict",
         entry.problem?.message ?? "workflow cannot be started",
       );
+    }
+    if (entry.kind === "coordinator") {
+      return fail("conflict", COORDINATOR_START_TEXT);
     }
     const hasDeclaredInputs =
       parsed.declaration.inputs !== undefined &&
@@ -3728,6 +3735,9 @@ export function createWorkflowService(
           "conflict",
           entry.problem?.message ?? "workflow cannot be started",
         );
+      }
+      if (entry.kind === "coordinator") {
+        return fail("conflict", COORDINATOR_START_TEXT);
       }
 
       let validatedInputs: Record<string, unknown> | undefined;

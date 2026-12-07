@@ -429,6 +429,9 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
           invalid: entry.state === "invalid",
           startable: entry.startable,
           kind: entry.kind,
+          ...(entry.coordinator === undefined
+            ? {}
+            : { coordinator: entry.coordinator }),
           problem: entry.problem,
           ...(entry.inputs === undefined ? {} : { inputs: entry.inputs }),
           ...(entry.outputs === undefined ? {} : { outputs: entry.outputs }),

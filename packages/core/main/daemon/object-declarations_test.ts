@@ -99,6 +99,10 @@ const NOT_REFERENCES: Record<string, string> = {
     "보낼 때의 `<앱 id>|<slug>`를 얼린 이름표다. 앱을 지워도 대화 글은 남는다",
   "rewind_apps.app":
     "session의 되돌리기 기록이 적은 앱이다. 앱을 지워도 남고 session을 지울 때 같이 지운다",
+  "coordinator_runs.project":
+    "run의 root session이 있는 project다. project를 지우면 그 session이 지워지고, 행은 그 project의 목록으로만 읽혀 남아도 보이지 않는다",
+  "coordinator_runs.workflow":
+    "시작할 때의 정의 이름을 얼린 글이다(참조는 workflow_id)",
   "runs.job":
     "미확인: job을 지워도 run이 남는 칸이다(keep으로 선언하지 않았다)",
   "app_remote_calls.caller_app":

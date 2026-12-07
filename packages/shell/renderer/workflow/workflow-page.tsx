@@ -39,6 +39,7 @@ import {
   runningCount,
   workflowProblemText,
 } from "./model.ts";
+import { CoordinatorRuns } from "./coordinator-runs.tsx";
 import { RunList } from "./run-list.tsx";
 import { RunView } from "./run-view.tsx";
 import { StartBox } from "./start-box.tsx";
@@ -302,7 +303,20 @@ export function WorkflowPage(props: WorkflowPageProps): ReactElement {
             <span>{workflowProblemText(entry.problem)}</span>
           </p>
         )}
-        {entry.invalid ? null : (
+        {entry.invalid ? null : entry.kind === "coordinator" ? (
+          <CoordinatorRuns
+            key={entry.key}
+            project={props.project}
+            entry={entry}
+            callableAgents={definitions.callableAgents}
+            faceOf={faceOf}
+            onOpenSession={
+              props.onOpenSession === null
+                ? null
+                : (session) => props.onOpenSession?.(session)
+            }
+          />
+        ) : (
           <>
             {/* 도는 run은 새 run 칸보다 먼저 온다: 탭을 열면 사람을 기다리는 run이 가장 위에 있다. */}
             {active.length === 0 ? null : (

@@ -865,6 +865,14 @@ files:
     covers: [call-restart-recovery:recovered, app-call-send:deduplicated, turn-result:held]
     note: "call 저장소의 consume과 lost 목록(복구 대상), 결과를 쥐는 판단이 보는 열린 result call 수와 가져간 result call 목록. 앱이 보낸 call의 dedup key는 앱마다 따로이고, 받은 session을 지우면 앱이 받은 답 글 행이 같이 지워진다"
 
+  - path: packages/core/coordinator/service_test.ts
+    covers:
+      - coordinator-run-start:started
+      - coordinator-run-start:invalid_input
+      - coordinator-run-start:not_found
+      - coordinator-run-start:conflict
+    note: 시작이 거절되면 session을 열지 않고, 열 때는 run 행을 메시지보다 먼저 적는다
+
   - path: packages/core/runs/service_test.ts
     covers:
       - run-agent-start:running

@@ -11,6 +11,7 @@ import { createLedgerRegistration as createJobsRegistration } from "../../jobs/r
 import { createCoreRegistration as createUiSurfacesRegistration } from "../../lophn-agent/surfaces/register.ts";
 import { createCoreRegistration as createPluginsRegistration } from "../../plugins/registration.ts";
 import { createLedgerRegistration } from "../../projects/register.ts";
+import { createLedgerRegistration as createCoordinatorRegistration } from "../../coordinator/register.ts";
 import { createLedgerRegistration as createRunsRegistration } from "../../runs/register.ts";
 import { createLedgerRegistration as createWorkflowsRegistration } from "../../workflows/register.ts";
 import { a2aListsWiring } from "./wiring/a2a-lists.ts";
@@ -101,6 +102,7 @@ import {
 } from "./wiring/remote.ts";
 import { routerWiring } from "./wiring/router.ts";
 import { createCoreRegistration as createRouterRegistration } from "./wiring/router-registration.ts";
+import { coordinatorWiring } from "./wiring/coordinator.ts";
 import { runsWiring } from "./wiring/runs.ts";
 import { sdkInstallWiring } from "./wiring/sdk-install.ts";
 import { sealedMarkerWiring } from "./wiring/sealed-marker.ts";
@@ -138,6 +140,7 @@ export const TEAMS = [
   { createLedgerRegistration },
   { createLedgerRegistration: createAppsRegistration },
   { createLedgerRegistration: createRunsRegistration },
+  { createLedgerRegistration: createCoordinatorRegistration },
   { createLedgerRegistration: createWorkflowsRegistration },
   { createLedgerRegistration: createJobsRegistration },
   { createCoreRegistration: createJobsCoreRegistration },
@@ -242,6 +245,8 @@ export const WIRINGS: readonly WiringFactory[] = [
   lophnAgentProviderLoginWiring,
   annotationsWiring,
   runsWiring,
+  // host queue를 부를 때 읽는다(탭 요청). workflows의 정의 file reader를 같이 쓴다.
+  coordinatorWiring,
   turnResultWiring,
   harnessWiring,
   hostQueueWiring,

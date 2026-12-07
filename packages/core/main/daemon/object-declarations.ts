@@ -22,6 +22,7 @@ import type { ObjectDeclarations } from "../../object-graph/declare.ts";
 import { ARTIFACT_OBJECTS } from "../../projects/artifacts/objects.ts";
 import { PROJECT_OBJECTS } from "../../projects/objects.ts";
 import { ROUTER_OBJECTS } from "../../router/objects.ts";
+import { COORDINATOR_OBJECTS } from "../../coordinator/objects.ts";
 import { RUNS_OBJECTS } from "../../runs/objects.ts";
 import { workflowObjects } from "../../workflows/objects.ts";
 import { agentDirectory } from "./wiring/lophn-agent-team.ts";
@@ -61,4 +62,5 @@ export const OBJECT_DECLARATIONS: readonly ObjectDeclarations[] = [
   SKILL_DEPLOYMENT_SETTINGS,
   APPROVALS_OBJECTS,
   RUNS_OBJECTS,
+  COORDINATOR_OBJECTS,
 ];

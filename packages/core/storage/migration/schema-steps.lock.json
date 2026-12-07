@@ -606,5 +606,9 @@
   {
     "id": "router.agent-calls.wait",
     "sha256": "72c4584edc71524ccd88d66b79c32d9081234d91e686f380738b3ab9ff72170e"
+  },
+  {
+    "id": "coordinator.runs",
+    "sha256": "a4ccb54ea18ade4be7a0da8e80ae2c105de24f6f1118b48b80c3a8c81fc568b3"
   }
 ]

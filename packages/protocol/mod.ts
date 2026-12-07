@@ -16,6 +16,7 @@ import { ROUTES as appsRoutes } from "./apps/mod.ts";
 import { ROUTES as lophnAgentRoutes } from "./lophn-agent/mod.ts";
 import { ROUTES as codingAgentRoutes } from "./coding-agent/mod.ts";
 import { ROUTES as documentsRoutes } from "./projects/mod.ts";
+import { ROUTES as coordinatorRoutes } from "./coordinator/mod.ts";
 import { ROUTES as runsRoutes } from "./runs/mod.ts";
 import { ROUTES as workflowsRoutes } from "./workflows/mod.ts";
 import { ROUTES as jobsRoutes } from "./jobs/mod.ts";
@@ -26,6 +27,7 @@ export const ALL_ROUTES = [
   ...platformRoutes,
   ...documentsRoutes,
   ...runsRoutes,
+  ...coordinatorRoutes,
   ...workflowsRoutes,
   ...jobsRoutes,
   ...codingAgentRoutes,

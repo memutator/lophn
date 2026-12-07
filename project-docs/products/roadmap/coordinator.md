@@ -69,7 +69,7 @@ lophn core가 workflow 엔진이다. step, task, 넘기기, 재시도, stall 판
 3. **팀 한도**: 기본 8명·깊이 2는 그대로 두고 run의 root는 정의가 정한 한도를 쓴다.
 4. **조용한 자식 알림**: 만들지 않는다(2026-12-08). coordinator가 자식을 띄운 뒤 `lophn wake --in 15m`을 걸고, 깨면 `lophn session list`로 자식의 상태와 마지막 답을 본다(agy swarm의 monitor와 같은 길이고 지금 있는 명령이다). playbook에 그렇게 적는다. `--wait`의 자식은 `--timeout`이 끊는다.
 5. **끝 알림 묶기**: 만들지 않는다(2026-12-08). lophn runtime은 입력 하나가 turn 하나라 묶으려면 run-loop의 그 규칙을 바꿔야 한다. 기다리지 않는 자식은 팀 한도(8)까지라 부모의 turn도 그만큼이고, 대량 작업은 `--wait`라 부모의 입력이 되지 않는다. 실제로 turn이 낭비되는 것이 보이면 다시 연다.
-6. **run 입구와 화면**: 정의의 입력 폼으로 root session을 열고, run 화면이 그 tree를 보인다. job은 `workflow_start` 대신 같은 입구를 쓴다.
+6. **run 입구와 화면** (됨, `architecture/coordinator.md`): 정의의 입력 폼으로 root session을 열고, Workflows 탭의 run 목록이 줄마다 coordinator의 상태와 열린 자식을 보인다. 남은 것: 끝난 자식 보이기, 폰·원격 화면, job의 시작 길(그 문서의 "열린 것").
 
 재시작: 돌던 자식 call이 `lophn_restarted`로 닫히고 부모에게 알림이 가는 지금 동작을 그대로 쓴다. coordinator가 `resume`하거나 다시 띄운다. 엔진의 durable checkpoint는 두지 않는다. 스크립트는 끝난 일을 file로 남겨 건너뛴다.
 

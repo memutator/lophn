@@ -303,17 +303,21 @@ areas:
     title: workflow, job, run
     entries:
       - packages/protocol/workflows/
+      - packages/protocol/coordinator/
       - packages/protocol/jobs/
       - packages/protocol/runs/
     owns:
       - workflow 정의, instance, step 메시지, report, flow host
+      - coordinator workflow의 run(시작과 run 행)
       - job 주기, 놓친 차례와 hold
       - run(화면 없는 agent 호출, 앱 tool 호출)
     read:
       - architecture/workflow.md
+      - architecture/coordinator.md
       - architecture/job.md
       - architecture/run.md
       - packages/core/workflows/
+      - packages/core/coordinator/
       - packages/core/jobs/
       - packages/core/runs/
       - packages/core/main/flow-host/

@@ -30,6 +30,7 @@ import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../../object-graph/schema.ts";
 import { PROJECT_DELETE_SCHEMA_STEP } from "../../../projects/registry/schema.ts";
 import { WORKTREES_FOLDER_SCHEMA_STEP } from "../../../projects/worktrees/schema.ts";
 import { DEVICES_PUSH_ALERTS_STEP } from "../../../remote/mod.ts";
+import { COORDINATOR_RUNS_SCHEMA_STEP } from "../../../coordinator/schema.ts";
 import { AGENT_CALLS_WAIT_STEP } from "../../../router/schema.ts";
 import { workflowCallSchemaSteps } from "../../../router/workflow-call-schema.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
@@ -92,6 +93,8 @@ export const agentMemoryWiring: WiringFactory = () => ({
     DEVICES_PUSH_ALERTS_STEP,
     // 행에서 결과를 기다리는 call(router 소유). 낸 순서대로 맨 끝이다.
     AGENT_CALLS_WAIT_STEP,
+    // coordinator run 표(coordinator 소유). 낸 순서대로 맨 끝이다.
+    COORDINATOR_RUNS_SCHEMA_STEP,
   ],
   dataSteps: [memoryFilesToEntriesStep],
 });

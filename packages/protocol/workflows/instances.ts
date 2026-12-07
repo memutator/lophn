@@ -519,7 +519,9 @@ export const workflowEntrySchema = z
     project: idSchema("prj"),
     name: workflowNameSchema,
     state: z.enum(["ok", "invalid"]),
-    kind: z.enum(["agent", "flow"]).nullable(),
+    // coordinator는 엔진이 돌리지 않는다: `coordinator_runs/start`가 그 agent의 session 하나를 연다(`coordinator`가 그 handle).
+    kind: z.enum(["agent", "flow", "coordinator"]).nullable(),
+    coordinator: z.string().optional(),
     flow_sdk: z.string().nullable().optional(),
     flow_sdk_status: z
       .enum(["current", "available", "required"])

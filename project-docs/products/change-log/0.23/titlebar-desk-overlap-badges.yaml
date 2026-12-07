@@ -1,5 +1,5 @@
 id: titlebar-desk-overlap-badges
-version: 0.23.306
+version: 0.23.308
 platform_note: none
 title: title bar에서 scroll된 탭이 desk 단추 밑으로 비치던 것을 막고, 원래 폴더의 main 브랜치 꼬리표와 lophn session 줄의 waiting 꼬리표를 없앤다
 modules:

@@ -3428,6 +3428,8 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
             ? MODES[carry.mode as keyof typeof MODES]
             : await readPolicy();
         }
+        // 사람이 없는 실행은 물을 곳이 없다. 묻지 않게 하고 sandbox는 그대로 둬 sandbox 밖 일은 묻는 대신 실패한다.
+        if (terminal === null) policy = { ...policy, approvalPolicy: "never" };
         // 우선순위는 args > carry > launch > 기본값이다. 이어 연 session(resume)에는 launch를 덮지 않고 args·carry만 실는다.
         const resumeModel = explicitModel ?? carry?.model;
         const resumeEffort = explicitEffort ? undefined : carry?.effort;

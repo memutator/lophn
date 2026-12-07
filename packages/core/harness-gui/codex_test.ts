@@ -441,7 +441,7 @@ const policies = [
 
 for (const row of policies) {
   test(`권한은 사람 설정이 never·danger-full-access일 때만 바꾼다 (${row.name})`, async () => {
-    const { t } = await boot({ config: row.config });
+    const { t } = await boot({ config: row.config, tab: true });
     const opened = t.written.find((one) => one.method === "thread/start");
     const params = opened?.params ?? {};
     const sent: { approvalPolicy?: string; sandbox?: string } = row.sent;
@@ -449,6 +449,17 @@ for (const row of policies) {
     assert.equal(params.sandbox, sent.sandbox);
   });
 }
+
+// 사람이 없는 실행은 묻지 않는다. sandbox는 사람 설정 그대로라 sandbox 밖 일은 묻는 대신 실패한다.
+test("background 실행은 사람 설정과 상관없이 묻지 않고 sandbox는 사람 설정을 따른다", async () => {
+  const { t } = await boot({
+    config: { approval_policy: "untrusted", sandbox_mode: "read-only" },
+  });
+  const opened = t.written.find((one) => one.method === "thread/start");
+  assert.equal(opened?.params?.approvalPolicy, "never");
+  // sandbox를 싣지 않아 app-server가 사람 설정(read-only)을 쓴다.
+  assert.equal(opened?.params?.sandbox, undefined);
+});
 
 test("질문은 question_asked가 되고 답은 질문 id로 app-server에 간다", async () => {
   const { t, asked } = await ask("question");

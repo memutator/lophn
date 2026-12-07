@@ -73,6 +73,7 @@ agent는 사람이 있을 때도 없을 때도 shell을 돌리고 file을 읽고
   - `unattended`는 run 입력(`SendMessage` `unattended: true`), workflow non-human step, job이 연 turn이며 call 봉투에 실려 사슬을 따라간다. workflow의 사람 step(`human_turn: true`, `by: me`·`human()`)과 사람이 화면에서 보낸 메시지는 `attended`다.
   - `unattended` turn에서 판정이 `ask`면 **실행하지 않고 `deny`(`no_person`)**로 막고 `PermissionDenial`과 `PermissionDenied` event를 남긴다. 미리 둔 사용자 `allow` 규칙이나 해당 session·participant의 단계가 ④(`full`)인 것만 무인으로 통과한다(floor·deny·사람 전용 등급·민감 파일은 ④에서도 막힌다).
   - unattended turn의 `ask` tool은 기다리지 않고 `unattended`를 바로 돌려준다. 팀 자식의 `ask`는 맥락과 상관없이 부모에게 간다.
+  - 이 판정은 lophn이 tool을 실행하는 길(lophn agent, `lophn` 명령)에 걸린다. 터미널 없이 도는 harness(coding agent CLI)의 자기 tool은 판정하지 않는다: background harness는 처음부터 묻지 않게 띄우고 그 안의 안전은 harness 자신의 sandbox·제한을 따른다(`harness-gui.md` "background 모드").
 
 ### 앱 skill 배포와 앱·MCP·로컬 tool 신뢰
 
@@ -250,6 +251,7 @@ event (남지 않는다. commit 뒤 Bus)
 
 - **권한 4단계(`read_only` 보기만 / `ask` 다 묻기 / `workspace` 고치기는 알아서 / `full` 다 맡기기)와 설정 가능한 전역 기본 단계(초기 기본값 ③ `workspace`)** (사람, 2026-11-25 — 2026-10-20의 "할당이 허락, shell 기본 allow, `session` 허락 폐지" 및 2026-10-21의 "할당 tool external 미질문" 결정을 대체): `shell.run` 기본 allow와 단순 2단계(`ask | skip`)는 물어야 할 것을 놓치고 중간 자율 단계를 표현하지 못했다. 기본 ③(`workspace`)은 lophn이 rewind 기록을 남기는 등록 폴더 안 `file.*` 쓰기와 내장 읽기 shell 명령만 묻지 않고, 그 밖의 shell·바깥 폴더·비신뢰 MCP·미신뢰 로컬 tool은 묻는다. 전역 기본은 `approvals.default_mode`로 사람이 고르고, `session`("이 대화 동안") 선택지를 되살려 반복 마찰을 줄인다.
 - **사람이 없는 실행(`unattended`)에서 `ask`는 `deny`(`no_person`)** (사람, 2026-11-25 — 2026-10-20의 "unattended는 묻지 않고 실행" 결정을 뒤집음): 무인 실행에서 `ask`를 통과시키면 안전장치가 무력화된다. 미리 둔 allow 규칙과 명시적 ④(`full`) 모드(사람이 agent 정의 또는 workflow participant 모드로 opt-in)만 무인으로 통과한다.
+- **터미널 없는 harness 실행은 묻지 않게 띄우고 lophn이 요청마다 판정하지 않는다** (사람, 2026-12-07): background harness의 물음에 lophn이 규칙으로 답하던 길은 lophn이 시킨 일(자기 skill 읽기)까지 거절했고, Antigravity는 거절 한 번에 turn 전체를 버려 workflow가 빈 실행을 수백 번 반복했다. 허락 규칙을 harness 물음에 맞춰 키우는 것은 유지보수가 무겁다. 대신 background는 탭처럼 띄우지 않고 각 harness의 묻지 않는 방식으로 띄우며 "입력 필요" 상태를 두지 않는다. 대가로 background harness에는 lophn floor 규칙이 걸리지 않고 harness 자신의 제한만 남는다(workflow는 대개 worktree 안에서 돈다).
 - **등록 폴더 밖 파일은 `ask`(`once | session | reject`)로 열고 민감·자기 보호 경로는 계속 차단** (사람, 2026-11-25): 바깥 폴더를 일괄 `forbidden`으로 막으면 정당한 작업이 막히고, `session`으로 연 폴더 안 쓰기도 rewind 기록에 넣어 복구할 수 있게 한다. `~/.ssh`, `~/.aws`, `~/.gnupg`와 `<data root>` 설정·권한·agent 정의·secret은 계속 차단한다.
 - **외부 MCP `trust`, 로컬 tool `(realpath, sha256)` 신뢰** (사람, 2026-11-25 — 2026-10-21의 "할당 tool 무조건 실행" 보완. 내 앱 command별 `ask_tools`는 2026-11-28에 앱 skill 배포로 대신해 없앴다): 외부 MCP는 `trust: trusted | untrusted`(기본 `untrusted`)로 비읽기 tool을 물으며, 로컬 tool은 처음과 내용이 바뀌었을 때 사람 전용 등급으로 한 번 묻는다.
 - **workflow participant별 권한 단계는 `workflow.yaml`이 아니라 사람 전용 설정(`approvals.workflow_modes`)과 `StartWorkflow.participant_modes`에 둔다** (사람 2026-11-25 방향, 기술 결정 agent): workflow 파일은 agent가 쓰므로 거기에 단계를 두면 agent가 자기 권한을 올린다. job 승인 카드가 쓰일 단계를 보이고 승인 후 기억된 단계가 `full`로 오르면 자동 일시정지(`mode_escalated`)한다.
@@ -295,7 +297,6 @@ event (남지 않는다. commit 뒤 Bus)
 - 초대 없이 명단에 든 컴퓨터는 어느 쪽에도 허락이 없어 서로 켜야 한다. 초대한 컴퓨터의 스위치는 다른 컴퓨터가 그 초대로 든 기기를 먼저 받아들이고 그 항목이 초대 서명보다 먼저 닿으면 쓰이지 않고 사람이 My devices에서 켠다.
 - 받은 호출이 낳은 event로 도는 job과 그 job이 부르는 agent는 받은 호출로 표시되지 않아 그 agent가 자기 할당으로 세 번째 컴퓨터를 부를 수 있다(`event.md`, `job.md`).
 - harness agent(lophn agent turn 밖에서 `lophn settings`를 부르는 coding agent)는 설정의 승인을 묻지 못해 `approval: "person"` 설정을 늘 바꾸지 못한다(`needs_approval`). sync 폴더를 바꿀 Settings 화면도 아직 없어 사람은 자기 터미널의 `lophn settings set`을 쓴다.
-- unattended coding agent의 물음에 lophn이 hook으로 받아 권한 규칙으로 답하기(deny와 floor면 거절, 나머지는 허락)는 아직 만들지 않았다. 앱 문제를 coding agent에게 맡기는 흐름이 다시 열릴 때 만든다(`project-docs/products/roadmap/approval.md`).
 - reaction이 연 turn의 mode는 지금 attended다. 지금 session을 여는 reaction이 coding session 끝 알림 하나뿐이고 그 흐름이 막혀 있어 열 일이 없다.
 - OS sandbox는 아직 없다(`IsolationBackend = "none"`). `shell.run`은 내장 읽기 명령 외 기본 묻기와 상태 기계 스캐너로 가드하지만, 한 번 허락한 명령이나 스크립트 안에서 일어나는 일은 OS 경계로 막지 못하며 rewind 밖이다(이슈 `shell-run-bypasses-file-scope`).
 - 한 session에 turn 하나가 도는 전제에 기대어, turn이 끝나면 그 session의 request를 모두 닫는다.

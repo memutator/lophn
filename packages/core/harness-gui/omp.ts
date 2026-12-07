@@ -1477,7 +1477,12 @@ const start: (io: OmpIo) => Start =
       `--cwd=${cwd}`,
       ...parsedArgs.extra,
       ...(resumeId === null ? [] : [`--resume=${resumeId}`]),
-      ...(mode === null ? [] : [`--approval-mode=${mode}`]),
+      // 사람이 없는 실행은 물을 곳이 없어 사람 설정과 상관없이 묻지 않는 yolo로 띄운다. TUI 명령으로는 옮기지 않는다.
+      ...(terminal === null
+        ? ["--approval-mode=yolo"]
+        : mode === null
+          ? []
+          : [`--approval-mode=${mode}`]),
     ];
 
     // v2로 올려 큰 frame을 chunk로 받고, `ask`의 질문 묶음과 message 전체 snapshot을 켠다(18.8.7의 delta는 믿을 수 없다).

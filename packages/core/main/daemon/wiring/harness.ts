@@ -789,38 +789,6 @@ export const harnessWiring: WiringFactory = () => {
           const config = found.value.row.harness_launch?.config;
           return ok(config === undefined ? {} : { harness_config: config });
         },
-        async approve(session, subject) {
-          const reject = (reason = "no one is watching this background run") =>
-            ({ reject: reason }) as const;
-          if (subject.kind === "setting") return reject();
-          const found = harnessSession(session);
-          if (!found.ok) return reject();
-          const row = found.value.row;
-          const agent = row.agent as AgentId;
-          const info = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
-            workspaceDepsOf(lookup.sql).agents.agent(agent),
-          );
-          if (!info.ok || info.value === null) return reject();
-          // session이나 agent 정의의 권한 단계가 full이면 ask 규칙을 묻지 않고 허용한다(floor·deny 규칙은 늘 유지).
-          const full =
-            row.permission_mode === "full" ||
-            info.value.permissionMode === "full";
-          if (subject.kind === "plan") return full ? "allow" : reject();
-          if (subject.kind === "file_change") return "allow";
-          const judged = await ctx.approvals.judge(subject, {
-            agent,
-            session,
-            workspace: workspaceOf(row),
-            mode: full ? "full" : row.permission_mode,
-            context: "unattended",
-          });
-          if (!judged.ok) return reject();
-          if (judged.value.kind === "run") return "allow";
-          if (judged.value.kind === "deny") {
-            return reject(`denied (${judged.value.denial.message})`);
-          }
-          return reject();
-        },
         async forget(who, input) {
           if (who.actor !== "user") {
             return err({ code: "forbidden", message: "only a person forgets" });

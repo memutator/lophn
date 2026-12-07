@@ -6,13 +6,6 @@
 
 ## 남은 것
 
-### unattended coding agent의 물음에 shell 규칙으로 답한다
-
-- attended에서는 harness의 권한 물음을 지금처럼 대기 목록에 비추고(`subject.kind: "harness"`) 답은 터미널에서 한다.
-- unattended에서는 lophn이 hook으로 받은 그 물음에 shell 규칙으로 답한다. deny와 floor면 거절하고 나머지는 허락한다. coding agent도 lophn agent와 같은 바닥을 쓴다(사람, 2026-10-20).
-- 2026-10-21 App Engineer가 coding agent에게 맡기는 흐름을 막았다(`problem-ticket.md`). 그 흐름이 다시 열릴 때 만든다.
-- test: unattended coding agent가 floor 명령을 물으면 lophn이 거절한다.
-
 ### reaction이 연 turn의 mode
 
 - 지금은 attended다(`approval-simplify`). 사람이 없을 때 앱 문제로 열린 App Engineer가 shell `ask`에 걸리면 기다린다.
@@ -25,3 +18,4 @@
 - **timeout.** attended에서는 사람이 대기 목록에서 답하고, unattended에서는 묻지 않는다.
 - **명령 parser(tree-sitter)와 위험 명령 regex 사전.** prefix 규칙과 짧은 기본 목록으로 시작했다.
 - **CLI `--dangerously-skip-permissions`.** CLI가 여는 run은 처음부터 unattended라 묻지 않는다(`headless-run`).
+- **unattended coding agent의 물음에 규칙으로 답하기.** 2026-10-20에 hook으로 받아 shell 규칙으로 답하기로 했으나 2026-12-07 사람이 접었다: 규칙을 harness 물음에 맞춰 키우는 것이 유지보수가 무겁다. 터미널 없는 harness는 처음부터 묻지 않게 띄운다(`architecture/approval.md` 결정, `architecture/harness-gui.md` "background 모드").

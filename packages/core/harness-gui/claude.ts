@@ -1219,6 +1219,8 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
   }) => {
     const launchArgs = givenArgs ?? given?.args ?? [];
     const parsedArgs = parseClaudeArgs(launchArgs);
+    // 사람이 없는 실행은 물을 곳이 없다. 묻다가 거절당해 일을 버리지 않게 처음부터 묻지 않고 띄운다.
+    if (terminal === null) parsedArgs.skipPermissions = true;
     const questionOnly = sideChat === "btw";
     if (
       sideChat !== undefined &&

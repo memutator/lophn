@@ -396,9 +396,23 @@ const approvalRows = [
   { name: "write_approval", choice: { kind: "once" }, tool: "ok" },
 ] as const;
 
+// 사람이 보는 탭. shell이 foreground라 GUI가 바로 뜬다.
+const TAB = {
+  id: "term_tab",
+  cwd: "/work/test",
+  harness: "claude",
+  env: {},
+  state: () => "shell",
+  sessionId: () => null,
+  type() {},
+  onForegroundExit: () => () => {},
+  writeImage: async () => null,
+} as unknown as AcpTerminal;
+
 for (const row of approvalRows) {
   test(`승인 요청은 창이 답하기 전까지 tool을 실행하지 않고 답대로 끝난다 (${row.name})`, async () => {
-    const t = await setup();
+    // 탭에서 연 run이다. 사람이 없는 background run은 묻지 않고 띄운다.
+    const t = await setup({ terminal: TAB });
     // 처음에는 mode를 넘기지 않고 bypassPermissions는 어떤 길로도 쓰지 않는다.
     assert.equal(t.queryOptions?.permissionMode, undefined);
     assert.equal(t.queryOptions?.allowDangerouslySkipPermissions, undefined);
@@ -486,6 +500,12 @@ test("'이 session 동안' 허락은 영구 설정에 쓰지 않고 query를 다
   assert.equal(t.queries.length, 2);
   assert.deepEqual(t.queryOptions?.allowedTools, ["Bash(touch one.txt)"]);
   assert.equal(t.queryOptions?.permissionMode, "acceptEdits");
+});
+
+test("사람이 없는 background run은 묻지 않게 띄운다", async () => {
+  const t = await setup();
+  assert.equal(t.queryOptions?.permissionMode, "bypassPermissions");
+  assert.equal(t.queryOptions?.allowDangerouslySkipPermissions, true);
 });
 
 test("toggle은 한 session에 두 process를 같이 띄우지 않는다", async () => {

@@ -1452,7 +1452,12 @@ test("explicit CLI flags are preserved across agy acp spawn, tuiCommand, and car
     args: [],
     carry: { args: ["--dangerously-skip-permissions"] },
   });
-  assert.deepEqual(plain.spawned, [{ command: "agy", args: ["acp"] }]);
+  // 사람이 없는 실행(terminal null)은 flag가 없어도 묻지 않게 띄운다. agy는 거절 한 번에 turn을 버린다.
+  // flag는 process에만 얹고 TUI 명령과 carry로는 옮기지 않는다.
+  assert.deepEqual(plain.spawned, [
+    { command: "agy", args: ["acp", "--dangerously-skip-permissions"] },
+  ]);
+  assert.deepEqual(plain.run.carry?.(), {});
   assert.deepEqual(plain.run.tuiCommand(), {
     command: "agy",
     args: ["--conversation", id],

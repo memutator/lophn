@@ -392,45 +392,23 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
       return;
     }
     if (change.type === "approval_opened") {
+      // adapter는 background를 묻지 않게 띄운다. 그래도 온 물음(plugin harness 등)은 답할 사람이 없어 거절한다.
       const approval = change.approval;
-      const members = deps.members();
-      const rejectNow = (reason: string) => {
-        if (runner.closing || runner.handle !== handle) return;
-        handle.input({
-          type: "decide",
-          request: approval.id,
-          choice: { kind: "reject", reason },
-        });
-        if (runner.turn !== null && !runner.turn.closedExternally) {
-          enqueueRecord(runner, runner.turn, {
-            kind: "text",
-            text: `denied: ${approvalLabel(approval.subject)}`,
-          });
-        }
-      };
-      if (members?.approve === undefined) {
-        // approve 판정기가 없으면 권한을 넓히지 않고 거절한다.
-        rejectNow("no one is watching this background run");
-        return;
-      }
-      void members.approve(runner.session, approval.subject).then(
-        (verdict) => {
-          if (runner.closing || runner.handle !== handle) return;
-          if (verdict === "allow") {
-            handle.input({
-              type: "decide",
-              request: approval.id,
-              choice:
-                approval.subject.kind === "plan"
-                  ? { kind: "mode", mode: approval.subject.modes[0]!.id }
-                  : { kind: "once" },
-            });
-            return;
-          }
-          rejectNow(verdict.reject);
+      if (runner.closing || runner.handle !== handle) return;
+      handle.input({
+        type: "decide",
+        request: approval.id,
+        choice: {
+          kind: "reject",
+          reason: "no one is watching this background run",
         },
-        () => rejectNow("no one is watching this background run"),
-      );
+      });
+      if (runner.turn !== null && !runner.turn.closedExternally) {
+        enqueueRecord(runner, runner.turn, {
+          kind: "text",
+          text: `denied: ${approvalLabel(approval.subject)}`,
+        });
+      }
       return;
     }
     if (change.type === "question_asked") {

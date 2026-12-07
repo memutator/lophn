@@ -82,6 +82,8 @@ async function setup(
     folder?: Record<string, string>;
     /** 저장된 적 없는 session을 resume한다: 첫 process는 ready 전에 끝난다. */
     unsaved?: string;
+    /** 사람이 보는 탭에서 연다. 없으면 background 실행이라 묻지 않는 yolo로 띄운다. */
+    tab?: true;
     /** lophn 팀원 탭이다. */
     member?: true;
     args?: readonly string[];
@@ -178,7 +180,10 @@ async function setup(
         : Promise.resolve(new TextEncoder().encode(text));
     },
   }).start({
-    terminal: null,
+    terminal:
+      options.tab === true
+        ? ({ state: () => "shell" } as unknown as AcpTerminal)
+        : null,
     cwd: `/work/${name}`,
     ...(options.unsaved === undefined ? {} : { resume: options.unsaved }),
     ...(options.member === undefined ? {} : { member: options.member }),
@@ -681,7 +686,7 @@ test("resuming a session omp never saved starts a new session instead of failing
 });
 
 test("changing the approval mode ends the old process before the new one takes the session", async () => {
-  const omp = await setup("text");
+  const omp = await setup("text", { tab: true });
   await omp.play((frame) => frame.type === "agent_end");
   const changing = omp.input({ type: "set_mode", mode: "write" });
   await flush();

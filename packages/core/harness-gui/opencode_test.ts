@@ -154,7 +154,18 @@ async function setup(name: string, resume?: string, member?: true) {
   let started: Awaited<ReturnType<typeof adapter.start>> | undefined;
   void adapter
     .start({
-      terminal: null,
+      // 사람이 보는 탭이다. background(terminal null)는 묻지 않고 모두 허락해 카드가 뜨지 않는다.
+      terminal: {
+        id: "trm_tab",
+        cwd: "/work",
+        harness: "opencode",
+        env: {},
+        state: () => "shell",
+        sessionId: () => null,
+        type() {},
+        onForegroundExit: () => () => {},
+        writeImage: async () => null,
+      },
       cwd: "/work",
       ...(resume === undefined ? {} : { resume }),
       ...(member === undefined ? {} : { member }),

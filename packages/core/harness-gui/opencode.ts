@@ -965,6 +965,7 @@ type Form = { id: string; session: string; fields: Json[]; call: Call };
 
 export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
   const start: HarnessGuiAdapter["start"] = async ({
+    terminal,
     cwd,
     resume,
     forkFrom,
@@ -980,7 +981,8 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
     const launchArgs = givenArgs ?? carry?.args ?? [];
     const serverArgs: string[] = [];
     const tuiExtra: string[] = [];
-    let initialAutoAccept = false;
+    // 사람이 없는 실행은 물을 곳이 없어 처음부터 모두 한 번씩 허락한다.
+    let initialAutoAccept = terminal === null;
     for (let i = 0; i < launchArgs.length; i += 1) {
       const token = launchArgs[i]!;
       if (token === "--") break;

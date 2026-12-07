@@ -33,10 +33,12 @@ export type AntigravityIo = {
   stopTimeouts?: { cancelMs?: number; closeMs?: number; exitMs?: number };
 };
 
+const SKIP_PERMISSIONS = "--dangerously-skip-permissions";
+
 export function createAntigravityAdapter(
   io: AntigravityIo,
 ): AntigravityAdapter {
-  return createAcpHarness({
+  const adapter = createAcpHarness({
     dialect: createAntigravityDialect({
       home: io.home,
       exists: io.exists,
@@ -61,6 +63,27 @@ export function createAntigravityAdapter(
         : { stopTimeouts: io.stopTimeouts }),
     },
   });
+  return {
+    ...adapter,
+    // 사람이 없는 실행은 물을 곳이 없다. agy는 거절 한 번에 turn 전체를 버리므로 처음부터 묻지 않게 띄운다.
+    // flag는 띄우는 process에만 얹는다. carry와 TUI 명령으로 옮겨 가 사람이 여는 탭까지 묻지 않게 되지 않도록.
+    start: (options) =>
+      adapter.start(
+        options.terminal !== null
+          ? options
+          : {
+              ...options,
+              spawn: (command, args, spawnOptions) =>
+                options.spawn(
+                  command,
+                  args[0] === "acp" && !args.includes(SKIP_PERMISSIONS)
+                    ? [...args, SKIP_PERMISSIONS]
+                    : args,
+                  spawnOptions,
+                ),
+            },
+      ),
+  };
 }
 
 export const antigravityAdapter = createAntigravityAdapter({

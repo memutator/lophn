@@ -1,0 +1,14 @@
+id: coordinator-skills
+version: 0.23.312
+platform_note: none
+title: 내장 skill write-workflow가 coordinator workflow 쓰는 법을 가르친다
+modules: [packages/core/agent-workspaces]
+change: |
+  전: `write-workflow`와 project·home prompt가 `flow.ts`와 `@lophn/flow`, one-off run, per-instance override를 가르쳤다.
+  후: `write-workflow`는 coordinator workflow(`workflow.yaml`의 `coordinator`와 `inputs`, playbook `workflow.md`, `lophn spawn --wait`를 쓰는 스크립트)만 가르친다. `one-off.md`를 지웠다. project·home prompt의 workflow 단락도 같은 말로 줄였다. `lophn-workflow`는 엔진이 남아 있는 동안 그대로다.
+why: |
+  coordinator roadmap(`products/roadmap/coordinator.md`)의 3단계다. agent가 새로 쓰는 workflow가 엔진 쪽으로 가지 않게 한다.
+decisions:
+  - text: >-
+      엔진을 지우기 전이지만 엔진 workflow 쓰는 법은 지침에서 먼저 뺀다. 기존 엔진 정의를 agent에게 고쳐 달라고 하면 agent는 coordinator 모양으로 다시 쓰려 한다.
+    by: agent

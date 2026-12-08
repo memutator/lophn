@@ -31,12 +31,9 @@ decisions of the plan.
   or project uses the same package or public command, you see it in the list;
   the program does not tell you.
 - For a new project, compare in this order: place the work in an existing
-  project, create a new project. Projects can also run durable workflows
-  (`@lophn/flow` with `step(key, fn)`, `human()`, sub-workflow `workflow()`,
-  `onEvent()`, declarative `inputs`, `flow_sdk` stamped by
-  `lophn workflow check`, one-off/override runs via `lophn workflow run` and
-  `lophn workflow override-code`, promotion via `lophn workflow save`, and
-  `lophn workflow rename|delete`).
+  project, create a new project. Projects can also hold workflows: a playbook
+  that a coordinator agent follows, started by the person from a form (the
+  project's lophn writes them).
 - When an app activates a release that removes or changes a public command,
   skill, or event—or when an app, agent, artifact, or workflow is deleted with
   cross-workspace impact—core automatically records `follow_up_items` and routes

@@ -1,85 +1,41 @@
 ---
 name: write-workflow
-description: "Write, run one-off, override per-instance, save, or update project workflows using @lophn/flow (flow.ts + declarative workflow.yaml header + workflow.md), structured inputs/outputs (including project), worktree isolation, flow_sdk check, workflow run/override-code/save/rename/delete, and cross-computer steps."
+description: "Write or change a project workflow: a folder with a playbook (workflow.md) that a coordinator agent follows, a start form (inputs in workflow.yaml), and optional scripts that call agents with lophn spawn --wait."
 ---
 
 # Workflow
 
-A workflow composes people, agents, app tools, sub-workflows, and events into a
-durable, inspectable playbook. Author workflows as **`flow.ts` + declarative
-metadata in `workflow.yaml` + plain-language `workflow.md`**. You can also run a
-one-off workflow or a per-instance override without changing disk (`one-off.md`).
+A workflow is a playbook that one agent, the **coordinator**, follows. lophn
+does not run steps: when the person starts the workflow, lophn opens a
+conversation with the coordinator and gives it the playbook and the form
+values. The coordinator decides how to do the work, hands parts to other agents
+with the team commands (`lophn-team`), and tells the person what is going on in
+that conversation.
 
-lophn checkpoints durable steps, records reports/artifacts, and hands work to
-sessions. It never imposes domain pass/fail rules or auto-reruns an interrupted
-in-flight `agent` or `tool`.
+Write the playbook for an agent that can think. Say what must come out and what
+must not happen; leave the order of small moves to the coordinator.
 
 ## Folder layout
 
-A permanent workflow is one folder, `<Workflows folder>/<name>/`:
+One folder, `<Workflows folder>/<name>/`:
 
 ```
 <Workflows folder>/release-prep/
-├── flow.ts           durable @lophn/flow program (primary execution)
-├── workflow.yaml     declarative header: inputs, outputs, participants, agent, open
-├── workflow.md       playbook description rendered on the workflow page
-└── artifacts/        optional
-    ├── static/index.html     static overview
-    └── instance/index.html   live view of one instance
+├── workflow.yaml     coordinator and the start form
+├── workflow.md       the playbook the coordinator receives
+└── *.ts, *.sh, ...   optional scripts and files the coordinator uses
 ```
 
 `<Workflows folder>` is the absolute path on the `Workflows folder:` line of
-your workspace information. Always write with that absolute path and `file.write`
-(relative paths land in the project repo, which is wrong). `<name>` is a
-lowercase slug (`release-prep`).
+your workspace information. Always write with that absolute path (relative
+paths land in the project repo, which is wrong). `<name>` is a lowercase slug.
 
-Always write `flow.ts`, `workflow.yaml`, and `workflow.md` together, then run
-`lophn workflow check <project>/<name>` to verify types/erasable syntax and
-stamp `flow_sdk` in `workflow.yaml`. (Legacy folders without `flow.ts` still run
-via the legacy step interpreter, but all new workflows use `flow.ts`.)
+After writing, run `lophn workflow list`: a broken folder shows its `problem`.
 
-## Declarative header (`workflow.yaml`)
-
-Keep orchestration logic and prompts in `flow.ts`, and put declarative metadata
-in `workflow.yaml`:
-
-- `agent`: agent handle whose deployed app skills decide which apps `tool()` may
-  call (defaults to `lophn`).
-- `open`: optional `"tab"` or `"background"` run-level session open default.
-- `inputs`: optional map from input key (1-63 chars) to a start-time form field:
-  `{ type, label?, description?, required?, default?, placeholder?, when?, options?, min?, max?, kind? }`.
-  - `type`: `string`, `text`, `number` (`min?`, `max?`), `boolean`, `select`
-    (`options`: non-empty list of strings or `{ value, label? }`), `multiselect`
-    (`options`), `agent` (callable agents on the workspace), `path`
-    (`kind?: file | dir | any`), or `project` (project name or `prj_...` id).
-  - `when`: conditional visibility & validation (`{ field, equals }`,
-    `{ field, in: [...] }`, `{ field, truthy: true | false }`, or an AND array).
-    Hidden fields are omitted from validated `inputs`.
-  - When `inputs` are declared, the free-form start task/context note is optional.
-- `outputs`: optional map from output key to
-  `{ type?: string | number | boolean | json | path | refs, description?, required? }`.
-- `participants`: optional map from role key to
-  `{ agent, workspace?, on?, open?, worktree?, credential?, harness_account?, harness_choice? }`
-  or `{ kind: human }`.
-  - `workspace`: `{ project: <name> }` or `{ app: <slug> }` (defaults to this
-    instance's project).
-  - `open`: `"tab"` or `"background"` default for this participant's sessions.
-  - `worktree`: `"new"` (creates a fresh git worktree `wt/<slug>-<4hex>` for the
-    session) or `"inherit"` (reuses the preceding step session's worktree). Omit
-    to run in the main checkout. Worktrees are kept after the run finishes.
-  - `credential` (provider account) and `harness_account` (Claude Code / Codex
-    account): pin the account a new session uses by id, prefix, label, or email
-    (`lophn provider list`, `lophn harness account list`).
-  - `harness_choice`: named runtime choice from a local harness agent profile.
-  - `on: <computer>`: hands work to that participant's agent on another paired
-    computer (`lophn machine computers`; same cross-computer project id).
-- `steps`: optional display map `{ <step>: { by, with? } }` so the UI attributes
-  `step("<step>", ...)` cards to declared participants (and inherits their
-  `worktree`, `open`, `credential`, `harness_account`, `harness_choice` when
-  `agent({ step: "<step>", ... })` targets the same agent). Leave out `by` for
-  pure computation/`tool()` steps (shown as Program).
+## `workflow.yaml`
 
 ```yaml
+coordinator: claude
 inputs:
   target_project:
     type: project
@@ -87,7 +43,6 @@ inputs:
     required: true
   mode:
     type: select
-    label: Mode
     options: [quick, full]
     default: quick
   repeats:
@@ -96,168 +51,85 @@ inputs:
     max: 10
     default: 3
     when: { field: mode, equals: full }
-outputs:
-  report_path: { type: path, description: "Generated summary path" }
-participants:
-  me: { kind: human }
-  builder: { agent: builder, worktree: new, open: tab }
-  reviewer: { agent: reviewer, worktree: inherit, open: background }
-steps:
-  implement: { by: builder }
-  verify: { by: reviewer }
-  approve: { by: me, with: reviewer }
 ```
 
-## Playbook description (`workflow.md`)
+- `coordinator`: handle of the agent that coordinates (`lophn agent list`).
+  Pick a coding agent (Claude Code, Codex) when the playbook uses scripts that
+  call agents: only its shell can run `lophn spawn` from a script.
+- `inputs`: optional map from key (1-63 chars) to a form field
+  `{ type, label?, description?, required?, default?, placeholder?, when?, options?, min?, max?, kind? }`.
+  - `type`: `string`, `text`, `number` (`min?`, `max?`), `boolean`, `select`
+    (`options`: strings or `{ value, label? }`), `multiselect`, `agent`,
+    `path` (`kind?: file | dir | any`), or `project`.
+  - `when`: show and validate the field only when another field matches
+    (`{ field, equals }`, `{ field, in: [...] }`, `{ field, truthy }`, or an
+    array of them). Hidden fields are left out of the values.
 
-Write `workflow.md` in concise Markdown explaining what the workflow does, when
-to run it, what inputs it expects, and what outputs/side effects it produces.
-lophn renders `workflow.md` directly at the top of the workflow page above the
-Start form and `[Inspect workflow]` code viewer.
+Do not write `steps`, `participants` or `flow.ts`: a folder with `coordinator`
+ignores them.
 
-## Durable program (`flow.ts`)
+## `workflow.md` (the playbook)
 
-At start, lophn snapshots the workflow folder's source files and runs `flow.ts`
-in a durable Node process. `flow.ts` may import sibling `.ts` files in the same
-folder and `node:` built-ins. Avoid non-erasable TypeScript (`enum`, `namespace`).
+The whole file goes to the coordinator as its first message, followed by the
+form values as JSON, the folder path, and anything the person typed. It is also
+shown to the person above the Start form, so open with one or two lines on
+what the workflow does and when to run it.
 
-```ts
-import {
-  agent,
-  human,
-  input,
-  inputs,
-  report,
-  step,
-  withFallback,
-} from "@lophn/flow";
+Then write, in plain language:
 
-const mode = typeof inputs.mode === "string" ? inputs.mode : "quick";
+- **Goal and done**: what exists when the work is finished, and how the
+  coordinator can tell.
+- **Inputs**: what each form value means for the work.
+- **Who does what**: which agents to hand which parts to (handles, and
+  `--worktree new` for parallel code changes), and what each must return.
+- **Checks**: what the coordinator verifies before accepting a result.
+- **When it goes wrong**: what to retry, and when to stop and tell the person.
+  The same failure twice is a reason to stop and look, not to repeat.
+- **Report**: what to tell the person at the end, and where results are.
 
-const built = await step("implement", async () => {
-  const first = await agent({
-    agent: { agent: "builder" },
-    step: "implement",
-    worktree: "new",
-    prompt: `Implement the requested change (${mode} mode).`,
-    input: { note: input, inputs },
-  });
-  return withFallback(first, {
-    fallbackAgent: { agent: "lophn" },
-    context: { mode },
-    retry: () =>
-      agent({
-        agent: { agent: "builder" },
-        step: "implement",
-        session: "same",
-        prompt: "Finish implementing the requested change.",
-      }),
-  });
-});
+What the coordinator can rely on:
 
-if (!built.ok) {
-  throw new Error(`implement failed: ${built.message}`);
-}
+- A child's final message comes back as new input by itself. The coordinator
+  ends its turn to wait; it does not poll.
+- To look in on quiet children, it sets `lophn wake --in 15m` and, when woken,
+  reads `lophn session list` (state and last answer of each child).
+- A question a child asks comes to the coordinator; a question the coordinator
+  asks goes to the person in the conversation. A point where the person must
+  decide is just a line in the playbook: "ask the person before ...".
+- It ends a child it no longer needs with `lophn session end`.
+- A team is limited (by default 8 open sessions under the coordinator, 2
+  levels deep). More than that at the same time answers `conflict`.
 
-const verified = await step("verify", () =>
-  agent({
-    agent: { agent: "reviewer" },
-    step: "verify",
-    worktree: "inherit",
-    open: "background",
-    prompt: "Run checks in the inherited worktree and summarize findings.",
-    input: built.result.summary,
-  }),
-);
-if (!verified.ok) {
-  throw new Error(`verify failed: ${verified.message}`);
-}
+## Many small pieces: a script
 
-const approved = await step("approve", () =>
-  human({
-    with: { agent: "reviewer" },
-    step: "approve",
-    prompt: `Review verification summary and confirm:\n\n${verified.result.summary}`,
-  }),
-);
-if (approved.ok) {
-  await report({
-    step: "approve",
-    text: approved.result.summary,
-    refs: approved.result.refs,
-    next: "end",
-  });
-}
+For work that is many similar pieces (hundreds of files to translate, a list
+of checks), a coordinator calling agents one by one is slow and costly. Put a
+script in the folder and let the playbook tell the coordinator to run it. The
+script calls one agent per piece:
+
+```
+lophn spawn <agent> --body "<the piece>" --wait --timeout 10m --idempotency-key <piece id>
 ```
 
-`@lophn/flow` (v2.9.1) exports:
+`--wait` blocks until that agent's turn ends, prints its final message, and
+ends it. The result does not become input of the coordinator, the child has no
+tab, and nobody answers its questions, so the body must be complete.
 
-- `input: string` — start context note (may be `""` when `inputs` are declared).
-- `inputs: Readonly<Record<string, unknown>>` — frozen validated `inputs` values.
-- `instance: string` — `wfi_...` instance id.
-- `worktree: string | null` — run-level default `wkt_...` worktree id if started in a worktree, else `null`.
-- `createWorktree({ branch?, base?, label?, key? })` — creates a managed git worktree with a durable checkpoint and returns `Outcome<{ id, branch, path, label }>` for assigning to parallel tracks.
-- `step(key, fn)` — mandatory unique checkpoint key. Completed steps return
-  saved output on replay without re-running `fn`. Wrap each `Promise.all`
-  parallel branch in its own `step(key, ...)`.
-- `agent({ agent, prompt, input?, schema?, key?, mode?, session?, open?, worktree?, credential?, harness_account?, harness_choice?, step?, on?, signal? })` —
-  returns `Outcome<SoftOutput>`. `mode`: `"turn"` (default) or `"report"`.
-  `session`: `"new"` (default), `"same"`, or session id. `open`: `"tab"` or
-  `"background"`. `worktree`: `"new"`, `"inherit"`, or a `wkt_...` worktree id (defaults to the run's `worktree` when omitted).
-- `human({ with, prompt, input?, step?, key?, session?, open?, worktree?, signal? })` —
-  opens a human-agent conversation (`open` defaults to `"tab"`, `worktree` defaults to the run's `worktree`) and settles when
-  the session calls `lophn result` and finishes its turn.
-- `workflow({ workflow, input?, inputs?, key?, signal? })` — calls a sibling
-  workflow in the same project (max depth 5).
-- `tool({ app, tool, input?, key?, signal? })` — calls a public app command
-  (requires that app's skill to reach `workflow.yaml`'s `agent`, default `lophn`;
-  deploy with `deploy-skill` first).
-- `onEvent({ source, event, workspace? }, handler)` — non-persistent event
-  subscription (`source: "<app>"` or `"lophn"`). Query state via `tool()` after
-  restart.
-- `report({ step, text, refs?, data?, next? })` — records progress, output file
-  `refs`, structured `data`; `next: "end"` closes the instance as `ended`.
-- `escalate({ step, reason })` — marks the instance `needs_you`.
-- `withFallback(outcome, { fallbackAgent, context?, retry?, step?, key?, signal? })` —
-  caught/handled failures inside `flow.ts` show as neutral `Handled` on the run
-  screen rather than blocking the run.
+Rules for such a script:
 
-All primitives return `Outcome<T>` (`{ ok: true, result }` or
-`{ ok: false, reason, message, session? }`). Calling `agent`, `human`,
-`workflow`, or `tool` outside `step(key, fn)` without `key` throws immediately.
+- It works only while the coordinator's turn that started it is running. Keep
+  one run to a few minutes: do a bounded number of pieces, print how many are
+  left, and exit. The playbook tells the coordinator to run it again until
+  nothing is left, and to read the output each time.
+- Record finished pieces in a file and skip them on the next run. Running the
+  script twice must be safe.
+- Stop on trouble instead of going on: exit with the error when a few pieces
+  fail in a row, so the coordinator sees it and decides.
+- Keep at most a handful of calls at once (waited children count toward the
+  team limit).
 
-## Tab vs background (`open`) and worktrees (`worktree`)
+## Starting
 
-- **`open: "tab"`**: interactive design/planning, coding steps the person
-  watches, or `human()` steps. Opens a GUI terminal tab for project harness
-  agents or an Agent tab for `lophn`/custom agents.
-- **`open: "background"`**: quiet checks, parallel fan-out workers, synthesis,
-  or unattended scheduled jobs.
-- **`worktree: "new"`**: isolates a coding step on its own branch/worktree so
-  concurrent runs never collide in the main checkout. Pair downstream review/fix
-  steps with **`worktree: "inherit"`** to work in the exact same worktree.
-
-## Recovery, Verification & Lifecycle
-
-- On restart, in-flight `agent`/`tool` calls settle to `reason: "interrupted"`
-  (never auto-rerun); idle `human()` waits re-attach seamlessly.
-- Unhandled errors or stalled sessions pause the run as `blocked`. The person
-  recovers with **`[Continue]`** (or **`[Continue with updated code]`** when
-  `flow.ts` on disk changed since start).
-- Always run `lophn workflow check <project>/<name>` and `lophn workflow list`
-  after writing or editing files. Use `lophn workflow rename` and
-  `lophn workflow delete` so jobs and desk layouts stay in sync.
-
-## Optional HTML artifacts
-
-Create `artifacts/static/index.html` or `artifacts/instance/index.html` only
-when a custom visual helps. Instance artifacts fetch `"data/_instance.json"`
-(`{ instance, derived_status, tasks, last_reports, lines, sessions, refs, children }`)
-and can draw graphs with `/_lophn/kit.css` + `LophnKit.renderGraph` (see `kit.md`
-in `write-artifact`).
-
-## One-off runs and per-instance overrides
-
-Read `one-off.md` in this skill folder for `lophn workflow run`,
-`lophn workflow override-code`, and `lophn workflow save`. Never attempt to
-start or override workflows from unattended turns or team child sessions.
+The person starts a workflow from its page in the Workflows tab (form and
+Start). Its runs are listed there, each with the coordinator's state and its
+open children. You cannot start one yourself; tell the person it is ready.

@@ -77,7 +77,7 @@ lophn core가 workflow 엔진이다. step, task, 넘기기, 재시도, stall 판
 
 1. **기본 동작 채우기**: 위 1~5. 엔진과 나란히 산다.
 2. **run 입구와 화면**: 위 6. 새 정의 모양(playbook + inputs + coordinator)을 읽는다.
-3. **옮기기**: 사람의 workflow 정의(`i18n-translate` 등)를 playbook과 스크립트로 옮긴다. 내장 skill `write-workflow`·`lophn-workflow`를 coordinator 쓰는 법으로 다시 쓴다.
+3. **옮기기**: 사람의 workflow 정의(`i18n-translate` 등)를 playbook과 스크립트로 옮긴다. 내장 skill `write-workflow`는 coordinator workflow 쓰는 법으로 다시 썼다(됨). `lophn-workflow`는 엔진의 task를 받는 법이라 4단계에서 엔진과 같이 지운다.
 4. **지우기**: core `workflows/`, flow 실행기, `@lophn/flow`, router의 workflow 부분, `workflow_origin`, `workflow_modes`, `workflow_start` job, CLI `workflow`, 화면의 StartBox step 설정, 폰·원격의 workflow route. ledger 표는 schema step으로, 정의 폴더와 설정은 data step으로 옮긴다.
 
 ## 하지 않는 것

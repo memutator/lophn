@@ -5,7 +5,7 @@ description: Use when something should run at set times, on an event, or as a mu
 
 # lophn automation
 
-Two things run work without the person: a **job** (a schedule or an event starts one action) and a **workflow** (a run of tasks over several agents and people). Writing a workflow's declaration is `write-workflow`; the task you receive in a run and the tasks you add are `lophn-workflow`.
+Two things run work without the person: a **job** (a schedule or an event starts one action) and a **workflow** (a run of tasks over several agents and people). Writing a workflow (a playbook for a coordinator agent) is `write-workflow`. Older workflows still run as tasks handed out by lophn; the task you receive in such a run and the tasks you add are `lophn-workflow`.
 
 ## Jobs
 

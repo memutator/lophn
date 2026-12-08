@@ -40,4 +40,5 @@ export { messageRemoveQueued, removeQueuedCommand } from "./queued-remove.ts";
 export { createConversationReads } from "./reads.ts";
 export { sessionStatusReadDefinition } from "./status.ts";
 export { sessionSummaryRead } from "./summary-read.ts";
+export { WORKFLOW_ORIGIN_DROP_SCHEMA_STEP } from "./workflow-origin-drop-schema.ts";
 export { workflowOriginSchemaSteps } from "./workflow-origin-schema.ts";

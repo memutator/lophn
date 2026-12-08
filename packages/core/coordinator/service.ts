@@ -1,6 +1,5 @@
 // coordinator run을 시작하는 규칙이다. 정의를 읽고, 입력을 검사하고, coordinator agent의 session을 열어 첫 메시지를 넣고, run 한 행을 적는다.
 // 그 뒤의 일(누구에게 무엇을 맡길지, 실패하면 어떻게 할지)은 그 session의 agent가 정한다. 여기에는 step도 재시도도 없다.
-import { parse } from "yaml";
 import { err, type IdSource, ok, type Result } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
 import type {
@@ -8,7 +7,7 @@ import type {
   coordinatorStart,
 } from "../../protocol/coordinator/mod.ts";
 import type { AgentAtWorkspace } from "../../protocol/lophn-agent/mod.ts";
-import { workflowDeclarationSchema } from "../../protocol/workflows/declaration.ts";
+import type { WorkflowDeclaration } from "../../protocol/workflows/declaration.ts";
 import { validateWorkflowInputs } from "../../protocol/workflows/inputs.ts";
 import type { z } from "zod";
 
@@ -29,6 +28,14 @@ export type CoordinatorPorts = {
     project: Id<"prj">,
     name: string,
   ): Promise<Result<CoordinatorDefinition | null>>;
+  // 정의 글을 읽어 시작할 수 있는지 본다. 목록(`workflows/list`)이 보이는 판정과 같은 함수를 wiring이 꽂는다.
+  parse(file: {
+    name: string;
+    declaration: string | null;
+    doc: string | null;
+  }):
+    | { ok: true; declaration: WorkflowDeclaration; coordinator: string }
+    | { ok: false; problem: { message: string } };
   // project에서 그 handle의 agent. 없으면 not_found.
   agent(project: Id<"prj">, handle: string): Promise<Result<AgentAtWorkspace>>;
   open(agent: AgentAtWorkspace, session: Id<"ses">): Promise<Result<void>>;
@@ -91,27 +98,18 @@ export function createCoordinatorService(
       if (!project.ok) return project;
       const definition = await ports.definition(project.value.id, name);
       if (!definition.ok) return definition;
-      if (definition.value === null || definition.value.declaration === null) {
+      if (definition.value === null) {
         return fail("not_found", "workflow not found");
       }
       const file = definition.value;
-      let raw: unknown;
-      try {
-        raw = parse(file.declaration as string, { schema: "core" });
-      } catch {
-        return fail("conflict", "workflow.yaml is not valid YAML");
-      }
-      const declaration = workflowDeclarationSchema.safeParse(raw);
-      if (!declaration.success) {
-        return fail("conflict", "workflow.yaml is not a valid declaration");
-      }
-      const handle = declaration.data.coordinator;
-      if (handle === undefined) {
-        return fail("conflict", "this workflow has no coordinator");
-      }
-      if (file.doc === null || file.doc.trim() === "") {
-        return fail("conflict", "workflow.md (the playbook) is missing");
-      }
+      const parsed = ports.parse({
+        name,
+        declaration: file.declaration,
+        doc: file.doc,
+      });
+      if (!parsed.ok) return fail("conflict", parsed.problem.message);
+      const handle = parsed.coordinator;
+      const declaration = parsed.declaration;
       if (file.id === null) {
         return fail(
           "conflict",
@@ -119,7 +117,7 @@ export function createCoordinatorService(
         );
       }
       const checked = validateWorkflowInputs(
-        declaration.data.inputs ?? {},
+        declaration.inputs ?? {},
         input.inputs ?? {},
       );
       if (!checked.ok) {
@@ -149,7 +147,7 @@ export function createCoordinatorService(
         ids.newId("msg") as Id<"msg">,
         firstMessage({
           key: input.workflow,
-          doc: file.doc,
+          doc: file.doc as string,
           inputs: checked.value,
           folder: file.folder,
           text: input.text,

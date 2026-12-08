@@ -6,9 +6,8 @@ import { withReadCommon } from "../base/envelope.ts";
 import { idSchema } from "../base/ids.ts";
 import { defineCommand, defineMemory, defineRead } from "../base/route.ts";
 import { atSchema } from "../base/values.ts";
-import { workflowNameSchema } from "../base/workflow-origin.ts";
 import { workflowInputValuesSchema } from "../workflows/inputs.ts";
-import { workflowKeySchema } from "../workflows/values.ts";
+import { workflowKeySchema, workflowNameSchema } from "../workflows/values.ts";
 
 export const coordinatorRunSchema = z.object({
   // run의 root session. run의 id이기도 하다.

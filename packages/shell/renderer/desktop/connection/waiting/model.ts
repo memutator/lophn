@@ -617,8 +617,6 @@ function jobActionText(action: JobAction, names: InboxNames): string {
         tool: action.tool,
         app: appText(action.app, names),
       });
-    case "workflow_start":
-      return t("waiting.notice.job-workflow", { workflow: action.workflow });
   }
 }
 

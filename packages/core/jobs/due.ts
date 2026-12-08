@@ -19,14 +19,11 @@ import {
   objectGraphRead,
 } from "../object-graph/ports.ts";
 import {
-  isJobModeEscalated,
   isJobTargetUnavailable,
-  type JobWorkflowModes,
   jobHeld,
   jobMachinePort,
   jobsChanged,
   jobZonePort,
-  workflowModesPortOf,
 } from "./ports.ts";
 import { jobRunFromRow } from "./rows.ts";
 import { dueTurns } from "./schedule.ts";
@@ -48,8 +45,7 @@ function fail(
 const notMachine = (ctx: RequestContext) =>
   parseActor(ctx.actor)?.kind !== "machine";
 
-// 켤 때 남은 도는 줄을 interrupted로 닫는다. workflow_start의 running 줄은 instance가 lophn 없이도 돌므로 둔다.
-// queued인데 claimed_at이 있는 줄은 started를 적었는지 알 길이 없어 action과 상관없이 닫는다.
+// 켤 때 남은 도는 줄을 interrupted로 닫는다. queued인데 claimed_at이 있는 줄은 started를 적었는지 알 길이 없어 같이 닫는다.
 // 닫은 job마다 닫은 줄의 due_at 가운데 가장 큰 것을 돌려준다.
 function closeLeftovers(
   tx: Tx,
@@ -69,11 +65,6 @@ function closeLeftovers(
     const job = loadJob(tx.sql, run.value.job, me);
     if (!job.ok) return job;
     if (job.value === null) continue;
-    if (
-      run.value.state === "running" &&
-      job.value.action.kind === "workflow_start"
-    )
-      continue;
     replaceJobRun(tx.sql, run.value.id, {
       state: "interrupted",
       ended_at: now,
@@ -133,7 +124,6 @@ function turnFor(
   zone: string,
   me: string,
   graph: ObjectGraphRead,
-  modes: JobWorkflowModes,
 ): Result<void> {
   const loaded = loadJob(tx.sql, id, me);
   if (!loaded.ok) return loaded;
@@ -152,9 +142,8 @@ function turnFor(
   const spec = { every: job.every, at: job.at, zone };
   const came = job.next_due_at !== null && job.next_due_at <= now;
   const turns = came ? dueTurns(spec, job.next_due_at!, now) : null;
-  // 보관된 앱·project의 job이나 승인 뒤 권한 단계가 full로 올라간 workflow_start job은
-  // enabled를 건드리지 않고 실행 줄을 만들지 않으며 next_due_at만 다음 주기로 민다.
-  if (isJobTargetUnavailable(job, graph) || isJobModeEscalated(job, modes)) {
+  // 보관된 앱·project의 job은 enabled를 건드리지 않고 실행 줄을 만들지 않으며 next_due_at만 다음 주기로 민다.
+  if (isJobTargetUnavailable(job, graph)) {
     if (turns !== null) {
       setNextDue(tx.sql, id, turns.next);
       jobsChanged(tx);
@@ -226,14 +215,8 @@ function turnFor(
   return ok(undefined);
 }
 
-// claimed_at이 없는 queued 줄을 한 번만 넘긴다.
-// 주인이 이 기계가 아닌 job이나 권한 단계 상승으로 재승인 대기 중인 job의 줄은 넘기지 않는다.
-function handOut(
-  tx: Tx,
-  now: string,
-  me: string,
-  modes: JobWorkflowModes,
-): Result<JobTurn[]> {
+// claimed_at이 없는 queued 줄을 한 번만 넘긴다. 주인이 이 기계가 아닌 job의 줄은 넘기지 않는다.
+function handOut(tx: Tx, now: string, me: string): Result<JobTurn[]> {
   const start: JobTurn[] = [];
   const ids = tx.sql.all(
     `SELECT id FROM job_runs
@@ -247,9 +230,7 @@ function handOut(
     if (!run.ok) return run;
     const job = loadJob(tx.sql, run.value!.job, me);
     if (!job.ok) return job;
-    if (job.value === null || isJobModeEscalated(job.value, modes)) {
-      continue;
-    }
+    if (job.value === null) continue;
     tx.sql.run("UPDATE job_runs SET claimed_at = ? WHERE id = ?", [
       now,
       row.id as string,
@@ -302,7 +283,6 @@ export function createDueCommands(): {
           ...closed.keys(),
         ]);
         const graph = tx.port(objectGraphRead);
-        const modes = workflowModesPortOf(tx);
         for (const id of [...ids].sort()) {
           const turn = turnFor(
             tx,
@@ -313,11 +293,10 @@ export function createDueCommands(): {
             zone,
             me,
             graph,
-            modes,
           );
           if (!turn.ok) return turn;
         }
-        const start = handOut(tx, now, me, modes);
+        const start = handOut(tx, now, me);
         if (!start.ok) return start;
         const next = tx.sql.get(
           "SELECT min(next_due_at) AS next FROM jobs WHERE enabled = 1 AND machine = ?",
@@ -346,7 +325,6 @@ export function createDueCommands(): {
         replaceJobRun(tx.sql, input.job_run, {
           state: "running",
           run: input.run,
-          instance: input.instance,
           session: input.session,
           started_at: tx.now(),
         });
@@ -361,7 +339,6 @@ export function createDueCommands(): {
             job_run: input.job_run,
             action: job.value.action.kind,
             session: input.session,
-            instance: input.instance,
             workspace: job.value.creator.workspace,
           });
         }
@@ -435,12 +412,6 @@ export function createDueCommands(): {
           }
           if (job.value?.approved_at === null) {
             return fail("conflict", "the job waits for approval");
-          }
-          if (
-            job.value !== null &&
-            isJobModeEscalated(job.value, workflowModesPortOf(tx))
-          ) {
-            return fail("conflict", "the job is paused until re-approved");
           }
           const open = tx.sql.get(
             "SELECT id FROM job_runs WHERE job = ? AND state IN ('queued', 'running')",

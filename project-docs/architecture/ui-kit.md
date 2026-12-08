@@ -7,7 +7,7 @@ lophn이 내놓는 범용 UI component(kit, package `@lophn/ui`)가 lophn 화면
 - 같은 component를 lophn 화면과 사용자 앱이 따로 갖거나 복사해 쓰면 모양이 갈라지고, 사람은 무엇이 정본인지 볼 곳이 없다.
 - 사용자 앱은 사용자와 agent가 고치는 코드다. 그 변경이 lophn 화면을 깨면 안 되고, lophn이 UI를 고쳐도 이미 만든 앱이 깨지면 안 된다.
 - 앱을 고치는 agent는 설치된 SDK 사본을 file tool로 읽지 못한다. kit에 무엇이 있고 props가 무엇인지 알 길이 없으면 추측해서 만들거나 있는 component를 새로 만든다.
-- 봉한 artifact view는 module을 import하지 못하고 바깥 library도 받지 못한다. 그래도 workflow 그림 같은 kit component를 쓸 수 있어야 한다.
+- 봉한 artifact view는 module을 import하지 못하고 바깥 library도 받지 못한다. 그래도 graph 그림 같은 kit component를 쓸 수 있어야 한다.
 - SDK 판이 바뀌면 고정 판을 쓰는 앱이 옮겨야 할 것이 생기지만, 사람은 SDK 변화가 무엇을 깨고 무엇을 가능하게 했는지 판단하지 못한다.
 
 ## 목표와 비목표
@@ -80,7 +80,7 @@ component는 분류 폴더 하나 안에 있고(tsx, module CSS, 보조 file), �
 ### chart와 GraphDiagram
 
 - chart(LineChart, BarChart, DistributionChart, ScatterChart, GraphDiagram)는 `data` 분류이고 `@lophn/ui/data`로 나간다. d3는 design의 npm 의존이다(d3-scale, d3-shape).
-- GraphDiagram의 node는 `status`(label, tone)와 짧은 `note`를 받는다. tone은 token `status`의 key이고 아이콘에만 색을 쓴다. component는 상태 값의 뜻을 모른다. 뜻은 그리는 쪽(workflow artifact, domain)이 정한다.
+- GraphDiagram의 node는 `status`(label, tone)와 짧은 `note`를 받는다. tone은 token `status`의 key이고 아이콘에만 색을 쓴다. component는 상태 값의 뜻을 모른다. 뜻은 그리는 쪽(artifact, domain)이 정한다.
 - 되돌아가는 edge(도착 층이 출발 층보다 앞)는 node 줄 위 여백으로 돌려 그린다. 되돌아가는 edge마다 여백에 줄 하나(16px)를 더하고, 출발 node 위에서 나가 그 줄을 지나 도착 node 위로 들어간다. 한 층 되돌아가는 edge도 같은 규칙이다. 출발이나 도착 node 위에 같은 층의 다른 node가 있으면 그 끝은 옆 면에서 층 사이 틈으로 돈다. label은 위 가로 구간 가운데다. 이렇게 하지 않으면 사이 node 뒤로 지나서 첫 step으로 돌아가는지 사이 step으로 가는지 화면으로 가르지 못한다(eval loop의 끝 step → 첫 step).
 
 ### surface catalog와 부품 짝
@@ -180,10 +180,10 @@ card의 채우기와 질감, ink 단추의 gradient, 떠 있는 표면의 tint·
 - **`app.sdk_decide {app, decision, features?}`**(`lophn app sdk-decide <app> --decision … [--features <json>]`, home lophn만). 기능은 `{title, proposal, note}`이고 `note`는 그 앱의 `notes`·`unreviewed`에 나온 메모 file이어야 한다. `leave`는 review를 적는다. `update`는 review와 feature를 적고 같은 동작에서 그 앱의 lophn을 호출한 home session의 자식으로 spawn해 일을 넘긴다(그 결과는 호출한 home session의 새 입력으로 돌아온다). spawn과 같이 명함 검사와 닿는 범위가 걸린다(`architecture/agent-call.md`). spawn이 거절되거나 배달에 실패하면 tx가 되돌아가 아무것도 적히지 않고 그 거절이 돌아간다. 기록과 spawn은 한 tx라 하나만 남지 않는다. `required` SDK가 있는 앱의 `leave`, `leave`에 기능을 단 입력, 모든 SDK가 지금 판인데 기능도 없는 `update`는 `invalid_input`이다. 같은 앱에 `update`를 다시 내면 다시 보낸다(멈춘 handoff 되살리기).
 - 판·메모 목록·글 틀은 program이 채우고 agent 입력으로 받지 않는다. 메인 스레드 handler가 지금 판과 메모 file을 읽어 `through`와 handoff 글(옮길 SDK의 고정 판 → 목표 판과 메모 file, "follow the migrate-sdk skill", 기능마다 ID와 agent가 쓴 제안 글)을 만들고, core 안 machine 전용 command 하나(`app.sdk_review_record`)로 tx에 낸다. 기능 ID는 글에 먼저 실려야 해서 handler가 정한다. 글은 call 본문과 같은 길로 redaction과 blob 준비를 거친다.
 - **`follow_up.report {item, state, outcome}`**(`lophn follow-up report <id> --state … --outcome …`, 각 workspace의 lophn). 앱·project·Home lophn이 `migrate-sdk`나 `/update`·cascade 인계 뒤 항목마다 낸다. project·app agent는 자기 workspace의 항목만 보고할 수 있고 없는 항목과 범위 밖 항목은 같은 답(`not_found`)이다. 판 올리기는 release가 켜지면 pin으로 보이므로 따로 내지 않는다.
-- **`/update` 한 round.** `update.status`를 읽어 앱 SDK, 코드 workflow의 `flow_sdk`, 미검토 플랫폼 역량 메모, 열린 `follow_up_items`, 작업 공간 자산 요약(`workspace_summary`)을 한 번에 본다. 자산 요약에 실제 있는 자산에 해당하는 변경만 `ask`로 묻고(없는 자산의 새 역량은 끝에 한 줄로 요약), `required`는 묻지 않고 `update`다. `update.decide`로 앱·workflow·플랫폼 결정과 follow-up item을 한 transaction에 기록하고 대상 workspace의 `lophn`에게 맡긴다.
+- **`/update` 한 round.** `update.status`를 읽어 앱 SDK, 미검토 플랫폼 역량 메모, 열린 `follow_up_items`, 작업 공간 자산 요약(`workspace_summary`)을 한 번에 본다. 자산 요약에 실제 있는 자산에 해당하는 변경만 `ask`로 묻고(없는 자산의 새 역량은 끝에 한 줄로 요약), `required`는 묻지 않고 `update`다. `update.decide`로 앱·플랫폼 결정과 follow-up item을 한 transaction에 기록하고 대상 workspace의 `lophn`에게 맡긴다. workflow의 `flow_sdk`(flow SDK 판 검토)는 workflow 엔진과 `@lophn/flow`를 지워 늘 비어 있다: `update.status`의 `workflows`, 결정 종류 `flow_sdk`, follow-up origin `flow_sdk`는 계약에 이름만 남았다(`products/roadmap/coordinator.md` "남은 것").
 - home이 다른 workspace에서 받는 것은 follow-up item의 state와 한 줄 사유와 pin뿐이다. call의 답·결과는 여전히 나오지 않는다(결정, 2026-11-11).
 
-ledger에 결정이 없는 앱·workflow는 "아직 안 봄"이고 결과가 없는 `follow_up_items`는 "아직 안 끝남"이다. release 활성화는 작업 결과를 대신 기록하지 않는다. Inbox에서도 사람이 직접 완료나 건너뛰기를 기록할 수 있다. 먼저 기록된 결과를 뒤늦은 보고가 덮지 않는다. 대상 lophn의 일이 멈췄을 때 program이 스스로 깨우지는 않는다. 다음 `/update`와 Inbox의 열린 follow-up 목록이 보고한다.
+ledger에 결정이 없는 앱은 "아직 안 봄"이고 결과가 없는 `follow_up_items`는 "아직 안 끝남"이다. release 활성화는 작업 결과를 대신 기록하지 않는다. Inbox에서도 사람이 직접 완료나 건너뛰기를 기록할 수 있다. 먼저 기록된 결과를 뒤늦은 보고가 덮지 않는다. 대상 lophn의 일이 멈췄을 때 program이 스스로 깨우지는 않는다. 다음 `/update`와 Inbox의 열린 follow-up 목록이 보고한다.
 
 ### artifact에 닿는 길
 
@@ -191,7 +191,7 @@ ledger에 결정이 없는 앱·workflow는 "아직 안 봄"이고 결과가 없
 
 1. 제품 build가 renderer 화면 셋과 함께 artifact kit entry를 IIFE로 묶어 `entry.js`와 `entry.css`를 낸다. minify하지 않는다(CSS Modules의 class 이름이 `.chart_diagram` 꼴로 남는다). `entry.css`에는 component CSS만 있고(`base.css` 없음), 글꼴(KaTeX)은 data URL로 그 안에 싣는다. 봉한 scheme이 kit file 둘만 주기 때문이다.
 2. 전역은 `LophnKit` 하나다. 칸은 `ui`(분류 8개의 공개 목록 그대로), `React`, `h`(`createElement`), `Fragment`와 흔한 hook, `render(element, node)`(같은 element에 다시 부르면 갱신), `icons`(lucide 전체, 앱이 `lucide-react`에서 받는 이름), `useTabHead(head, handlers)`(`@lophn/app-ui`의 같은 이름 hook과 같은 약속, bridge는 artifact preload의 `lophnTabHead`), `renderGraph(element, {nodes, edges, locale?, timeZone?})`(상태 prop `onRetry`·`empty`를 entry가 채운 GraphDiagram)다. build가 없어 JSX 대신 `h`로 부른다. shell은 sdk를 import하지 못해 `useTabHead`는 entry에 사본이 있다.
-3. shell main의 봉한 scheme이 이 둘을 모든 artifact view에 `_lophn/kit.js`, `_lophn/kit.css`로 준다. artifact HTML은 plain `<script>`와 stylesheet로 부른다. 쓰는 법은 skill `write-artifact`에 있고, workflow artifact에만 걸린 것은 project workspace skill `write-workflow`에 있다.
+3. shell main의 봉한 scheme이 이 둘을 모든 artifact view에 `_lophn/kit.js`, `_lophn/kit.css`로 준다. artifact HTML은 plain `<script>`와 stylesheet로 부른다. 쓰는 법은 skill `write-artifact`에 있다.
 
 ### gallery
 

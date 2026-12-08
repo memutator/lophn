@@ -86,7 +86,6 @@ import {
   isCodingBuiltin,
 } from "../../../../protocol/lophn-agent/workspaces.ts";
 import type { Output } from "../../../../protocol/server/mod.ts";
-import { workflowOriginSchema } from "../../../../protocol/workflows/origin.ts";
 import {
   currentHarnessId,
   importSavedSessions,
@@ -496,19 +495,6 @@ export const terminalAgentsWiring: WiringFactory = () => {
               agentId,
             );
             return { id: agentId, name };
-          });
-          return found.ok ? found.value : null;
-        },
-        memberWorkflowOrigin: (session) => {
-          const found = ledgerSnapshot(ctx.ledgerPath, (lookup) => {
-            const raw = loadSession(lookup, session)?.workflow_origin;
-            if (raw == null) return null;
-            try {
-              const parsed = workflowOriginSchema.safeParse(JSON.parse(raw));
-              return parsed.success ? parsed.data : null;
-            } catch {
-              return null;
-            }
           });
           return found.ok ? found.value : null;
         },
@@ -928,7 +914,6 @@ export const terminalAgentsWiring: WiringFactory = () => {
           command,
           harness,
           harness_account,
-          tab,
           worktree_id,
           env,
         }) {
@@ -950,17 +935,15 @@ export const terminalAgentsWiring: WiringFactory = () => {
           if (!opened.ok) return opened;
           const terminal = opened.value.terminal_ref;
           launch?.bindTerminal(terminal, runtime, harness_account);
-          const targetProject = tab?.workspace ?? project;
           queue.openTab({
             owner: "person",
             workspace:
-              targetProject === HOME_TERMINAL_PROJECT
+              project === HOME_TERMINAL_PROJECT
                 ? { kind: "home" }
-                : { kind: "project", id: targetProject as Id<"prj"> },
+                : { kind: "project", id: project as Id<"prj"> },
             target: { terminal: { terminal_ref: terminal } },
             relation: "aside",
             source: null,
-            ...(tab === undefined ? {} : { desk: tab.desk, group: tab.group }),
           });
           return ok(terminal);
         },

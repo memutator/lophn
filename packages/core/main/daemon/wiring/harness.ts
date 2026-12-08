@@ -38,10 +38,6 @@ import type {
   Output,
 } from "../../../../protocol/server/mod.ts";
 import {
-  type WorkflowOrigin,
-  workflowOriginSchema,
-} from "../../../../protocol/workflows/values.ts";
-import {
   type AgentSessions,
   createAgentSessions,
   currentHarnessId,
@@ -641,17 +637,13 @@ export const harnessWiring: WiringFactory = () => {
           });
           return done.ok ? ok(undefined) : done;
         },
-        // 답을 기다리는 열린 call이 있거나 도는 workflow step을 맡은 session. 읽지 못하면 쥔 것으로 보아 닫지 않는다.
+        // 답을 기다리는 열린 call이 있는 session. 읽지 못하면 쥔 것으로 보아 닫지 않는다.
         holding(session) {
           const found = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
             lookup.sql.all(
               `select 1 as held from agent_calls
-                 where from_session = ? and state = 'accepted'
-               union all
-               select 1 from workflow_tasks t
-                 join workflow_instances w on w.id = t.instance
-                 where t.handle_ref = ? and t.state = 'started' and w.state = 'running'`,
-              [session, session],
+                 where from_session = ? and state = 'accepted'`,
+              [session],
             ),
           );
           return !found.ok || found.value.length > 0;
@@ -667,24 +659,12 @@ export const harnessWiring: WiringFactory = () => {
           ) {
             return null;
           }
-          let workflow_origin: WorkflowOrigin | null = null;
-          if (row.workflow_origin !== null) {
-            try {
-              const parsed = workflowOriginSchema.safeParse(
-                JSON.parse(row.workflow_origin),
-              );
-              if (parsed.success) workflow_origin = parsed.data;
-            } catch {
-              // 손상된 값은 무시하고 실행 project에 연다.
-            }
-          }
           return {
             project: row.workspace_id,
             harness: row.harness,
             agent: row.agent,
             cli_session: found.value.cli,
             team: row.spawned_by !== null,
-            workflow_origin,
             worktree_id: row.worktree_id,
             harness_account: row.harness_account,
           };

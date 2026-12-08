@@ -16,12 +16,10 @@ import { isLophnEvent } from "../../protocol/events/lophn.ts";
 import { allowAppEvent, allowLophnEvent } from "../events/mod.ts";
 import { objectGraphRead } from "../object-graph/ports.ts";
 import {
-  isJobModeEscalated,
   isJobTargetUnavailable,
   jobEventPolicyPort,
   jobMachinePort,
   jobsChanged,
-  workflowModesPortOf,
 } from "./ports.ts";
 import { insertJobRun, loadJob, noteFired, noteSkipped } from "./store.ts";
 
@@ -60,7 +58,7 @@ function consider(
   const trigger = job.trigger!;
   const policy = tx.port(jobEventPolicyPort);
   if (trigger.app === null) {
-    // lophn event: 고리 규칙(사람이 연 session, 사람이 시작한 instance, 자기 job 아님)을 flow onEvent와 함께 쓴다.
+    // lophn event의 고리 규칙: 사람이 연 session의 것, 자기 job의 것이 아닌 것만 연다.
     if (!isLophnEvent(event.event)) return "ignored";
     const allowed = allowLophnEvent({
       event: event.event,
@@ -74,7 +72,7 @@ function consider(
     });
     if (!allowed) return "ignored";
   } else {
-    // 앱 event: 같은 앱 tool_run 고리 제외 규칙을 flow onEvent와 함께 쓴다.
+    // 앱 event의 고리 규칙: 사슬에 자기 tool_run의 앱이 있으면 열지 않는다.
     const allowed = allowAppEvent({
       appChain: input.chain,
       excludedApp: job.action.kind === "tool_run" ? job.action.app : undefined,
@@ -153,21 +151,14 @@ export function createEventCommands(): {
               ],
         );
         const graph = tx.port(objectGraphRead);
-        const modes = workflowModesPortOf(tx);
         let fired = 0;
         let skipped = 0;
         for (const row of rows) {
           const job = loadJob(tx.sql, String(row["id"]), machine.value);
           if (!job.ok) return job;
           if (job.value === null) continue;
-          // 대상 앱·project가 보관됐거나 지워졌거나 승인 뒤 권한 단계가 full로 올라갔으면
-          // enabled를 건드리지 않고 건너뛴다(job_runs 줄을 만들지 않는다).
-          if (
-            isJobTargetUnavailable(job.value, graph) ||
-            isJobModeEscalated(job.value, modes)
-          ) {
-            continue;
-          }
+          // 대상 앱·project가 보관됐거나 지워졌으면 enabled를 건드리지 않고 건너뛴다(job_runs 줄을 만들지 않는다).
+          if (isJobTargetUnavailable(job.value, graph)) continue;
           // 이름(source)은 보여 주는 글이라 승인 때의 slug가 아니라 event를 낸 쪽의 이름을 싣는다.
           const remote = input.machine !== undefined || input.remote === true;
           const event: JobEvent = {

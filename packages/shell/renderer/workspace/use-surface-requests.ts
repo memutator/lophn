@@ -33,7 +33,6 @@ import {
 const HOST_KEY = "host:";
 
 // agent가 연 탭의 자리와 주인. source의 agent 탭이 이 창에 있으면 그 옆이고, 없으면 desk 끝이다(session 탭은 Main desk 끝).
-// workflow desk(`desk`)가 주어지면 그 workflow desk에 놓는다.
 function placementOf(
   host: () => TabHost,
   key: string | undefined,
@@ -41,8 +40,6 @@ function placementOf(
   source: string | null,
   target: AgentOpen["target"],
   owner: string | undefined,
-  desk?: string,
-  deskWorkflow?: string,
   group?: string,
 ): SessionTabOpen {
   const sourceTab =
@@ -57,10 +54,9 @@ function placementOf(
     ...(owner === undefined ? {} : { owner }),
   });
   const targetDesk =
-    desk ??
-    (at.kind === "tab" && at.after === undefined && target === "session"
+    at.kind === "tab" && at.after === undefined && target === "session"
       ? MAIN_DESK
-      : undefined);
+      : undefined;
   return {
     ...(key === undefined ? {} : { key }),
     ...ownerField(owner),
@@ -73,7 +69,6 @@ function placementOf(
             beside: at.beside,
             relation: at.relation,
             ...(targetDesk === undefined ? {} : { desk: targetDesk }),
-            ...(deskWorkflow === undefined ? {} : { deskWorkflow }),
             ...(group === undefined ? {} : { group }),
           }
         : {
@@ -239,7 +234,7 @@ export function useSurfaceRequests(args: Args): void {
         done();
         return;
       }
-      const { target, relation, source, from_terminal, owner, desk, group } =
+      const { target, relation, source, from_terminal, owner, group } =
         request.payload;
       if ("browser" in target && from_terminal !== undefined) {
         const terminal = host().props.terminal;
@@ -353,8 +348,6 @@ export function useSurfaceRequests(args: Args): void {
         source,
         Object.keys(target)[0] as AgentOpen["target"],
         owner,
-        desk?.instance ?? desk?.workflow,
-        desk?.workflow,
         group,
       );
       if ("preview" in target) {
@@ -536,8 +529,6 @@ export function useSurfaceRequests(args: Args): void {
           item.source,
           "artifact",
           item.owner ?? undefined,
-          item.desk?.instance ?? item.desk?.workflow,
-          item.desk?.workflow,
           item.group,
         );
         const previous = host()
@@ -563,8 +554,6 @@ export function useSurfaceRequests(args: Args): void {
           item.source,
           "browser",
           item.owner ?? undefined,
-          item.desk?.instance ?? item.desk?.workflow,
-          item.desk?.workflow,
           item.group,
         ),
         ...(item.profile === null ? {} : { profile: item.profile }),

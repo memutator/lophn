@@ -1,7 +1,7 @@
 # a2a verbs: agent 사이 통신을 spawn, resume, message 셋으로
 
 상태: 로드맵. 2026-11-28 사람이 방향을 냈고 planner가 썼다. `(agent)`로 적은 것은 planner가 근거를 적어 정한 것이라 검수에서 뒤집을 수 있다.
-배경 문서: `project-docs/architecture/{agent-call,machine-a2a,workflow,harness-gui,app-call}.md`, `project-docs/products/roadmap/{a2a-access,agent-surface,workflow}.md`.
+배경 문서: `project-docs/architecture/{agent-call,machine-a2a,coordinator,harness-gui,app-call}.md`, `project-docs/products/roadmap/{a2a-access,agent-surface,coordinator}.md`.
 앞선 일: workflow를 task list로 바꾼 `workflow-task-list`(0.23.195, main). 이 roadmap은 그 위의 층(통신)을 다룬다. 겹치는 곳은 "workflow-task-list와의 경계".
 
 ## 사람의 말 (원문)

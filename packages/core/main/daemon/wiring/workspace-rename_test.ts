@@ -19,16 +19,11 @@ import {
 import { jobActionSchema } from "../../../../protocol/jobs/mod.ts";
 import { callTargetSchema } from "../../../../protocol/lophn-agent/calls.ts";
 import type { SchemaStep } from "../../../../protocol/server/mod.ts";
-import { workflowInstanceSchema } from "../../../../protocol/workflows/instances.ts";
 import { jobsSchemaSteps } from "../../../jobs/schema.ts";
 import { ROUTER_SCHEMA_STEPS } from "../../../router/mod.ts";
 import { runsSchemaSteps } from "../../../runs/schema.ts";
 import { applyMigrations } from "../../../storage/migration/mod.ts";
-import { workflowsSchemaSteps } from "../../../workflows/mod.ts";
-import {
-  workflowWorkspaceStep,
-  workspaceLayoutsStep,
-} from "./workspace-rename.ts";
+import { workspaceLayoutsStep } from "./workspace-rename.ts";
 import { conversationTestSteps } from "../../../lophn-agent/session/test-steps.ts";
 
 // 이 step은 ids를 쓰지 않지만 DataStep은 deps를 늘 받는다.
@@ -54,7 +49,6 @@ const NEW_STEPS = new Set([
   "jobs.workspace",
   "runs.workspace",
   "router.agent-calls.workspace",
-  "workflows.workspace",
   // 표를 다시 짜는 뒤 step이라 workspace 이름의 열을 쓴다.
   "lophn-agent.sessions.gui-member",
   // 열 이름을 `in_tab`으로 바꾸는 test용 step도 gui-member가 다시 짠 표 뒤의 일이다.
@@ -66,7 +60,6 @@ const ALL_STEPS: readonly SchemaStep[] = [
   ...jobsSchemaSteps,
   ...runsSchemaSteps,
   ...ROUTER_SCHEMA_STEPS,
-  ...workflowsSchemaSteps,
 ];
 
 // 이미 쓰던 ledger의 끝난 행(끝난 call·run은 trigger가 고치기를 막는다)도 옛 key를 잃지 않고 새 이름으로 읽힌다.
@@ -92,10 +85,6 @@ test("place 이름으로 저장된 ledger 행은 새 schema step 뒤 workspace �
       insert into runs (id, kind, target, session_opened, state, created_at, finished_at, state_seq, agent_key, place_key)
         values ('run_1', 'agent', '{"agent":{"agent":"lophn_home","place":{"kind":"project","id":"${PRJ}"}}}',
           0, 'done', '${AT}', '${AT}', 1, 'lophn_home@${PRJ}', 'project:${PRJ}');
-      insert into workflow_instances (id, project, workflow, input, state, participants, steps, human_turn, started_by, created_at, finished_at, state_seq)
-        values ('wfi_1', '${PRJ}', 'review', '"x"', 'ended',
-          '{"writer":{"agent":"lophn","place":{"app":"notes"}},"me":{"kind":"human"},"editor":{"agent":"lophn"}}',
-          '[]', 0, '{"kind":"user"}', '${AT}', '${AT}', 1);
     `);
     db.close();
 
@@ -136,20 +125,6 @@ test("place 이름으로 저장된 ledger 행은 새 schema step 뒤 workspace �
       assert.equal(run?.["workspace_key"], `project:${PRJ}`);
       assert.deepEqual(JSON.parse(String(run?.["target"])), {
         agent: { agent: "lophn_home", workspace: { kind: "project", id: PRJ } },
-      });
-      const participants = workflowInstanceSchema.shape.participants.parse(
-        JSON.parse(
-          String(
-            after
-              .prepare("select participants from workflow_instances")
-              .get()?.["participants"],
-          ),
-        ),
-      );
-      assert.deepEqual(participants, {
-        writer: { agent: "lophn", workspace: { app: "notes" } },
-        me: { kind: "human" },
-        editor: { agent: "lophn" },
       });
       // 끝난 행을 막는 trigger는 다시 섰다.
       assert.throws(() => after.exec("update runs set state_seq = 2"));
@@ -207,53 +182,6 @@ test("판 9 layout은 workspace 자리로 옮겨 판 10이 되고, 이미 있는
     assert.deepEqual(
       JSON.parse(await readFile(join(to, `${PRJ}.json`), "utf8")),
       moved,
-    );
-  });
-});
-
-test("workflow 파일의 place는 workspace로 바뀌고 나머지 글은 그대로다", async () => {
-  await withRoot(async (root) => {
-    const folder = join(root, "projects", PRJ, "workflows", "review");
-    await mkdir(folder, { recursive: true });
-    const yaml = [
-      "# 검토 workflow",
-      "participants:",
-      "  writer: { agent: lophn, place: { app: notes } } # 앱에서 쓴다",
-      "  editor:",
-      "    agent: reviewer",
-      '    "place":',
-      "      project: site",
-      "  me: { kind: human }",
-      "steps:",
-      "  draft: { by: writer, next: end }",
-      "  place: { by: editor, next: end }",
-      "",
-    ].join("\n");
-    await writeFile(join(folder, "workflow.yaml"), yaml);
-    const flow = [
-      'const place = "kept";',
-      'await agent({ agent: "lophn", place: { app: "notes" } });',
-      "await agent({ agent: 'x', 'place': {'project': 'site'} });",
-      "",
-    ].join("\n");
-    await writeFile(join(folder, "flow.ts"), flow);
-
-    assert.equal((await workflowWorkspaceStep.run(root, stepDeps)).ok, true);
-
-    assert.equal(
-      await readFile(join(folder, "workflow.yaml"), "utf8"),
-      yaml
-        .replace("place: { app: notes }", "workspace: { app: notes }")
-        .replace('"place":', '"workspace":'),
-    );
-    assert.equal(
-      await readFile(join(folder, "flow.ts"), "utf8"),
-      [
-        'const place = "kept";',
-        'await agent({ agent: "lophn", workspace: { app: "notes" } });',
-        "await agent({ agent: 'x', 'workspace': {'project': 'site'} });",
-        "",
-      ].join("\n"),
     );
   });
 });

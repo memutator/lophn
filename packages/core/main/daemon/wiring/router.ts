@@ -50,10 +50,6 @@ import {
   artifactsFolder,
 } from "../../../../protocol/projects/mod.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
-import {
-  type WorkflowOrigin,
-  workflowOriginSchema,
-} from "../../../../protocol/workflows/values.ts";
 import type { ApprovalsService } from "../../../approvals/approvals.ts";
 import type { AnnotationDelivery } from "../../../apps/annotations/ports.ts";
 import { appExists, appStatusOf } from "../../../apps/lookups.ts";
@@ -98,7 +94,6 @@ import {
   receiverFailedText,
   TAKEN_RESTART_TEXTS,
   TEAM_SPAWNED_TOPIC,
-  WORKFLOW_SESSION_OPENED_TOPIC,
 } from "../../../router/mod.ts";
 import {
   type CommandEnvelope,
@@ -420,30 +415,6 @@ export const routerWiring: WiringFactory = () => {
         if (!rows.ok || !rows.value.opener || !rows.value.session) return;
         // GUI 탭 팀원은 Agent 탭이 아니라 그 coding agent의 터미널 탭이 자리다. 그 탭은 입력이 들어올 때 GUI 연결이 연다.
         if (rows.value.session.in_tab) return;
-        let origin: WorkflowOrigin | null = null;
-        if (rows.value.session.workflow_origin !== null) {
-          try {
-            const parsed = workflowOriginSchema.safeParse(
-              JSON.parse(rows.value.session.workflow_origin),
-            );
-            if (parsed.success) origin = parsed.data;
-          } catch {
-            // 손상된 값은 무시하고 기본 자리에 연다.
-          }
-        }
-        if (origin !== null) {
-          // workflow_origin이 있는 세션(및 그 spawn 자식)은 원 workflow의 workspace·desk·step 묶음에 둔다.
-          ctx.hostQueue.openTab({
-            owner: data.opener,
-            workspace: { kind: "project", id: origin.project },
-            target: { session: data.session },
-            relation: null,
-            source: null,
-            desk: { workflow: origin.workflow, instance: origin.instance },
-            group: `${origin.instance}:${origin.step}`,
-          });
-          return;
-        }
         const from = workspaceOf(rows.value.opener);
         const there = workspaceOf(rows.value.session);
         const same = from?.kind === there?.kind && from?.id === there?.id;
@@ -453,34 +424,6 @@ export const routerWiring: WiringFactory = () => {
           target: { session: data.session },
           relation: same ? data.relation : null,
           source: same ? data.opener : null,
-        });
-      };
-      // workflow step이 `open: "tab"`으로 넘긴 session은 GUI 탭 팀원이 아닌 경우 원 workflow desk·step 묶음에 Agent 탭으로 연다.
-      const openWorkflowSessionTab = (session: Id<"ses">) => {
-        const loaded = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
-          loadSession(lookup, session),
-        );
-        if (!loaded.ok || !loaded.value) return;
-        if (loaded.value.in_tab) return;
-        if (loaded.value.workflow_origin === null) return;
-        let origin: WorkflowOrigin | null = null;
-        try {
-          const parsed = workflowOriginSchema.safeParse(
-            JSON.parse(loaded.value.workflow_origin),
-          );
-          if (parsed.success) origin = parsed.data;
-        } catch {
-          return;
-        }
-        if (origin === null) return;
-        ctx.hostQueue.openTab({
-          owner: "person",
-          workspace: { kind: "project", id: origin.project },
-          target: { session },
-          relation: null,
-          source: null,
-          desk: { workflow: origin.workflow, instance: origin.instance },
-          group: `${origin.instance}:${origin.step}`,
         });
       };
       // 앱이 보낸 call이 끝났다. 앱에는 queue가 없어 `call.settled` event(발행자 lophn)로 그 앱에만 알린다.
@@ -529,9 +472,6 @@ export const routerWiring: WiringFactory = () => {
               session: spawned.child,
               relation: spawned.relation,
             });
-          } else if (action.topic === WORKFLOW_SESSION_OPENED_TOPIC) {
-            const opened = action.data as { session: Id<"ses"> };
-            openWorkflowSessionTab(opened.session);
           } else if (action.topic === ASK_ANSWERED_TOPIC) {
             ctx.peek.approvals?.askReplies.answered(
               action.data as Parameters<

@@ -27,8 +27,8 @@ import {
 } from "../../../../protocol/apps/mod.ts";
 import { stagingGuard } from "../ui-build/staging-guard.ts";
 
-// 폰 entry가 없는 SDK다(파일과 flow는 컴퓨터에서만 돈다).
-const NO_PHONE_ENTRY = ["@lophn/cap-fs", "@lophn/flow"];
+// 폰 entry가 없는 SDK다(파일은 컴퓨터에서만 돈다).
+const NO_PHONE_ENTRY = ["@lophn/cap-fs"];
 // 묶인 SDK 사본(`.lophn/sdk/<part>/<version>/`)의 판을 manifest에 싣는다.
 const SDK_PARTS = ["cap-store", "cap-tool"] as const;
 

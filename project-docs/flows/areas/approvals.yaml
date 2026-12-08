@@ -7,7 +7,7 @@ flows:
     boundary: [approvals, agent-tools]
     code: [packages/core/lophn-agent/tool-judgment/, packages/core/main/daemon/wiring/approvals.ts, packages/core/approvals/, packages/core/lophn-agent/tools/work.ts]
     steps:
-      - "runtime이 gate가 걸린 tool(shell.run, file_read·file_write, app command, MCP tool, local tool)을 실행하기 직전에 `tool_gate/check`를 부른다. credential의 session·turn이 입력과 같아야 한다. `setting`, `project_command`, `project_command_definition`, `workflow_run`도 같은 판정 길을 탄다."
+      - "runtime이 gate가 걸린 tool(shell.run, file_read·file_write, app command, MCP tool, local tool)을 실행하기 직전에 `tool_gate/check`를 부른다. credential의 session·turn이 입력과 같아야 한다. `setting`, `project_command`, `project_command_definition`도 같은 판정 길을 탄다(gate subject `workflow_run`은 protocol에 남아 있지만 청하는 곳이 없다)."
       - "core가 session의 agent·workspace·`spawned_by`·`permission_mode`, turn의 `mode`(attended | unattended), app command의 앱이 그 session에 닿는지(그 앱의 skill이 전역·workspace·agent 층에 배포됐거나 앱 자기 workspace의 session이다)와 그 앱의 public skill, 통합 규칙 층(`approvals.permission_rules`), `SessionGrantStore`, MCP `trust`, 로컬 tool `(realpath, sha256)` 신뢰를 읽어 순수 함수 `evaluatePermission`을 돌린다."
       - "판정이 `deny`이면 구조화 `PermissionDenial`(tool, category, target_summary, reason_kind, rule_pattern, message, recovery_hint, recovery_action)을 반환하고 `SessionGrantStore`에 최근 거부를 기록하며 `PermissionDenied` event를 Bus로 발행한다. runtime은 이유·규칙·복구 힌트와 우회 금지 지침을 그대로 model에 전달한다."
       - "판정이 `ask`일 때 실행 맥락이 `unattended`이면 `deny`(`no_person`)로 바꾼다. `team_child`이면 사람 전용 등급(`setting`, `project_command_definition`, `workflow_run`, 미신뢰·변경된 `local_tool`)은 `deny`(`no_person`), 나머지는 부모에게 `once | reject`로 올린다. `attended`이면 `allowed_choices`·`always_patterns`·`reason`·`outside_rewind`를 실은 turn request를 메모리에 열고 기다린다."
@@ -371,7 +371,7 @@ flows:
         observe: ["response"]
     crosses_process: false
     risk: []
-    refs: ["T4", "W4"]
+    refs: ["T4"]
     docs: [architecture/approval.md]
 
   - id: app-call-deployment-judge
@@ -383,7 +383,7 @@ flows:
     steps:
       - "사람이 부른 호출과 program(job의 tool run)의 호출은 판정하지 않는다. job 등록 승인이 허락이다."
       - "agent 호출자는 그 앱의 public command만 부른다(비공개 command는 그 앱 자기 workspace의 agent만). 앱 자기 workspace의 agent는 배포 없이 부른다. 그 밖은 그 앱의 public skill이 하나라도 그 session에 닿거나(전역, 그 workspace, 그 agent 층의 배포) run-loop Gate가 이 tool call을 run으로 끝냈을 때(사람이 허락했거나 닿는 앱이었다)만 부른다. 묻는 것은 Gate이고 여기는 그 결과를 한 번 더 본다: Gate를 지나지 않은 호출은 사람이 허락하지 않은 호출이다."
-      - "flow 호출자(flow instance)는 그 flow의 workspace에서 creator agent에게 그 앱의 skill이 닿는지 본다. 공개(public) command가 아니면 creator가 그 앱 workspace에 있을 때만 허락한다."
+      - "flow 호출자(flow instance. 엔진이 없어져 이 caller를 만드는 곳이 없다)는 그 flow의 workspace에서 creator agent에게 그 앱의 skill이 닿는지 본다. 공개(public) command가 아니면 creator가 그 앱 workspace에 있을 때만 허락한다."
       - "app 호출자는 같은 gate에서 부른 앱의 active grant `app.call`이 그 tool을 덮는지 본다(grant 읽기는 reader Worker가 한다)."
       - "operation(화면 호출)은 사람이 아니면 gate 앞에서 막는다."
       - "막히면 그 호출은 denied(gate_blocked)로 기록되고 호출자에게 그대로 간다. agent·flow의 호출은 그 앱의 skill이 배포되지 않았다는 문장과 배포하는 법을 싣는다. 배포나 grant를 읽지 못하면 그 오류가 그대로 간다."
@@ -399,7 +399,7 @@ flows:
         observe: ["response"]
     crosses_process: false
     risk: [permission]
-    refs: ["H3", "E11", "J4"]
+    refs: ["H3", "J4"]
     docs: [architecture/app-call.md, architecture/approval.md]
     unclear:
       - "passed 뒤의 응답(succeeded, failed, unknown 등)은 app-runtime의 app-command-call이 낸다. 이 flow는 판정까지만 본다."
@@ -1054,16 +1054,16 @@ flows:
     boundary: [agent-sessions, run-loop]
     code: [packages/core/lophn-agent/run-loop/turn-mode.ts, packages/core/lophn-agent/run-loop/prepare.ts]
     steps:
-      - "입력이 unattended면 mode는 unattended다. run, workflow non-human step, job의 입력이 이렇게 온다."
+      - "입력이 unattended면 mode는 unattended다. run, job, `lophn spawn --wait`의 자식의 입력이 이렇게 온다."
       - "입력이 unattended가 아니면 attended다. session의 권한 단계(permission_mode)는 실행 맥락과 분리되어 session 표에서 따로 읽는다."
       - "mode는 `turns.mode`에 남고 그 turn 동안 바뀌지 않는다(schema 트리거가 시작 뒤 갱신을 막는다). 도는 turn에 steer된 사람 메시지도 그 turn의 mode를 따른다."
       - "mode는 turn 시작 준비(prepare)에서 정한다. session을 읽고 열려 있는지 본 뒤 정한다. 열려 있지 않으면 prepare가 거절해 turn은 열리지 않는다(turn-pump-start:waiting)."
     outcomes:
       - id: unattended
-        when: "입력이 unattended(run, workflow non-human step, job)이라 mode가 unattended. 시작되거나 closed-*로 닫힌 turn의 행에 남는다"
+        when: "입력이 unattended(run, job, `spawn --wait`의 자식)이라 mode가 unattended. 시작되거나 closed-*로 닫힌 turn의 행에 남는다"
         observe: ["ledger:turns"]
       - id: attended
-        when: "사람이 참여하는 입력(화면 메시지, workflow 사람 step). 시작되거나 닫힌 turn의 행에 남는다"
+        when: "사람이 참여하는 입력(화면 메시지, workflow 시작의 첫 메시지). 시작되거나 닫힌 turn의 행에 남는다"
         observe: ["ledger:turns"]
       - id: session-not-open
         when: "session이 archived 등으로 열려 있지 않음. prepare가 Err를 돌려 turn은 열리지 않고 입력은 queue에 남는다(turn-pump-start:waiting)"
@@ -1073,7 +1073,7 @@ flows:
         observe: ["log:diagnostics"]
     crosses_process: true
     risk: [permission]
-    refs: ["T4", "W4", "R7"]
+    refs: ["T4", "R7"]
     docs: [architecture/approval.md, architecture/run.md]
     unclear:
       - "agent 정의나 모델을 쓸 수 없어 turn이 시작되지 않고 닫히는 경우(closeUnstarted)도 turn 행에 mode를 적는다. 그 닫힘의 흐름은 turns의 turn-pump-start가 맡는다."

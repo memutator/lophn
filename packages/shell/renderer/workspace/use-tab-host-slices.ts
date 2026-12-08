@@ -28,8 +28,6 @@ import {
   agentRow,
   openedWorkspaceLophnSession,
   sessionAgentTarget,
-  sessionAtWorkspace,
-  sessionWorkflowDesk,
 } from "./sidebar/panel-sessions.ts";
 import type { WorkspaceSource } from "./source.ts";
 import { fileExistsIn } from "../terminal/path-links.ts";
@@ -156,25 +154,11 @@ export function useTabHostSlices(input: TabHostSlicesInput) {
                     sessionTitles.known.get(session)?.title,
                   );
             if (target === undefined || entry === undefined) return false;
-            const workflowDesk =
-              open?.options?.desk === undefined &&
-              open?.options?.after === undefined
-                ? sessionWorkflowDesk(entry, workspace)
-                : undefined;
-            const crossWorkspace = !sessionAtWorkspace(entry, workspace)
-              ? (entry.workspace?.id ?? "home")
-              : undefined;
             return openAgent(hostRef.current(), {
               agent: target.assignment,
               name: target.name,
               session,
-              ...(crossWorkspace === undefined
-                ? {}
-                : { workspace: crossWorkspace }),
               ...open,
-              ...(workflowDesk === undefined
-                ? {}
-                : { options: { ...open?.options, ...workflowDesk } }),
             });
           },
           workspaceLophnSession: () =>

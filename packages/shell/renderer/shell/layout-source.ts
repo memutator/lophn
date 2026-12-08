@@ -359,12 +359,6 @@ function deskFromStored(key: string, value: unknown): Desk | null {
     key,
     label: typeof desk.label === "string" ? desk.label : key,
     ...(typeof desk.workflow === "string" ? { workflow: desk.workflow } : {}),
-    ...(typeof desk.workflow_instance === "string"
-      ? { workflowInstance: desk.workflow_instance }
-      : {}),
-    ...(typeof desk.workflow_id === "string"
-      ? { workflowId: desk.workflow_id }
-      : {}),
     tabs: compact(list("tabs").map(tabFromStored)),
     selected: typeof desk.selected_tab === "string" ? desk.selected_tab : null,
     groups: compact(list("groups").map(groupFromStored)),
@@ -428,10 +422,6 @@ function deskToStored(input: Desk): Stored {
   return {
     label: desk.label,
     ...(desk.workflow === undefined ? {} : { workflow: desk.workflow }),
-    ...(desk.workflowInstance === undefined
-      ? {}
-      : { workflow_instance: desk.workflowInstance }),
-    ...(desk.workflowId === undefined ? {} : { workflow_id: desk.workflowId }),
     tabs: desk.tabs.map((tab) =>
       tabToStored(tab, { inSplit: finalSplitKeys.has(tab.key) }),
     ),

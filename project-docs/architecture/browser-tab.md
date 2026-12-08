@@ -262,7 +262,7 @@ profile 정의(이름, 색)와 저장 login(metadata와 password·TOTP seed)을 
 - **앱은 preview만 다룬다(agent).** live 화면은 sender view 신원으로 operation 막기를 건너므로 다루지 않는다.
 - **기기 emulation은 preview 탭에만 있고 기기 목록은 사람이 등록한 것뿐이다(사람, 2026-11-08).** 일반 기기 표는 두지 않는다. emulation은 shell 본체의 preview 탭에 둔다.
 - **Keep alive: 기본은 놓고 신호를 켠 page만 살린다(사람이 추천을 받음, 2026-11-07).** 모두 살리면 자원을 쓰고 program은 page 안의 뜻을 모른다. browser 탭은 builder가 없어 program이 알 수 있는 신호(소리, download)와 사람의 탭별 toggle로 정한다. 상한은 창마다 6개이고 오래 안 본 것부터 놓는다(사람이 추천을 받음). 살려 둘지는 떠날 때 한 번 정한다(agent).
-- **agent가 연 browser 탭의 page는 그 탭을 든 창이 사는 동안 산다(사람, 2026-11-10: `<webview>` 유지).** 사람이 보는 workspace에 묶이면 job과 workflow가 사람 없이 browser를 못 쓴다. native view를 숨은 창에 두는 안은 shell DOM 위에 그려져 menu·패널이 page 밑에 깔리고 browser 탭의 그릇이 둘이 되어 버렸다. 대신 창이 하나도 없을 때는 lophn이 창을 연다. 마지막 url 다시 load와 idle 기한은 두지 않는다. 사라진 page는 사라진 탭이고 agent가 다시 연다(agent). 열리는 창은 자동으로 닫지 않는다(agent).
+- **agent가 연 browser 탭의 page는 그 탭을 든 창이 사는 동안 산다(사람, 2026-11-10: `<webview>` 유지).** 사람이 보는 workspace에 묶이면 job이 사람 없이 browser를 못 쓴다. native view를 숨은 창에 두는 안은 shell DOM 위에 그려져 menu·패널이 page 밑에 깔리고 browser 탭의 그릇이 둘이 되어 버렸다. 대신 창이 하나도 없을 때는 lophn이 창을 연다. 마지막 url 다시 load와 idle 기한은 두지 않는다. 사라진 page는 사라진 탭이고 agent가 다시 연다(agent). 열리는 창은 자동으로 닫지 않는다(agent).
 - **site login은 model에 값을 주지 않고 handle로 채운다(agent, 2026-11-09, 계획 browser-vault).** 평문을 `type`으로 치면 tool 인자로 transcript와 ledger에 남는다. Hermes·Skyvern처럼 handle만 주고 origin을 확인한 뒤 shell main이 친다. origin 비교는 ref가 든 frame의 실제 origin이다. 최상위 URL로 비교하면 다른 origin의 iframe 칸에 값이 들어간다.
 - **`secrets.json`은 암호화하지 않는다(agent, 2026-11-09).** 같은 사용자의 process에는 파일 키도 막지 못한다(Hermes·Skyvern 기본값과 같다).
 - **login은 전역 하나다(agent, 2026-11-09).** cookie partition이 이미 전역이라 workspace·agent로 나눠도 막는 것이 없다. 2026-11-21 browser profile을 두며 login은 profile에 속하게 바꿨다(아래).

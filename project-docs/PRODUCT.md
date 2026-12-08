@@ -20,7 +20,7 @@ lophn은 사용자의 도메인에 기대지 않는다. lophn의 도메인은 �
 
 | 층 | 무엇 | 누구의 것 |
 |---|---|---|
-| 사용자의 도메인 | 캘린더, 거래처, 견적, 내 문서의 계약. 앱(command, skill), project와 앱의 skill·artifact, 사용자 package, 사람과 agent가 step을 넘기며 도는 workflow로 만들어진다 | 사용자가 온전히 소유한다. 범용화나 정규화를 신경 쓰지 않고 그 사람에게 맞춘다 |
+| 사용자의 도메인 | 캘린더, 거래처, 견적, 내 문서의 계약. 앱(command, skill), project와 앱의 skill·artifact, 사용자 package, agent 하나가 지침대로 조율하는 workflow로 만들어진다 | 사용자가 온전히 소유한다. 범용화나 정규화를 신경 쓰지 않고 그 사람에게 맞춘다 |
 | lophn의 도메인 | 그 software를 만들고, 고정하고, 관측하고, 고치고, 되돌리고, 권한을 주는 일. release, preview, invocation, 앱 log, grant, event | lophn |
 
 - 사용자의 도메인은 그릇에 담긴다. 그릇은 project(폴더 작업 공간)와 app(software 작업 공간)이고, 경계도 그릇이다. 다른 앱이 이미 하는 일은 같은 것을 또 만들지 않고 그 앱의 공개 command로 참조한다(`architecture/app-call.md`).
@@ -51,10 +51,10 @@ lophn 안에서는 이렇게 나뉜다.
 
 | 주체 | 맡는 일 |
 |---|---|
-| 사람 | 도메인을 이야기한다. 무엇을 만들지와 취향을 정한다. 앞에서 한 번 허락한다(grant). 결과를 확인한다. workflow에서는 step을 맡아 agent와 논의하는 참가자다 |
+| 사람 | 도메인을 이야기한다. 무엇을 만들지와 취향을 정한다. 앞에서 한 번 허락한다(grant). 결과를 확인한다. workflow에서는 입력을 채워 시작하고 coordinator의 대화에서 말한다 |
 | lophn agent | 무엇을 만들고 고칠지 정하고, 짓고, 쓰고 돌본다. agent는 lophn과 사람이 만든 agent이고, 하는 일은 session이 일하는 workspace가 정한다: home에서는 기획하고 맡기며 경계를 넘는 판단을, project에서는 그 project를, 앱에서는 그 앱의 코드를 맡는다. 개인 앱은 그 앱 workspace의 session이 직접 설계하고 짓고 고친다. 길고 복잡한 coding agent의 일은 하지 않는다 |
 | coding agent | 길고 복잡한 코딩을 맡는다. 사람이 원래 쓰던 Claude Code, Codex 등이다 |
-| lophn program | 결정적인 판정을 맡는다: release 고정과 검사, 관측과 앱 log, grant 판정, invocation 기록과 rewind, event. workflow에서는 판정하지 않고 말한 대로 기록하고 보이고 전한다(아래) |
+| lophn program | 결정적인 판정을 맡는다: release 고정과 검사, 관측과 앱 log, grant 판정, invocation 기록과 rewind, event. workflow는 돌리지 않는다: 시작하고 어느 session이 어느 정의의 run인지만 적는다(아래) |
 
 ### 책임은 일마다 근거를 따져 나눈다
 
@@ -71,11 +71,11 @@ agent가 세상을 아는 길은 사람과 program 둘뿐이다. 그래서 어�
 
 ### workflow에서 lophn program은 최대한 약하다
 
-사람과 agent 여럿이 step을 넘기며 도는 일(workflow)은 그 project workspace의 agent가 정의하고, 사람이나 job이 instance로 시작한다(`architecture/workflow.md`). agent가 쓴 code가 agent와 앱 tool을 불러 가며 이끄는 workflow(flow)도 같다.
-- lophn program은 workflow 안의 agent와 program이 하는 말을 믿고, 기록하고, 보이고, 다음 담당에게 전할 뿐이다. step이 통과했는지 모르고, 순서를 강제하지 않는다.
-- 아무리 정형화된 일이라도 예외 처리는 program이 할 수 없다. 그래서 정책과 예외(순서 바꾸기, 다시 하기, 뒤 step 고치기)는 workflow 안의 agent가 instance를 고쳐 다룬다.
-- 진짜 결정적이고 딱딱한 제약이 필요하면 그것은 그 workflow가 쓰는 program의 책임이다. lophn core는 workflow의 domain을 모른다.
-- agent는 자기 step의 prompt와 in/out만 받는다. 다른 앱을 공개 command로만 쓰듯 workflow도 캡슐화를 지킨다. agent는 상대의 in/out만 알면 된다.
+여러 agent가 나눠 하는 일(workflow)은 그 project workspace의 agent가 정의하고(지침, 입력 폼, coordinator agent), 사람이 입력을 채워 시작한다(`architecture/coordinator.md`).
+- lophn program은 workflow를 돌리지 않는다. coordinator agent의 session 하나를 열어 지침과 입력을 넘기고, 그 session이 어느 정의의 run인지만 적는다. step, 순서, 재시도, 완료를 모른다.
+- 아무리 정형화된 일이라도 예외 처리는 program이 할 수 없다. 그래서 일을 나누고, 실패를 판단하고, 순서를 바꾸는 것은 coordinator가 팀 기능(다른 agent 띄우기, 메시지, 끝내기)으로 한다.
+- 진짜 결정적이고 딱딱한 반복이 필요하면 그것은 정의 폴더에 둔 스크립트의 책임이고 coordinator가 돌린다. lophn core는 workflow의 domain을 모른다.
+- 사람은 coordinator의 대화에서 말한다. 사람에게 묻는 것도 그 대화로 온다.
 
 ## 4. 핵심은 추상화
 
@@ -108,13 +108,12 @@ agent가 세상을 아는 길은 사람과 program 둘뿐이다. 그래서 어�
 - coding agent: 사람이 터미널 탭에서 쓰는 coding agent의 상태(icon, 점, 알림)와 hook 설치. harness를 runtime으로 둔 agent는 다른 agent처럼 일을 받고 그 harness의 headless CLI 명령으로 돈다. 내장 다섯 밖의 harness는 plugin으로 붙인다
 - 앱: 그 앱 workspace의 session이 직접 짓기(선언, 코드, 앱 test), release 준비와 검사, preview, activation, 실행, data, 앱 log, 사람이 넣는 앱 secret과 OAuth sign-in(값은 앱에 주지 않는다)
 - grant와 approval, event, rewind
-- workflow: project에 정의(`workflow.yaml`, `workflow.md`, 고르는 artifact), instance와 report, 사람 step, workflow마다의 desk. project workspace의 agent가 쓴 code(`flow.ts`)가 agent와 앱 tool을 부르는 flow
-- job: agent가 만들어 정해진 때 agent 호출, 앱 tool 호출, workflow 시작을 돌린다. 놓친 차례를 사람에게 묻고(hold), 사람은 화면에서 보고 끄고 지운다(`architecture/job.md`). job은 만든 기계에서만 돈다
+- workflow: project에 정의(`workflow.yaml`의 coordinator와 입력 폼, 지침 `workflow.md`, 스크립트). 사람이 Workflows 탭에서 시작하면 coordinator agent의 session 하나가 열리고 그 session이 다른 agent에게 일을 나눈다. run 목록에서 coordinator의 상태를 본다(`architecture/coordinator.md`)
+- job: agent가 만들어 정해진 때 agent 호출, 앱 tool 호출을 돌린다. 놓친 차례를 사람에게 묻고(hold), 사람은 화면에서 보고 끄고 지운다(`architecture/job.md`). job은 만든 기계에서만 돈다
 - 한 사람의 여러 컴퓨터: 기계마다 온전한 lophn이 돈다. session은 옮기지 않고 사람이 앉은 컴퓨터의 창 하나(과 폰의 목록 하나)에서 짝지은 모든 컴퓨터의 project, session, 터미널, 앱 화면, 대기 목록을 컴퓨터 꼬리표와 함께 보고 말한다. session의 기록(transcript, tool 이력)은 기계 사이에 맞추지 않는다: 기계마다 환경이 달라 옮겨도 뜻이 없다. 꺼진 기계의 일은 기록을 옮기지 않고 handoff로 다른 기계가 넘겨받는다(나중, `products/roadmap/multi-device.md`). 앱 data, release, 기계 명단은 컴퓨터끼리 연결로, 폰이 나르는 길로, 같이 보는 폴더로 늦게라도 닿고 길은 lophn이 고른다(앱이 `sync_to: "computers"`를 고른다). project는 어느 기계에서나 같은 project다. agent와 앱은 사람의 다른 컴퓨터에 있는 앱의 command를 부르고 그 앱이 낸 event에 반응하며(job 포함), 사람의 터미널은 `--on`으로 다른 컴퓨터에 명령을 보낸다. 무엇을 해도 되는지는 받는 컴퓨터가 정하고(터미널 입력 허락은 컴퓨터마다 그 컴퓨터에서 켠다) private인 workspace의 것은 컴퓨터 사이에도 쓰이지 않는다. 사람이 표시한 기계는 로그인 때 뜨고 창을 닫아도 계속 돈다(`products/roadmap/multi-machine.md`)
 
 **그다음**
 - agent의 결과를 추상화한 GUI(4절 축 2). MVP에서는 채팅 안에서 앱의 부품을 가져다 쓰는 데까지 간다.
-- coding agent 같은 다른 harness를 workflow 참가자로 두기(`products/roadmap/workflow.md`)
 
 ## 7. 다른 문서
 

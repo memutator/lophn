@@ -594,15 +594,6 @@ test("session은 여는 길마다 맞는 opener로 열린다", () => {
     {} as never,
   );
   assert.ok(app.ok, JSON.stringify(app));
-  const flow = directory.open(tx, at, { kind: "program" }, null, {
-    workflowOrigin: {
-      project: PROJECT as never,
-      workflow: "demo",
-      instance: "wfi_00000000000000000000000001" as never,
-      step: "a",
-    },
-  });
-  assert.ok(flow.ok);
   const mail = directory.open(
     tx,
     at,
@@ -620,15 +611,10 @@ test("session은 여는 길마다 맞는 opener로 열린다", () => {
   const child = spawn("ses_person");
   assert.equal(typeof child, "string");
   assert.deepStrictEqual(
-    [
-      "ses_person",
-      "ses_run",
-      "ses_app",
-      flow.value.session,
-      mail.value.session,
-      child,
-    ].map(openerOf),
-    ["person", "run", "app", "workflow", "machine", "agent"],
+    ["ses_person", "ses_run", "ses_app", mail.value.session, child].map(
+      openerOf,
+    ),
+    ["person", "run", "app", "machine", "agent"],
   );
 });
 
@@ -656,69 +642,6 @@ test("가득 찬 팀에도 unlimited로 연 자식만 들어간다", () => {
   const refused = open();
   assert.ok(!refused.ok && refused.error.code === "conflict");
   assert.ok(open({ unlimited: true }).ok);
-});
-
-// workflow_origin은 step을 넘길 때마다 바뀌고, spawn 자식만 열 때 부모 것을 이어받는다(일반 call로 열린 session은 아니다).
-test("workflow_origin은 갱신되고 spawn 자식만 이어받으며 SessionStarted에 실린다", () => {
-  const { sql, tx } = teamWorld();
-  const events: Array<{ session: string; type: string; payload: unknown }> = [];
-  const directory = createSessionDirectory({
-    ...deps,
-    publish: (event) => events.push(event as never),
-    sql: () => sql,
-  });
-  const origin = (step: string) => ({
-    project: PROJECT as never,
-    workflow: "demo",
-    instance: "wfi_00000000000000000000000001" as never,
-    step,
-  });
-  const originOf = (session: string) =>
-    sql.get("select workflow_origin from sessions where id = ?", [session])?.[
-      "workflow_origin"
-    ];
-  const wfRoot = directory.open(
-    tx,
-    { agent: REVIEWER, workspace: null } as never,
-    { kind: "program" },
-    null,
-    { workflowOrigin: origin("a") },
-  );
-  assert.ok(wfRoot.ok);
-  const root = String(wfRoot.value.session);
-  assert.deepStrictEqual(
-    (events.at(-1)?.payload as { workflow_origin?: unknown })?.workflow_origin,
-    origin("a"),
-  );
-  directory.setWorkflowOrigin(tx, root as never, origin("b"));
-  assert.deepStrictEqual(JSON.parse(String(originOf(root))).step, "b");
-
-  const spawned = directory.open(
-    tx,
-    { agent: REVIEWER, workspace: null } as never,
-    { kind: "agent", session: root as never },
-    root as never,
-  );
-  assert.ok(spawned.ok);
-  const child = String(spawned.value.session);
-  assert.deepStrictEqual(originOf(child), originOf(root));
-  assert.deepStrictEqual(
-    (events.at(-1)?.payload as { workflow_origin?: unknown })?.workflow_origin,
-    origin("b"),
-  );
-
-  const called = directory.open(
-    tx,
-    { agent: REVIEWER, workspace: null } as never,
-    { kind: "agent", session: root as never },
-    null,
-  );
-  assert.ok(called.ok);
-  assert.deepStrictEqual(originOf(called.value.session), null);
-  assert.strictEqual(
-    (events.at(-1)?.payload as { workflow_origin?: unknown })?.workflow_origin,
-    undefined,
-  );
 });
 
 test("session end는 자기 엄격한 자손만 잎부터 끝내고 형제의 자식은 forbidden이다", () => {

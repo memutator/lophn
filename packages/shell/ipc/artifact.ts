@@ -10,7 +10,6 @@ const projectId = z.string().regex(new RegExp(`^prj_${ULID}$`));
 const appId = z.string().regex(new RegExp(`^app_${ULID}$`));
 // 다른 컴퓨터의 id. 있으면 그 컴퓨터의 artifact를 읽기 전용으로 연다(artifact 꼴만).
 const machineId = z.string().regex(new RegExp(`^mch_${ULID}$`));
-const workflowInstanceId = z.string().regex(new RegExp(`^wfi_${ULID}$`));
 // artifact 이름(폴더 이름). protocol slugSchema의 사본이다.
 export const artifactNameSchema = z
   .string()
@@ -31,8 +30,7 @@ export const ARTIFACT_DELETE_CHANNEL = "shell:artifact-delete";
 export const ARTIFACT_STATE_CHANNEL = "shell:artifact-state";
 export const ARTIFACT_EVENT_CHANNEL = "shell:artifact-event";
 
-// artifact는 project나 앱의 artifacts 폴더 안 이름이고(그릇 칸 project·app 가운데 하나), file은 사람이 고른 절대 path의
-// .html이다. workflow는 project의 workflow artifact다. view가 instance일 때만 instance가 있고 그때는 꼭 있다.
+// artifact는 project나 앱의 artifacts 폴더 안 이름이고(그릇 칸 project·app 가운데 하나), file은 사람이 고른 절대 path의 .html이다.
 export const artifactSourceSchema = z.union([
   z
     .object({
@@ -57,16 +55,6 @@ export const artifactSourceSchema = z.union([
       path: z.string().min(1).max(4096).refine(noControl),
     })
     .strict(),
-  z
-    .object({
-      kind: z.literal("workflow"),
-      project: projectId,
-      workflow: workflowIdSchema,
-      view: z.enum(["static", "instance"]),
-      instance: workflowInstanceId.optional(),
-    })
-    .strict()
-    .refine((s) => (s.view === "instance") === (s.instance !== undefined)),
 ]);
 
 export const artifactOpenSchema = z

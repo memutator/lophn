@@ -11,6 +11,7 @@ import {
   FOLLOW_UP_MACHINE_STEP_SCHEMA_STEP,
 } from "../../../follow-ups/mod.ts";
 import { HARNESS_ACCOUNT_DEFAULTS_SCHEMA_STEP } from "../../../harness-accounts/schema.ts";
+import { JOBS_DROP_WORKFLOW_START_STEP } from "../../../jobs/mod.ts";
 import { importMemoryFiles } from "../../../lophn-agent/memory/import.ts";
 import { MEMORY_SCHEMA_STEP } from "../../../lophn-agent/memory/schema.ts";
 import {
@@ -24,6 +25,7 @@ import {
 import { agentSessionSchemaSteps } from "../../../lophn-agent/session/agent-session-schema.ts";
 import { HARNESS_LAUNCH_SCHEMA_STEP } from "../../../lophn-agent/session/harness-launch-schema.ts";
 import { openHarnessSchemaSteps } from "../../../lophn-agent/session/open-harness-schema.ts";
+import { WORKFLOW_ORIGIN_DROP_SCHEMA_STEP } from "../../../lophn-agent/session/mod.ts";
 import { REMOTE_ORIGIN_SCHEMA_STEP } from "../../../lophn-agent/session/remote-origin-schema.ts";
 import { workflowCallMessagesSchemaSteps } from "../../../lophn-agent/session/workflow-call-schema.ts";
 import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../../object-graph/schema.ts";
@@ -35,9 +37,12 @@ import { AGENT_CALLS_WAIT_STEP } from "../../../router/schema.ts";
 import { workflowCallSchemaSteps } from "../../../router/workflow-call-schema.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
 import type { DataStep, DataStepDeps } from "../../../storage/migration/mod.ts";
-import { WORKFLOW_DEFINITIONS_SCHEMA_STEP } from "../../../workflows/definitions.ts";
-import { WORKFLOW_ID_SCHEMA_STEP } from "../../../workflows/store.ts";
-import { WORKFLOW_WORKTREE_SCHEMA_STEP } from "../../../workflows/worktree-schema.ts";
+import {
+  WORKFLOW_DEFINITIONS_SCHEMA_STEP,
+  WORKFLOW_ID_SCHEMA_STEP,
+  WORKFLOW_WORKTREE_SCHEMA_STEP,
+  WORKFLOWS_DROP_ENGINE_SCHEMA_STEP,
+} from "../../../workflows/mod.ts";
 import type { WiringFactory } from "./context.ts";
 
 export const memoryFilesToEntriesStep: DataStep = {
@@ -95,6 +100,10 @@ export const agentMemoryWiring: WiringFactory = () => ({
     AGENT_CALLS_WAIT_STEP,
     // coordinator run 표(coordinator 소유). 낸 순서대로 맨 끝이다.
     COORDINATOR_RUNS_SCHEMA_STEP,
+    // 엔진을 걷는다: workflow 표, workflow_start job. 낸 순서대로 맨 끝이다.
+    WORKFLOWS_DROP_ENGINE_SCHEMA_STEP,
+    JOBS_DROP_WORKFLOW_START_STEP,
+    WORKFLOW_ORIGIN_DROP_SCHEMA_STEP,
   ],
   dataSteps: [memoryFilesToEntriesStep],
 });

@@ -62,10 +62,6 @@ import {
 } from "../../../protocol/projects/source-control.ts";
 import { pluginsHook } from "../../../protocol/plugins/mod.ts";
 import { machinesAppTools } from "../../../protocol/remote/mod.ts";
-import {
-  workflowInstanceSetAiTitle,
-  workflowTitleRequestTake,
-} from "../../../protocol/workflows/mod.ts";
 import { EXTERNAL_TOOL_CONTRACT } from "../extensions/mod.ts";
 import { APP_TOOL_CONTRACT } from "../tools/mod.ts";
 
@@ -142,9 +138,6 @@ export const RUNTIME_MACHINE_ROUTES = [
   machinesAppTools,
   // confirm 재검사의 프로세스 nonce. agent credential은 turn이 running일 때만 있다.
   appRuntime,
-  // workflow instance 시작 직후 전역 기본 model로 제목을 짓는다.
-  workflowTitleRequestTake,
-  workflowInstanceSetAiTitle,
   // Source Control의 AI 커밋 메시지 요청을 가져가 기본 model로 짓고 돌려준다.
   sourceControlMessageRequestTake,
   sourceControlMessageRequestDone,

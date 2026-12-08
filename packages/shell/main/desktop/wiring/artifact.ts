@@ -35,7 +35,7 @@ import { createActivation } from "../../browser/activation.ts";
 import { isAgyFolder } from "../../harness-widget/agy-folder.ts";
 import { tailwindFile } from "../../harness-widget/tailwind.ts";
 import type { BrowserWiring } from "./browser.ts";
-import { changedIds, type Registered, type ShellContext } from "./context.ts";
+import type { Registered, ShellContext } from "./context.ts";
 
 export type ArtifactWiring = Registered & {
   views: ArtifactViews;
@@ -53,79 +53,6 @@ export function register(
   const remoteArtifacts = createRemoteArtifacts((machine) =>
     ctx.machines.link(machine as Id<"mch">),
   );
-  // instance 상태를 cursor 끝까지 읽어 `_instance.json` 본문으로 만든다. 못 읽거나 상한을 넘으면
-  // null이다(agent가 report를 끝없이 내도 main이 커지지 않게 한다).
-  const readInstance = async (instance: string): Promise<string | null> => {
-    const lines: unknown[] = [];
-    let size = 0;
-    let cursor: string | undefined;
-    for (;;) {
-      const res = await ctx.coreInternal(
-        "read",
-        "workflow_instances",
-        "read",
-        cursor === undefined ? { instance } : { instance, cursor },
-      );
-      if (!res.ok) return null;
-      const page = res.value;
-      if (typeof page !== "object" || page === null) return null;
-      const { lines: pageLines, next_cursor: next } = page as Record<
-        string,
-        unknown
-      >;
-      if (!Array.isArray(pageLines)) return null;
-      lines.push(...pageLines);
-      size += Buffer.byteLength(JSON.stringify(pageLines), "utf8");
-      if (size > ARTIFACT_MAX_BYTES) return null;
-      if (typeof next !== "string" || next === cursor) {
-        const {
-          instance: state,
-          last_reports,
-          derived_status,
-          tasks,
-          sessions,
-          refs,
-          children,
-        } = page as Record<string, unknown>;
-        const json = JSON.stringify({
-          instance: state,
-          derived_status,
-          tasks,
-          last_reports,
-          lines,
-          sessions,
-          refs,
-          children,
-        });
-        return Buffer.byteLength(json, "utf8") > ARTIFACT_MAX_BYTES
-          ? null
-          : json;
-      }
-      cursor = next;
-    }
-  };
-  // workflow artifact의 대상은 정의 id다. 폴더 이름은 core의 목록이 안다(workflow.yaml을 뒤지지 않는다).
-  const workflowFolderOf = async (
-    project: string,
-    workflow: string,
-  ): Promise<string | null> => {
-    const listed = await ctx.coreInternal("memory", "workflows", "list", {
-      project,
-    });
-    if (
-      !listed.ok ||
-      typeof listed.value !== "object" ||
-      listed.value === null
-    ) {
-      return null;
-    }
-    const { workflows } = listed.value as { workflows?: unknown };
-    if (!Array.isArray(workflows)) return null;
-    const found = workflows.find(
-      (entry: { id?: unknown }) => entry?.id === workflow,
-    ) as { name?: unknown } | undefined;
-    return typeof found?.name === "string" ? found.name : null;
-  };
   const kit = async (name: "kit.js" | "kit.css") => {
     try {
       return new Uint8Array(
@@ -143,10 +70,8 @@ export function register(
   };
   const serve = createArtifactServer({
     rootOf: roots.rootOf,
-    scopeOf: roots.scopeOf,
     remoteOf: roots.remoteOf,
     readRemote: remoteArtifacts.read,
-    readInstance,
     kit,
     tailwind: tailwindFile(ctx.rendererDist),
     agyFolder: isAgyFolder,
@@ -183,7 +108,7 @@ export function register(
     resolve: (source) =>
       source.kind === "artifact" && isRemoteMachine(source.machine)
         ? remoteArtifacts.resolve({ ...source, machine: source.machine })
-        : resolveSource(ctx.dataRoot, source, nodeArtifactFs, workflowFolderOf),
+        : resolveSource(ctx.dataRoot, source, nodeArtifactFs),
     ensureSession,
     registerRoot: roots.register,
     registerRemoteRoot: roots.registerRemote,
@@ -282,15 +207,6 @@ export function register(
   });
 
   ctx.windowHooks.closed.push(({ ref }) => views.closeWindow(ref));
-  // CLI로 낸 report는 session event가 없어 이 event가 view가 알 유일한 길이다. 이 event는 남지 않고
-  // 놓친 view는 다시 열 때 다시 읽는다. instance command는 늘 id를 싣는다.
-  ctx.relay.conditions.push({ types: ["StateChanged"] });
-  ctx.relay.events.push((event) => {
-    for (const instance of changedIds(event, "workflow_instances")) {
-      if (instance !== null) views.reloadInstance(instance);
-    }
-  });
-
   return {
     views,
     stop() {

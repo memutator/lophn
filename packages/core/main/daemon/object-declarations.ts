@@ -41,13 +41,7 @@ export const OBJECT_DECLARATIONS: readonly ObjectDeclarations[] = [
   ROUTER_OBJECTS,
   agentObjects({ directory: agentDirectory }),
   JOB_OBJECTS,
-  workflowObjects({
-    directory: workflowDirectoryOf,
-    accounts: {
-      provider: credentialNamesOf,
-      harness: harnessAccountNamesOf,
-    },
-  }),
+  workflowObjects({ directory: workflowDirectoryOf }),
   FLOW_SDK_REVIEW_OBJECTS,
   APP_OBJECTS,
   ANNOTATION_OBJECTS,

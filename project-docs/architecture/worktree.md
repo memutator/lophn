@@ -1,11 +1,11 @@
 # worktree
 
-한 git project의 저장소 아래에 여러 git worktree를 만들어 agent session, harness GUI 탭, 터미널, project command, workflow step, team worker가 서로 파일 충돌 없이 병렬로 일하게 하는 메커니즘이다. worktree 정본과 설정은 core의 ledger가 소유하며, 사람의 저장소 안에 lophn 설정 파일을 쓰지 않는다.
+한 git project의 저장소 아래에 여러 git worktree를 만들어 agent session, harness GUI 탭, 터미널, project command, team worker가 서로 파일 충돌 없이 병렬로 일하게 하는 메커니즘이다. worktree 정본과 설정은 core의 ledger가 소유하며, 사람의 저장소 안에 lophn 설정 파일을 쓰지 않는다.
 
 ## 문제
 
-- 하나의 checkout에서 여러 agent session이나 workflow step을 병렬로 돌리면 같은 working tree를 덮어써 변경이 섞이고, 빌드·테스트가 서로 간섭한다.
-- 사용자가 직접 `git worktree add`로 외부 경로를 만들면 lophn이 그 경로를 project 등록 폴더 밖으로 봐서 file tool·터미널·project command·workflow가 자연스럽게 이어지지 않는다.
+- 하나의 checkout에서 여러 agent session을 병렬로 돌리면 같은 working tree를 덮어써 변경이 섞이고, 빌드·테스트가 서로 간섭한다.
+- 사용자가 직접 `git worktree add`로 외부 경로를 만들면 lophn이 그 경로를 project 등록 폴더 밖으로 봐서 file tool·터미널·project command가 자연스럽게 이어지지 않는다.
 - worktree 삭제·정리는 잘못 구현하면 사람의 main checkout이나 외부에서 만든 worktree, 커밋되지 않은 작업, 병합되지 않은 branch를 잃을 수 있어 강한 안전 경계가 필요하다.
 
 ## 목표와 비목표
@@ -15,12 +15,12 @@
   - worktree마다 격리된 작업 경로·환경 변수·file scope·터미널·project command 실행을 제공한다.
   - 3중 소유권 검증(`provenance`, managed root 경계, `git_common_dir`/`.git` 포인터), hard/soft remove 가드, 기동 시 crash 복구, per-repo 직렬화로 사용자 데이터 손실을 막는다.
   - 사람 전용 source control 동작(`stage`, `unstage`, `discard`, `commit`, 브랜치 만들기·바꾸기·이름 바꾸기·지우기, `fetch`, `pull`, `push`, 충돌 `abort`·`mark_resolved`)과 AI 커밋 메시지를 core route로 제공하고, 오른쪽 sidebar Source Control 패널과 Explorer worktree 가지가 그 위에 선다.
-  - workflow step(`worktree: "new" | "inherit"`)과 `spawn --worktree`가 worktree를 1급 개념으로 다룬다.
+  - `spawn --worktree`가 worktree를 1급 개념으로 다룬다.
 - 비목표:
   - 저장소 안에 `.lophn*` 설정 파일 쓰기나 commit 유도.
   - 다른 컴퓨터로 worktree 레코드나 작업 디렉터리를 자동 동기화하기(worktree는 기계별 로컬 개념이다).
   - 강제 push(`--force`), `--amend`, `--no-verify`, hunk·줄 단위 stage, 3-way 충돌 뷰어, interactive rebase, 자동 squash/cherry-pick, PR/issue 관리, 큰 브랜치 그래프 화면.
-  - workflow 종료·중단 또는 session archive 시 worktree 자동 삭제(삭제는 명시적 요청과 승인·가드 통과 때만 한다).
+  - session archive 시 worktree 자동 삭제(삭제는 명시적 요청과 승인·가드 통과 때만 한다).
   - `desk_key`를 worktree 레코드에 묶기(desk 배치는 shell layout의 일이다).
 
 ## 모델
@@ -101,7 +101,7 @@ core 기동 시 `creating` 또는 `removing` 상태로 남은 행을 정산한�
   - `pull`은 늘 `--ff-only`다. 갈라졌으면 merge·rebase를 하지 않고 `diverged`로 멈춘다. `push`는 force를 노출하지 않고 처음 올리는 브랜치는 `set_upstream`으로 `-u`를 붙인다. `fetch`는 `--no-write-fetch-head --no-auto-maintenance --prune`이다.
   - `branch_delete`는 `git branch -d`뿐이다. 병합되지 않았으면 남기고 `unmerged`로 알린다. 어느 worktree가 쓰는 브랜치는 지우지 않는다.
   - `mark_resolved`는 마커가 남은 파일을 거절한다(`conflict_markers`). `keep: "deletion"`은 삭제 충돌에서 지운 쪽을 고른다.
-- **AI 커밋 메시지**(`suggest_message`): core는 staged diff를 파일별로 공평하게 나눠 160 KB 안에 자르고 최근 커밋 제목 10개를 붙여 메모리 queue에 둔다. core에는 외부 fetch가 없어 agent-runtime의 pump가 요청을 가져가 lophn agent의 전역 기본 model 한 번 호출로 글을 짓고 돌려준다(workflow 제목과 같은 길). 사람의 호출은 답·취소(`suggest_cancel`)·60초 시간 넘김까지 열려 있다. 글만 돌려주고 커밋하지 않는다. 기본 model이 없으면 `status.suggest`가 이유를 싣고 화면이 단추를 끈다.
+- **AI 커밋 메시지**(`suggest_message`): core는 staged diff를 파일별로 공평하게 나눠 160 KB 안에 자르고 최근 커밋 제목 10개를 붙여 메모리 queue에 둔다. core에는 외부 fetch가 없어 agent-runtime의 pump가 요청을 가져가 lophn agent의 전역 기본 model 한 번 호출로 글을 짓고 돌려준다. 사람의 호출은 답·취소(`suggest_cancel`)·60초 시간 넘김까지 열려 있다. 글만 돌려주고 커밋하지 않는다. 기본 model이 없으면 `status.suggest`가 이유를 싣고 화면이 단추를 끈다.
 
 ### 화면
 
@@ -111,15 +111,13 @@ core 기동 시 `creating` 또는 `removing` 상태로 남은 행을 정산한�
 - **세션·터미널 열기와 꼬리표**: ready worktree가 있으면 + 메뉴와 왼쪽 sidebar +에 대상 고르기가 서고, worktree에 묶인 탭과 세션 줄에 브랜치 꼬리표가 선다. worktree가 없는 project는 지금과 같다.
 - **만들기·지우기·이름 바꾸기 창**: 만들기는 Explorer·+ 메뉴·Ctrl+K(`worktree.new`)에서 연다. 지우기는 managed면 preflight 결과에 따라 Remove 또는 Force remove를 보여주고, adopted면 Untrack만 한다. 일반 삭제가 새 변경 때문에 막히면 preflight를 다시 읽고 다음 버튼 동작을 갱신한다.
 
-### 권한, Workflow, 팀, 앱 SDK, 원격
+### 권한, 팀, 앱 SDK, 원격
 
 - **권한과 승인**:
   - agent는 자기 project에 한해 `worktrees/list`, `get`, `status`, `create`, `rename`을 호출할 수 있다.
   - `worktrees/adopt`, `worktrees/settings_set`, 그리고 `source_control/*` 쓰기는 user 전용이다.
   - agent의 `worktrees/remove`는 GateCall `worktree_remove`를 거친다(`approval.md`): `read_only`에서는 `mode` 거부, `attended`에서는 `once | reject`(`outside_rewind: true`), `team_child`에서는 부모에게 `once | reject`, `unattended`에서는 `deny`(`no_person`).
-- **Workflow & Team Spawn**:
-  - workflow 시작(`StartWorkflow`)은 run 단위 `worktree`(`main | new(branch, base, label) | existing(worktree_id)`)와 `workflow.yaml` 기본 정책(`worktree: main | new`)을 지원해 `workflow_instances.worktree_id`에 고정하며, 별도 지정이 없는 같은 project의 로컬 step·`agent()`·`human()`이 자동으로 그 worktree를 사용한다.
-  - YAML `steps.<name>.worktree`, `participants.<key>.worktree`, `workflow.add --worktree`, `@lophn/flow` `agent({ worktree })`·`human({ worktree })`는 `"new" | "inherit" | <wkt_id>`를 지원하고, `@lophn/flow`는 durable checkpoint 기반 `createWorktree()`와 run의 `worktree` 상수를 제공한다. Run 화면과 Source Control 패널은 연결된 worktree·실행 중 workflow run을 서로 바로 열 수 있으며, workflow 종료·중단은 worktree를 자동 삭제하지 않는다.
+- **Team Spawn**:
   - `spawn --worktree new | inherit | <wkt_id>`(기본 `"inherit"`): 같은 project 내에서 부모의 `worktree_id`를 기본 상속하거나 새 worktree 또는 지정 worktree에 자식을 연다.
 - **App View SDK**: 앱 화면에 읽기 전용 `lophnApp.projects.worktrees(project)`와 `@lophn/app-ui`의 `useWorktrees` hook을 제공한다. 바뀜은 앱 event `("lophn", "worktree.changed")`(payload `{projectId, projectIdentity, worktreeId, reason, at}`)이고 선언의 `subscriptions`에 적은 앱만 받는다. core는 status를 (project, worktree)마다 150ms 묶고 앞 snapshot과 다를 때만 내며, 만들기·지우기·브랜치 바뀜은 바로 낸다. 앱의 쓰기는 없다(core 경계가 `forbidden`). 보안 경계상 앱 SDK 응답에는 로컬 파일시스템 절대 경로를 싣지 않는다.
 - **원격(Remote)**: `worktrees/*`와 `source_control/*`는 기기 route allowlist에 포함된다. 읽기는 명단의 기기에 열리고, 변경 route는 `terminal_input` 허락("Allow controlling this computer")이 켜진 기기에서만 허용된다. agent의 `--on` 원격 호출은 차단된다.
@@ -135,7 +133,7 @@ core 기동 시 `creating` 또는 `removing` 상태로 남은 행을 정산한�
 7. **session의 `worktree_id`는 불변이다.** `removing`·`removed`·`missing` 상태의 worktree에는 새 session·터미널을 열지 않는다.
 8. **agent의 worktree 삭제는 항상 승인을 거친다.** 무인(`unattended`) 실행에서는 삭제가 차단된다.
 9. **source control 쓰기는 사람 전용이며 충돌 커밋·턴 중 브랜치 전환과 전체 버리기·비-ff pull·force push·미병합 브랜치 지우기를 허용하지 않는다.** hook과 서명을 건너뛰지 않는다.
-10. **worktree는 workflow 종료나 session archive로 자동 삭제되지 않는다.**
+10. **worktree는 session archive로 자동 삭제되지 않는다.**
 
 ## 경계와 계약
 
@@ -147,17 +145,17 @@ core 기동 시 `creating` 또는 `removing` 상태로 남은 행을 정산한�
 - **event(남지 않음, `REMOTE_ALLOWED_EVENTS` 포함)**: `WorktreesChanged { project, worktree? }`, `WorktreeStatusChanged { project, status }` (`status.worktree_id` 포함).
 - **CLI**: `lophn worktree list|get|status|create|adopt|rename|remove`, `lophn spawn --worktree new|inherit|<wkt_id>`.
 - **앱 event**: `("lophn", "worktree.changed")`.
-- **SDK**: `@lophn/flow` `2.2.0`(`agent({ worktree })`), `@lophn/app-ui` `2.28.0`(`useWorktrees`가 `worktree.changed`로 다시 읽음), `@lophn/agent` `1.21.0`(`worktree_remove` GateCall).
+- **SDK**: `@lophn/app-ui` `2.28.0`(`useWorktrees`가 `worktree.changed`로 다시 읽음), `@lophn/agent` `1.21.0`(`worktree_remove` GateCall).
 - **저장(ledger)**: schema step `projects.worktrees`(`project_worktrees`, `project_worktree_settings`, `sessions.worktree_id`), `projects.worktrees.folder`(`project_worktree_settings.worktrees_folder`).
 - **설정**: project별 `worktrees_folder`(`worktrees/settings_get`, `worktrees/settings_set`, 기본 `<data root>/worktrees`).
 
 ## 결정
 
-- **기존 "worktree를 관리하지 않는다" 결정을 뒤집고 core 1급 기능으로 들인다.** 이유: 병렬 agent·workflow·harness 실행이 일상화되면서 같은 checkout 충돌과 수동 worktree 관리 비용이 제품 핵심 병목이 되었다. (`git-worktree.md` 로드맵, 2026-11-28)
+- **기존 "worktree를 관리하지 않는다" 결정을 뒤집고 core 1급 기능으로 들인다.** 이유: 병렬 agent·harness 실행이 일상화되면서 같은 checkout 충돌과 수동 worktree 관리 비용이 제품 핵심 병목이 되었다. (`git-worktree.md` 로드맵, 2026-11-28)
 - **`WorktreeRecord`에 `desk_key`를 두지 않는다.** 이유: desk·탭 배치는 shell layout의 관심사이고 core ledger에 UI 배치 키를 섞지 않는다. (`git-worktree.md` 로드맵)
 - **worktree 메타데이터는 컴퓨터 사이 동기화하지 않는다.** 이유: worktree 경로·브랜치·로컬 작업 상태는 기계마다 고유하다.
 - **`spawn --worktree new`는 writer Worker tx 바깥에서 먼저 worktree를 생성하고, 뒤따르는 spawn command가 실패하면 즉시 롤백한다.** 이유: git subprocess와 파일 복사를 SQLite writer tx 안에서 실행할 수 없으며, 실패 시 고아 worktree가 남지 않아야 한다.
-- **AI 커밋 메시지는 workflow 제목처럼 agent-runtime pump가 짓는다.** 이유: core에는 외부 fetch가 없고 provider 호출 길(model 묶기, redaction)은 lophn agent의 것 하나다. 요청은 메모리 queue라 재시작하면 잃지만 사람이 다시 누르면 된다.
+- **AI 커밋 메시지는 agent-runtime pump가 짓는다.** 이유: core에는 외부 fetch가 없고 provider 호출 길(model 묶기, redaction)은 lophn agent의 것 하나다. 요청은 메모리 queue라 재시작하면 잃지만 사람이 다시 누르면 된다.
 - **앱의 worktree 바뀜은 전용 bridge 알림이 아니라 앱 event `("lophn", "worktree.changed")`다.** 이유: 다른 lophn event(`call.settled`)와 같은 구독 선언·전달·수명 모델을 쓰고, 다른 컴퓨터에 묶인 view도 그 컴퓨터의 event 전달로 받는다.
 - **`LC_ALL=C` 대신 `LANGUAGE=C`.** 이유: hook이 물려받는 locale을 C로 만들면 hook의 UTF-8 출력과 커밋 메시지가 깨진다.
 - **1단계(화면 밖)와 2단계(renderer/폰 화면 UI)를 분리해 구현한다.** 이유: core·protocol·CLI·SDK 계약과 안전 경계를 먼저 고정하고, 화면 조사가 끝난 뒤 같은 branch에 UI를 얹는다.

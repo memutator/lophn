@@ -4,7 +4,7 @@ run은 화면 없이 부르는 lophn agent 호출 하나, 또는 앱 tool 호출
 
 ## 문제
 
-lophn agent를 화면 밖에서 부르고 결과를 받는 길이 없으면, 정해진 때 저절로 도는 일(job)도, flow가 agent에게 일을 시키는 것도, eval이 답을 받는 것도 만들 수 없다. 끝을 짐작하는 방식(eval은 1초 조용하면 끝으로 봤다)은 같은 session에 먼저 들어온 다른 입력의 답을 돌려줄 수 있다. 경계가 흐려지면 다음이 생긴다.
+lophn agent를 화면 밖에서 부르고 결과를 받는 길이 없으면, 정해진 때 저절로 도는 일(job)도, eval이 답을 받는 것도 만들 수 없다. 끝을 짐작하는 방식(eval은 1초 조용하면 끝으로 봤다)은 같은 session에 먼저 들어온 다른 입력의 답을 돌려줄 수 있다. 경계가 흐려지면 다음이 생긴다.
 
 - 끝을 짐작하다 다른 입력의 답을 돌려준다.
 - 켤 때 이미 닫힌 run 뒤에 같은 일이 한 번 더 돌아 바깥 효과가 두 번 난다.
@@ -14,7 +14,7 @@ lophn agent를 화면 밖에서 부르고 결과를 받는 길이 없으면, 정
 ## 목표와 비목표
 
 - 목표: agent 호출 하나나 앱 tool 호출 하나를 시작하고, 끝났다고 정확히 알고, 답이나 결과와 실패 이유를 기록 한 행에 남긴다. 취소, 켤 때 복구, session 끝이 run을 항상 닫는다.
-- 목표: 사람이 쓰는 CLI 입구와 job·flow가 쓰는 core 안 입구가 같은 시작과 끝 규칙을 쓴다.
+- 목표: 사람이 쓰는 CLI 입구와 job이 쓰는 core 안 입구가 같은 시작과 끝 규칙을 쓴다.
 - 비목표: 자동 재시도. 다시 하기는 부르는 쪽의 일이다. 재시도가 바깥 효과를 두 번 낼 수 있어서다.
 - 비목표: run event. 화면은 session event 때 다시 읽는다.
 - 비목표: 끝난 run의 재개나 되돌리기. 끝난 행은 다시 바뀌지 않는다.
@@ -34,7 +34,7 @@ run 기록 한 행(`runs` 표)이 정본이다. 화면과 CLI는 읽고, 쓰는 
    │
    └ tool run: 앱 이름 풀기 ─▶ run 행 ─▶ 앱 호출 경로 ─▶ SettleRun
 
- job scheduler, flow host (core 안, route 아님): 같은 시작 길에 origin을 붙여 연다
+ job scheduler (core 안, route 아님): 같은 시작 길에 origin을 붙여 연다
  Bus: TurnEnded, SessionEnded ─▶ 깨어서 표를 다시 본다 (정본은 표)
  켤 때: router가 돌던 turn을 닫은 뒤 reconcile
 ```
@@ -50,7 +50,7 @@ run 기록 한 행(`runs` 표)이 정본이다. 화면과 CLI는 읽고, 쓰는 
 - `invocation`: tool run만 갖는다. 기록이 남지 않은 읽기면 null이다.
 - `schema`: agent run의 출력 JSON Schema다.
 - `result`: done의 값이다. agent는 답 글(schema가 있으면 읽은 JSON 값), tool은 tool 결과다.
-- `job`, `instance`: job이 연 run만 `job`에 그 job의 id를, flow instance가 연 run만 `instance`에 그 instance의 id를 갖는다. 둘이 함께 값이 되지 않는다. FK가 없어 job이나 instance가 지워져도 run은 남는다. job이 run을 여는 것은 `architecture/job.md`, flow가 여는 것은 `architecture/workflow.md`(flow)다.
+- `job`, `instance`: job이 연 run만 `job`에 그 job의 id를, flow instance가 연 run만 `instance`에 그 instance의 id를 갖는다. 둘이 함께 값이 되지 않는다. FK가 없어 job이나 instance가 지워져도 run은 남는다. job이 run을 여는 것은 `architecture/job.md`다. flow instance가 run을 여는 길은 workflow 엔진과 같이 없어졌다: `instance` 칸과 origin의 instance 갈래, 아래에서 flow를 말하는 규칙은 남아 있지만 쓰는 곳이 없다(`products/roadmap/coordinator.md` "남은 것").
 - 거르기용 key: workspace와 agent는 만들 때 정해 바뀌지 않는다. agent key는 `<agent id>`(home) 또는 `<agent id>@<workspace id>`다. workspace는 agent run이면 그 session의 workspace(home은 없음), tool run이면 그 앱이다.
 
 **실패 이유.** `error.reason`은 경계의 오류 코드 일곱이 아니라 기록의 칸이다.
@@ -90,7 +90,7 @@ run 기록 한 행(`runs` 표)이 정본이다. 화면과 CLI는 읽고, 쓰는 
 unattended
 
 13. run 입력은 `SendMessage`에 `unattended: true`를 실은 사람 메시지다. 이 메시지가 연 turn은 `unattended` 실행 맥락이고 그 turn이 보낸 call 사슬도 `unattended`다(`architecture/approval.md` "권한 4단계와 실행 맥락", `architecture/agent-call.md`). **`unattended` turn에서 판정이 `ask`면 실행하지 않고 `deny`(`no_person`)로 막으며 이유를 tool 결과와 `PermissionDenied` event에 남긴다.** 미리 둔 사용자 `allow` 규칙이나 해당 session의 권한 단계가 ④(`full`)인 것만 무인으로 통과한다(floor·사용자 deny·자기 보호·사람 전용 등급·민감 workspace 파일은 ④에서도 막힌다).
-14. 표시는 `messages.unattended` 열에 남지만 받은 봉투에는 실리지 않는다. agent에게는 5의 `<lophn-run>`이 알린다. 화면의 메시지는 이 표시를 싣지 않고 run만 싣는다. CLI가 여는 run은 별도 flag 없이 처음부터 unattended다. 사람 메시지가 아닌 unattended 입력은 workflow의 non-human step 입력이다(`architecture/workflow.md`).
+14. 표시는 `messages.unattended` 열에 남지만 받은 봉투에는 실리지 않는다. agent에게는 5의 `<lophn-run>`이 알린다. 화면의 메시지는 이 표시를 싣지 않고 run만 싣는다. CLI가 여는 run은 별도 flag 없이 처음부터 unattended다.
 
 취소
 

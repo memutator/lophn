@@ -55,7 +55,6 @@ export const runtimeWakeKindSchema = z.enum([
   "rewind_summary",
   "issuer",
   "mcp_tools",
-  "workflow_title",
   "commit_message",
 ]);
 export type RuntimeWakeKind = z.infer<typeof runtimeWakeKindSchema>;

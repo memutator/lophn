@@ -8,7 +8,6 @@ import { cryptoRandom, err, manualClock, ok } from "../../base/mod.ts";
 import type { AcpInput, AcpState, AcpUpdate } from "../../protocol/acp/mod.ts";
 import { EMPTY_ACP_STATE, reduceAcp } from "../../protocol/acp/reduce.ts";
 import { a2aAskAnswer as callReply } from "../../protocol/lophn-agent/a2a.ts";
-import type { WorkflowOrigin } from "../../protocol/workflows/values.ts";
 import { CredentialRegistry } from "../server/identity/registry.ts";
 import type { TabHandle } from "./gui.ts";
 import {
@@ -83,7 +82,6 @@ function setup() {
       harness: "claude-code";
       cli_session: string | null;
       team: boolean;
-      workflow_origin?: WorkflowOrigin | null;
     }
   >([
     [
@@ -179,7 +177,6 @@ function setup() {
     project: string;
     harness: string;
     cli_session: string | null;
-    workflow_origin?: WorkflowOrigin | null;
   }[] = [];
   const closed: string[] = [];
   let opensFail = false;
@@ -783,63 +780,6 @@ test("a call that times out while still queued in the adapter is removed from th
       ["send", "remove_queued"],
     );
     assert.deepEqual(kit.failed, [CALL]);
-  } finally {
-    kit.cleanup();
-  }
-});
-
-// workflow_origin이 다른 project를 가리켜도 PTY는 실행 project에 열고, UI 창이 그 workflow workspace를 보지 않아
-// tab_open이 대기 중이어도 PTY의 GUI handle이 서면 OPEN_WAIT_MS가 풀려 timeout하지 않는다.
-test("a member with cross-project workflow_origin opens in its exec project, forwards origin, and clears OPEN_WAIT_MS when GUI attaches", async () => {
-  const kit = setup();
-  const origin: WorkflowOrigin = {
-    project: id("prj", 9) as WorkflowOrigin["project"],
-    workflow: "ship-it",
-    instance: id("wfi", 7) as WorkflowOrigin["instance"],
-    step: "implement",
-  };
-  try {
-    kit.rows.set(SESSION, {
-      project: PROJECT,
-      harness: "claude-code",
-      cli_session: "cli-1",
-      team: false,
-      workflow_origin: origin,
-    });
-    await kit.queueCall(1);
-    assert.deepEqual(kit.opens, [
-      {
-        project: PROJECT,
-        harness: "claude",
-        cli_session: "cli-1",
-        workflow_origin: origin,
-      },
-    ]);
-    assert.equal(kit.timers.length, 1);
-    // GUI handle이 붙기 전에도 recordOf가 예약한 session을 돌려주어 custom harness agent의 launch/deny를 읽을 수 있다.
-    assert.equal(kit.records.recordOf(TERMINAL), SESSION);
-    // UI 창이 workflow workspace를 보지 않아도 PTY가 바로 띄운 GUI handle이 붙으면 OPEN_WAIT_MS timer가 해제된다.
-    await kit.open();
-    assert.equal(kit.emptied.length, 0);
-    assert.equal(kit.sent.length, 1);
-    // 남아 있는 timer는 OPEN_WAIT_MS가 아니라 INJECT_WAIT_MS 하나뿐이다.
-    assert.equal(kit.timers.length, 1);
-    // workflow 출처로 연 탭은 turn이 끝나도 자동으로 닫지 않고 workflow desk에 남긴다.
-    await kit.publish(turnStarted("acp_1"));
-    await kit.publish(kit.message(id("msg", 1), "acp_1", "user", "call"));
-    await kit.publish(kit.message("a1", "acp_1", "agent", "done"));
-    await kit.publish(kit.ended("acp_1"));
-    assert.deepEqual(kit.closed, []);
-    // 주입된 call turn에서는 personTurnEnded가 나지 않는다.
-    assert.equal(kit.personEvents.filter((e) => e.kind === "ended").length, 0);
-    // 사람이 탭에 직접 입력한 turn은 personTurnStarted·personTurnEnded를 알린다.
-    await kit.publish(turnStarted("acp_2"));
-    await kit.publish(kit.message("u2", "acp_2", "user", "tweak instruction"));
-    await kit.publish(kit.ended("acp_2", "completed"));
-    assert.deepEqual(kit.personEvents.slice(-2), [
-      { kind: "started", session: SESSION },
-      { kind: "ended", session: SESSION, end: "completed", error: null },
-    ]);
   } finally {
     kit.cleanup();
   }

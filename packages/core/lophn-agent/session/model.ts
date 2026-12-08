@@ -300,9 +300,6 @@ export type AgentSessionRow = {
   runs_on: string | null;
   // 사람이 Esc로 멈춰 자동 전달이 보류됐다(`run-loop/hold.ts`).
   dispatch_held: boolean;
-  // 이 session이 속한 workflow instance와 step(JSON `{ project, workflow, instance, step }`). workflow가 step을 넘길 때마다 갱신하고
-  // `spawn` 자식은 열 때 부모 것을 이어받는다. 다른 열과 달리 열린 뒤에도 바뀐다.
-  workflow_origin: string | null;
   // worktree에 묶인 project session이면 그 worktree id(`wkt_`). 열 때 정해 바뀌지 않는다.
   worktree_id: string | null;
   // provider마다 고정한 credential(JSON, credential-pin.ts).
@@ -319,7 +316,7 @@ export type SessionRow = AgentSessionRow;
 export const SESSION_COLUMNS = `id, agent, project, app, workspace_kind,
   workspace_id, title, lifecycle, forked_from_session, forked_from_through_seq,
   model_selection, compaction_through_seq,
-  compaction_summary_call, permission_mode, harness, in_tab, called_from_kind, called_from_id, spawned_by, opened_by_app, opened_by_machine, remote_origin, runs_on, opener, workflow_origin, worktree_id, credentials, harness_account, harness_launch, dispatch_held, created_seq, state_seq`;
+  compaction_summary_call, permission_mode, harness, in_tab, called_from_kind, called_from_id, spawned_by, opened_by_app, opened_by_machine, remote_origin, runs_on, opener, worktree_id, credentials, harness_account, harness_launch, dispatch_held, created_seq, state_seq`;
 
 export function readHarnessLaunch(value: unknown): HarnessLaunch | null {
   if (typeof value !== "string") return null;
@@ -363,7 +360,6 @@ export function sessionRowOf(row: SqlRow): AgentSessionRow {
     runs_on: text(row["runs_on"]),
     dispatch_held: Number(row["dispatch_held"]) === 1,
     opener: (text(row["opener"]) ?? "person") as SessionOpener,
-    workflow_origin: text(row["workflow_origin"]),
     worktree_id: text(row["worktree_id"]),
     credentials: text(row["credentials"]),
     harness_account: text(row["harness_account"]),

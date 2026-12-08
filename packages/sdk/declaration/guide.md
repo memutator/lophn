@@ -77,8 +77,7 @@ import { defineApp, validateDeclaration } from "@lophn/declaration";
   한다. 없는 command나 비공개 command를 쓰는 public skill은 선언 오류다.
   공개 skill을 지우는 release는 막지 않고, 그 앱의 skill이 배포된 agent가 있으면 준비 결과의
   `removed_public_skills`에 그 skill이 실린다. 배포는 `lophn skill deploy`이고(내장 skill `deploy-skill`),
-  public skill이 없는 앱은 배포할 수 없다: 사람이 지켜보는 agent의 밖 호출은 매번 사람에게 묻고, job·flow의 호출은 막힌다.
-  flow의 `tool()`은 그 flow의 agent에게 그 workspace에서 그 앱의 skill이 어느 층(전역, workspace, agent)으로든 닿고 꺼져 있지 않을 때 부를 수 있다.
+  public skill이 없는 앱은 배포할 수 없다: 사람이 지켜보는 agent의 밖 호출은 매번 사람에게 묻고, job의 호출은 막힌다.
 - `events` — 이 앱이 내는 event 목록이다. 항목은 `{name, description, payloadSchema, across_machines?}`다. `name`은 1~64자
   (영문·숫자·`_ - .`)이고 겹치지 못한다. `payloadSchema`는 payload의 schema이고 root type은 object이며 command
   `inputSchema`와 같은 규칙(설명을 단다)이다. 앱 process가 `@lophn/cap-tool`의 `publish(name, payload)`로 내고, 선언하지 않았거나
@@ -147,13 +146,13 @@ import { defineApp, validateDeclaration } from "@lophn/declaration";
   생기는 줄(그 컴퓨터의 원본에서 모은 집계)을 보내면 PRIMARY KEY에 그 컴퓨터의 id를 넣는다. 글 칸(메모·문서 본문)처럼 동시 수정 때 양쪽 글을
   모두 남겨야 하는 표에는 `conflict: "keep_both"`를 고른다.
 - `operations` — 앱 안의 operation 목록이다. 화면(`lophnApp.callOperation`)과 앱
-  자신이 쓰는 저수준 동작이고, agent·다른 앱·job·flow는 부르지 못한다(core가
+  자신이 쓰는 저수준 동작이고, agent·다른 앱·job은 부르지 못한다(core가
   막는다). 항목은 `{name, title, effect}`다. `title`은 화면 `OperationButton`이
   쓰는 글이고, `effect`는 `read`·`write`·`external`이다. lophn이 아는 것은 이
   셋뿐이다. 입력 schema와 설명은 앱 code의 일이고, 결과 크기는 command보다 넉넉하다.
   write·external operation도 core를 지나 줄, 기록, changeset을 거치므로 rewind
   대상이다.
-- `commands` — 앱이 골라 내놓는 바깥 명령 목록이다. agent, 다른 앱, job, flow가
+- `commands` — 앱이 골라 내놓는 바깥 명령 목록이다. agent, 다른 앱, job이
   부른다. 의미 단위로 나누고 결과를 작게 둔다(모든 행 목록 같은 화면용 동작은
   operation이다). 항목은 `{name, description, inputSchema, effect, public}`다.
   `inputSchema`는 입력 schema나 입력이 없으면 `null`이다(`null`이 아니면 root type은
@@ -195,7 +194,7 @@ import { defineApp, validateDeclaration } from "@lophn/declaration";
 
 `subscriptions`에 `{source: "lophn", event}`로 들을 수 있는 event다. 이 절이 이름과 payload를 적는 한 곳이다(다른 guide와 skill은 여기를 가리킨다).
 이름이 이 목록에 없으면 release 준비가 `subscription lophn/<이름> is not an event lophn publishes: <목록>`으로 거절한다.
-같은 목록을 event로 도는 job(`lophn job create`의 trigger), 기다림(`lophn monitor --event`), flow의 `onEvent`도 쓴다(`call.settled`와 `data.changed`는 앱 하나에만 가서 그 셋에는 없다).
+같은 목록을 event로 도는 job(`lophn job create`의 trigger), 기다림(`lophn monitor --event`)도 쓴다(`call.settled`와 `data.changed`는 앱 하나에만 가서 그 둘에는 없다).
 
 약속은 앱 event와 같다: 선언한 구독만 받고, 한 번 전달되고, 저장되지 않으며, 다른 컴퓨터와 폰에는 가지 않는다. 받는 앱 process는 `subscribe("lophn", "turn.ended", async (payload) => …)`(`@lophn/cap-tool`)으로,
 화면은 `useEvent`로 받는다. 화면만 듣는 앱은 process handler가 없어도 된다.
@@ -206,7 +205,7 @@ import { defineApp, validateDeclaration } from "@lophn/declaration";
 - **대화 event**(`turn`, `message`, `tool_call`, `permission`, `question`, `compact`)는 lophn과 harness session만 낸다. 사람 터미널 탭의 coding agent는 `session.*`만 낸다.
 - **놓치면 다시 오지 않는다.** 켜질 때와 core가 다시 뜬 뒤에는 지금 상태를 read로 한 번 읽고(session은 `sessions.list()`, worktree는 `worktrees()`) 그 뒤 event로 고친다. timer로 계속 읽지 않는다.
 - **고리는 앱이 끊는다.** lophn은 `lophn` event를 낳은 앱을 따라가지 않는다. handler가 자기가 듣는 event를 다시 일으키지 않게 한다(예: `message.received`를 듣고 같은 session에 메시지를 보내지 않는다).
-  job과 flow는 사람이 연 session과 사람이 시작한 workflow의 일만 받고 기다림은 자기 session의 일을 받지 않지만, 앱은 닿는 일을 모두 받는다.
+  job은 사람이 연 session의 일만 받고 기다림은 자기 session의 일을 받지 않지만, 앱은 닿는 일을 모두 받는다.
 
 payload의 `workspace`는 `{kind: "project" | "app", id}` 또는 `null`이다. 아래 목록은 이 칸을 줄인다(`worktree.changed`, `call.settled`, `data.changed`를 뺀 모든 payload가 싣는다. `session.*`는 `SessionInfo`의 `workspace`다).
 
@@ -243,14 +242,10 @@ payload의 `workspace`는 `{kind: "project" | "app", id}` 또는 `null`이다. �
 - `notice.posted` — `{notice, app | null, kind}`. Inbox에 줄이 올라옴. `kind`는 줄의 종류다.
 - `lophn.updated` — `{from | null, to}`. 새 판으로 lophn이 떴다(Home. `from`은 전 판을 모를 때 null).
 
-**일**(`job`, `job_run`, `instance`, `project`는 id, `command`·`workflow`·`step`은 이름)
-- `job.run_started` — `{job, job_run, action: "agent_run"|"tool_run"|"workflow_start", session | null, instance | null}`.
+**일**(`job`, `job_run`, `project`는 id, `command`는 이름)
+- `job.run_started` — `{job, job_run, action: "agent_run"|"tool_run", session | null}`.
 - `job.run_ended` — `{job, job_run, state: "done"|"failed"|"cancelled"}`.
 - `job.run_held` — `{job, job_run}`. 놓친 차례가 사람의 결정을 기다림.
-- workflow event는 모두 `{instance, workflow, project, started_by: "user"|"job"|"workflow"|"agent"}`를 싣고 `workspace`는 그 project다.
-  - `workflow.started`, `workflow.escalated`(`+ step | null`), `workflow.human_answered`(`+ step | null`), `workflow.reported`(`+ step`).
-  - `workflow.step_handed` — `+ {step, to: "agent"|"human", session | null}`. step을 agent나 사람에게 넘김.
-  - `workflow.ended` — `+ {outcome: "completed"|"stopped"}`.
 - `project.created`, `project.archived` — `{project}`. project는 지울 수 없어 보관한다.
 - `project_command.changed` — `{project, command | null, change: "added"|"updated"|"removed"|"reordered"|"imported"|"settings"}`. project command 정의의 바뀜.
 - `project_command.started` — `{project, command, run, worktree | null}`.
@@ -293,7 +288,7 @@ const declaration = defineApp({
   commands: [],
   permissions: [],
   app_connections: [],
-  sdk_dependencies: [{ name: "@lophn/declaration", version: "7.2.1" }],
+  sdk_dependencies: [{ name: "@lophn/declaration", version: "8.0.0" }],
 });
 
 const result = validateDeclaration(declaration);

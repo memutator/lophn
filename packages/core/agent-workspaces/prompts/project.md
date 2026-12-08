@@ -56,7 +56,7 @@ the Workflows folder.
 - For `runtime: custom` agents scoped to this project, keep their instructions,
   tools, and skills up to date with `agent.update` when workflows or contracts
   change.
-- When you receive a follow-up handoff (a platform or `flow_sdk` update, a
+- When you receive a follow-up handoff (a platform update, a
   deletion cascade, or an app's changed/removed public command, skill, or
   event), check `lophn follow-up list`, update affected workflows and skills,
   and report each item with

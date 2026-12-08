@@ -6,38 +6,24 @@ import { lstat, open, readdir, realpath, stat } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, sep } from "node:path";
 
 import { err, ok, type Result } from "../../../base/result.ts";
-import { artifactNameSchema, workflowIdSchema } from "../../ipc/artifact.ts";
+import { artifactNameSchema } from "../../ipc/artifact.ts";
 import {
   ARTIFACT_ENTRY,
   type ArtifactWorkspace,
   artifactWorkspaceOf,
   artifactsFolder,
 } from "../../../protocol/projects/artifact.ts";
-import {
-  WORKFLOW_ARTIFACT_ENTRY,
-  workflowArtifactFolder,
-  workflowsFolder,
-} from "../../../protocol/workflows/paths.ts";
 
 export type ArtifactSource =
   | { kind: "artifact"; project: string; name: string; machine?: string }
   | { kind: "artifact"; app: string; name: string; machine?: string }
-  | { kind: "file"; project: string; path: string }
-  | {
-      kind: "workflow";
-      project: string;
-      workflow: string;
-      view: "static" | "instance";
-      instance?: string;
-    };
+  | { kind: "file"; project: string; path: string };
 
 export type ResolvedSource = {
   root: string;
   entry: string;
   file: string;
   name: string | null;
-  /** root가 같아도 host를 가르는 값. workflow instance view의 instance id, 아니면 null. */
-  scope: string | null;
   /** 다른 컴퓨터의 artifact면 그 대상. root는 이 컴퓨터의 폴더가 아니라 쓰이지 않는다. */
   remote?: RemoteArtifact;
 };
@@ -74,22 +60,12 @@ export const nodeArtifactFs: ArtifactFs = {
   },
 };
 
-// 정의 id가 가리키는 workflow 폴더의 지금 이름이다. core가 안다(이름을 바꿔도 id는 그대로다). 없으면 null이다.
-export type WorkflowFolderOf = (
-  project: string,
-  workflow: string,
-) => Promise<string | null>;
-
 export async function resolveSource(
   dataRoot: string,
   source: ArtifactSource,
   fs: ArtifactFs,
-  workflowFolderOf: WorkflowFolderOf,
 ): Promise<Result<ResolvedSource>> {
   if (source.kind === "file") return await resolveFile(source.path, fs);
-  if (source.kind === "workflow") {
-    return await resolveWorkflow(dataRoot, source, fs, workflowFolderOf);
-  }
   if (!artifactNameSchema.safeParse(source.name).success) {
     return err({ code: "invalid_input", message: "invalid artifact name" });
   }
@@ -105,43 +81,6 @@ export async function resolveSource(
       entry: ARTIFACT_ENTRY,
       file,
       name: source.name,
-      scope: null,
-    });
-  } catch {
-    return notFound();
-  }
-}
-
-async function resolveWorkflow(
-  dataRoot: string,
-  source: Extract<ArtifactSource, { kind: "workflow" }>,
-  fs: ArtifactFs,
-  workflowFolderOf: WorkflowFolderOf,
-): Promise<Result<ResolvedSource>> {
-  const { project, workflow, view, instance } = source;
-  if (
-    !workflowIdSchema.safeParse(workflow).success ||
-    (view === "instance") !== (instance !== undefined)
-  ) {
-    return err({ code: "invalid_input", message: "invalid workflow source" });
-  }
-  try {
-    const name = await workflowFolderOf(project, workflow);
-    if (name === null) return notFound();
-    const root = await fs.realpath(
-      workflowArtifactFolder(dataRoot, project, name, view),
-    );
-    // AI가 쓴 root가 그 project의 workflows 밖(사람의 다른 폴더)을 가리키면 닫는다.
-    const folder = await fs.realpath(workflowsFolder(dataRoot, project));
-    if (!root.startsWith(folder + sep)) return notFound();
-    const file = join(root, WORKFLOW_ARTIFACT_ENTRY);
-    if (!(await fs.lstat(file)).isFile()) return notFound();
-    return ok({
-      root,
-      entry: WORKFLOW_ARTIFACT_ENTRY,
-      file,
-      name,
-      scope: instance ?? null,
     });
   } catch {
     return notFound();
@@ -167,7 +106,6 @@ async function resolveFile(
       entry: basename(file),
       file,
       name: null,
-      scope: null,
     });
   } catch {
     return notFound();

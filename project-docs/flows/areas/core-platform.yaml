@@ -795,7 +795,7 @@ flows:
     title: "ledger 밖 data root 파일의 data step을 한 번씩 적용한다"
     actor: system
     entries: [system:data-steps-apply]
-    uses: [system:settings-call-policy-drop, system:settings-model-attempts-drop, system:settings-projects-settings-drop, system:settings-places-default-on, system:settings-coding-gui-flag, system:apps-sealed-marker, system:artifacts-container, system:domains-place-data, system:domains-retire, system:lophn-split-per-workspace, system:shell-workspace-layouts, system:workflows-participant-workspace, system:workflows-definition-ids, system:shell-global-floats-tabs, system:shell-agent-tabs-unsaved, system:shell-app-panel-one-screen, system:shell-app-places-contribution, system:remote-host-key-machine, system:projects-born-identity, system:shell-viewer-roster, system:shell-viewer-drop]
+    uses: [system:settings-call-policy-drop, system:settings-model-attempts-drop, system:settings-projects-settings-drop, system:settings-places-default-on, system:settings-coding-gui-flag, system:apps-sealed-marker, system:artifacts-container, system:domains-place-data, system:domains-retire, system:lophn-split-per-workspace, system:shell-workspace-layouts, system:workflows-participant-workspace, system:workflows-definition-ids, system:workflow-engine-drop, system:shell-global-floats-tabs, system:shell-agent-tabs-unsaved, system:shell-app-panel-one-screen, system:shell-app-places-contribution, system:remote-host-key-machine, system:projects-born-identity, system:shell-viewer-roster, system:shell-viewer-drop]
     boundary: [core]
     code: [packages/core/storage/migration/data-steps.ts, packages/core/main/daemon/core.ts, packages/core/main/daemon/wiring/context.ts]
     steps:
@@ -1077,11 +1077,11 @@ flows:
     title: "일도 client도 없는 상태가 10분 이어지면 core가 스스로 끝난다"
     actor: system
     entries: [system:core-idle-exit]
-    uses: [workflow-activity:busy, workflow-activity:idle, run-activity:busy, run-activity:idle, job-activity:busy, job-activity:idle, system:blob-maintenance-stop]
+    uses: [run-activity:busy, run-activity:idle, job-activity:busy, job-activity:idle, system:blob-maintenance-stop]
     boundary: [core]
     code: [packages/core/main/daemon/idle.ts, packages/core/main/daemon/wiring/idle.ts]
     steps:
-      - "ready가 된 뒤 30초마다 깨어 일을 본다. 일은 도는 lophn agent turn(core 메모리의 queue)과 job, run, workflow instance의 activity read 셋을 machine:idle 자격으로 읽은 것이다. 대기 중인 입력과 harness queue는 세지 않는다"
+      - "ready가 된 뒤 30초마다 깨어 일을 본다. 일은 도는 lophn agent turn(core 메모리의 queue)과 job, run의 activity read 둘을 machine:idle 자격으로 읽은 것이다. 대기 중인 입력과 harness queue는 세지 않는다"
       - "설정 remote.enabled가 켜져 있거나 이 기계의 늘 켜 둠 표시(always-on.json의 keep_running, 다른 기계의 file은 꺼짐)가 켜져 있으면 늘 일이 있는 것으로 본다. 끄는 것은 Stop lophn이다"
       - "붙은 client(진행 중 HTTP 요청과 Gateway 구독)가 있거나 일이 있거나 읽는 동안 새 client가 들어왔으면 유휴를 비운다"
       - "읽기가 err를 돌려주거나 throw하면 일이 있는 것으로 보고 warn 한 줄을 남기고 살아 있는다"
@@ -1927,29 +1927,29 @@ flows:
       - "flow.ts는 정규식으로 바꾼다(AST가 아니다). 주석이나 문자열 안의 같은 모양도 바뀔 수 있다"
 
   - id: workflows-definition-ids
-    title: "workflow 정의 폴더에 ledger id를 주고 이름으로 가리키던 ledger 행과 창 배치를 그 id로 옮긴다(data step 셋)"
+    title: "workflow 정의 폴더에 ledger id를 주고 이름으로 가리키던 창 배치를 그 id로 옮긴다(data step)"
     actor: system
     entries: [system:workflows-definition-ids]
     boundary: [workflows]
     code: [packages/core/main/daemon/wiring/workflows-files.ts]
     steps:
       - "workflows.definition-ids: projects 아래 workflows/<name> 폴더마다 workflow_definitions 표에 (project, name)의 새 wfl_ id를 적는다. 이미 있는 행은 그대로다. workflow.yaml은 읽지도 쓰지도 않는다(앞 판이 적은 id 줄도 무시한다). yaml이 없거나 깨졌거나 symlink인 폴더도 id를 받는다"
-      - "workflows.ledger-workflow-ids: workflow_instances(일회성 제외), flow_sdk_reviews, jobs의 workflow_start action에 (project, 이름)으로 찾은 정의의 id를 채운다. 맞는 정의가 없는 행(지운 workflow, 일회성)은 id 없이 둔다"
-      - "workflows.layout-workflow-ids: shell/workspaces/<prj>.json의 정의 desk의 key·workflow 칸과 정의 탭·workflow artifact 탭의 key·workflow 칸을 id로 바꾼다. instance desk와 instance 탭은 시작한 때의 이름을 두고 workflow_id 칸을 더한다(그 instance 행의 workflow_id, 없으면 이름으로 푼 id)"
+      - "workflows.layout-workflow-ids: shell/workspaces/<prj>.json의 정의 desk와 정의 탭의 key·workflow 칸을 이름에서 id로 바꾼다. 바뀐 file만 쓴다"
+      - "workflows.ledger-workflow-ids는 옮길 행(instance, SDK 검토 기록, workflow_start job)이 엔진과 같이 없어져 같은 id의 no-op이다(workflow-engine-drop)"
     outcomes:
       - id: moved
-        observe: ["ledger:workflow_definitions", "ledger:workflow_instances.workflow_id", "ledger:flow_sdk_reviews.workflow_id", "ledger:jobs action의 workflow_id", "disk:shell/workspaces/<prj>.json의 workflow key가 id"]
-        when: "id가 없는 정의 폴더나 이름으로 가리키는 행·desk·탭을 하나 이상 옮겼다"
+        observe: ["ledger:workflow_definitions", "disk:shell/workspaces/<prj>.json의 workflow key가 id"]
+        when: "id가 없는 정의 폴더나 이름으로 가리키는 desk·탭을 하나 이상 옮겼다"
       - id: skipped
         observe: ["disk:변화 없음"]
         when: "id가 모두 있고 이름으로 가리키는 것이 없다"
       - id: failed
         code: unavailable
         observe: ["process:stdout start_failed other"]
-        when: "폴더나 layout을 읽고 쓰다 던졌거나 lophn.db를 열지 못했다. ledger는 한 번에 쓴다(되돌린다)"
+        when: "폴더나 layout을 읽고 쓰다 던졌거나 lophn.db를 열지 못했다"
     crosses_process: false
     risk: [data-loss]
-    docs: [architecture/workflow.md]
+    docs: [architecture/coordinator.md]
 
   - id: shell-layout-global-floats
     title: "layout 파일의 desk float을 창의 float 파일로 옮긴다(data step)"

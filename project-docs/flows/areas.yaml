@@ -307,12 +307,11 @@ areas:
       - packages/protocol/jobs/
       - packages/protocol/runs/
     owns:
-      - workflow 정의, instance, step 메시지, report, flow host
-      - coordinator workflow의 run(시작과 run 행)
+      - workflow 정의(폴더, id, 이름 바꾸기, 지우기, 내보내기, 들여오기)
+      - workflow run(coordinator session을 여는 시작과 run 행)
       - job 주기, 놓친 차례와 hold
       - run(화면 없는 agent 호출, 앱 tool 호출)
     read:
-      - architecture/workflow.md
       - architecture/coordinator.md
       - architecture/job.md
       - architecture/run.md
@@ -320,7 +319,6 @@ areas:
       - packages/core/coordinator/
       - packages/core/jobs/
       - packages/core/runs/
-      - packages/core/main/flow-host/
       - packages/shell/renderer/workflow/
 
   - id: core-platform

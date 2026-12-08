@@ -1,4 +1,4 @@
-/* workflow 탭의 머리, 오류 안내, run 목록 절. 본문은 최대 폭 기둥을 가로 가운데에 둔다. */
+/* workflow 탭의 머리, 시작하지 못하는 이유, 절. 본문은 최대 폭 기둥을 가로 가운데에 둔다. */
 .page {
   box-sizing: border-box;
   display: flex;
@@ -45,13 +45,6 @@
   white-space: nowrap;
 }
 
-.sub {
-  margin: var(--space-0);
-  color: var(--color-text-muted);
-  font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
-}
-
 /* 행동 단추 묶음. 줄 오른쪽 끝에 붙어 이름 길이와 상관없이 같은 자리다. */
 .actions {
   display: flex;
@@ -77,14 +70,7 @@
   flex: none;
   align-items: center;
   height: var(--type-small-line);
-}
-
-.problemMark[data-tone="critical"] {
   color: var(--status-critical-text);
-}
-
-.problemMark[data-tone="neutral"] {
-  color: var(--status-neutral-text);
 }
 
 .section {
@@ -93,57 +79,9 @@
   gap: var(--space-4);
 }
 
-.sectionTitle {
-  margin: var(--space-0);
-  color: var(--color-text-primary);
-  font-size: var(--type-body-size);
-  line-height: var(--type-body-line);
-  font-weight: var(--font-weight-semibold);
-}
-
-/* 알림은 탭 위쪽에 toast로 뜬다. 높이 0으로 붙어 있어 본문을 밀지 않는다. */
-.toastSlot {
-  position: sticky;
-  top: var(--space-3);
-  z-index: var(--z-toast);
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  height: var(--space-0);
-  pointer-events: none;
-}
-
-.toastSlot > div {
-  width: 100%;
-  max-width: var(--page-form);
-  pointer-events: auto;
-}
-
 .empty {
   margin: var(--space-0);
   color: var(--color-text-muted);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
-}
-
-.sdkNotice {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  margin: var(--space-0);
-  padding: var(--space-3) var(--space-4);
-  border: var(--border-width) solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--role-inset-background);
-  color: var(--color-text-secondary);
-  font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
-}
-
-.sdkNoticeMark {
-  display: flex;
-  flex: none;
-  align-items: center;
-  height: var(--type-small-line);
-  color: var(--status-warning-text);
 }

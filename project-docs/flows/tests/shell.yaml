@@ -79,7 +79,7 @@ files:
       - artifact-open:opened
       - artifact-open:invalid-source
       - artifact-open:not-found
-    note: "artifact 이름 slug, .html 일반 file, workflow view·instance 짝, artifacts 밖 symlink 거절을 resolveSource로 본다"
+    note: "artifact 이름 slug, .html 일반 file, artifacts 밖 symlink 거절을 resolveSource로 본다"
 
   - path: packages/shell/main/browser/agent/driver_test.ts
     covers:
@@ -349,10 +349,6 @@ files:
     covers: []
     note: "가상 행 높이와 화면 범위 계산 순수 함수"
 
-  - path: packages/shell/renderer/workflow/rules_test.ts
-    covers: []
-    note: "workflow task key 표시 정리(formatTaskKey: #1 생략, #2부터 · #2)와 flow 실행에서 흡수된 실패 task의 handled 매핑(taskShownOf·taskRows) 순수 규칙"
-
   - path: packages/shell/renderer/conversation/thread-layout_test.ts
     covers: []
     note: "ACP 기록에서 줄을 만드는 순수 layout. 갱신을 접은 상태와 같은 기록 snapshot의 줄이 같아야 한다"
@@ -426,10 +422,6 @@ files:
     covers: []
     note: "code 강조의 줄 단위 증분 tokenize와 LRU 순수 함수"
 
-  - path: packages/shell/renderer/workspace/workflow-desk-sync_test.ts
-    covers: []
-    note: "workflow instance desk의 상태 기반 탭 투영(planWorkflowDeskSync): 실행 중·열린 instance desk에 workflow_origin이 맞는 cross-project session·GUI 터미널을 run 탭과 함께 모으고, 이미 열린 탭·사람이 닫은 탭·지운 desk는 다시 열지 않는다"
-
   - path: packages/shell/renderer/workspace/hand_test.ts
     covers:
       - tab-hand:handed
@@ -488,7 +480,7 @@ files:
 
   - path: packages/shell/renderer/shell/session-titles_test.ts
     covers: []
-    note: "lophn session 제목을 다시 읽는 때(turn 시작), sidebar 줄 이름 규칙(session 제목이 탭 제목보다 먼저), 같은 탭 group·workflow step의 session 줄이 2개 이상일 때 왼쪽 sidebar 묶음으로 접히는 규칙"
+    note: "lophn session 제목을 다시 읽는 때(turn 시작), sidebar 줄 이름 규칙(session 제목이 탭 제목보다 먼저), 같은 탭 group의 session 줄이 2개 이상일 때 왼쪽 sidebar 묶음으로 접히는 규칙"
 
   - path: packages/shell/renderer/terminal/displays_test.ts
     covers: [terminal-snapshot:screen]

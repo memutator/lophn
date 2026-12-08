@@ -5,12 +5,7 @@ import {
   isLophn,
 } from "../../../../protocol/lophn-agent/workspaces.ts";
 import type { SessionEntry } from "../../desktop/connection/events/sessions-store.ts";
-import {
-  allTabs,
-  type TabItem,
-  type WorkspaceLayout,
-  type WorkspaceRef,
-} from "../../shell/desk-model.ts";
+import { type TabItem, type WorkspaceRef } from "../../shell/desk-model.ts";
 import type { SidebarAgent } from "./sidebar-agent.ts";
 
 // renderer session store의 agent를 읽는 한 곳. store는 agent id를 싣는다.
@@ -70,11 +65,7 @@ export function sessionAgentTarget(
   knownTitle?: string | null,
 ): { readonly assignment: string; readonly name: string } | undefined {
   const key = sessionAgentKey(entry);
-  if (
-    key === null ||
-    (!sessionAtWorkspace(entry, workspace) &&
-      sessionWorkflowDesk(entry, workspace) === undefined)
-  ) {
+  if (key === null || !sessionAtWorkspace(entry, workspace)) {
     return undefined;
   }
   const row = agents.find((one) => one.assignment === key);
@@ -86,22 +77,6 @@ export function sessionAgentTarget(
       codingBuiltinOf(key)?.label ??
       LOPHN_AGENT_NAME,
   };
-}
-
-/** session의 `workflowOrigin`이 현재 project workspace에 속하면 그 instance desk 옵션을 돌려준다. */
-export function sessionWorkflowDesk(
-  entry: SessionEntry | undefined,
-  workspace: WorkspaceRef,
-): { readonly desk: string; readonly deskWorkflow: string } | undefined {
-  const origin = entry?.workflowOrigin;
-  if (
-    origin == null ||
-    workspace.kind !== "project" ||
-    workspace.id !== origin.project
-  ) {
-    return undefined;
-  }
-  return { desk: origin.instance, deskWorkflow: origin.workflow };
 }
 
 /** 이 workspace의 탭(layout과 이 workspace에서 나온 float)에 `terminalRef`가 이미 열린 터미널 탭. store는 기계 전체 공유라 다른 workspace 탭과 섞이지 않게 이 workspace의 탭만 본다. */

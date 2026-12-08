@@ -67,11 +67,7 @@ interface ArtifactTabProps {
 export function artifactSignatureOf(source: ArtifactSource): string {
   return source.kind === "artifact"
     ? `artifact\n${source.machine ?? ""}\n${"app" in source ? source.app : source.project}\n${source.name}`
-    : source.kind === "file"
-      ? `file\n${source.project}\n${source.path}`
-      : `workflow\n${source.project}\n${source.workflow}\n${source.view}\n${
-          source.instance ?? ""
-        }`;
+    : `file\n${source.project}\n${source.path}`;
 }
 
 export function ArtifactTab(props: ArtifactTabProps) {
@@ -119,11 +115,7 @@ function OpenTab(
   const reported = useRef<string | null>(null);
   const signature = artifactSignatureOf(source);
   const name =
-    source.kind === "artifact"
-      ? source.name
-      : source.kind === "file"
-        ? fileNameOf(source.path)
-        : source.workflow;
+    source.kind === "artifact" ? source.name : fileNameOf(source.path);
   const nameRef = useRef(name);
   nameRef.current = name;
   const report = (next: ArtifactViewState) => {

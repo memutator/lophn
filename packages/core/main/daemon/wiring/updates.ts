@@ -1,6 +1,6 @@
 // 통합 작업 공간 업데이트(`update.status`, `update.decide`, `update.record`)와
 // `workspace_update_needed` Inbox 알림 갱신을 조립한다.
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import {
   createIdSource,
   err,
@@ -14,7 +14,6 @@ import type { AppSdkStatus } from "../../../../protocol/apps/sdk-status.ts";
 import {
   PLATFORM_NOTE_AREAS,
   type PlatformNoteSummary,
-  type WorkflowFlowSdkStatus,
   workspaceUpdateDecide,
   workspaceUpdateRecord,
   workspaceUpdateStatus,
@@ -36,14 +35,12 @@ import {
   WORKSPACE_UPDATE_NOTICE_KEY,
 } from "../../../apps/sdk-status/detect.ts";
 import {
-  compareVersion,
   readSdkStatus,
   refuseReleasedElsewhere,
   type SdkStatusDeps,
 } from "../../../apps/sdk-status/status.ts";
 import {
   listFollowUps,
-  loadLastFlowSdkReview,
   loadLastPlatformReview,
 } from "../../../follow-ups/mod.ts";
 import {
@@ -60,22 +57,11 @@ import {
   type Writer,
 } from "../../../storage/ledger/mod.ts";
 import {
-  DEFAULT_MISSING_FLOW_SDK,
-  flowSdkStatusOf,
-} from "../../../workflows/declaration.ts";
-import type { WorkflowDefinitions } from "../../../workflows/ports.ts";
-import {
   createProductRedactor,
   type WiringContext,
   type WiringFactory,
 } from "./context.ts";
 import { prepareBodies } from "./router.ts";
-import {
-  createWorkflowDefinitions,
-  createWorkflowDirectory,
-  ensureFolderDefinition,
-  readInstalledFlowSdkInfo,
-} from "./workflows-files.ts";
 import { readWorkspaceSnapshot } from "./workspace-reader.ts";
 
 type Query = Pick<Sql, "get" | "all">;
@@ -93,7 +79,6 @@ type PreparedItem = {
 const PLATFORM_BREAKING = /^Breaking:[ \t]*(yes|no)(?:$|[\s.,:;—–(-])/m;
 const PLATFORM_AREAS_LINE = /^Areas:[ \t]*(.*)$/m;
 const HEADING_LINE = /^#\s+(.+)$/m;
-const FLOW_NOTE_FILE = /^flow-(\d+\.\d+\.\d+)\.md$/;
 const PLATFORM_AREA_SET = new Set<string>(PLATFORM_NOTE_AREAS);
 
 const OWNERSHIP_SPLIT_NOTE =
@@ -189,21 +174,6 @@ export function unreviewedPlatformNotes(
   return allNotes.slice(at + 1);
 }
 
-async function readFlowNoteVersions(notesRoot: string): Promise<string[]> {
-  try {
-    const files = await readdir(notesRoot);
-    const versions: string[] = [];
-    for (const file of files) {
-      const matched = FLOW_NOTE_FILE.exec(file);
-      if (matched !== null) versions.push(matched[1]);
-    }
-    return versions.sort(compareVersion);
-  } catch (cause) {
-    if (errorCode(cause) === "ENOENT") return [];
-    throw cause;
-  }
-}
-
 export type UpdateStatusDeps = {
   sql: Query;
   dataRoot: string;
@@ -215,61 +185,18 @@ export async function readUpdateStatus(
   deps: UpdateStatusDeps,
 ): Promise<Result<UpdateStatusOutput & { all_notes: PlatformNoteSummary[] }>> {
   const skillsRoot = deps.skillsRoot ?? BUNDLED_SKILLS_ROOT;
-  const notesRoot = `${skillsRoot}/migrate-sdk`;
-  const [appsResult, snapshotResult, flowInfo, flowNoteVersions, allNotes] =
-    await Promise.all([
-      readSdkStatus({
-        dataRoot: deps.dataRoot,
-        notesRoot,
-        sql: deps.sql,
-        peers: deps.peers,
-      }),
-      readWorkspaceSnapshot({ sql: deps.sql, dataRoot: deps.dataRoot }),
-      readInstalledFlowSdkInfo(deps.dataRoot),
-      readFlowNoteVersions(notesRoot),
-      readPlatformNotes(skillsRoot),
-    ]);
+  const [appsResult, snapshotResult, allNotes] = await Promise.all([
+    readSdkStatus({
+      dataRoot: deps.dataRoot,
+      notesRoot: `${skillsRoot}/migrate-sdk`,
+      sql: deps.sql,
+      peers: deps.peers,
+    }),
+    readWorkspaceSnapshot({ sql: deps.sql, dataRoot: deps.dataRoot }),
+    readPlatformNotes(skillsRoot),
+  ]);
   if (!appsResult.ok) return appsResult;
   if (!snapshotResult.ok) return snapshotResult;
-
-  const hasFlowReviews = hasTable(deps.sql, "flow_sdk_reviews");
-  const directory = createWorkflowDirectory(deps.sql, deps.dataRoot);
-  const workflows: WorkflowFlowSdkStatus[] = [];
-  for (const wf of snapshotResult.value.workflows) {
-    if (!wf.has_flow) continue;
-    const flowSdk = wf.flow_sdk ?? DEFAULT_MISSING_FLOW_SDK;
-    const level = flowSdkStatusOf(flowSdk, flowInfo);
-    const workflowId = directory.idOf(wf.project, wf.name);
-    const review =
-      hasFlowReviews && workflowId !== null
-        ? loadLastFlowSdkReview(deps.sql, wf.project, workflowId)
-        : null;
-    const relevantNoteVersion =
-      level === "current"
-        ? undefined
-        : flowNoteVersions
-            .filter(
-              (version) =>
-                compareVersion(version, flowSdk) > 0 &&
-                compareVersion(version, flowInfo.current) <= 0,
-            )
-            .at(-1);
-    workflows.push({
-      project: wf.project,
-      project_name: wf.project_name,
-      workflow: wf.name,
-      flow_sdk: flowSdk,
-      current: flowInfo.current,
-      supported_from: flowInfo.supported_from,
-      level,
-      note:
-        relevantNoteVersion === undefined
-          ? null
-          : `flow-${relevantNoteVersion}.md`,
-      reviewed_through: review?.through ?? null,
-      review_decision: review?.decision ?? null,
-    });
-  }
 
   const lastPlatform = hasTable(deps.sql, "platform_reviews")
     ? loadLastPlatformReview(deps.sql)
@@ -283,7 +210,8 @@ export async function readUpdateStatus(
 
   return ok({
     apps: appsResult.value,
-    workflows,
+    // workflow에는 SDK 판이 없다. protocol의 칸이 남아 있는 동안 빈 목록으로 채운다.
+    workflows: [],
     platform: { through, latest, unreviewed },
     open_follow_ups,
     workspace_summary: snapshotResult.value.summary,
@@ -330,23 +258,6 @@ export function appSdkUpdateBody(
     }
   }
   lines.push("", OWNERSHIP_SPLIT_NOTE, ...formatFollowUpItems(items));
-  return lines.join("\n");
-}
-
-export function flowSdkUpdateBody(
-  wf: WorkflowFlowSdkStatus,
-  items: readonly PreparedItem[],
-): string {
-  const lines = [
-    `Workflow @lophn/flow update for "${wf.workflow}" in project "${wf.project_name}", handed over by lophn at Home via /update. Follow the migrate-sdk skill.`,
-    "",
-    `- @lophn/flow: ${wf.flow_sdk} -> ${wf.current}${wf.level === "required" ? " (required: this workflow is blocked until migrated and verified)" : ""}`,
-    ...(wf.note !== null ? [`  note: ${wf.note}`] : []),
-    `Run \`lophn workflow check ${wf.workflow}\` after updating to stamp \`flow_sdk\` in workflow.yaml. Any paused/blocked runs can be resumed with [Resume with updated code].`,
-    "",
-    OWNERSHIP_SPLIT_NOTE,
-    ...formatFollowUpItems(items),
-  ];
   return lines.join("\n");
 }
 
@@ -412,8 +323,6 @@ export type UpdateDecideDeps = {
   skillsRoot?: string;
   writer(): Writer;
   ids: IdSource;
-  // 목록을 읽기 전의 폴더에 정의 id를 준다.
-  definitions: Pick<WorkflowDefinitions, "ensure">;
   bodyPrepare?(): BodyPrepare | undefined;
   knownSecrets?(): KnownSecretMatch | undefined;
   noticeRecorder?():
@@ -477,9 +386,6 @@ export function updateDecideHandler(deps: UpdateDecideDeps) {
     }
 
     const appById = new Map(statusData.apps.map((app) => [app.app, app]));
-    const wfByKey = new Map(
-      statusData.workflows.map((wf) => [`${wf.project}:${wf.workflow}`, wf]),
-    );
     const knownNotes = new Set(statusData.all_notes.map((n) => n.id));
     const redactor = createProductRedactor(deps.knownSecrets?.());
 
@@ -562,70 +468,10 @@ export function updateDecideHandler(deps: UpdateDecideDeps) {
           });
         }
       } else if (decision.kind === "flow_sdk") {
-        const wf = wfByKey.get(`${decision.project}:${decision.workflow}`);
-        if (wf === undefined) {
-          return err({ code: "not_found", message: "workflow not found" });
-        }
-        // 정의는 agent가 쓰므로 목록을 한 번도 읽지 않았으면 id가 없을 수 있다.
-        const workflowId = ensureFolderDefinition(
-          deps.dataRoot,
-          deps.definitions,
-          decision.project,
-          decision.workflow,
-        );
-        if (workflowId === null) {
-          return err({ code: "not_found", message: "workflow not found" });
-        }
-        const items: PreparedItem[] = (decision.items ?? []).map((item) => ({
-          ...item,
-          id: deps.ids.newId("fup"),
-        }));
-        if (decision.decision === "leave") {
-          if (items.length > 0) {
-            return err({
-              code: "invalid_input",
-              message: "items belong to an update",
-            });
-          }
-          if (wf.level === "required") {
-            return err({
-              code: "invalid_input",
-              message:
-                "a required flow SDK update cannot be left: decide update for this workflow",
-            });
-          }
-        } else if (items.length === 0 && wf.level === "current") {
-          return err({
-            code: "invalid_input",
-            message:
-              "nothing to update: flow SDK is current and no item is chosen",
-          });
-        }
-        if (decision.decision === "update") {
-          const body = redactTextBody(flowSdkUpdateBody(wf, items));
-          if (!body.ok) return body;
-          bodiesToPrepare.push(body.value);
-          operations.push({
-            kind: "flow_sdk",
-            project: decision.project,
-            workflow: decision.workflow,
-            workflow_id: workflowId,
-            decision: "update",
-            through: wf.current,
-            items,
-            body: body.value,
-          });
-        } else {
-          operations.push({
-            kind: "flow_sdk",
-            project: decision.project,
-            workflow: decision.workflow,
-            workflow_id: workflowId,
-            decision: "leave",
-            through: wf.current,
-            items,
-          });
-        }
+        return err({
+          code: "invalid_input",
+          message: "workflows no longer have an SDK version",
+        });
       } else {
         if (knownNotes.size > 0 && !knownNotes.has(decision.through)) {
           return err({
@@ -781,7 +627,6 @@ export const updatesWiring: WiringFactory = () => ({
       peers: sdkPeersOf(ctx),
       writer: () => ctx.writer,
       ids,
-      definitions: createWorkflowDefinitions(ctx.ledgerPath, ids),
       bodyPrepare: () => ctx.peek.bodyPrepare,
       knownSecrets: () => ctx.peek.knownSecrets,
       noticeRecorder: () => ctx.peek.noticeRecorder,

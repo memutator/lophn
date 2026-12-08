@@ -225,7 +225,6 @@ function jobHold(
       state: "held",
       reason: null,
       run: null,
-      instance: null,
       session: null,
       event: null,
       started_at: null,
@@ -264,8 +263,8 @@ export const JOB_HOLD_TOOL = () =>
     action: { kind: "tool_run", app: ORDERS, tool: "archive_old" },
   });
 
-/** project workspace에서 만든 workflow 시작. 세 번 놓쳤다. */
-export const JOB_HOLD_WORKFLOW = () =>
+/** project workspace에서 만든 agent 호출. 세 번 놓쳤다. */
+export const JOB_HOLD_WEEKLY = () =>
   jobHold(12, 48, 3, {
     title: "Weekly review",
     creator: {
@@ -275,10 +274,10 @@ export const JOB_HOLD_WORKFLOW = () =>
     every: "7d",
     at: "10:00",
     action: {
-      kind: "workflow_start",
-      project: PROJECT,
-      workflow: "weekly-review",
-      text: "Review last week's experiments and propose next steps.",
+      kind: "agent_run",
+      agent: lophnIdOf({ kind: "project", id: PROJECT }),
+      agent_workspace: { kind: "project", id: PROJECT },
+      prompt: "Review last week's experiments and propose next steps.",
     },
   });
 
@@ -313,9 +312,9 @@ export const JOB_APPROVAL_TOOL = (): { approval: JobRecord } => ({
   },
 });
 
-/** 앞 차례가 아직 돌아 [Start now]가 conflict로 막히는 workflow 시작. */
+/** 앞 차례가 아직 돌아 [Start now]가 conflict로 막히는 job. */
 export const JOB_HOLD_BLOCKED = () => ({
-  ...JOB_HOLD_WORKFLOW(),
+  ...JOB_HOLD_WEEKLY(),
   blocked: true as const,
 });
 

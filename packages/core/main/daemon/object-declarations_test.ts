@@ -84,8 +84,6 @@ const NOT_REFERENCES: Record<string, string> = {
   "invocations.release": RELEASE,
   "flow_sdk_reviews.workflow":
     "workflow 이름이다(옛 칸). id 칸 `workflow_id`가 선언됐다",
-  "workflow_instances.workflow":
-    "workflow 이름이다(옛 칸). id 칸 `workflow_id`가 선언됐다",
   "folder_events_seen.app": OTHER_MACHINE,
   "folder_held.app": OTHER_MACHINE,
   "folder_reads.app": OTHER_MACHINE,
@@ -115,9 +113,6 @@ const NOT_REFERENCES: Record<string, string> = {
   "follow_up_items.session": KEPT_SESSION,
   "platform_reviews.session": KEPT_SESSION,
   "flow_sdk_reviews.session": KEPT_SESSION,
-  "workflow_instances.editor_session": KEPT_SESSION,
-  "workflow_instances.flow_agent":
-    "미확인: agent를 가리키는 칸(이름이거나 id)이다",
 };
 
 // 실제 기동과 같은 적용기로 빈 DB에 모든 step을 차례로 적용한다(`schema-steps_test.ts`의 `registeredSteps`와 같은 목록).
@@ -275,7 +270,7 @@ test("새 ledger로 기동 뒤 정리를 돌려도 앱 폴더, tool 결과, 계�
   }
 });
 
-test("project delete checks revision and graph blockers, then removes only its own data", async () => {
+test("project delete checks revision, then removes only its own data", async () => {
   await withAppliedDatabase((db) => {
     const project = "prj_00000000000000000000000001";
     const other = "prj_00000000000000000000000002";
@@ -341,11 +336,6 @@ test("project delete checks revision and graph blockers, then removes only its o
       "INSERT INTO workflow_definitions (id, project, name) VALUES ('wfl_1', ?, 'one'), ('wfl_2', ?, 'two')",
       [project, other],
     );
-    sql.run(
-      `INSERT INTO workflow_instances (id, project, workflow, input, state, participants, steps, started_by, created_at, state_seq)
-       VALUES ('wfi_1', ?, 'one', '', 'running', '{}', '[]', '{}', '2026-12-01', 1)`,
-      [project],
-    );
 
     inTransaction(() => {
       assert.deepEqual(remove("2"), {
@@ -360,8 +350,6 @@ test("project delete checks revision and graph blockers, then removes only its o
       ]);
       const stale = remove("1");
       assert.ok(!stale.ok && stale.error.code === "conflict");
-      const blocked = remove("2");
-      assert.ok(!blocked.ok && blocked.error.code === "conflict");
       assert.equal(pushed.length, 0);
       assert.equal(
         db.prepare("SELECT count(*) AS count FROM sessions").get()?.["count"],
@@ -376,10 +364,6 @@ test("project delete checks revision and graph blockers, then removes only its o
     });
 
     inTransaction(() => {
-      sql.run(
-        "UPDATE workflow_instances SET state = 'stopped', finished_at = '2026-12-01' WHERE id = 'wfi_1'",
-        [],
-      );
       assert.deepEqual(remove("2"), ok({ project }));
     });
     for (const [table, field] of [
@@ -395,13 +379,6 @@ test("project delete checks revision and graph blockers, then removes only its o
         [other],
       );
     }
-    assert.equal(
-      sql.get(
-        "SELECT project FROM workflow_instances WHERE id = 'wfi_1'",
-        [],
-      )?.["project"],
-      project,
-    );
     assert.equal(
       sql.get("SELECT project FROM project_icons WHERE project = ?", [project]),
       undefined,

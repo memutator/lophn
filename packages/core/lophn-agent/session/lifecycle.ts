@@ -10,7 +10,6 @@ import { activityState } from "../../../protocol/lophn-agent/session-activity.ts
 import {
   type SessionEventName,
   type SessionInfo,
-  sessionWorkflowOriginSchema,
   type TerminalSessionReport,
 } from "../../../protocol/lophn-agent/session-lifecycle.ts";
 import type { Workspace } from "../../../protocol/lophn-agent/workspaces.ts";
@@ -86,21 +85,6 @@ function workspaceOfRow(row: Record<string, unknown>): Workspace | null {
     : null;
 }
 
-function workflowOfRow(raw: string | null): SessionInfo["workflow"] {
-  if (raw === null) return null;
-  try {
-    // `open`(desk에 탭으로 모을지)은 화면만 쓴다. 앱에는 소속(instance·step)만 준다.
-    const { open: _open, ...origin } = JSON.parse(raw) as Record<
-      string,
-      unknown
-    >;
-    const parsed = sessionWorkflowOriginSchema.safeParse(origin);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
 export function createSessionLifecycle(deps: LifecycleDeps) {
   // 기록(`ses_`)이 있는 탭의 coding agent. 기록마다 지금 쥔 탭 하나다.
   const terminals = new Map<string, TerminalSessionReport>();
@@ -151,7 +135,6 @@ export function createSessionLifecycle(deps: LifecycleDeps) {
         tab === undefined
           ? null
           : { tab: tab.terminal_ref, shell_pid: tab.shell_pid },
-      workflow: workflowOfRow(row.workflow_origin),
       worktree_id: row.worktree_id as SessionInfo["worktree_id"],
     };
   }

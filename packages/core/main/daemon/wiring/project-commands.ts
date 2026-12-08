@@ -47,11 +47,11 @@ import {
 import { openConnection } from "../../../storage/ledger/mod.ts";
 import {
   WORKFLOW_ONEOFF_OVERRIDE_SCHEMA_STEP,
+  WORKFLOW_OPEN_MODE_SCHEMA_STEP,
   WORKFLOW_PARALLEL_EDITOR_SCHEMA_STEP,
   WORKFLOW_PARTICIPANT_MODES_SCHEMA_STEP,
+  WORKFLOW_TITLE_SCHEMA_STEP,
 } from "../../../workflows/mod.ts";
-import { WORKFLOW_OPEN_MODE_SCHEMA_STEP } from "../../../workflows/open-mode-schema.ts";
-import { WORKFLOW_TITLE_SCHEMA_STEP } from "../../../workflows/title-schema.ts";
 import { createProductRedactor, type WiringFactory } from "./context.ts";
 
 const key = (route: { resource: string; method: string }) =>

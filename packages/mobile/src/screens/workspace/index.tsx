@@ -1,4 +1,4 @@
-// The project workspace and the app workspace, and what opens from them: a workflow run, a file, an app's activity.
+// The project workspace and the app workspace, and what opens from them: a file, an app's activity.
 import { Screen, TopBar } from "@lophn/ui-native";
 import { type PlaceOf, useNav } from "../../app/nav.ts";
 import { useWorkspaces } from "../../data/mod.ts";
@@ -7,7 +7,6 @@ import { ProjectWorkspace } from "./project.tsx";
 
 export { AppActivityScreen } from "./app.tsx";
 export { FileScreen } from "./files.tsx";
-export { WorkflowRunScreen } from "./workflows.tsx";
 
 export function WorkspaceScreen({ place }: { place: PlaceOf<"workspace"> }) {
   const nav = useNav();

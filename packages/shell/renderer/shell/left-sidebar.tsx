@@ -207,9 +207,6 @@ function ageOf(at: number): string {
 }
 
 function AgentMark({ agent }: { agent: SidebarSession["agent"] }) {
-  if (agent.kind === "workflow") {
-    return <Icon icon={shellIcons.workflow} pixels={14} />;
-  }
   if (agent.kind === "member") {
     return <Icon icon={sidebarIcons.machine} pixels={14} />;
   }
@@ -372,7 +369,6 @@ function SessionRow({
       data-session={item.kind === "session" ? item.ref : undefined}
       data-terminal={item.kind === "terminal" ? item.ref : undefined}
       data-draft={item.kind === "draft" ? item.ref : undefined}
-      data-workflow={item.kind === "workflow" ? item.ref : undefined}
       data-member={item.kind === "member" ? item.ref : undefined}
       data-member-state={item.member?.state}
       aria-current={selected || undefined}
@@ -581,7 +577,7 @@ export function LeftSidebar({
     at: { x: number; y: number },
   ): boolean => {
     const own: MenuItem[] =
-      recent && onRemoveRecent !== undefined && item.kind !== "workflow"
+      recent && onRemoveRecent !== undefined
         ? [
             {
               id: REMOVE_RECENT,
@@ -631,10 +627,7 @@ export function LeftSidebar({
   // 끄는 browser 탭을 놓을 수 있는 session(이 컴퓨터의 열린 lophn session). 다른 기계의 줄과 끝난 줄은 놓을 자리가 아니다.
   const handSessions = useContext(HandSessionsContext);
   const canDrag = (item: SidebarSession) =>
-    onRowDrag !== undefined &&
-    item.kind !== "workflow" &&
-    item.kind !== "member" &&
-    item.offline !== true;
+    onRowDrag !== undefined && item.kind !== "member" && item.offline !== true;
   // current 줄 하나와, 펼쳤으면 그 session의 탭 줄, 그 아래 팀 자식 줄(한 단계 들여쓴다).
   // `alone`이면 팀 자식을 그리지 않는다(plugin 보기가 session 줄 하나를 고른 경우).
   const renderItem = (

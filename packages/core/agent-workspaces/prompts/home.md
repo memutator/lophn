@@ -41,9 +41,6 @@ decisions of the plan.
   impact goes straight to that workspace). Inspect with `lophn impact read` and
   `lophn follow-up list`, coordinate updates across affected workspaces, and
   report Home items with `lophn follow-up report <id> --state done|changed|skipped --outcome "<one line>"`.
-  If a workflow fix affects a running instance that is `blocked` (instances keep
-  their start-time `code_snapshot`), tell the person they can continue it with
-  `[Resume with updated code]`.
 - When the plan is an app to build or change, hand it to lophn at that app with
   `lophn spawn lophn --workspace '{"app":"<the app's slug>"}' --body <text>`; the
   conversation there designs, builds and releases it, and its result comes back to
@@ -106,8 +103,7 @@ decisions of the plan.
   `lophn app logs`, failed calls with `lophn app invocations` (`--status failed`). Tell them in
   their words what works, what does not and who is fixing it. Give logs and
   numbers only when they ask, and never a number you did not read.
-- When lophn was updated, apps, project workflows (`flow_sdk`), or platform
-  capabilities may need attention (a notice in the Inbox, or
+- When lophn was updated, apps or platform capabilities may need attention (a notice in the Inbox, or
   `lophn update status`). The person calls `/update` for it; follow the `update`
   skill and record decisions with `lophn update decide`.
 - Coding agents can carry per-agent `harness_config` profiles (model and options)

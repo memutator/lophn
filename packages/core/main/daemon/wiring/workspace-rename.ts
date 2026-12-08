@@ -2,8 +2,6 @@
 // 각 module의 schema step이 옮기고, 여기는 ledger 밖 파일만 맡는다:
 // - `shell/places/<workspace>.json`을 `shell/workspaces/`로 옮기고 판 9의 agent 탭 `work_place`를 `workspace`로
 //   바꿔 판 10으로 쓴다. 옮길 자리에 이미 파일이 있으면 덮지 않고 옛 파일을 남긴다.
-// - workflow 폴더의 `workflow.yaml` 참가자와 `flow.ts`의 agent 주소에서 `place`를 `workspace`로 바꾼다. 선언은 모르는
-//   칸을 버려 옛 key가 조용히 instance의 project로 가고, flow wire는 옛 key를 거절한다.
 // artifact-move가 `shell/places`의 판 8을 판 9로 옮긴 뒤에 돌아야 해서 assembly.ts의 WIRINGS에서 그보다 뒤다.
 import {
   lstat,
@@ -16,14 +14,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { isMap, isScalar, parseDocument } from "yaml";
 import { err, errorCode, ok, type Result } from "../../../../base/mod.ts";
-import {
-  WORKFLOW_DECLARATION_FILE,
-  WORKFLOW_FLOW_FILE,
-  workflowsFolder,
-} from "../../../../protocol/workflows/paths.ts";
-import { projectIdOfFolder } from "../../../agent-workspaces/workspace/data-folder.ts";
 import type { DataStep } from "../../../storage/migration/mod.ts";
 import type { WiringFactory } from "./context.ts";
 
@@ -65,6 +56,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 // 이미 적용한 data root가 id를 기록하고 있어 목록에서 뺄 수 없는 옛 data step이다. 설정 key는 `settings.call-policy-drop`이 지운다.
 const retiredPolicyRenameStep: DataStep = {
   id: "settings.call-policy-workspaces",
+  run: () => Promise.resolve(ok(undefined)),
+};
+
+// workflow.yaml 참가자와 flow.ts agent 주소의 `place`를 `workspace`로 바꾸던 step이다. 둘 다 엔진과 같이 없어져 lophn이 읽지 않는다.
+// 지금 lophn이 읽는 칸(`coordinator`, `inputs`)에는 workspace 주소가 없다. 적용 기록에 id가 남아 있어 no-op으로 둔다.
+const retiredWorkflowWorkspaceStep: DataStep = {
+  id: "workflows.participant-workspace",
   run: () => Promise.resolve(ok(undefined)),
 };
 
@@ -125,74 +123,11 @@ export const workspaceLayoutsStep: DataStep = {
   },
 };
 
-// 참가자 map의 `place` key 글자만 바꾼다. 주석, 따옴표, 줄 모양은 그대로다.
-export function declarationTextOf(text: string): string {
-  const doc = parseDocument(text);
-  const participants = doc.get("participants", true);
-  if (!isMap(participants)) return text;
-  const ranges: [number, number][] = [];
-  for (const pair of participants.items) {
-    if (!isMap(pair.value)) continue;
-    for (const inner of pair.value.items) {
-      if (isScalar(inner.key) && inner.key.value === "place") {
-        const range = inner.key.range;
-        if (range) ranges.push([range[0], range[1]]);
-      }
-    }
-  }
-  let out = text;
-  for (const [start, end] of ranges.sort((a, b) => b[0] - a[0])) {
-    out =
-      out.slice(0, start) +
-      out.slice(start, end).replace("place", "workspace") +
-      out.slice(end);
-  }
-  return out;
-}
-
-// flow SDK의 agent 주소 `place: { project | app: … }`만 바꾼다. 다른 `place` 이름은 건드리지 않는다.
-const FLOW_ADDRESS =
-  /(["']?)\bplace\1(\s*:\s*\{\s*["']?(?:project|app)["']?\s*:)/g;
-export function flowTextOf(text: string): string {
-  return text.replace(FLOW_ADDRESS, "$1workspace$1$2");
-}
-
-export const workflowWorkspaceStep: DataStep = {
-  id: "workflows.participant-workspace",
-  async run(root): Promise<Result<void>> {
-    try {
-      for (const folder of await namesIn(`${root}/projects`)) {
-        const project = projectIdOfFolder(folder);
-        if (project === null) continue;
-        const workflows = workflowsFolder(root, project);
-        for (const name of await namesIn(workflows)) {
-          for (const [file, rewrite] of [
-            [WORKFLOW_DECLARATION_FILE, declarationTextOf],
-            [WORKFLOW_FLOW_FILE, flowTextOf],
-          ] as const) {
-            const path = `${workflows}/${name}/${file}`;
-            const text = await readText(path);
-            if (text === null) continue;
-            const next = rewrite(text);
-            if (next !== text) await writeAtomic(path, next);
-          }
-        }
-      }
-      return ok(undefined);
-    } catch {
-      return err({
-        code: "unavailable",
-        message: "workflow 파일의 place를 workspace로 옮기지 못했다",
-      });
-    }
-  },
-};
-
 export const workspaceRenameWiring: WiringFactory = () => ({
   name: "workspace-rename",
   dataSteps: [
     retiredPolicyRenameStep,
     workspaceLayoutsStep,
-    workflowWorkspaceStep,
+    retiredWorkflowWorkspaceStep,
   ],
 });

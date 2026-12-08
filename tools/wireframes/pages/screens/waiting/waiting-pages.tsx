@@ -18,7 +18,7 @@ import {
   JOB_HOLD_AGENT,
   JOB_HOLD_BLOCKED,
   JOB_HOLD_TOOL,
-  JOB_HOLD_WORKFLOW,
+  JOB_HOLD_WEEKLY,
   MAIL_HOLD_EXPIRED,
   MAIL_HOLD_EXPIRING,
   MAIL_HOLD_WINDOWS,
@@ -224,10 +224,10 @@ export const WaitingJobApproval = () => (
   />
 );
 
-/** job hold의 세 가지 할 일: agent 호출(받는 agent), 앱 tool 호출(tool과 앱의 짧은 id), workflow 시작(workflow 이름). 놓친 수는 1·1·3이다. */
+/** job hold의 두 가지 할 일: agent 호출(받는 agent), 앱 tool 호출(tool과 앱의 짧은 id). 놓친 수는 1·1·3이다. */
 export const WaitingJobHoldKinds = () => (
   <Over
-    items={[JOB_HOLD_AGENT(), JOB_HOLD_TOOL(), JOB_HOLD_WORKFLOW()]}
+    items={[JOB_HOLD_AGENT(), JOB_HOLD_TOOL(), JOB_HOLD_WEEKLY()]}
     initial={{ open: true }}
   />
 );

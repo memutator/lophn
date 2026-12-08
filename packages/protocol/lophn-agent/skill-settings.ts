@@ -245,12 +245,6 @@ export const BUILTIN_SKILLS: readonly {
     menu: false,
   },
   {
-    name: "lophn-workflow",
-    workspaces: ["project"],
-    can_disable: false,
-    menu: false,
-  },
-  {
     name: "lophn-computers",
     workspaces: ["home", "project", "app"],
     can_disable: false,

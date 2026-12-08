@@ -48,13 +48,6 @@ export const jobsKind: TabKindDef = {
               ...(host.machine === null ? {} : { machine: host.machine }),
             })
           }
-          onOpenProject={(project) =>
-            host.props.onWorkspace?.({
-              kind: "project",
-              id: project,
-              ...(host.machine === null ? {} : { machine: host.machine }),
-            })
-          }
         />
       </PaddedTab>
     );

@@ -84,7 +84,7 @@ export const mailSchema = z.discriminatedUnion("kind", [
     reply: callReplySchema,
     body: mailBodySchema,
     unattended: z.boolean(),
-    // workflow의 step이면 그 instance와 step. 받는 기계는 보통 call로 넣고 workflow 칸을 달아 둔다(`architecture/workflow.md`).
+    // workflow의 step이면 그 instance와 step. 받는 기계는 보통 call로 넣고 workflow 칸을 달아 둔다(`architecture/agent-call.md`).
     step: z
       .strictObject({
         instance: idSchema("wfi"),

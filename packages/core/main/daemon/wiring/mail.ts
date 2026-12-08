@@ -134,9 +134,8 @@ export const mailWiring: WiringFactory = () => {
                 : null,
           });
         },
-        // workflows wiring이 놓는다(부를 때 읽는다).
-        stepReport: (mail, origin) =>
-          ctx.workflowService.remoteReport(mail, origin),
+        // 다른 컴퓨터로 넘긴 step의 결과를 받던 자리다. 그런 step을 내는 엔진이 없어 모든 reply가 보통 길로 간다.
+        stepReport: () => Promise.resolve(ok(null)),
       };
       ctx.provide("mailInbox", createMailInbox(deps));
       // 만료된 mail과 명단에서 빠진 기계로 보낸 call을 닫는다. 닫히는 call은 보낸 session에 실패 알림이 간다. 그 글을 먼저 준비한다.

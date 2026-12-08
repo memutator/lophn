@@ -12,10 +12,7 @@ import {
 
 import type { TerminalAgentSession } from "../../../protocol/coding-agent/terminals.ts";
 import type { TabItem } from "./desk-model.ts";
-import type {
-  LayoutDesks,
-  SidebarWaitingWorkflow,
-} from "./left-sidebar-workspaces.ts";
+import type { LayoutDesks } from "./left-sidebar-workspaces.ts";
 
 export interface SidebarValues {
   /** workspace key → session id → Agent 탭 제목(다른 workspace의 layout, Agent 탭은 이 창 메모리의 것). */
@@ -26,8 +23,6 @@ export interface SidebarValues {
   readonly elsewhereDesks: ReadonlyMap<string, LayoutDesks>;
   /** workspace key → core가 저장한 coding agent session. */
   readonly savedTerminals: ReadonlyMap<string, readonly TerminalAgentSession[]>;
-  /** project id → 사람 차례를 기다리는 workflow instance. */
-  readonly workflows: ReadonlyMap<string, readonly SidebarWaitingWorkflow[]>;
   /** 펼친 Recent의 workspace key. */
   readonly recentExpanded: ReadonlySet<string>;
   /** workspace key → 펼친 Recent의 page 번호(0부터). */
@@ -47,7 +42,6 @@ const EMPTY: SidebarValues = {
   elsewhereTerminals: new Map(),
   elsewhereDesks: new Map(),
   savedTerminals: new Map(),
-  workflows: new Map(),
   recentExpanded: new Set(),
   recentPages: new Map(),
   machinesOpen: new Set(),

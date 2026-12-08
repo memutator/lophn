@@ -319,7 +319,6 @@ export function machineSidebar(
     otherTerminals: new Map(),
     remoteTerminals: [TUNE, LOADER, DEDUPE],
     attached: new Map([[PHRONER, new Map([[TUNE.terminal, TUNE_TAB]])]]),
-    workflows: [],
     hidden: new Map(),
   });
 }

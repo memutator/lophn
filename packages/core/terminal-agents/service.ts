@@ -24,7 +24,6 @@ import type { BusEvent } from "../../protocol/events/bus.ts";
 import { publishStateChanged } from "../../protocol/events/changes.ts";
 import type { SessionActivity } from "../../protocol/lophn-agent/session-activity.ts";
 import { failureOfHarness } from "../../protocol/lophn-agent/turn-failure.ts";
-import type { WorkflowOrigin } from "../../protocol/workflows/origin.ts";
 import {
   ACTIVITY_SOURCES,
   type ActivitySource,
@@ -91,7 +90,6 @@ export type TerminalAgentsDeps = {
     project: string;
     harness: GuiHarness;
     cli_session: string | null;
-    workflow_origin?: WorkflowOrigin | null;
     worktree_id?: string | null;
     harness_account: string | null;
     // plugin hook(`session.opening`)이 더한 env와 인자.
@@ -109,8 +107,6 @@ export type TerminalAgentsDeps = {
   ): HarnessLaunchConfig | undefined;
   // custom harness agent 프로필의 팀원 session이면 그 agent id와 보이는 이름. 내장 coding agent는 null이다.
   memberAgent?(session: string): { id: string; name: string } | null;
-  // workflow step 또는 그 팀 자식의 팀원 session이면 원 workflow 출처.
-  memberWorkflowOrigin?(session: string): WorkflowOrigin | null;
   /** 열린 GUI 탭이나 background handle이 model 목록을 받았을 때 catalog cache를 공짜로 채운다. */
   onCatalog?(
     harness: GuiHarness,
@@ -528,12 +524,6 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
       held: deps.members?.()?.held?.(record) ?? false,
       inputs: deps.members?.()?.queuedInputs?.(record) ?? [],
     }),
-    workflowOriginOf: (ref) => {
-      const session = records.recordOf(ref);
-      return session === null
-        ? null
-        : (deps.memberWorkflowOrigin?.(session) ?? null);
-    },
   });
 
   // 탭이 대화(기록)에 묶이거나 다른 기록으로 바뀌면 목록의 `session` 칸이 바뀐다.

@@ -249,8 +249,6 @@ type OpenInput = {
   profile?: Id<"bpf">;
   // `tab open --terminal`로 연 TUI 터미널 탭 표시.
   drivableTerminal?: true;
-  // workflow_origin이 있는 session의 탭은 그 workflow instance의 desk에 연다.
-  desk?: { workflow: string; instance?: string };
   // 같은 부모·step에서 병렬로 생긴 탭이 같은 묶음 key를 가지면 renderer가 한 묶음으로 둔다.
   group?: string;
 };
@@ -626,7 +624,6 @@ export function createHostQueue(deps: {
             ? {}
             : { from_terminal: input.fromTerminal }),
           ...(input.owner === "person" ? {} : { owner: input.owner }),
-          ...(input.desk === undefined ? {} : { desk: input.desk }),
           ...(input.group === undefined ? {} : { group: input.group }),
         },
       };

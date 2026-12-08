@@ -55,7 +55,6 @@ export {
   TAKEN_RESTART_TEXTS,
   TEAM_SPAWNED_TOPIC,
   WORKFLOW_CALL_SETTLED_TOPIC,
-  WORKFLOW_SESSION_OPENED_TOPIC,
   type WorkflowCallSettledNotice,
 } from "./model.ts";
 export type { ResultMeta, WorkflowCall } from "./ports.ts";

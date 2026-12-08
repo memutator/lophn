@@ -16,7 +16,6 @@ import type {
   CallSettledPayload as ProtocolCallSettled,
 } from "../../protocol/lophn-agent/app-calls.ts";
 import type { SessionInfo as ProtocolSessionInfo } from "../../protocol/lophn-agent/session-lifecycle.ts";
-import type { WorkflowOrigin as ProtocolWorkflowOrigin } from "../../protocol/workflows/values.ts";
 import type {
   LophnAppAgent,
   LophnAppAgents,
@@ -81,12 +80,8 @@ same<
     : false
 >();
 
-// session lifecycle의 SessionInfo 사본도 정본을 받고 workflow 모양이 workflowOriginSchema 정본과 같다.
+// session lifecycle의 SessionInfo 사본도 정본을 받는다.
 same<ProtocolSessionInfo extends SessionInfo ? true : false>();
-same<
-  Same<NonNullable<ProtocolSessionInfo["workflow"]>, ProtocolWorkflowOrigin>
->();
-same<Same<NonNullable<SessionInfo["workflow"]>, ProtocolWorkflowOrigin>>();
 
 const SHAPE = {
   type: "object",

@@ -91,34 +91,6 @@ export type WorkflowInputsDeclaration = z.infer<typeof workflowInputsSchema>;
 export const workflowInputValuesSchema = z.record(z.string(), z.unknown());
 export type WorkflowInputValues = z.infer<typeof workflowInputValuesSchema>;
 
-export const WORKFLOW_OUTPUT_FIELD_TYPES = [
-  "string",
-  "number",
-  "boolean",
-  "json",
-  "path",
-  "refs",
-] as const;
-export const workflowOutputFieldTypeSchema = z.enum(
-  WORKFLOW_OUTPUT_FIELD_TYPES,
-);
-export type WorkflowOutputFieldType = z.infer<
-  typeof workflowOutputFieldTypeSchema
->;
-
-export const workflowOutputFieldSchema = z.object({
-  type: workflowOutputFieldTypeSchema.optional(),
-  description: z.string().optional(),
-  required: z.boolean().optional(),
-});
-export type WorkflowOutputField = z.infer<typeof workflowOutputFieldSchema>;
-
-export const workflowOutputsSchema = z.record(
-  workflowInputKeySchema,
-  workflowOutputFieldSchema,
-);
-export type WorkflowOutputsDeclaration = z.infer<typeof workflowOutputsSchema>;
-
 export type ValidateWorkflowInputsOptions = {
   callableAgents?: ReadonlySet<string>;
 };

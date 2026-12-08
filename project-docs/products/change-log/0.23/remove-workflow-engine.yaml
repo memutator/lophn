@@ -1,0 +1,44 @@
+id: remove-workflow-engine
+version: 0.23.313
+platform_note: workflow-engine-removed
+title: workflow 엔진을 지우고 workflow는 coordinator agent의 지침과 run만 남긴다
+modules: [packages/protocol, packages/cli, packages/sdk, packages/core/workflows, packages/core/coordinator, packages/core/jobs, packages/core/main, packages/core/lophn-agent, packages/core/router, packages/core/apps, packages/core/agent-workspaces, packages/core/agent-sessions, packages/core/terminal-agents, packages/core/host-queue, packages/core/storage, packages/shell/renderer, packages/shell/main, packages/mobile, packages/design, tools]
+change: |
+  전: lophn core가 workflow 엔진이었다. 정의의 step을 instance, task, 줄, checkpoint로 돌리고(agent workflow와 flow code), 넘기기·재시도·stall·session 열기 방식·참가자별 권한 단계를 알았다. 시작은 `workflows/start`·`run`, CLI `lophn workflow …`, job의 `workflow_start`였고, coordinator workflow(0.23.312)가 그 옆에 같이 있었다.
+  후: lophn은 workflow를 돌리지 않는다. workflow는 정의 폴더(`workflow.yaml`의 `coordinator`와 `inputs`, 지침 `workflow.md`, 스크립트)이고, 사람이 Workflows 탭의 폼으로 시작하면(`coordinator_runs/start`) coordinator agent의 session 하나가 열린다. run은 `coordinator_runs` 한 행이고 상태는 그 session의 상태다.
+  - 지운 route: `workflows/start|run|override_code|save|open_editor|edit|retry|resume|stop|check|set_defaults`, `workflow_instances/*` 전부. 남은 것: `workflows/list|rename|delete|export|import`, `coordinator_runs/start|record|list`. `workflows/list`의 항목은 `coordinator`, `startable`, `problem`(`no_declaration`, `invalid_yaml`, `invalid_declaration`, `invalid_inputs`, `no_coordinator`, `no_playbook`)이다.
+  - 지운 CLI: `lophn workflow` 전부(list, start, run, get, stop, resume, retry, save, edit, add, cancel, check, rename, delete, override-code).
+  - 지운 것: flow 실행기, SDK `@lophn/flow`(`packages/sdk/flow`)와 그 `migrate-sdk` 메모, `flow_sdk` 판 찍기와 검토, job action `workflow_start`, session의 `workflow_origin`, 설정 `approvals.workflow_modes`, `lophn` event `workflow.*`와 `job.run_started`의 `instance`, 내장 skill `lophn-workflow`, `write-workflow`의 일회성 실행 글, workflow artifact의 static·instance view, 창의 StartBox·instance 화면·instance desk와 탭. 폰은 정의와 run을 목록으로만 보인다.
+  - SDK 판: `@lophn/agent` 3.1.0 → 4.0.0(session 줄의 `workflow`가 없어졌다), `@lophn/declaration` 7.2.1 → 8.0.0(`workflow.*` event가 없어졌고 `job.run_started`에서 `instance`와 action `workflow_start`가 빠졌다), `@lophn/app-ui` 3.3.1 → 3.3.2와 `@lophn/app-ui-native` 2.0.5 → 2.0.6(pin만).
+  - 저장: schema step `workflows.drop-engine`(`workflow_instances`, `workflow_tasks`, `workflow_task_moves`, `workflow_lines`, `workflow_checkpoints`를 지운다. instance가 쥐던 code snapshot의 `blob_refs` 행은 그 표가 지우기를 막아 남는다), `jobs.drop-workflow-start`(`workflow_start` job과 그 run을 지우고 `job_runs.instance`, `jobs.approved_modes_json`을 뗀다), `lophn-agent.sessions.workflow-origin.drop`. data step `workflows.drop-engine-settings`(settings.json의 `approvals.workflow_modes`와 설치된 `sdk/flow` 폴더를 지운다). 정의 폴더는 건드리지 않는다. 엔진을 위해 쓴 옛 정의는 `no_coordinator`로 보인다.
+  - agent 지침: prompt와 내장 skill(`lophn-automation`, `lophn-agent-protocol`, `lophn-team`, `deploy-skill`, `write-skill`, `write-artifact`, `write-workflow`, `migrate-sdk`, `update`)에서 task, instance, `--next`, `lophn workflow`, `flow_sdk` 글을 걷었다. platform 메모 `workflow-engine-removed`가 없어진 것과 옛 정의를 옮기는 법을 알린다.
+  - 문서: `architecture/workflow.md`와 `roadmap/workflow.md`를 지우고 정의에 대해 아직 맞는 것(폴더, 정의 id, 이름 바꾸기·지우기·내보내기·들여오기)을 `architecture/coordinator.md`로 옮겼다.
+  - flow catalog: 엔진 flow 27개와 그 test file 19개가 빠져 outcome이 5242 → 5086, 덮인 risk outcome이 1050/2687 → 1035/2651이다. `workflow-delete:deleted`는 덮던 test가 엔진 test와 같이 지워져 덮이지 않는다.
+why: |
+  coordinator roadmap(`products/roadmap/coordinator.md`)의 3·4단계다. 엔진이 step, 재시도, session 열기 방식을 program으로 알아 그중 하나가 어긋나면 run 전체가 막혔고, 막힌 것을 보고 판단할 주체가 없어 같은 실패를 수백 번 되풀이했다(2026-12-07 번역 run). 조율과 실패 판단을 coordinator agent에게 넘겼으므로 엔진을 남겨 둘 이유가 없다.
+decisions:
+  - text: >-
+      엔진을 한 번에 지운다. 버린 안은 두 방식을 계속 같이 두기다(같은 정의를 두 길이 돌리고 엔진의 route와 화면을 계속 고쳐야 한다).
+    by: person
+  - text: >-
+      지난 run 기록(instance, task, 줄)은 지운다. 버린 안은 읽기 전용으로 남기기다(그 표를 읽는 화면과 route가 엔진의 일부로 남는다). 잃는 것은 지난 run의 step별 기록이고 그 run이 연 session의 대화는 남는다.
+    by: agent
+  - text: >-
+      옛 정의는 자동으로 옮기지 않는다. 폴더를 그대로 두고 `no_coordinator`로 보이며, 사람이 project의 lophn에게 지침으로 다시 쓰게 한다. step 선언과 flow code를 지침으로 바꾸는 것은 판단이라 program이 하지 못한다.
+    by: agent
+  - text: >-
+      workflow를 다루는 CLI 명령을 하나도 남기지 않는다(목록 포함). 시작은 사람의 폼이고 정의는 file이다. 대가는 agent가 정의의 `problem`을 읽을 명령이 없는 것이고, `write-workflow`는 사람에게 Workflows 탭을 열어 보게 하라고 적는다.
+    by: agent
+  - text: >-
+      엔진의 말 일부는 이번에 걷지 않고 남긴다(내는 곳이 없다): router의 workflow call 칸과 `lophn result --next`, 앱 호출의 caller kind `flow`와 run의 `instance`, 승인의 `workflow_run`과 protocol의 `approvals.workflow_modes` key, `flow_sdk` update·follow-up·notice 말과 `flow_sdk_reviews` 표, job의 `approval_paused_reason`, shell의 workflow 정의 desk. 목록은 roadmap의 "남은 것"이다. 한 번에 걷으면 router와 앱 호출의 계약까지 같이 바뀌어 이 변경이 너무 커진다.
+    by: agent
+  - text: >-
+      이미 낸 platform 메모(`durable-workflows-and-flow-2`, `workflow-tasks`)는 고치지 않고 새 메모가 앞 메모는 더 맞지 않다고 적는다.
+    by: agent
+follow_up: |
+  router의 workflow call, 앱 호출의 `flow` caller, 승인의 `workflow_run`, `flow_sdk` 말을 걷는 일이 남았다(`products/roadmap/coordinator.md` "남은 것"). `workflows/delete`와 `a2a/result`의 route 선언에 handler가 내지 않는 오류 code와 change 이름이 남아 있다(flow catalog에 `declared_only`로 적었다).
+checklist:
+  - "해야: 엔진을 위해 쓴 workflow 정의는 시작할 수 없다. Home에서 `/update`를 불러 project의 lophn이 지침(`workflow.md`)으로 다시 쓰게 한다"
+  - "해야: workflow를 시작하던 job은 지워졌다. 필요하면 agent에게 같은 일을 하는 job을 다시 청한다"
+  - Workflows 탭에서 옛 정의가 "coordinator가 없다"는 이유와 함께 보이는지 본다
+  - 다시 쓴 workflow를 폼으로 시작하면 coordinator의 대화가 열리고 run 목록에 줄이 서는지 본다

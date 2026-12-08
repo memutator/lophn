@@ -257,9 +257,8 @@ files:
       - job-delete:deleted
       - job-delete:not_found
       - job-approve:approved
-      - job-approve:reapproved-escalated
       - job-waiting-read:ok
-    note: "job 생성·수정·삭제(그래프로 job과 run 기록을 지운다)와 workflow_start 승인 스냅샷(approved_modes_json), 기억된 권한 단계가 full로 올라갔을 때 mode_escalated 자동 일시정지 및 pending 재노출·재승인"
+    note: "job 생성·수정·삭제(그래프로 job과 run 기록을 지운다)와 승인"
 
   - path: packages/core/jobs/events_test.ts
     covers:
@@ -298,12 +297,6 @@ files:
   - path: packages/core/jobs/schedule_test.ts
     covers: []
     note: 서머타임 날의 job 차례 계산(순수 함수)
-
-  - path: packages/core/jobs/scheduler_test.ts
-    covers:
-      - job-run-end:done
-      - job-run-end:cancelled
-    note: workflow_start 줄이 instance 끝 상태에 맞춰 닫히는 것
 
   - path: packages/core/always-on/always-on_test.ts
     covers:
@@ -350,8 +343,6 @@ files:
       - job-activity:busy
       - run-activity:idle
       - run-activity:busy
-      - workflow-activity:idle
-      - workflow-activity:busy
 
   - path: packages/core/main/daemon/schema-steps_test.ts
     covers: []
@@ -412,9 +403,6 @@ files:
       - ask-unattended-returns:unattended
     note: 팀 자식 ask가 부모에게 가는 판정(toParent)은 호출 인자만 본다. 결과 outcome은 assert하지 않는다. harness의 `lophn ask question`(session·turn·tool call 없는 입력)은 자격의 session·turn으로 기다리고, 부모가 있으면 부모에게 가고, 사람 없는 turn이면 기다리지 않고 unattended이며, session·turn 없는 자격은 forbidden이다
 
-  - path: packages/core/main/daemon/wiring/cascade_test.ts
-    covers:
-      - provider-remove-credential:follow-up-written
   - path: packages/core/main/daemon/wiring/apps-delete_test.ts
     covers:
       - app-delete:deleted
@@ -560,8 +548,8 @@ files:
     note: "옛 lophn id를 workspace별 값으로 나누는 data step. lophn-split-per-workspace:split"
 
   - path: packages/core/main/daemon/wiring/workflows-files_test.ts
-    covers: [data-steps-apply:applied, workflows-definition-ids:moved]
-    note: "정의 폴더마다 ledger에 id를 한 번 받고 workflow.yaml(주석·%YAML 머리말·symlink·앞 판의 id 줄)은 바이트 그대로이며 복사한 폴더는 새 id, lophn이 이름을 바꾼 폴더는 같은 id다. 이름으로 가리키던 instance·SDK 검토 기록·job·desk·탭은 같은 정의의 id가 되고 instance desk·탭은 workflow_id를 얻으며 정의 없는 행은 그대로이고 두 번 돌려도 같다"
+    covers: [workflow-list:ok, workflow-rename:renamed]
+    note: "정의 폴더마다 ledger에 id를 한 번 받고 workflow.yaml(주석·%YAML 머리말·symlink·앞 판의 id 줄)은 바이트 그대로이며 복사한 폴더는 새 id, lophn이 이름을 바꾼 폴더는 같은 id다."
 
   - path: packages/core/main/daemon/wiring/appearance-themes_test.ts
     covers: [data-steps-apply:applied, settings-appearance-themes:moved, settings-theme-style:moved, settings-theme-style:skipped, settings-theme-surface-roles:moved, settings-theme-surface-roles:skipped]
@@ -650,14 +638,6 @@ files:
       - workspace-file-scope:app
       - workspace-file-scope:home
     note: "rewind 쓰기 폴더 목록과 ! 명령의 기본 폴더(project는 첫 폴더, Home은 OS home 폴더)를 session의 workspace 종류로 고른다"
-
-  - path: packages/core/main/flow-host/host_test.ts
-    covers: []
-    note: "flow process를 V8 heap 한도(512 MiB) 인자로 띄운다. workflow-start-flow의 한 step이라 단독 outcome이 없다"
-
-  - path: packages/core/main/flow-host/sdk-link_test.ts
-    covers: []
-    note: "flow.ts가 @lophn/flow를 설치된 SDK 사본으로 풀게 하는 symlink. workflow-check의 step이라 단독 outcome이 없다"
 
   - path: packages/core/main/tool-names_test.ts
     covers: []
@@ -780,14 +760,7 @@ files:
       - call-restart-recovery:recovered
       - calls-recover-on-start:ok
       - turn-interrupt:interrupted
-      - workflow-instance-create:handed
-      - workflow-instance-create:not-handed
-      - workflow-result:handed
-      - workflow-result:not_found
-      - workflow-stop:stopped
       - calls-mail-sweep:ok
-      - workflow-start-agent:handed
-      - workflow-start-agent:not-handed
       - message:mailed
       - message:session-dead
       - parent-ask-answer:remote-mailed
@@ -795,7 +768,7 @@ files:
       - spawn-remote:member-ended
       - spawn-remote:member-ended-there
       - calls-mail-apply:member-ended
-    note: "두 기계의 실제 ledger·store·session directory로 mail을 오가게 한다. 사람이 쓴 선언 글로 시작한 instance의 참가자 on이 목록과 instance에 남아 다음 step이 그 컴퓨터로 넘어가고, 명단에 없는 이름은 unknown_computer, 사람 참가자의 on은 틀린 선언이다. 다른 컴퓨터로 넘긴 workflow step은 그 컴퓨터의 step 입력이 되고, 받은 session의 report만 시작한 컴퓨터에서 한 번 적용되어 다음 step을 넘긴다. 늦은 step의 건너뜀, report 없이 닫힌 step(그 컴퓨터의 취소, call 답, 이 컴퓨터의 취소), 넘기지 못한 다음 step은 읽을 수 있는 not_handed 줄을 남기고, 멈춘 instance는 열린 step을 줄 없이 거둔다. 가져간 뒤 재시작으로 끊긴 call은 가져가기 전에 잃었다는 글이 아니다. 같은 mail id는 한 번만 돌고, 사람이 연 session·다른 기계가 연 session에는 들어가지 못하며, 셋째 기계의 reply·cancel·state는 남의 call을 바꾸지 못한다. mail이 연 session은 그 mail을 보낸 컴퓨터 말고는(셋째 컴퓨터) 보내지 못하며, mail이 연 session은 허락이 있을 때만 skip이다. 다른 컴퓨터에 연 팀원은 연 기계의 팀 상한·깊이에 세이고, 그 팀원의 mail은 연 기계에서 팀원의 자리로 팀 규칙을 거치며(팀 밖은 forbidden), 팀원의 승인 ask는 연 기계의 부모에게 가 결정이 돌아온다. 팀원의 자리는 spawn call이 돌기 전에 실패하면 닫히고 받은 turn의 receiver_ended로는 닫히지 않으며, 연 기계에서 닫으면 그 컴퓨터에 닿지 않아도 닫히고 닿으면 그 컴퓨터의 session도 닫히며, 그 컴퓨터에서 닫히면 연 기계의 자리도 닫히고, 명단에서 빠진 컴퓨터의 자리는 쓸기에서 닫혀 부모가 한 번 듣는다. 취소는 drain이 call mail을 읽은 뒤에도 닿고 cancel이 먼저 닿은 call은 돌지 않으며, 이미 있는 call id는 not_found다. 가져간 turn이 재시작으로 끝난 result call은 한 컴퓨터 안에서도 다른 컴퓨터로도 lophn_restarted로 보낸 쪽에 돌아가고, 답한 call은 그대로다. 끝난 행은 delivery가 없다. mail 본문은 글만, byte·block 상한 안이다. 다시 짠 agent_calls·messages에 옛 행이 칸 그대로 옮겨진다"
+    note: "두 기계의 실제 ledger·store·session directory로 mail을 오가게 한다. 가져간 뒤 재시작으로 끊긴 call은 가져가기 전에 잃었다는 글이 아니다. 같은 mail id는 한 번만 돌고, 사람이 연 session·다른 기계가 연 session에는 들어가지 못하며, 셋째 기계의 reply·cancel·state는 남의 call을 바꾸지 못한다. mail이 연 session은 그 mail을 보낸 컴퓨터 말고는(셋째 컴퓨터) 보내지 못하며, mail이 연 session은 허락이 있을 때만 skip이다. 다른 컴퓨터에 연 팀원은 연 기계의 팀 상한·깊이에 세이고, 그 팀원의 mail은 연 기계에서 팀원의 자리로 팀 규칙을 거치며(팀 밖은 forbidden), 팀원의 승인 ask는 연 기계의 부모에게 가 결정이 돌아온다. 팀원의 자리는 spawn call이 돌기 전에 실패하면 닫히고 받은 turn의 receiver_ended로는 닫히지 않으며, 연 기계에서 닫으면 그 컴퓨터에 닿지 않아도 닫히고 닿으면 그 컴퓨터의 session도 닫히며, 그 컴퓨터에서 닫히면 연 기계의 자리도 닫히고, 명단에서 빠진 컴퓨터의 자리는 쓸기에서 닫혀 부모가 한 번 듣는다. 취소는 drain이 call mail을 읽은 뒤에도 닿고 cancel이 먼저 닿은 call은 돌지 않으며, 이미 있는 call id는 not_found다. 가져간 turn이 재시작으로 끝난 result call은 한 컴퓨터 안에서도 다른 컴퓨터로도 lophn_restarted로 보낸 쪽에 돌아가고, 답한 call은 그대로다. 끝난 행은 delivery가 없다. mail 본문은 글만, byte·block 상한 안이다. 다시 짠 agent_calls·messages에 옛 행이 칸 그대로 옮겨진다"
 
   - path: packages/core/router/mail-hold_test.ts
     covers:
@@ -857,9 +830,8 @@ files:
       - team-child-approval-to-parent:parent-allowed
       - team-child-approval-to-parent:parent-rejected
       - team-child-approval-to-parent:parent-ended
-      - workflow-instance-apply:handed
       - session-archive:ok
-    note: step 입력 전달은 workflow handoff로 보고 workflow-instance-apply:handed에 붙였다. 받는 session 종료 때 call 실패는 session-archive의 receiver_ended다
+    note: 받는 session 종료 때 call 실패는 session-archive의 receiver_ended다. program이 보낸 workflow call(router에 남은 말)이 unattended로 받는 session 하나에만 닿는 것도 본다
 
   - path: packages/core/router/store_test.ts
     covers: [call-restart-recovery:recovered, app-call-send:deduplicated, turn-result:held]
@@ -1114,10 +1086,6 @@ files:
     covers: []
     note: "앱을 지우면 그 앱 id로 시작하는 app_tool 규칙만 전역과 모든 project에서 빠지고 다른 앱·다른 category의 규칙은 순서와 함께 남으며, workflow를 지우면 그 workflow의 기억된 mode만 빠진다"
 
-  - path: packages/core/main/daemon/wiring/workflow-modes-step_test.ts
-    covers: []
-    note: "data step 뒤 workflow mode의 key는 workflow id가 되고 값은 그대로이며, 정의가 없는 key만 빠지고 project가 없는 key는 남으며, 다시 돌려도 같다"
-
   - path: packages/core/main/daemon/object-declarations_test.ts
     covers: [project-delete:deleted, project-delete:conflict]
     note: "ledger의 다른 object id 칸(kind 이름으로 끝나는 칸과 workspace_id·owner·target·subject)은 모두 참조로 선언되거나 NOT_REFERENCES에 이유와 함께 빠지고 낡은 줄은 남지 않는다. 모든 schema step을 빈 DB에 적용한 결과를 읽는다. 새 ledger로 기동 뒤 정리를 돌려도 폴더·secret·설정이 그대로다"
@@ -1139,7 +1107,7 @@ files:
     note: "objects.remove는 object graph의 core 안 자격만 받고 자기 command가 있는 kind(app·agent)는 받지 않고 viaObjectsRemove인 workflow는 받는다. 그 밖의 자격이 부르면 아무것도 지우지 않는다"
 
   - path: packages/core/storage/ledger/response-rows_test.ts
-    covers: [workflow-instance-read:ok]
+    covers: []
     note: "read 응답의 row 한도는 route schema가 선언한 배열만 센다. flow report data(z.json)나 z.unknown 칸 안의 배열은 세지 않는다. batch 460개를 실은 report 하나가 run 목록과 run 읽기 전체를 invalid_input으로 막았다"
 
   - path: packages/core/storage/ledger/tx_test.ts
@@ -1178,83 +1146,6 @@ files:
   - path: packages/core/supervision/responsiveness/run_test.ts
     covers: [child-crash-restart:restarted-after-stable]
     note: "ready 뒤 60초를 버틴 child의 실패 수 계산(재기동 횟수 0으로 되돌림). child-crash-restart:restarted-after-stable"
-
-  - path: packages/core/workflows/agent-primitive_test.ts
-    covers: []
-    note: "통합 agent() primitive(mode turn|report, 열린 outgoing agent_calls 정산·grace window stall 판정, 실패 reason 보존, session same 재사용 및 workflow_origin 갱신, AbortSignal 취소 정리, 원격 on 위임, router countOpenOutgoingCalls)의 port 기반 단위 test"
-
-  - path: packages/core/workflows/commands_test.ts
-    covers:
-      - workflow-instance-create:handed
-      - workflow-result:handed
-      - workflow-result:after-stop
-      - workflow-edit:conflict
-      - workflow-stop:stopped
-    note: 멈춘 instance는 넘기지 않고 줄만 남으며 task를 더하는 edit은 conflict다. 권한 단계는 맡은 agent가 아니라 task의 자리(role)로 정한다
-
-  - path: packages/core/workflows/durable_test.ts
-    covers:
-      - workflow-checkpoint-upsert:upserted
-      - workflow-resume:resumed
-      - workflow-resume:conflict
-    note: "통합 durable workflow engine 단위 test: completed/failed checkpoint replay(agent 재호출 없음), started human 재부착, reconcile의 agent/tool interrupted vs idle human started(needs_you), ResumeWorkflow(use_latest_code: true의 code_snapshot 갱신·code_updated 줄·checkpoint 유지), code snapshot capture/materialize, workflow() sub-workflow(같은 project, cross-project forbidden, cycle/depth>5 conflict, StopWorkflow 연쇄 중지), fail-closed checkpoint redaction"
-
-  - path: packages/core/workflows/event-subscriptions_test.ts
-    covers: []
-    note: "flow onEvent 비영속 메모리 구독 registry(createFlowEventRegistry): 도달 범위(mayReachWorkspace), 자기 workflow instance 인과 사슬 제외, 비사람·자동화 session 제외, unsubscribe·unsubscribeInstance 정리, listener 오류 격리를 본다"
-
-  - path: packages/core/workflows/compile-yaml_test.ts
-    covers: []
-    note: "compileYamlStepsToFlowCode가 결정론적 순차·parallel 분기·needs(all|any) 합류·human()·worktree·고정 계정·구조화 inputs를 @lophn/flow flow.ts로 변환하고 동적 분기·순환을 invalid_input으로 거절하는지, workflowYamlToFlowStep이 순수 YAML 폴더를 멱등하게 이전하고 기존 flow.ts나 동적 분기 폴더는 건드리지 않는지 본다"
-
-  - path: packages/core/workflows/reads_test.ts
-    covers:
-      - workflow-instance-read:ok
-    note: workflow_origin 세션 트리의 160자 redaction 미리보기·last_error, report refs 중복 제거 수집, inputs_json이 read와 list에 실리는 것, flow 폴더 변경에 따른 code_changed 판정(one_off 제외)을 본다
-
-  - path: packages/core/workflows/tasks_test.ts
-    covers:
-      - workflow-result:handed
-      - workflow-result:waiting
-      - workflow-result:attached
-      - workflow-result:ended
-      - workflow-edit:handed
-      - workflow-edit:edited
-      - workflow-edit:cancelled
-      - workflow-edit:ended
-    note: "합류를 추론하지 않아 다른 갈래가 열려 있어도 report의 다음 task가 바로 시작하고, 열린 task가 남는 동안 run이 끝나지 않으며, 선언한 needs는 기다리는 task 하나에 붙고 다른 곳을 가리킨 선행 task도 끝나면 풀어 주며, any는 남은 갈래를 취소하고, by로 고른 agent는 그 갈래의 되돌린 task와 같은 자리 task로 이어지고 고르지 않은 자리는 set_participant를 바로 따르며 지난 기록은 그대로이고, 둘째 round의 agent가 step 이름으로 report하면 열린 task를 끝내며, after의 step 이름은 열린 key를 알리는 not_found다"
-
-  - path: packages/core/workflows/tasks-schema_test.ts
-    covers: [ledger-migrate:applied]
-    note: "workflows.tasks step이 옛 checkpoint·handed 줄을 task로 옮긴다: `<step>#1`부터의 key와 옛 checkpoint 결과, 실제로 일한 agent(set_participant 뒤 포함, override 아님), after, 줄의 task key, 옛 edit end의 task 없는 cancel_task, report next 배열, hand_now edit의 add_task, 취소·stall·끝난 run의 상태, 버려진 report 대상에 task를 만들지 않음, 지운 열과 표"
-
-  - path: packages/core/workflows/schema_test.ts
-    covers: [ledger-migrate:applied]
-    note: harness 참가자 저장 행이 step 뒤 새 schema로 읽힌다
-
-  - path: packages/core/workflows/service_test.ts
-    covers:
-      - workflow-list:ok
-      - workflow-start-flow:running
-      - workflow-start-agent:invalid_input
-      - workflow-restart:flow-closed
-      - workflow-run:started
-      - workflow-run:invalid-input
-      - workflow-run:forbidden
-      - workflow-override-code:overridden
-      - workflow-override-code:conflict
-      - workflow-save:saved
-      - workflow-save:conflict
-    note: "켤 때 running flow instance를 닫고 다시 띄우지 않는다. agent instance는 건드리지 않는다. ListWorkflows의 doc·flow_code·participants[by].open 우선순위, 선언적 inputs 유무에 따른 빈 text StartWorkflow 허용·거절, flow_sdk 상태 판정·차단, 일회성/override workflow 실행(type-check 선행·승인 게이트·원본 불변), flow instance code override, edit set_participant, workflow save 승격(permission_mode 제외)을 함께 본다"
-
-  - path: packages/core/main/daemon/wiring/workflows-delete_test.ts
-    covers:
-      - workflow-rename:renamed
-      - workflow-rename:conflict
-      - workflow-rename:not-found
-      - workflow-delete:deleted
-      - workflow-delete:not-found
-    note: "정의 폴더와 job·instance·SDK 검토 기록·session을 가진 ledger로 workflows/delete와 workflows/rename을 실제 objects.remove handler와 graph까지 돌린다. 지운 workflow를 시작하는 job과 job run·SDK 검토 기록만 지워지고 다른 project의 같은 이름 workflow의 job과 instance·session은 남으며, 이름을 바꾼 workflow의 job은 바뀐 이름으로 읽히고 바뀐 폴더로 시작된다"
 
   - path: packages/core/main/daemon/app-sender-migration_test.ts
     covers:

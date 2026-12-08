@@ -2,10 +2,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { test } from "node:test";
 import { ok } from "../../../base/mod.ts";
-import {
-  type SessionInfo,
-  sessionInfoSchema,
-} from "../../../protocol/lophn-agent/session-lifecycle.ts";
+import { type SessionInfo } from "../../../protocol/lophn-agent/session-lifecycle.ts";
 import type { RequestContext, Sql, Tx } from "../../../protocol/server/mod.ts";
 import { turnSchemaSteps } from "../run-loop/schema.ts";
 import type { EndDeps } from "../workspaces/ports.ts";
@@ -26,7 +23,7 @@ const OPEN_RECORD = `ses_${"0".repeat(24)}e1`;
 function setup() {
   const db = new DatabaseSync(":memory:");
   db.exec(
-    "CREATE TABLE sessions (id TEXT, agent TEXT, project TEXT, app TEXT, workspace_kind TEXT, workspace_id TEXT, title TEXT, lifecycle TEXT, forked_from_session TEXT, forked_from_through_seq TEXT, model_selection TEXT, compaction_through_seq TEXT, compaction_summary_call TEXT, skip INTEGER DEFAULT 0, permission_mode TEXT DEFAULT 'workspace', harness TEXT, in_tab INTEGER DEFAULT 0, called_from_kind TEXT, called_from_id TEXT, spawned_by TEXT, opened_by_app TEXT, opened_by_machine TEXT, runs_on TEXT, workflow_origin TEXT, opener TEXT, worktree_id TEXT, credentials TEXT, harness_account TEXT, dispatch_held INTEGER DEFAULT 0, created_seq TEXT, state_seq TEXT);" +
+    "CREATE TABLE sessions (id TEXT, agent TEXT, project TEXT, app TEXT, workspace_kind TEXT, workspace_id TEXT, title TEXT, lifecycle TEXT, forked_from_session TEXT, forked_from_through_seq TEXT, model_selection TEXT, compaction_through_seq TEXT, compaction_summary_call TEXT, skip INTEGER DEFAULT 0, permission_mode TEXT DEFAULT 'workspace', harness TEXT, in_tab INTEGER DEFAULT 0, called_from_kind TEXT, called_from_id TEXT, spawned_by TEXT, opened_by_app TEXT, opened_by_machine TEXT, runs_on TEXT, opener TEXT, worktree_id TEXT, credentials TEXT, harness_account TEXT, dispatch_held INTEGER DEFAULT 0, created_seq TEXT, state_seq TEXT);" +
       "CREATE TABLE turns (id TEXT, session TEXT, state TEXT, state_seq TEXT, started_at TEXT, finished_at TEXT);",
   );
   db.exec(HARNESS_LAUNCH_SCHEMA_STEP.sql);
@@ -120,68 +117,6 @@ test("coding 대화는 기록 하나로 나오고 탭은 terminal이며, 없는 
   // 탭이 대화를 놓으면 기록은 남고 terminal만 null이다.
   lifecycle.reportTerminals([]);
   assert.equal(lifecycle.find(OPEN_RECORD)?.terminal, null);
-});
-
-// sessions.workflow_origin이 있으면 SessionInfo.workflow에 그대로 투영하고, 일반 session과 탭의 대화는 null이다.
-test("SessionInfo.workflow는 workflow_origin을 투영하고 일반 session은 null이다", () => {
-  const { db, lifecycle, emitted } = setup();
-  const wfProject = prj("a1");
-  const sesWf = `ses_${"0".repeat(24)}w1`;
-  const sesPlain = `ses_${"0".repeat(24)}p1`;
-  const sesGui = `ses_${"0".repeat(24)}g1`;
-  const sesBad = `ses_${"0".repeat(24)}b1`;
-  const wfi = `wfi_${"0".repeat(24)}01`;
-  const origin = {
-    project: wfProject,
-    workflow: "release-check",
-    instance: wfi,
-    step: "review",
-  };
-  const insert = db.prepare(
-    `insert into sessions
-      (id, agent, project, app, workspace_kind, workspace_id, title, lifecycle, skip, harness, in_tab, runs_on, workflow_origin, created_seq, state_seq)
-     values (?, 'agt_00000000000000000000000001', ?, null, 'project', ?, ?, 'open', 0, null, ?, null, ?, ?, ?)`,
-  );
-  insert.run(
-    sesWf,
-    wfProject,
-    wfProject,
-    "wf",
-    0,
-    JSON.stringify(origin),
-    "1",
-    "1",
-  );
-  insert.run(sesPlain, wfProject, wfProject, "plain", 0, null, "2", "2");
-  insert.run(
-    sesGui,
-    wfProject,
-    wfProject,
-    "gui",
-    1,
-    JSON.stringify(origin),
-    "3",
-    "3",
-  );
-  insert.run(sesBad, wfProject, wfProject, "bad", 0, "{not-json", "4", "4");
-
-  const byId = new Map(lifecycle.list({}).map((one) => [one.session, one]));
-  assert.equal(byId.has(sesGui), true);
-  assert.deepStrictEqual(byId.get(sesWf)?.workflow, origin);
-  assert.equal(byId.get(sesPlain)?.workflow, null);
-  assert.equal(byId.get(sesBad)?.workflow, null);
-  assert.equal(byId.get(OPEN_RECORD)?.workflow, null);
-  for (const id of [sesWf, sesPlain, sesBad]) {
-    assert.equal(sessionInfoSchema.safeParse(byId.get(id)).success, true);
-  }
-
-  emitted.length = 0;
-  lifecycle.onAgentEvent({
-    type: "SessionStarted",
-    session: sesWf,
-  } as never);
-  assert.equal(emitted.length, 1);
-  assert.deepStrictEqual(emitted[0]?.info.workflow, origin);
 });
 
 // 다른 기기가 방금 시작한 turn이 도는 중에는 확인(`stop_turn: true`) 없는 보관이 conflict(turn_running)로 거절되고 turn이 멈추지 않는다.

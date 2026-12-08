@@ -86,22 +86,6 @@ function Column({
       openDiff: noop,
       openFile: noop,
       revealInExplorer: noop,
-      ...(show === "worktree"
-        ? {
-            linkedWorkflows: (id: string) =>
-              id === SC_WORKTREE
-                ? [
-                    {
-                      id: "wfi_fakeworktreerun",
-                      workflow: "feature-build",
-                      title: "Workflow ↔ Source Control linkage",
-                      running: true,
-                    },
-                  ]
-                : [],
-            onOpenWorkflowRun: noop,
-          }
-        : {}),
     };
   }, [show, commits]);
   const ui = useMemo(

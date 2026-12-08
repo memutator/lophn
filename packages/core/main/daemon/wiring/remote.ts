@@ -216,9 +216,11 @@ import {
 } from "../../../storage/ledger/mod.ts";
 import type { DataStep } from "../../../storage/migration/mod.ts";
 import { createAdmission } from "../../../supervision/responsiveness/mod.ts";
-import { WORKFLOW_CHECKPOINTS_SCHEMA_STEP } from "../../../workflows/checkpoint-schema.ts";
-import { WORKFLOW_INPUTS_SCHEMA_STEP } from "../../../workflows/inputs-schema.ts";
-import { workflowLinesSchemaSteps } from "../../../workflows/mod.ts";
+import {
+  WORKFLOW_CHECKPOINTS_SCHEMA_STEP,
+  WORKFLOW_INPUTS_SCHEMA_STEP,
+  workflowLinesSchemaSteps,
+} from "../../../workflows/mod.ts";
 import type { WiringContext, WiringFactory } from "./context.ts";
 import { readProductVersion } from "./notices.ts";
 import { createSkillDeployments } from "./skill-deploy.ts";

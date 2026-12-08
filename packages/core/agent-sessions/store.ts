@@ -353,7 +353,7 @@ export function isArchived(sql: Get, session: string): boolean {
 
 export const RECENT_LIMIT = 50;
 
-// Recent가 project마다 넘치는 기록. 팀(spawn한 쪽과 받은 쪽, workflow)이나 call에 걸린 기록은 세지도 자르지도 않는다.
+// Recent가 project마다 넘치는 기록. 팀(spawn한 쪽과 받은 쪽)이나 call에 걸린 기록은 세지도 자르지도 않는다.
 export function overflowOf(sql: Read, project: string): string[] {
   const where =
     project === HOME_PROJECT ? "s.workspace_kind is null" : "s.project = ?";
@@ -361,7 +361,7 @@ export function overflowOf(sql: Read, project: string): string[] {
     .all(
       `select s.id from sessions s
         where ${where} and s.in_tab = 1 and s.lifecycle = 'open' and s.last_at is not null
-          and s.spawned_by is null and s.workflow_origin is null
+          and s.spawned_by is null
           and not exists (select 1 from sessions c where c.spawned_by = s.id)
           and not exists (select 1 from agent_calls a where a.from_session = s.id or a.receiver_session = s.id)
         order by s.last_at desc, s.created_seq desc limit -1 offset ?`,

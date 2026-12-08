@@ -18,8 +18,6 @@ import { hasActivity as hasJobsActivity } from "../../jobs/store.ts";
 import { runsSchemaSteps } from "../../runs/schema.ts";
 import { hasActivity as runsActivity } from "../../runs/store.ts";
 import { createSql } from "../../storage/ledger/sqlite.ts";
-import { workflowsSchemaSteps } from "../../workflows/schema.ts";
-import { hasActivity as workflowsActivity } from "../../workflows/store.ts";
 import { createIdleMonitor } from "./idle.ts";
 
 const START = Date.parse("2026-01-01T00:00:00.000Z");
@@ -220,36 +218,16 @@ test("idle activity read는 다른 project의 running instance와 꺼진 job 뒤
   };
   let sql: Sql;
   try {
-    for (const step of [
-      ...jobsTestSteps,
-      ...runsSchemaSteps,
-      ...workflowsSchemaSteps,
-    ]) {
+    for (const step of [...jobsTestSteps, ...runsSchemaSteps]) {
       db.exec(step.sql);
     }
     const ledger = createSql(db, () => true) as Sql;
     sql = ledger;
 
     assert.deepEqual(
-      [
-        activity(jobsActivity),
-        activity(runsActivity),
-        activity(workflowsActivity),
-      ],
-      [false, false, false],
+      [activity(jobsActivity), activity(runsActivity)],
+      [false, false],
     );
-
-    // 부르는 쪽이 이름을 주지 않는 다른 project의 instance도 일이다.
-    db.exec(`
-      INSERT INTO workflow_instances
-        (id, project, workflow, input, state, participants, steps, human_turn,
-         started_by, created_at, state_seq)
-      VALUES ('wfi_01hzzzzzzzzzzzzzzzzzzzzzza', 'prj_01hzzzzzzzzzzzzzzzzzzzzzza',
-        'review', 'x', 'running', '{}', '[]', 0, '{"kind":"user"}',
-        '2026-01-01T00:00:00.000Z', 1);
-    `);
-    assert.equal(activity(workflowsActivity), true);
-    assert.equal(activity(jobsActivity), false);
 
     // 꺼진 job만으로는 일이 아니다. 그 job의 차례가 열려 있으면(queued) 일이다.
     db.exec(`

@@ -13,7 +13,6 @@ import type {
   AgentId,
   workspaceOutputSchema,
 } from "../../../../../protocol/lophn-agent/workspaces.ts";
-import type { WorkflowOrigin } from "../../../../../protocol/workflows/values.ts";
 import type { EventClient } from "./client.ts";
 import { readSessionSnapshots } from "./snapshots.ts";
 import { createValueStore, syncOnReady } from "./store.ts";
@@ -32,8 +31,6 @@ export interface SessionEntry {
   readonly workspace: Workspace | null;
   /** 팀(spawn tree)의 부모 session. 팀 밖이거나 모르면 null. */
   readonly spawnedBy: string | null;
-  /** workflow가 열었거나 팀 자식이 상속한 출처. 없으면 null. */
-  readonly workflowOrigin?: WorkflowOrigin | null;
   /** 사람이 보지 않는 사이 turn이 끝났다(Agent 탭의 finished 점). core가 정한다(`unseen`). */
   readonly unseen: boolean;
   /** 마지막 turn이 실패했다. 다시 일하기 시작하면 지운다. */
@@ -90,7 +87,6 @@ interface Record_ {
   agent: AgentId | null;
   workspace: Workspace | null;
   spawnedBy: string | null;
-  workflowOrigin: WorkflowOrigin | null;
   worktree: string | null;
 }
 
@@ -125,7 +121,6 @@ export function createSessionsStore(
         agent: record.agent,
         workspace: record.workspace,
         spawnedBy: record.spawnedBy,
-        workflowOrigin: record.workflowOrigin,
         unseen: unseen?.get().marks.has(session) ?? false,
         failed:
           record.failed || unseen?.get().marks.get(session)?.kind === "failed",
@@ -173,7 +168,6 @@ export function createSessionsStore(
       agent: snapshot.agent,
       workspace: snapshot.workspace,
       spawnedBy: snapshot.spawned_by,
-      workflowOrigin: snapshot.workflow_origin ?? null,
       worktree: snapshot.worktree_id ?? null,
     };
   }
@@ -227,7 +221,6 @@ export function createSessionsStore(
         agent: null,
         workspace: null,
         spawnedBy: null,
-        workflowOrigin: null,
         worktree: null,
       };
       records.set(session, record);
@@ -242,11 +235,7 @@ export function createSessionsStore(
     }
     switch (event.type) {
       case "SessionStarted": {
-        const { agent, workspace, spawned_by, workflow_origin } = event.payload;
-        const parentOrigin =
-          spawned_by !== null
-            ? (records.get(spawned_by)?.workflowOrigin ?? null)
-            : null;
+        const { agent, workspace, spawned_by } = event.payload;
         records.set(event.session, {
           base: "idle",
           turnActive: false,
@@ -256,7 +245,6 @@ export function createSessionsStore(
           agent,
           workspace,
           spawnedBy: spawned_by,
-          workflowOrigin: workflow_origin ?? parentOrigin,
           worktree: records.get(event.session)?.worktree ?? null,
         });
         break;

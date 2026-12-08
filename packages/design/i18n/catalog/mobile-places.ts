@@ -22,16 +22,4 @@ export const mobilePlaces = {
   "mobile.places.session.done": "Done · {when}",
   "mobile.places.session.empty": "No sessions yet. Ask below to start one.",
   "mobile.places.session.working": "Working · {when}",
-  "mobile.places.workflow.input": "What should it work on?",
-  "mobile.places.workflow.open-conversation": "Open the conversation",
-  "mobile.places.workflow.open-report": "Open the report",
-  "mobile.places.workflow.report-empty": "Nothing has been reported yet.",
-  "mobile.places.workflow.report-title": "Report",
-  "mobile.places.workflow.stop": "Stop this run",
-  "mobile.places.workflow.stop-body":
-    "The steps still working stop where they are. A stopped run can't be started again.",
-  "mobile.places.workflow.stop-title": "Stop this run?",
-  "mobile.places.workflow.under": "{project} · workflow",
-  "mobile.places.workflow.your-turn":
-    "Your turn on {step}. {agent} is waiting to talk it through with you.",
 };

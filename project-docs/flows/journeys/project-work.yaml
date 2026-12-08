@@ -308,7 +308,7 @@ journeys:
   - id: agent-opens-browser-without-window
     title: "사람이 앱을 껐거나 다른 workspace에 있는 동안 agent가 browser 탭을 열어 쓴다"
     actor: agent
-    goal: "job이나 workflow의 agent가 사람 없이 browser page를 열어 일하고, 사람이 돌아오면 같은 page가 그 workspace의 접힌 탭으로 있다"
+    goal: "job이 연 agent나 팀의 자식 agent가 사람 없이 browser page를 열어 일하고, 사람이 돌아오면 같은 page가 그 workspace의 접힌 탭으로 있다"
     refs: [G4]
     steps:
       - {do: "앱이 꺼져 있고 core만 떠 있는 때 agent가 lophn tab open <url>을 부른다", flow: host-browser-tab-open:opened-app-started}

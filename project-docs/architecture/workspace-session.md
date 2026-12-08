@@ -21,7 +21,7 @@ session의 경계가 흐리면 사람이 대화에서 잃는 것이 생긴다. �
 - session의 정체는 (agent id, workspace)다. session은 open인 채 오래 산다. 상태는 open과 archived이고 archive는 `resume`이 되돌릴 수 있다. workspace를 보관하면 session은 open인 채 새 입력만 막힌다.
 
 ```
- session 열기 ◀── person | Router(call의 새 session, workflow step, program 알림) | run
+ session 열기 ◀── person | Router(call의 새 session, program 알림) | run
     │ agent+workspace 고정
     ▼
   open ──── workspace 보관 ────▶ open인 채 새 입력만 막힘 (workspace를 꺼내면 이어서 받음)
@@ -46,7 +46,7 @@ session의 경계가 흐리면 사람이 대화에서 잃는 것이 생긴다. �
 
 1. session의 정체(agent, workspace)는 열 때 정해져 바뀌지 않는다. 저장소가 거절한다(`sessions` 표의 `agent`, `workspace_kind`, `workspace_id`는 고치지 못한다). agent 정의가 없는 agent, 없거나 보관된 workspace에는 열지 않는다. 어느 agent든 자기 범위 안의 어느 workspace에든 열 수 있다.
    - agent 정의, 배포, 지침, file 범위가 agent와 workspace에서 나온다. 열린 session의 것을 바꾸면 쌓인 대화가 다른 agent의 것이 된다.
-2. session을 여는 길은 사람, Router, run이고 같은 연산으로 연다. Router는 call과 workflow step의 새 session(`architecture/workflow.md`)과 program 알림으로 연다. 열 때의 검사(agent 정의, workspace, 보관 여부)가 한 곳이라 어느 길로 열어도 같은 session이 된다.
+2. session을 여는 길은 사람, Router, run이고 같은 연산으로 연다. Router는 call의 새 session과 program 알림으로 연다. 열 때의 검사(agent 정의, workspace, 보관 여부)가 한 곳이라 어느 길로 열어도 같은 session이 된다.
 3. run(`architecture/run.md`)이 연 session도 사람이 연 것과 같은 session이고 run이 끝나도 열린 채 남는다. 저절로 닫지 않는다. agent의 call이나 run이 연 새 session은 그 workspace의 Main desk에 Agent 탭으로 보인다(`architecture/workspace-layout.md` "agent가 연 탭"). run마다 새 session이라 탭이 쌓이고 닫는 것은 사람이다. 탭을 닫은 session은 Recent로 간다. Agent 탭은 저장하지 않아 앱을 다시 켜면 탭이 없고(session은 열린 채 core에 남는다) sidebar에서 다시 연다. 왼쪽 sidebar는 run의 session을 따로 묶지 않는다.
 4. session은 저절로 끝나지 않는다. 끝은 사람의 archive나 지움뿐이다(archive는 agent의 `resume`이 되돌릴 수 있다). lophn agent는 일이 끝났다고 program에게 알리지 않는다. 열려 있어야 call과 reaction을 받을 수 있다.
 5. archive와 지움은 모든 영향을 한 tx에 묶는다. 일부만 적용된 끝이 없다.
@@ -58,7 +58,6 @@ session의 경계가 흐리면 사람이 대화에서 잃는 것이 생긴다. �
 6. workspace를 보관하면 그 workspace의 session은 open인 채 남지만 새 입력(사람 메시지, call, step, reaction)을 받지 않고 Router에는 closed로 보인다. 다시 꺼내면 이어서 받는다. 보관은 되돌릴 수 있는 일이라 session을 끝내면 안 된다.
 7. lophn이 꺼졌다 켜져도 열린 session은 열린 채다. 메모리에 있던 것은 사라진다.
    - 돌던 turn은 interrupted, 부모가 가져간 ask call과 되돌릴 수 없는 call(unattended, 열려 있지 않은 session이 받은 것)은 `lophn_restarted`로 닫히고, 대기 request와 질문은 cancelled다.
-   - queue에 있던 step 메시지는 다시 넣지 않고 workflow가 `lophn_restarted` 줄로 남긴다.
    - session의 권한 단계는 표(`sessions.permission_mode`)에 남는다(옛 `sessions.skip = 1`은 schema step `lophn-agent.session-permission-mode`가 `'full'`로, 기본은 `'workspace'`로 옮겼다). `SessionGrantStore`의 이번 대화 허락은 메모리에만 있어 재시작하면 비워진다.
 8. 줄에 선 입력은 버리지 않는다. 켤 때 아직 turn이 가져가지 않은 입력(사람 메시지, 다른 agent·앱의 call과 답, reaction)을 받은 순서대로 queue에 다시 넣어 turn을 연다. 받은 봉투로 종류를 가리고, 가리지 못하는 program 알림과 이미 닫힌 call(보낸 쪽이 취소)의 입력은 넣지 않는다. 뺀다: fork 사본, rewind가 숨긴 구간, 보관한 session과 workspace의 것, run 입력(`messages.unattended`가 1). 그 run은 켤 때 `lophn_restarted`로 닫히는데, 다시 돌면 닫힌 run 뒤에 attended turn이 생겨 바깥 효과가 두 번 난다. Esc가 건 보류(20)도 함께 되살린다.
 9. agent runtime child가 죽으면 그 child가 돌리던 turn은 interrupted(`restarted`)로 닫고 queue 표시와 기다리던 request를 푼다. 닫지 않으면 session이 새 입력을 모두 `conflict`로 막는다.
@@ -119,7 +118,7 @@ session의 경계가 흐리면 사람이 대화에서 잃는 것이 생긴다. �
 앱이 "어떤 session이 있고 무슨 상태인가"를 읽고 멈춘다. lophn만 아는 것만 주고(git 정보, process 목록, process kill은 주지 않는다. 앱이 환경 표지 `LOPHN_SESSION_ID`·`LOPHN_TERMINAL`과 cwd·shell pid로 직접 한다) 새 permission이나 새 정책을 만들지 않는다.
 
 - 상태(running·waiting·idle)는 한 곳(session 상태 파생)이 정한다: 도는 turn이 있으면 running, 사람의 동의나 질문 답을 기다리면 waiting(approval | question), 아니면 idle이다. 기다림을 메모리(대기 요청·질문)로 보는 곳(snapshot·목록·event)과 ledger의 tool call로 보는 곳(Router의 call 대상 상태, Worker라 메모리가 없다)은 같은 함수의 두 입력이다. ACP의 turn `phase`(화면 투영)와 shell의 터미널 tracker(hook으로 아는 터미널 CLI의 상태)는 따로 남는다.
-- session 한 줄은 **대화 하나의 기록**이다: `session`은 늘 `ses_…`, kind(`lophn` | `coding`), agent(handle·이름·runtime), harness(`claude`, `codex`, …, lophn 대화는 null), `harness_session`(coding 대화의 지금 harness session id, 사슬의 마지막 고리), workspace, 제목, 상태, waiting_for, 마지막 활동 시각, `spawned_by`, cwd와 폴더 목록, `terminal`(지금 묶인 탭 `{tab, shell_pid}`, 없으면 null), `workflow`. event payload도 같은 한 줄이다. 목록은 주인 module(`agent-sessions`)이 아는 열린 기록에서 오고 터미널 map과 ledger 행을 따로 합치지 않는다.
+- session 한 줄은 **대화 하나의 기록**이다: `session`은 늘 `ses_…`, kind(`lophn` | `coding`), agent(handle·이름·runtime), harness(`claude`, `codex`, …, lophn 대화는 null), `harness_session`(coding 대화의 지금 harness session id, 사슬의 마지막 고리), workspace, 제목, 상태, waiting_for, 마지막 활동 시각, `spawned_by`, cwd와 폴더 목록, `terminal`(지금 묶인 탭 `{tab, shell_pid}`, 없으면 null). event payload도 같은 한 줄이다. 목록은 주인 module(`agent-sessions`)이 아는 열린 기록에서 오고 터미널 map과 ledger 행을 따로 합치지 않는다.
 - **process를 session에 잇는 법은 환경 표지가 먼저다.** lophn agent의 `shell.run`과 headless harness CLI(그 아래 process도)는 `LOPHN_SESSION_ID=ses_…`(목록 한 줄의 `session`)이다. 터미널 탭의 shell과 그 안에서 뜬 모든 process(TUI CLI, GUI view가 띄운 CLI)는 `LOPHN_TERMINAL=<탭 trm_…>`이고 `LOPHN_SESSION_ID`는 없다(core의 PTY host가 PTY를 열 때 넣는다. 바깥에서 물려받은 값은 `LOPHN_*`와 함께 지운다). 탭의 대화는 `/clear`·resume으로 바뀔 수 있어 탭 표지가 기록 id를 들 수 없다: 목록 한 줄의 `terminal.tab`이 그 탭이다. GUI view(harness-gui)가 띄운 CLI는 탭의 shell이 아니라 core extension host의 자식이라 PTY shell pid로 찾을 수 없으므로 같은 탭 표지를 그 spawn에 실어 띄운다. `shell_pid`는 표지가 없는 때(표지를 넣기 전에 연 탭, env를 비우고 띄운 process)의 대안이다. 앱의 process 감시는 core가 읽지 않는다. 같은 표지는 harness agent의 식별에도 쓰인다: `lophn` CLI가 `LOPHN_TERMINAL`(탭)이나 `LOPHN_SESSION_ID`(background 실행)를 control connect에 실어 자리를 알리고, core가 그 자리의 기록이 turn 중일 때만 agent로 처리한다(`terminal-agent.md` 23). "lophn agent의 shell 안이다"는 `LOPHN_AGENT_SHELL`이, "lophn 터미널 탭 안이다"는 `LOPHN_TERMINAL`이 뜻한다.
 - **탭에서 도는 대화도 같은 기록 한 줄이다.** TUI hook이나 GUI handle이 harness session id를 알리면 탭이 그 대화의 기록을 쥔다(`harness-gui.md`, `terminal-agent.md`). 쥔 동안 그 줄의 상태·제목은 탭이 아는 값이다: GUI 탭은 handle이 아는 값(turn 단계 working→running·waiting→waiting·그 밖 idle, session을 아직 모르면 unknown)이고, TUI view는 tracker가 정한다(탭의 turn은 ledger의 turn이 아니다). 탭이 쥐지 않은 기록(Recent, background 실행)은 ledger에서 파생한 상태다. 탭이 바뀌면(turn 시작·끝, 승인·질문, 제목) 바로 다시 알린다. 기록이 아직 없는 탭(harness가 session id를 알리기 전)은 대화가 아니라 목록에 없다.
 - event(발행자 `lophn`, 앱은 `subscriptions`의 source `lophn`으로 듣는다): `session.started`, `session.running`, `session.waiting`, `session.idle`, `session.ended`(탭에 묶인 대화는 탭이 대화를 놓을 때도 낸다. 기록은 남고 `terminal`만 null이 된다). 상태가 바뀐 뒤(commit 뒤 agent event를 받아 다시 파생해 바뀐 때)에만 낸다. 앱 event와 같은 전달 길(구독을 선언한 켜진 앱의 handler 호출, 열린 앱 화면)을 쓴다.
@@ -143,7 +142,7 @@ session의 경계가 흐리면 사람이 대화에서 잃는 것이 생긴다. �
 - 쓰기 직전 파일 내용을 core가 직접 읽어 두고 허용 폴더 root별로 기록하는 무거운 장치를 남긴다. 이유: 데이터 보호 장치라 단순화 이득이 작다. agent runtime이 보낸 내용을 믿으면 되돌릴 때 틀린 내용으로 사람 파일을 덮을 수 있다. 한 단위에 허용 폴더가 둘 이상이거나 앞 기록의 after와 뒤 기록의 before가 어긋나면 그 쓰기는 되돌리지 않고 건너뛴다. (agent)
 - rewind가 숨기는 구간의 끝은 되돌린 결과를 확정한 때의 session 마지막 메시지다. 이유: 숨김에 끝이 없으면 rewind 뒤의 대화가 모두 사라진다. (agent)
 - **archive는 `resume`으로 되돌릴 수 있다(agent, 2026-11-29).** 보관을 막던 `sessions_archived_terminal` trigger를 schema step으로 지웠다. 되살려도 보관이 한 일은 되돌리지 않는다: 받은 call은 `receiver_ended`로 닫힌 그대로, 돌던 turn은 interrupted 그대로, 대기 request는 취소된 그대로, 되돌려 준 탭도 그대로다. 그래서 대기 request가 돌아오는 규칙이 필요 없다. 그 workspace가 보관돼 있으면 열어도 입력을 받지 못하므로 `conflict`다. 사람 화면에는 되살리는 단추가 없다(handler 없이 남았던 `unarchiveSession` 계약은 이미 지웠다).
-- 켤 때 사람 메시지는 다시 queue에 넣지만 call·step·run 입력은 다시 넣지 않는다. 이유: 사람 메시지는 잃으면 안 되고, run 입력을 다시 돌리면 바깥 효과가 두 번 난다. call은 보낸 쪽이 `lophn_restarted`로 알고, step은 workflow가 줄로 남긴다. (agent)
+- 켤 때 사람 메시지는 다시 queue에 넣지만 call·step·run 입력은 다시 넣지 않는다. 이유: 사람 메시지는 잃으면 안 되고, run 입력을 다시 돌리면 바깥 효과가 두 번 난다. call은 보낸 쪽이 `lophn_restarted`로 안다. (agent)
 - 이미지는 blob이고 session 경계로만 읽는다. 이유: 이미지 바이트는 core의 content 한도에 들어가지 않고, 다른 session의 이미지가 읽히면 안 된다. 옛 첨부 줄은 block으로 옮기지 않고 글 그대로 둔다(가져간 본문이 trigger로 고정돼 있다). (agent)
 
 - session 제목은 두 단계다. 첫 사람 요청을 접수하는 tx에서 앞 60자를 잘라 바로 제목으로 두고, 첫 turn이 첫 model call과 나란히 session model로 제목 call(`title_summary`, 첫 요청만 재료) 하나를 해 2–6단어 제목으로 바꾼다. call로 시작한 session은 그 call의 맡긴 글을 같은 규칙으로 잘라 둔다. 제목 call은 시작할 때 session의 지금 제목을 읽고, 바꾸는 command(`sessions/ai-title`)는 제목이 아직 그 읽은 제목일 때만 쓰므로 사람이 그 사이 rename한 제목은 덮지 않고, 출처 칸을 따로 두지 않는다. 자른 제목을 요청 글에서 다시 계산해 맞추지 않는다(이미지·file 표시가 든 제목과 어긋난다). 제목 call은 본 call과 같은 turn의 call로 기록하되 시도 번호는 각자 잡는다. call이 실패하거나 답이 제목 꼴이 아니면 자른 제목이 남는다. 이유: 조사한 harness 대부분(Claude Code, Codex, OpenCode, omp, dsh, hermes, mixdog)이 LLM 제목을 쓰고, hermes·dsh처럼 즉시 보이는 제목을 먼저 두면 제목 call을 기다리지 않는다. 작은 model 설정이 없어 session model을 쓴다(dsh·hermes 기본과 같다). (agent, 2026-11-10)

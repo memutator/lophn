@@ -25,10 +25,8 @@ test("only an agy conversation folder's file source gets the Tailwind URL in its
   const otherHost = roots.register(other);
   const serve = createArtifactServer({
     rootOf: roots.rootOf,
-    scopeOf: roots.scopeOf,
     remoteOf: roots.remoteOf,
     readRemote: () => Promise.resolve(null),
-    readInstance: () => Promise.resolve(null),
     kit: () => Promise.resolve(null),
     tailwind: () => Promise.resolve(new TextEncoder().encode("/*tailwind*/")),
     agyFolder: (root) => isAgyFolder(root, home),

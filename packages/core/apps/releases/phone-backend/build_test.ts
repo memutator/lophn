@@ -79,7 +79,7 @@ async function stage(handlers?: string) {
   return { staging, declaration: loaded.default as PhoneBackendDeclaration };
 }
 
-test("폰 backend build는 Node 내장과 @lophn/cap-fs·@lophn/flow를 담지 않는다: 그런 import가 있으면 어느 file의 어느 import인지 말하며 실패하고, 성공한 backend.js에는 require(와 node:가 없다", async () => {
+test("폰 backend build는 Node 내장과 @lophn/cap-fs를 담지 않는다: 그런 import가 있으면 어느 file의 어느 import인지 말하며 실패하고, 성공한 backend.js에는 require(와 node:가 없다", async () => {
   const ok = await stage();
   try {
     const built = await buildPhoneBackend(ok.staging, ok.declaration);
@@ -107,7 +107,7 @@ test("폰 backend build는 Node 내장과 @lophn/cap-fs·@lophn/flow를 담지 �
     await discard(ok.staging);
   }
 
-  for (const specifier of ["node:fs", "fs", "@lophn/cap-fs", "@lophn/flow"]) {
+  for (const specifier of ["node:fs", "fs", "@lophn/cap-fs"]) {
     const bad = await stage(`import "${specifier}";\n`);
     try {
       const built = await buildPhoneBackend(bad.staging, bad.declaration);

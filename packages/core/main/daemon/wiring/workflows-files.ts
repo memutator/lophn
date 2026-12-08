@@ -28,48 +28,32 @@ import {
 import { idSchema } from "../../../../protocol/base/mod.ts";
 import type { Sql } from "../../../../protocol/server/mod.ts";
 import {
-  FLOW_SDK_VERSION,
-  WORKFLOW_ARTIFACT_ENTRY,
   WORKFLOW_DECLARATION_FILE,
   WORKFLOW_DOC_FILE,
   WORKFLOW_EXPORT_MAX_FILES,
   WORKFLOW_EXPORT_MAX_TOTAL_BYTES,
-  WORKFLOW_FLOW_FILE,
   type WorkflowExportFile,
-  workflowArtifactFolder,
   workflowFolder,
   workflowNameSchema,
   workflowsFolder,
 } from "../../../../protocol/workflows/mod.ts";
-import { platformUrl } from "../../../install-and-update/mod.ts";
 import { dataRootOf } from "../../../lophn-agent/agents/store.ts";
 import type { Query } from "../../../object-graph/declare.ts";
 import { projectExists, projectNameOf } from "../../../projects/lookups.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
 import type { DataStep } from "../../../storage/migration/mod.ts";
-import { compareVersion } from "../../../workflows/declaration.ts";
 import {
   definitionIdOf,
   definitionPlace,
-  definitionRows,
   ensureDefinitionId,
   renameDefinition,
 } from "../../../workflows/definitions.ts";
 import type {
   DefinitionFile,
-  FlowSdkInfo,
   WorkflowDefinitions,
   WorkflowDirectory,
   WorkflowFiles,
 } from "../../../workflows/ports.ts";
-
-const BUNDLED_FLOW_PACKAGE = platformUrl(
-  import.meta.url,
-  "packages",
-  "sdk",
-  "flow",
-  "package.json",
-);
 
 async function isFile(path: string): Promise<boolean> {
   try {
@@ -85,61 +69,6 @@ async function readDeclaration(path: string): Promise<string | null> {
   } catch {
     return null;
   }
-}
-
-async function readFlowSdkManifest(
-  path: string | URL,
-  fallbackVersion?: string,
-): Promise<FlowSdkInfo | null> {
-  try {
-    const manifest = JSON.parse(await readFile(path, "utf8")) as {
-      version?: unknown;
-      lophn?: { supported_from?: unknown };
-    };
-    const current =
-      typeof manifest.version === "string" &&
-      /^\d+\.\d+\.\d+$/.test(manifest.version)
-        ? manifest.version
-        : fallbackVersion;
-    if (current === undefined) return null;
-    const supported = manifest.lophn?.supported_from;
-    const supported_from =
-      typeof supported === "string" && /^\d+\.\d+\.\d+$/.test(supported)
-        ? supported
-        : current;
-    return { current, supported_from };
-  } catch {
-    return null;
-  }
-}
-
-// `<dataRoot>/sdk/flow/<newest>/package.json`에서 최신 판과 지원 하한을 읽는다.
-// 설치 사본이 없으면 동봉 `packages/sdk/flow/package.json`, 그마저 없으면 상수로 물러난다.
-export async function readInstalledFlowSdkInfo(
-  dataRoot: string,
-): Promise<FlowSdkInfo> {
-  try {
-    const entries = await readdir(`${dataRoot}/sdk/flow`, {
-      withFileTypes: true,
-    });
-    const newest = entries
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-      .sort(compareVersion)
-      .at(-1);
-    if (newest !== undefined) {
-      const fromDataRoot = await readFlowSdkManifest(
-        `${dataRoot}/sdk/flow/${newest}/package.json`,
-        newest,
-      );
-      if (fromDataRoot !== null) return fromDataRoot;
-    }
-  } catch {
-    // fallback below
-  }
-  const bundled = await readFlowSdkManifest(BUNDLED_FLOW_PACKAGE);
-  if (bundled !== null) return bundled;
-  return { current: FLOW_SDK_VERSION, supported_from: FLOW_SDK_VERSION };
 }
 
 // ---------- workspace layout (`<dataRoot>/shell/workspaces/<prj>.json`) 갱신 ----------
@@ -589,7 +518,7 @@ function replaceFileSync(path: string, text: string): void {
   renameSync(temp, path);
 }
 
-// 정의 id를 읽는 길이다. ledger 표를 읽고, `definitions()`만 폴더의 workflow.yaml을 읽는다. 폴더가 있는지는 보지 않는다.
+// 정의 id를 읽는 길이다. ledger 표만 읽는다. 폴더가 있는지는 보지 않는다.
 export function createWorkflowDirectory(
   sql: Query,
   dataRoot: string | null,
@@ -599,24 +528,6 @@ export function createWorkflowDirectory(
     projectName,
     idOf: (project, name) => definitionIdOf(sql, project, name),
     where: (id) => definitionPlace(sql, id),
-    definitions() {
-      if (dataRoot === null) return [];
-      return definitionRows(sql).flatMap((row) => {
-        try {
-          return [
-            {
-              ...row,
-              declaration: readFileSync(
-                `${workflowFolder(dataRoot, row.project, row.name)}/${WORKFLOW_DECLARATION_FILE}`,
-                "utf8",
-              ),
-            },
-          ];
-        } catch {
-          return [];
-        }
-      });
-    },
   };
 }
 
@@ -783,32 +694,16 @@ export function createWorkflowFiles(
         const declaration = await readDeclaration(
           `${dir}/${WORKFLOW_DECLARATION_FILE}`,
         );
-        const entry = (view: "static" | "instance") =>
-          isFile(
-            `${workflowArtifactFolder(
-              dataRoot,
-              project,
-              name,
-              view,
-            )}/${WORKFLOW_ARTIFACT_ENTRY}`,
-          );
         files.push({
           name,
           id: given.value[name],
           folder: resolve(dir),
           declaration,
-          flow: await isFile(`${dir}/${WORKFLOW_FLOW_FILE}`),
-          has_doc: await isFile(`${dir}/${WORKFLOW_DOC_FILE}`),
-          artifacts: {
-            static: await entry("static"),
-            instance: await entry("instance"),
-          },
+          doc: await readDeclaration(`${dir}/${WORKFLOW_DOC_FILE}`),
         });
       }
       return ok(files);
     },
-
-    flowSdkInfo: () => readInstalledFlowSdkInfo(dataRoot),
 
     async rename(project, from, to) {
       if (
@@ -1135,46 +1030,6 @@ export function createWorkflowFiles(
         await rm(stageDir, { recursive: true, force: true }).catch(() => {});
       }
     },
-
-    async writeDeclaration(project, name, declaration) {
-      if (!workflowNameSchema.safeParse(name).success) {
-        return err({ code: "invalid_input", message: "invalid workflow name" });
-      }
-      const dir = workflowFolder(dataRoot, project, name);
-      const verified = await verifyInsideWorkflowsRoot(project, dir);
-      if (!verified.ok) return verified;
-      const declPath = `${dir}/${WORKFLOW_DECLARATION_FILE}`;
-      let mode = 0o600;
-      try {
-        const info = await lstat(declPath);
-        if (info.isSymbolicLink()) {
-          return err({
-            code: "forbidden",
-            message: `${WORKFLOW_DECLARATION_FILE} is a symbolic link`,
-          });
-        }
-        mode = info.mode & 0o777;
-      } catch (e) {
-        if (errorCode(e) !== "ENOENT") {
-          return err({
-            code: "unavailable",
-            message: `could not read ${WORKFLOW_DECLARATION_FILE}`,
-          });
-        }
-      }
-      const tmpPath = `${declPath}.tmp-${randomBytes(6).toString("hex")}`;
-      try {
-        await writeFile(tmpPath, declaration, { encoding: "utf8", mode });
-        await rename(tmpPath, declPath);
-        return ok(undefined);
-      } catch {
-        await rm(tmpPath, { force: true }).catch(() => {});
-        return err({
-          code: "unavailable",
-          message: `could not write ${WORKFLOW_DECLARATION_FILE}`,
-        });
-      }
-    },
   };
 }
 
@@ -1199,57 +1054,11 @@ export const workflowDefinitionIdsStep: DataStep = {
   },
 };
 
-// 맞는 정의가 없는 행(지운 workflow의 instance, 일회성)은 id 없이 둔다.
+// 이름으로 가리키던 ledger 행(instance, SDK 검토 기록, job)을 정의 id로 옮기던 step이다. 그 행들은 엔진과 같이 없어졌다(`workflows.drop-engine`).
+// 적용 기록에 id가 남아 있어 no-op으로 둔다.
 export const workflowLedgerIdsStep: DataStep = {
   id: "workflows.ledger-workflow-ids",
-  run(root) {
-    const opened = openConnection(`${root}/lophn.db`);
-    if (!opened.ok) return Promise.resolve(opened);
-    try {
-      opened.value.exec("BEGIN IMMEDIATE");
-      const { sql } = opened.value;
-      // (project, 이름) 쌍마다 정의를 찾아 그 id를 채운다.
-      const fill = (pairs: string, update: string) => {
-        for (const row of sql.all(pairs, [])) {
-          const project = String(row["project"]);
-          const workflow = String(row["workflow"]);
-          const id = definitionIdOf(sql, project, workflow);
-          if (id !== null) sql.run(update, [id, project, workflow]);
-        }
-      };
-      fill(
-        "SELECT DISTINCT project, workflow FROM workflow_instances WHERE one_off = 0 AND workflow_id IS NULL",
-        "UPDATE workflow_instances SET workflow_id = ? WHERE project = ? AND workflow = ? AND one_off = 0 AND workflow_id IS NULL",
-      );
-      fill(
-        "SELECT DISTINCT project, workflow FROM flow_sdk_reviews WHERE workflow_id IS NULL",
-        "UPDATE flow_sdk_reviews SET workflow_id = ? WHERE project = ? AND workflow = ? AND workflow_id IS NULL",
-      );
-      fill(
-        `SELECT DISTINCT action ->> '$.project' AS project, action ->> '$.workflow' AS workflow FROM jobs
-         WHERE action ->> '$.kind' = 'workflow_start' AND action ->> '$.workflow_id' IS NULL`,
-        `UPDATE jobs SET action = json_set(action, '$.workflow_id', ?1)
-         WHERE action ->> '$.kind' = 'workflow_start' AND action ->> '$.project' = ?2
-           AND action ->> '$.workflow' = ?3 AND action ->> '$.workflow_id' IS NULL`,
-      );
-      opened.value.exec("COMMIT");
-      return Promise.resolve(ok(undefined));
-    } catch {
-      try {
-        if (opened.value.inTransaction()) opened.value.exec("ROLLBACK");
-      } catch {
-        // ignore rollback error
-      }
-      return Promise.resolve(
-        err({
-          code: "unavailable",
-          message: "workflow ids could not be written to the ledger",
-        }),
-      );
-    } finally {
-      opened.value.close();
-    }
-  },
+  run: () => Promise.resolve(ok(undefined)),
 };
 
 export const workflowLayoutIdsStep: DataStep = {
@@ -1267,16 +1076,8 @@ export const workflowLayoutIdsStep: DataStep = {
         const path = `${folder}/${file}`;
         const next = workflowIdsInLayoutText(readFileSync(path, "utf8"), {
           idOf: (name) => definitionIdOf(sql, project, name),
-          // instance desk와 탭은 그 instance가 시작한 정의의 id를 따른다(이름을 바꿨어도 instance 행이 안다).
-          idOfInstance: (instance) => {
-            const row = sql.get(
-              "SELECT workflow_id FROM workflow_instances WHERE id = ? AND project = ?",
-              [instance, project],
-            );
-            return typeof row?.["workflow_id"] === "string"
-              ? row["workflow_id"]
-              : null;
-          },
+          // instance 표는 엔진과 같이 없어졌다(`workflows.drop-engine`). 정의 desk와 탭만 옮긴다.
+          idOfInstance: () => null,
         });
         if (next !== null) replaceFileSync(path, next);
       }
@@ -1291,6 +1092,52 @@ export const workflowLayoutIdsStep: DataStep = {
       );
     } finally {
       opened.value.close();
+    }
+  },
+};
+
+// 엔진이 있던 때의 step이다(`approvals.workflow_modes`의 key를 정의 id로, YAML step 정의를 flow code로). 옮길 것이 없어졌다.
+// 적용 기록에 id가 남아 있어 no-op으로 둔다.
+export const workflowModesByIdStep: DataStep = {
+  id: "approvals.workflow-modes-by-id",
+  run: () => Promise.resolve(ok(undefined)),
+};
+export const workflowYamlToFlowStep: DataStep = {
+  id: "workflows.yaml-to-flow",
+  run: () => Promise.resolve(ok(undefined)),
+};
+
+// 엔진이 data root에 둔 것을 걷는다: 참가자별 권한 단계 설정(`approvals.workflow_modes`)과 설치된 flow SDK 사본(`sdk/flow`).
+// 정의 폴더는 건드리지 않는다(`flow.ts`와 `steps`는 사람이 지침으로 옮길 때 읽을 원본이다).
+export const dropEngineSettingsStep: DataStep = {
+  id: "workflows.drop-engine-settings",
+  async run(root) {
+    await rm(`${root}/sdk/flow`, { recursive: true, force: true }).catch(
+      () => {},
+    );
+    const path = `${root}/settings.json`;
+    let settings: unknown;
+    try {
+      settings = JSON.parse(await readFile(path, "utf8"));
+    } catch {
+      return ok(undefined);
+    }
+    if (!isRecord(settings) || !("approvals.workflow_modes" in settings)) {
+      return ok(undefined);
+    }
+    const { "approvals.workflow_modes": _dropped, ...rest } = settings;
+    try {
+      replaceFileSync(
+        path,
+        `${JSON.stringify(rest, null, 2)}
+`,
+      );
+      return ok(undefined);
+    } catch {
+      return err({
+        code: "unavailable",
+        message: "settings.json could not be written",
+      });
     }
   },
 };

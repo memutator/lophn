@@ -135,9 +135,10 @@ const JOBS: readonly JobView[] = [
     last_skipped_at: null,
     last_skip_reason: null,
     action: {
-      kind: "workflow_start",
-      project: PHRONER,
-      workflow: "weekly-review",
+      kind: "agent_run",
+      agent: lophnIdOf({ kind: "project", id: PHRONER }),
+      agent_workspace: { kind: "project", id: PHRONER },
+      prompt: "Review last week's experiments and propose next steps.",
     },
     missed_policy: "hold",
     enabled: true,
@@ -279,7 +280,6 @@ function run(
     missed_count: 0,
     state,
     reason: null,
-    instance: null,
     session: null,
     started_at: null,
     ...fields,
@@ -312,12 +312,12 @@ const RUNS: Readonly<Record<string, readonly JobRunView[]>> = {
     run(201, "held", -2 * DAY, { missed_count: 2 }),
     run(202, "done", -9 * DAY, {
       ...started(-9 * DAY),
-      instance: id("wfi", 1),
+      session: id("ses", 5),
     }),
     run(203, "skipped", -16 * DAY, { reason: "person" }),
     run(204, "skipped", -23 * DAY, { reason: "superseded" }),
     run(205, "failed", -30 * DAY, {
-      reason: "not_found: Workflow weekly-review was not found in Phroner.",
+      reason: "not_found: Agent lophn was not found in Phroner.",
     }),
   ],
   [JOB_ORDERS]: [

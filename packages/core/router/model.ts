@@ -17,7 +17,6 @@ import type { NoticeKind } from "../../protocol/lophn-agent/input-tags.ts";
 import type { InputDelivery } from "../../protocol/lophn-agent/inputs.ts";
 import type { PermissionMode } from "../../protocol/lophn-agent/turn-values.ts";
 import type { AgentAddress } from "../../protocol/lophn-agent/workspaces.ts";
-import type { WorkflowOrigin } from "../../protocol/workflows/values.ts";
 import type {
   RoutedInput,
   TargetSession,
@@ -49,8 +48,6 @@ export type RouteInput = {
   event?: string | null;
   // workflow가 보낸 call이면 그 instance와 task 키. 받는 session의 call tag에 속성으로 실린다.
   workflow?: WorkflowCall | null;
-  // 이 컴퓨터로 넘긴 workflow call이면 받은 session에 적을 workflow_origin. 다른 컴퓨터에서 받은 call은 그 기계의 project id라 싣지 않는다.
-  workflowOrigin?: WorkflowOrigin | null;
   // session을 탭으로 열지 background로 돌릴지. 없으면 agent 정의와 내장 기본을 따른다.
   open?: SessionOpenMode;
   // notice면 그 종류.
@@ -113,7 +110,7 @@ export function addressingOf(to: CallAddressInput): Addressing {
 }
 
 // agent가 보낸 call의 닿는 범위. 부모, 자식, 형제만 닿는다(손자, 사촌은 안 된다). root(spawned_by 없음)는 보이지 않는 부모가 있다:
-// 사람이 연 root의 부모는 사람, workflow engine이 연 root의 부모는 그 instance이고 부모가 같은 root끼리 형제다.
+// 사람이 연 root의 부모는 사람이고 사람이 연 root끼리 형제다.
 // 앱, job, 다른 컴퓨터의 mail이 연 root는 부모가 없어 형제도 없다.
 export function reachRelation(
   sender: TargetSession,
@@ -123,29 +120,18 @@ export function reachRelation(
   if (receiver.session === sender.session) return null;
   if (receiver.session === sender.spawned_by) return "parent";
   if (receiver.spawned_by === sender.session) return "child";
-  // 일회성 workflow의 작성자(`editor_session`)는 그 instance가 연 root의 부모다.
-  if (receiver.session === sender.editor) return "parent";
-  if (sender.session === receiver.editor) return "child";
   if (sender.spawned_by !== null) {
     return receiver.spawned_by === sender.spawned_by ? "sibling" : null;
   }
-  const mine = sender.virtual_parent;
-  const theirs = receiver.virtual_parent;
-  if (receiver.spawned_by !== null || mine === null || theirs === null) {
-    return null;
-  }
-  return mine.kind === theirs.kind &&
-    (mine.kind === "person" ||
-      (theirs.kind === "workflow" && mine.instance === theirs.instance))
+  return receiver.spawned_by === null &&
+    sender.virtual_parent !== null &&
+    receiver.virtual_parent !== null
     ? "sibling"
     : null;
 }
 
 // `spawn`이 새 session을 연 뒤 main thread가 자식 탭을 열도록 commit 뒤에 넘기는 일의 이름이다.
 export const TEAM_SPAWNED_TOPIC = "router.team-spawned";
-
-// workflow call이 `open: "tab"`으로 session을 열거나 넘겼다(`{session}`). main thread가 GUI 탭 팀원이 아닌 session의 Agent 탭을 workflow desk에 연다.
-export const WORKFLOW_SESSION_OPENED_TOPIC = "router.workflow-session-opened";
 
 // 부모가 ask call에 답했다(`{call, decision, text}`). main thread가 짝인 request나 질문을 푼다.
 export const ASK_ANSWERED_TOPIC = "router.ask-answered";

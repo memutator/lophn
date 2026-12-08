@@ -1,7 +1,7 @@
 # permission-architecture: 권한 체계를 다시 세운다 (조용한 거부와 묻기 누락)
 
 상태: 로드맵 초안. 2026-11-25 사람이 권한 체계가 미성숙하다고 했고 조사(`feature-cleanroom` workflow, harness-lab `_report/permission-architecture/`)를 바탕으로 planner가 정리했다. "(agent)"는 planner의 기술 결정이다. 제품 결정은 2026-11-25 사람이 내렸다("정한 것 › 제품"). 구현은 "구현 범위"를 따른다.
-배경 문서: `project-docs/architecture/{approval,extension,agent-definition,workspace-session,settings,run,job,workflow}.md`, `project-docs/products/roadmap/approval.md`, issue `shell-run-bypasses-file-scope`(kept).
+배경 문서: `project-docs/architecture/{approval,extension,agent-definition,workspace-session,settings,run,job,coordinator}.md`, `project-docs/products/roadmap/approval.md`, issue `shell-run-bypasses-file-scope`(kept).
 
 ## 사람의 말 (원문)
 

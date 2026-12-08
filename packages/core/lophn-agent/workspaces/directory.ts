@@ -8,7 +8,6 @@ import {
 } from "../../../protocol/lophn-agent/mod.ts";
 import { DEFAULT_TEAM_LIMITS } from "../../../protocol/lophn-agent/team.ts";
 import type { Sql, Tx } from "../../../protocol/server/mod.ts";
-import { workflowOriginSchema } from "../../../protocol/workflows/values.ts";
 import { teamLimitsAt } from "../../config/setting-declarations.ts";
 import { objectGraph } from "../../object-graph/ports.ts";
 import type {
@@ -64,47 +63,12 @@ export function createSessionDirectory(
     );
   }
 
-  // root의 보이지 않는 부모. 열 때 정해 바뀌지 않는 `opener`만 읽는다: 사람이 연 root는 사람, workflow engine이 연 root는 그 instance,
+  // root의 보이지 않는 부모. 열 때 정해 바뀌지 않는 `opener`만 읽는다: 사람이 연 root는 사람,
   // 그 밖(앱, 다른 컴퓨터의 mail, job, run, agent)이 연 root는 부모가 없다.
   function virtualParentOf(row: AgentSessionRow): VirtualParent | null {
-    if (row.spawned_by !== null) return null;
-    if (row.opener === "person") return { kind: "person" };
-    if (row.opener === "workflow") {
-      const instance = instanceOf(row);
-      return instance === null ? null : { kind: "workflow", instance };
-    }
-    return null;
-  }
-
-  function instanceOf(row: AgentSessionRow): string | null {
-    if (row.workflow_origin === null) return null;
-    try {
-      const origin = workflowOriginSchema.safeParse(
-        JSON.parse(row.workflow_origin),
-      );
-      return origin.success ? origin.data.instance : null;
-    } catch {
-      return null;
-    }
-  }
-
-  // 일회성 workflow의 작성자(`editor_session`)는 그 instance가 연 root의 부모다.
-  function editorOf(row: AgentSessionRow): Id<"ses"> | null {
-    if (row.spawned_by !== null || row.opener !== "workflow") return null;
-    const instance = instanceOf(row);
-    if (instance === null) return null;
-    try {
-      const found = deps
-        .sql()
-        .get("select editor_session from workflow_instances where id = ?", [
-          instance,
-        ]);
-      const editor = found?.["editor_session"];
-      return typeof editor === "string" ? (editor as Id<"ses">) : null;
-    } catch {
-      // workflow 표가 없는 ledger(부분 schema)는 작성자가 없다.
-      return null;
-    }
+    return row.spawned_by === null && row.opener === "person"
+      ? { kind: "person" }
+      : null;
   }
 
   function targetOf(row: AgentSessionRow): TargetSession {
@@ -123,7 +87,6 @@ export function createSessionDirectory(
       workspace_archived: workspaceArchived(workspaceOf(row)),
       spawned_by: row.spawned_by as Id<"ses"> | null,
       virtual_parent: virtualParentOf(row),
-      editor: editorOf(row),
       opened_by_machine: row.opened_by_machine as Id<"mch"> | null,
       remote_origin: row.remote_origin as Id<"mch"> | null,
       runs_on: row.runs_on as Id<"mch"> | null,
@@ -244,12 +207,6 @@ export function createSessionDirectory(
         )
         .map((row) => String(row["id"]) as Id<"ses">);
     },
-    setWorkflowOrigin(tx, session, origin) {
-      tx.sql.run("update sessions set workflow_origin = ? where id = ?", [
-        JSON.stringify(origin),
-        session,
-      ]);
-    },
     membersUnder(tx, parent) {
       return tx.sql
         .all(
@@ -352,24 +309,19 @@ export function createSessionDirectory(
               parent?.remote_origin ??
               parent?.opened_by_machine ??
               null),
-        // 열 때 정해 바뀌지 않는다. workflow engine의 step이 연 session은 workflow, agent의 spawn과 call은 agent다.
+        // 열 때 정해 바뀌지 않는다. agent의 spawn과 call은 agent다.
         opener:
-          options?.workflowOrigin != null
-            ? "workflow"
-            : opener.kind === "app"
-              ? "app"
-              : opener.kind === "remote"
-                ? "machine"
-                : opener.kind === "agent"
-                  ? "agent"
-                  : "person",
+          opener.kind === "app"
+            ? "app"
+            : opener.kind === "remote"
+              ? "machine"
+              : opener.kind === "agent"
+                ? "agent"
+                : "person",
         skipAllowed: options?.skipAllowed,
         ...(options?.permissionMode === undefined
           ? {}
           : { permissionMode: options.permissionMode }),
-        ...(options?.workflowOrigin === undefined
-          ? {}
-          : { workflowOrigin: options.workflowOrigin }),
         ...(inheritedWorktreeId === undefined
           ? {}
           : { worktreeId: inheritedWorktreeId }),
@@ -384,12 +336,6 @@ export function createSessionDirectory(
           : { harnessChoice: options.harnessChoice }),
       });
       return started.ok ? ok(targetOf(started.value)) : started;
-    },
-    defaultOpen(agent) {
-      return (
-        deps.agents.agent(agent)?.open ??
-        (isCodingBuiltin(agent) ? "tab" : "background")
-      );
     },
     appIdOf(app) {
       const found = deps.apps.appByName(app);
@@ -422,12 +368,8 @@ export function createSessionDirectory(
         from sessions`;
       const found = new Map<string, Parameters<typeof describedOf>[0]>();
       const add = (where: string, params: (string | null)[]) => {
-        try {
-          for (const raw of deps.sql().all(`${select} ${where}`, params)) {
-            found.set(String(raw["id"]), raw);
-          }
-        } catch {
-          // 그 표(workflow_instances)가 없는 ledger(부분 schema)는 그 관계가 없다.
+        for (const raw of deps.sql().all(`${select} ${where}`, params)) {
+          found.set(String(raw["id"]), raw);
         }
       };
       // 부모, 자식, 같은 부모의 형제는 보관된 것도 싣는다(죽은 session으로 보인다).
@@ -435,41 +377,22 @@ export function createSessionDirectory(
         `where id != ? and (id is ? or spawned_by = ? or (? is not null and spawned_by = ?))`,
         [session, me.spawned_by, session, me.spawned_by, me.spawned_by],
       );
-      // 일회성 workflow의 작성자와 그가 쓴 instance가 연 root는 부모와 자식이다.
-      const editor = editorOf(me);
-      if (editor !== null) add("where id = ?", [editor]);
-      add(
-        `where spawned_by is null and opener = 'workflow'
-           and json_extract(workflow_origin, '$.instance') in
-             (select id from workflow_instances where editor_session = ?)`,
-        [session],
-      );
-      // 같은 보이지 않는 부모의 root는 열린 것만, 사람이 연 root는 가장 최근에 일한 30개까지 싣는다. 나머지는 개수만 알리고 ID로 말할 수 있다.
+      // 사람이 연 root끼리는 열린 것만, 가장 최근에 일한 30개까지 싣는다. 나머지는 개수만 알리고 ID로 말할 수 있다.
       let omitted = 0;
-      const parent = virtualParentOf(me);
-      if (parent !== null) {
-        const same =
-          parent.kind === "person"
-            ? { where: "opener = 'person'", params: [] as string[] }
-            : {
-                where:
-                  "opener = 'workflow' and json_extract(workflow_origin, '$.instance') = ?",
-                params: [parent.instance],
-              };
-        const base = `spawned_by is null and lifecycle = 'open' and id != ? and ${same.where}`;
+      if (virtualParentOf(me) !== null) {
+        const base = `spawned_by is null and lifecycle = 'open' and id != ? and opener = 'person'`;
         const total = Number(
           deps
             .sql()
             .get(`select count(*) as n from sessions where ${base}`, [
               session,
-              ...same.params,
             ])?.["n"] ?? 0,
         );
         const before = found.size;
         add(
           `where ${base}
            order by (last_active_at is null), last_active_at desc, created_seq desc limit ${ROOT_SIBLINGS_LISTED}`,
-          [session, ...same.params],
+          [session],
         );
         omitted = Math.max(0, total - (found.size - before));
       }

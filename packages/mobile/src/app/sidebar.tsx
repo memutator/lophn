@@ -79,7 +79,6 @@ function lineOf(shown: Shown, computer: string | null): string {
       return `home:${computer}`;
     case "workspace":
       return `workspace:${computer}:${(params.workspace as { id: string }).id}`;
-    case "workflow-run":
     case "file":
       return `workspace:${computer}:${params.project as string}`;
     case "app-activity":

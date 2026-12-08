@@ -208,7 +208,7 @@ const TSC_PROJECTS: Record<string, string[]> = {
   cli: [NODE_TSC],
   "coding-agent": [NODE_TSC],
   design: ["packages/design", "packages/design/i18n"],
-  sdk: ["packages/sdk", "packages/sdk/flow"],
+  sdk: ["packages/sdk"],
   shell: ["packages/shell/renderer"],
   relay: [NODE_TSC],
   "remote-client": [NODE_TSC],

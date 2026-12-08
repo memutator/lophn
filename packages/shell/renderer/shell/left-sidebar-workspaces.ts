@@ -8,18 +8,18 @@
 // - lophn session은 첫 메시지를 보낼 때 생긴다. 그 전의 Agent 탭은 이 창이 보이는 workspace의 draft 줄("New session")이다.
 // - recent: 나머지(끝났거나 닫았거나 가만히 있는). 이 창이 보이는 workspace에만 둔다(다른 workspace까지 두면 목록이 끝난 줄로 찬다). 최근 7일 안에 움직인 것만, 사람이 지운 줄은 그 뒤 움직이기 전까지 뺀다.
 //   시각을 모르는 줄(at 0)은 7일 경계로 지우지 않는다.
-// - 터미널 coding agent session의 saved 줄과 사람 차례인 workflow desk는 이 창이 보이는 workspace의 것만 온다.
+// - 터미널 coding agent session의 saved 줄은 이 창이 보이는 workspace의 것만 온다.
 //   다른 workspace는 layout에 탭이 열렸고 창의 terminal store가 agent가 지금 돈다고 아는 터미널(`otherTerminals`)이 current로 온다.
 //   draft 줄도 이 창이 보이는 workspace의 것만이다(다른 workspace의 메모리 layout에 있는 새 session 탭은 줄이 없다).
 // - 다른 기계의 터미널 coding agent(`remoteTerminals`)는 그 기계의 `coding_sessions/list`에서 와서 그 기계의 화면에서 시작한 것도 선다.
 //   project가 든 줄에 서고 이 창에 탭이 있으면(`attached`) 그 탭의 줄이다. 같은 터미널이 위 두 길로 이미 줄이 되었으면 한 줄만 남긴다.
-// - 줄의 연필·x(actions)는 lophn session과 터미널은 어느 workspace든 있다. draft는 x만, workflow desk는 없다.
+// - 줄의 연필·x(actions)는 lophn session과 터미널은 어느 workspace든 있다. draft는 x만 있다.
 // - current 줄의 순서는 고정이다: lophn session은 id 순(만든 순), draft, 그 뒤에 터미널은 key 순. 상태가 바뀌어도 자리를 지킨다.
 //   draft는 첫 메시지 뒤 session 줄의 끝(가장 새 id)이 되어 자리가 거의 그대로다.
 // - current는 그 탭이 있는 desk로 나눈다(layout의 desk 순서). 탭 없이 도는 줄은 Main desk 묶음에 둔다.
 // - 팀(spawn tree): desk 묶음마다 부모(`spawnedBy`)가 같은 묶음에 있는 session 줄은 그 부모 줄 아래(`children`)로 간다. 부모가 다른
 //   desk·workspace에 있거나 끝났으면 자기 묶음의 맨 위 단계다. 순서 규칙은 단계마다 그대로다. 묶음을 건너 옮기면 desk 묶음의 뜻이 흐려진다.
-// - 탭 group 묶음: 팀 tree를 적용한 뒤, 같은 탭 group(`desk.groups`)이나 같은 workflow step(`workflowOrigin`)에 속한 맨 위 줄이 2개
+// - 탭 group 묶음: 팀 tree를 적용한 뒤, 같은 탭 group(`desk.groups`)에 속한 맨 위 줄이 2개
 //   이상이면 하나의 접히는 묶음(`SidebarTabGroup`)으로 모은다(기본 접힘, 대표 이름·구성원 수·중요도 순 상태 점). 1개뿐이면 묶지 않는다.
 // - 다른 컴퓨터에서 도는 팀원(`members`)은 current에 선 부모 줄 아래에만 선다(이 컴퓨터의 자식 뒤, 만든 순). 이 컴퓨터에서 도는 것이
 //   없어 혼자서는 current도 Recent도 아니다. 부모 줄이 current에 없으면 보이지 않는다(부모의 `session list`에는 있다).
@@ -58,7 +58,6 @@ import {
   type SidebarAgent,
 } from "../workspace/sidebar/sidebar-agent.ts";
 import {
-  deskSidebarLabel,
   MAIN_DESK,
   type TabItem,
   type WorkspaceLayout,
@@ -87,7 +86,7 @@ export type KnownSessions = ReadonlyMap<
 export type RemoteTerminal = CodingSession & { readonly machine: string };
 
 /**
- * workspace layout의 desk와, 줄이 가리키는 것(탭 key, Agent 탭의 session id, `workflow:<정의 id>`)이 있는 desk의 key.
+ * workspace layout의 desk와, 줄이 가리키는 것(탭 key, Agent 탭의 session id)이 있는 desk의 key.
  * `owned`는 session id → 그 session이 주인인 탭(그 session의 대화 탭은 빼고)이다.
  */
 export interface LayoutDesks {
@@ -104,14 +103,7 @@ export function layoutDesks(layout: WorkspaceLayout): LayoutDesks {
   const owned = new Map<string, OwnedTab[]>();
   const tabGroups = new Map<string, LayoutTabGroup[]>();
   for (const desk of Object.values(layout.desks)) {
-    list.push({ key: desk.key, label: deskSidebarLabel(desk) });
-    if (desk.workflowInstance !== undefined) {
-      at.set(`workflow-instance:${desk.workflowInstance}`, desk.key);
-    } else if (desk.workflow !== undefined) {
-      at.set(`workflow:${desk.workflow}`, desk.key);
-      // origin은 시작한 때의 이름으로 가리킨다. 정의 desk의 이름 칸은 지금 이름이라 같은 이름이면 그 desk다.
-      at.set(`workflow-name:${desk.label}`, desk.key);
-    }
+    list.push({ key: desk.key, label: desk.label });
     const places: { tab: TabItem; place: OwnedTab["place"] }[] = [
       ...desk.tabs.map((tab) => ({ tab, place: "tab" as const })),
       ...desk.detached.map((item) => ({
@@ -150,15 +142,6 @@ export function layoutDesks(layout: WorkspaceLayout): LayoutDesks {
 
 /** 사람이 Recent에서 지운 줄의 key → 지운 때(epoch ms). */
 export type HiddenRecent = ReadonlyMap<string, number>;
-
-/** 사람 차례를 기다리는 workflow 항목. 문자열이면 옛 workflow 이름, 객체면 instance 단위다. */
-export type SidebarWaitingWorkflow =
-  | string
-  | {
-      readonly instance: string;
-      readonly workflow: string;
-      readonly title: string;
-    };
 
 export interface WorkspacesInput {
   readonly now: number;
@@ -199,8 +182,6 @@ export interface WorkspacesInput {
   readonly remoteTerminals: readonly RemoteTerminal[];
   /** workspace key → 터미널 참조 → 그 workspace의 layout에 열린 그 터미널의 탭 key. */
   readonly attached: ReadonlyMap<string, ReadonlyMap<string, string>>;
-  /** 이 창이 보이는 workspace에서 사람 차례를 기다리는 workflow(또는 instance). */
-  readonly workflows: readonly SidebarWaitingWorkflow[];
   readonly hidden: HiddenRecent;
 }
 
@@ -284,9 +265,6 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
   const spawnedBy = new Map(
     input.entries.map((entry) => [entry.session, entry.spawnedBy]),
   );
-  const workflowOriginBy = new Map(
-    input.entries.map((entry) => [entry.session, entry.workflowOrigin ?? null]),
-  );
   const current = new Map<string, SidebarSession[]>();
   const recent = new Map<string, SidebarSession[]>();
   const add = (
@@ -296,13 +274,9 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
   ) => map.set(workspace, [...(map.get(workspace) ?? []), item]);
 
   for (const entry of input.entries) {
-    const originRow =
-      entry.workflowOrigin != null
-        ? rowOf.get(copyKey(entry.machine, entry.workflowOrigin.project))
-        : undefined;
-    const row =
-      originRow ??
-      rowOf.get(copyKey(entry.machine, entry.workspace?.id ?? "home"));
+    const row = rowOf.get(
+      copyKey(entry.machine, entry.workspace?.id ?? "home"),
+    );
     if (row === undefined || entry.archived) continue;
     const own = workspaceKey(row.ref);
     // 탭을 다른 workspace로 옮겼으면 줄도 탭이 있는 workspace 아래다. 자기 workspace에도 탭이 있으면 자기 자리다.
@@ -326,14 +300,6 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
         : {};
     const read = input.known.get(entry.session);
     const tabTitle = input.openTitles.get(workspace)?.get(entry.session);
-    // background로 연 workflow step의 session은 run 화면에서만 본다. 사람이 거기서 탭으로 열었을 때만 줄이 선다.
-    if (
-      entry.workflowOrigin != null &&
-      entry.workflowOrigin.open !== "tab" &&
-      tabTitle === undefined
-    ) {
-      continue;
-    }
     const dot = lophnSessionDot(input.entries, entry.session);
     const item: SidebarSession = {
       kind: "session",
@@ -457,10 +423,6 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
       ),
     ),
   ]);
-  const terminalWorkflowOriginBy = new Map<
-    string,
-    NonNullable<CodingSession["workflow_origin"]>
-  >();
   for (const terminal of input.remoteTerminals) {
     if (terminal.side_chat !== undefined) continue;
     const row = rowOf.get(copyKey(terminal.machine, terminal.project));
@@ -468,9 +430,6 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
     const workspace = workspaceKey(row.ref);
     const tab = input.attached.get(workspace)?.get(terminal.terminal) ?? null;
     const ref = tab ?? terminal.terminal;
-    if (terminal.workflow_origin !== undefined) {
-      terminalWorkflowOriginBy.set(ref, terminal.workflow_origin);
-    }
     add(current, workspace, {
       kind: "terminal",
       ref,
@@ -557,77 +516,18 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
   };
 
   // 종류 안에서는 만든 순이다. 새 줄은 끝에 붙고 다시 시작해도 같다.
-  const order = { session: 0, draft: 1, terminal: 2, workflow: 3, member: 4 };
+  const order = { session: 0, draft: 1, terminal: 2, member: 3 };
   const stable = (a: SidebarSession, b: SidebarSession) =>
     a.kind === b.kind ? byCreated(a.ref, b.ref) : order[a.kind] - order[b.kind];
   const workspace = (row: MachineWorkspace): SidebarWorkspace => {
     const { ref, name } = row;
     const key = workspaceKey(ref);
-    const waiting: SidebarSession[] =
-      key === here
-        ? input.workflows.map((entry) => {
-            const ref = typeof entry === "string" ? entry : entry.instance;
-            const title = typeof entry === "string" ? entry : entry.title;
-            return {
-              kind: "workflow",
-              ref,
-              title,
-              agent: { kind: "workflow" },
-              dot: "waiting",
-              actions: false,
-              at: 0,
-            };
-          })
-        : [];
-    const items = [...waiting, ...(current.get(key) ?? []).sort(stable)];
+    const items = (current.get(key) ?? []).sort(stable);
     const desks = input.desks.get(key);
-    // 탭이 없는 줄(host 요청을 잃었거나 사람이 안 보고 닫은 것)은 workflow_origin의 instance desk(없으면 그 이름의 workflow 정의 desk)에, 아니면 Main desk에 둔다.
+    // 탭이 없는 줄(host 요청을 잃었거나 사람이 안 보고 닫은 것)은 Main desk에 둔다.
     const main = desks?.list.find((desk) => desk.key === MAIN_DESK);
-    const deskOf = (item: SidebarSession) => {
-      const placed =
-        item.kind === "workflow"
-          ? (desks?.at.get(`workflow-instance:${item.ref}`) ??
-            desks?.at.get(`workflow:${item.ref}`))
-          : desks?.at.get(item.ref);
-      if (placed !== undefined) return placed;
-      if (
-        (item.kind === "session" || item.kind === "terminal") &&
-        ref.kind === "project"
-      ) {
-        const origin =
-          item.kind === "session"
-            ? workflowOriginBy.get(item.ref)
-            : terminalWorkflowOriginBy.get(item.ref);
-        if (origin != null && origin.project === ref.id) {
-          const instDesk = desks?.at.get(
-            `workflow-instance:${origin.instance}`,
-          );
-          if (instDesk !== undefined) return instDesk;
-          const wfDesk = desks?.at.get(`workflow-name:${origin.workflow}`);
-          if (wfDesk !== undefined) return wfDesk;
-        }
-      }
-      return main?.key ?? null;
-    };
-    const workflowGroupOf = (
-      item: SidebarSession,
-    ): { readonly key: string; readonly label: string } | null => {
-      if (
-        (item.kind !== "session" && item.kind !== "terminal") ||
-        ref.kind !== "project"
-      ) {
-        return null;
-      }
-      const origin =
-        item.kind === "session"
-          ? workflowOriginBy.get(item.ref)
-          : terminalWorkflowOriginBy.get(item.ref);
-      if (origin == null || origin.project !== ref.id) return null;
-      return {
-        key: `${origin.instance}:${origin.step}`,
-        label: origin.step,
-      };
-    };
+    const deskOf = (item: SidebarSession) =>
+      desks?.at.get(item.ref) ?? main?.key ?? null;
     // layout을 아직 못 읽은 workspace는 desk 이름 없는 묶음 하나다(묶음이 하나면 이름 줄을 그리지 않는다).
     const groups: {
       desk: { readonly key: string; readonly label: string } | null;
@@ -649,7 +549,6 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
             roots: teamTree(group.items).map(withMembers),
             layoutGroups:
               deskKey === null ? [] : (desks?.tabGroups.get(deskKey) ?? []),
-            workflowGroupOf,
           }),
         };
       });

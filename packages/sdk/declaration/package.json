@@ -1,6 +1,6 @@
 {
   "name": "@lophn/declaration",
-  "version": "7.2.1",
+  "version": "8.0.0",
   "type": "module",
   "lophn": {
     "supported_from": "7.0.0"

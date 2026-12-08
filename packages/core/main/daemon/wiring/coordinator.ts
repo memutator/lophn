@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
 import {
@@ -16,7 +15,6 @@ import type {
   AuthenticatedContext,
   Input,
 } from "../../../../protocol/server/mod.ts";
-import { WORKFLOW_DOC_FILE } from "../../../../protocol/workflows/paths.ts";
 import { createCoordinatorService } from "../../../coordinator/service.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
 import {
@@ -24,6 +22,7 @@ import {
   workspaceDepsOf,
 } from "../../../lophn-agent/workspaces/mod.ts";
 import type { MemoryHandler } from "../../../server/mod.ts";
+import { parseDeclaration } from "../../../workflows/mod.ts";
 import type { WiringFactory } from "./context.ts";
 import {
   createWorkflowDefinitions,
@@ -102,25 +101,15 @@ export const coordinatorWiring: WiringFactory = () => ({
           if (!listed.ok) return listed;
           const file = listed.value.find((one) => one.name === name);
           if (file === undefined) return ok(null);
-          let doc: string | null = null;
-          if (file.folder !== undefined) {
-            try {
-              doc = await readFile(
-                `${file.folder}/${WORKFLOW_DOC_FILE}`,
-                "utf8",
-              );
-            } catch {
-              doc = null;
-            }
-          }
           return ok({
             name: file.name,
             id: file.id ?? null,
             folder: file.folder ?? null,
             declaration: file.declaration,
-            doc,
+            doc: file.doc,
           });
         },
+        parse: parseDeclaration,
         // Router와 같은 주소 풀기다.
         agent(project, handle) {
           const found = ledgerSnapshot(ctx.ledgerPath, (lookup) =>

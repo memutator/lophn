@@ -70,8 +70,8 @@ interface ArtifactViewsDeps {
   >;
   /** 봉한 session을 한 번 세운다. 못 세우면 던진다. */
   ensureSession(): Promise<void>;
-  /** root(와 scope)마다 host를 달리해 origin을 가른다. */
-  registerRoot(root: string, scope: string | null): string;
+  /** root마다 host를 달리해 origin을 가른다. */
+  registerRoot(root: string): string;
   /** 다른 컴퓨터의 artifact도 대상마다 host를 달리해 origin을 가른다. */
   registerRemoteRoot(target: RemoteArtifact): string;
   watch(
@@ -121,16 +121,7 @@ const sameSource = (a: ArtifactSource, b: ArtifactSource) => {
     const [pa, pb] = [artifactWorkspaceOf(a), artifactWorkspaceOf(b)];
     return pa.kind === pb.kind && pa.id === pb.id;
   }
-  if (a.kind === "file") {
-    return b.kind === "file" && a.project === b.project && a.path === b.path;
-  }
-  return (
-    b.kind === "workflow" &&
-    a.project === b.project &&
-    a.workflow === b.workflow &&
-    a.view === b.view &&
-    (a.instance ?? null) === (b.instance ?? null)
-  );
+  return b.kind === "file" && a.project === b.project && a.path === b.path;
 };
 
 // view 하나가 화면을 열 때의 주소. `mount`가 바뀔 때마다 renderer가 guest를 새로 만든다.
@@ -147,7 +138,6 @@ export interface ArtifactViews {
   ): Promise<ArtifactReply<ArtifactViewState>>;
   /** 건강한 view는 cache를 거치지 않고 다시 load하고, 깨진 view는 새 화면 세대를 연다. */
   reload(window: string, view_session: string): ArtifactReply<null>;
-  reloadInstance(instance: string): void;
   /** 그 artifact 폴더가 지워졌다. 어느 창이든 그 source의 view를 버리고 renderer에 removed를 민다. */
   removeSource(source: ArtifactSource): void;
   acceptGuest(window: string, src: string): AcceptedArtifactGuest | undefined;
@@ -206,7 +196,6 @@ export function createArtifactViews(deps: ArtifactViewsDeps): ArtifactViews {
     return {
       view_session,
       // page가 보낸 값이 아니라 open 때 main이 정한 source다.
-      // workflow artifact는 사람의 .html과 같은 file 길로 그 project workspace의 lophn session이 받는다.
       target:
         entry.source.kind === "artifact"
           ? "app" in entry.source
@@ -279,7 +268,7 @@ export function createArtifactViews(deps: ArtifactViewsDeps): ArtifactViews {
       const host =
         remote !== undefined
           ? deps.registerRemoteRoot(remote)
-          : deps.registerRoot(root, resolved.value.scope);
+          : deps.registerRoot(root);
       const entry: Entry = {
         view_session,
         window,
@@ -330,18 +319,6 @@ export function createArtifactViews(deps: ArtifactViewsDeps): ArtifactViews {
         push(entry);
       }
       return { ok: true, value: null };
-    },
-
-    /** instance가 바뀌었다. 그 instance를 여는 view만 다시 load한다. */
-    reloadInstance(instance: string): void {
-      for (const entry of entries.values()) {
-        if (
-          entry.source.kind === "workflow" &&
-          entry.source.instance === instance &&
-          entry.health === "ok"
-        )
-          entry.contents?.reload();
-      }
     },
 
     removeSource(source: ArtifactSource): void {

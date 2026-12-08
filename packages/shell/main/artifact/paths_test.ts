@@ -50,10 +50,8 @@ async function setup() {
   const host = roots.register(root);
   const serve = createArtifactServer({
     rootOf: roots.rootOf,
-    scopeOf: roots.scopeOf,
     remoteOf: roots.remoteOf,
     readRemote: () => Promise.resolve(null),
-    readInstance: () => Promise.resolve(null),
     kit: () => Promise.resolve(null),
     tailwind: () => Promise.resolve(null),
     agyFolder: () => false,
@@ -190,10 +188,8 @@ test("다른 컴퓨터의 artifact도 같은 봉한 scheme·CSP·상한·path �
   });
   const serve = createArtifactServer({
     rootOf: roots.rootOf,
-    scopeOf: roots.scopeOf,
     remoteOf: roots.remoteOf,
     readRemote: remote.read,
-    readInstance: () => Promise.resolve(null),
     kit: (name) =>
       Promise.resolve(
         name === "kit.js" ? new TextEncoder().encode("/*kit*/") : null,

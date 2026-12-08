@@ -33,7 +33,6 @@ import type {
   HarnessRuntime,
 } from "../../protocol/lophn-agent/mod.ts";
 import type { AuthenticatedContext } from "../../protocol/server/mod.ts";
-import type { WorkflowOrigin } from "../../protocol/workflows/values.ts";
 import type { PluginHooks } from "../plugins/hooks/mod.ts";
 import type { TabHandle } from "./gui.ts";
 import type { TabRecords } from "./tab-records.ts";
@@ -148,7 +147,7 @@ export type HarnessMembers = {
   /** 받은 call 하나를 failed(receiver_ended)로 닫아 보낸 쪽에 돌려준다. 이미 닫혔으면 아무것도 하지 않는다. */
   failCall(session: string, call: string): Promise<Result<void>>;
   /**
-   * 열린 GUI 탭 팀원 session의 project, harness, CLI session id(아직 없으면 null), `spawn`으로 열렸는지, workflow 출처.
+   * 열린 GUI 탭 팀원 session의 project, harness, CLI session id(아직 없으면 null), `spawn`으로 열렸는지.
    * GUI 탭 팀원이 아니거나 닫혔으면 null.
    */
   describe(session: string): {
@@ -157,7 +156,6 @@ export type HarnessMembers = {
     agent: string;
     cli_session: string | null;
     team: boolean;
-    workflow_origin?: WorkflowOrigin | null;
     worktree_id?: string | null;
     // 그 session이 고정한 Claude Code·Codex 계정(null은 기본 로그인). 탭은 이 계정으로 뜬다.
     harness_account: string | null;
@@ -265,10 +263,9 @@ type Member = {
   delivering: boolean;
   // 끝난 ledger turn을 닫는 중이다. 닫기 전에 다음 입력의 turn을 열지 않는다.
   finishing: number;
-  // core가 call을 받으려고 연 터미널이다. 할 일이 끝나면 닫는다(팀원·workflow·사람이 손댄 탭은 둔다).
+  // core가 call을 받으려고 연 터미널이다. 할 일이 끝나면 닫는다(팀원·사람이 손댄 탭은 둔다).
   opened: boolean;
   team: boolean;
-  workflow: boolean;
   // 사람이 이 탭에서 turn을 열었거나 터미널에 글을 쳤다.
   touched: boolean;
 };
@@ -297,13 +294,12 @@ export function createGuiMembers(deps: {
   after(ms: number, run: () => void): () => void;
   /**
    * 그 project에 새 터미널을 열고 `<cli> --gui`(`cli_session`이 있으면 `--resume <id>`)를 친다. 연 터미널 참조다. 탭이 없는 팀원에게 입력이
-   * 오면 부른다. `workflow_origin`이 있으면 PTY는 실행 project에 두되 탭은 원 workflow의 workspace·desk에 놓는다.
+   * 오면 부른다.
    */
   openTerminal(input: {
     project: string;
     harness: GuiHarness;
     cli_session: string | null;
-    workflow_origin?: WorkflowOrigin | null;
     worktree_id?: string | null;
     harness_account: string | null;
     // plugin hook(`session.opening`)이 더한 env와 인자.
@@ -428,9 +424,6 @@ export function createGuiMembers(deps: {
       project: info.project,
       harness: harnessOfRuntime(info.harness),
       cli_session: info.cli_session,
-      ...(info.workflow_origin == null
-        ? {}
-        : { workflow_origin: info.workflow_origin }),
       ...(info.worktree_id == null ? {} : { worktree_id: info.worktree_id }),
       harness_account: info.harness_account,
       ...(hooked?.output.env === undefined ? {} : { env: hooked.output.env }),
@@ -542,7 +535,6 @@ export function createGuiMembers(deps: {
     member.session = session;
     const described = deps.members()?.describe(session);
     member.team = described?.team === true;
-    member.workflow = described?.workflow_origin != null;
     deps.onChanged?.();
   }
 
@@ -801,7 +793,6 @@ export function createGuiMembers(deps: {
       member.session === null ||
       !member.opened ||
       member.team ||
-      member.workflow ||
       member.touched ||
       member.ready !== null ||
       member.injected !== null ||
@@ -891,7 +882,6 @@ export function createGuiMembers(deps: {
           finishing: 0,
           opened: coreOpened.has(handle.terminal),
           team: false,
-          workflow: false,
           touched: false,
         };
         bindMember(member, deps.records.recordOf(handle.terminal));

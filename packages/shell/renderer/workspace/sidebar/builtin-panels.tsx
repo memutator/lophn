@@ -115,7 +115,6 @@ const panelDefs = (): readonly BuiltinPanelDef[] => [
             source={project.source}
             active={project.activeWorkflow}
             onOpen={project.onOpenWorkflow}
-            onOpenInstance={project.onOpenWorkflowInstance}
             onNew={project.onNewWorkflow}
           />
         </RightSidebar>

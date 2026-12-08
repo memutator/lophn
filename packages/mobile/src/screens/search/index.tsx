@@ -1,8 +1,7 @@
-// Search (tools/wireframes/drafts/phone/shell.tsx SearchScreen): one box over sessions, workflows, files, jobs and agents.
+// Search (tools/wireframes/drafts/phone/shell.tsx SearchScreen): one box over sessions, files, jobs and agents.
 // A kind with nothing found is not drawn.
 import { t } from "@lophn/i18n";
 import {
-  Dot,
   Icon,
   IconButton,
   Input,
@@ -18,21 +17,13 @@ import {
   FileText,
   type LucideIcon,
   Search as SearchIcon,
-  Workflow,
 } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { lophnIdOf } from "../../../../protocol/lophn-agent/workspaces.ts";
 import { type PlaceOf, useNav } from "../../app/nav.ts";
-import { type WorkflowHit, useSearch } from "../../data/mod.ts";
+import { useSearch } from "../../data/mod.ts";
 import { Face, LOPHN, OfflineBanner, SessionDot } from "../../parts/mod.ts";
-
-const WORKFLOW_STATE = {
-  human: "workflow.label.state-human",
-  running: "workflow.label.state-running",
-  ended: "workflow.label.state-ended",
-  stopped: "workflow.label.state-stopped",
-} as const satisfies Record<WorkflowHit["state"], string>;
 
 function Mark({ icon }: { icon: LucideIcon }) {
   const theme = useTheme();
@@ -57,7 +48,6 @@ export function SearchScreen(_: { place: PlaceOf<"search"> }) {
   const none =
     query.trim() !== "" &&
     found.sessions.length +
-      found.workflows.length +
       found.files.length +
       found.jobs.length +
       found.agents.length ===
@@ -114,33 +104,6 @@ export function SearchScreen(_: { place: PlaceOf<"search"> }) {
                   session: row.id,
                   agent: row.agent ?? lophnIdOf(row.workspace),
                   workspace: row.workspace,
-                })
-              }
-            />
-          ))}
-        </>
-      )}
-      {found.workflows.length > 0 && (
-        <>
-          <Label>{t("workflow.heading.list")}</Label>
-          {found.workflows.map((hit) => (
-            <Row
-              key={hit.run}
-              lead={<Mark icon={Workflow} />}
-              title={hit.workflow}
-              sub={`${hit.projectName} · ${t(WORKFLOW_STATE[hit.state])}`}
-              end={
-                hit.state === "human" ? (
-                  <Dot tone="warning" />
-                ) : hit.state === "running" ? (
-                  <Dot tone="working" />
-                ) : undefined
-              }
-              onPress={() =>
-                nav.open({
-                  name: "workflow-run",
-                  project: hit.project,
-                  run: hit.run,
                 })
               }
             />

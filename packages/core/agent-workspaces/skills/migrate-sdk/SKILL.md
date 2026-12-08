@@ -1,51 +1,23 @@
 ---
 name: migrate-sdk
-description: Move an app (@lophn/* packages) or a project workflow (@lophn/flow, flow_sdk) to newer lophn SDK versions, or repair an app or workflow blocked after a lophn update.
+description: Move an app (@lophn/* packages) to newer lophn SDK versions, or repair an app blocked after a lophn update.
 ---
 
-# Migrate SDK (apps and workflows)
+# Migrate SDK
 
-Apps pin exact versions of `@lophn/*` SDK packages, and project `flow.ts`
-workflows record their `@lophn/flow` version in `workflow.yaml` (`flow_sdk`).
-When lophn ships newer versions, app or workflow code may need changes. This
-skill is the one procedure; what changed in each version is in note files beside
+Apps pin exact versions of `@lophn/*` SDK packages. When lophn ships newer
+versions, app code may need changes. This skill is the one procedure; what changed in each version is in note files beside
 this file.
 
 - **If you are lophn at Home**: you do not edit app or project source directly.
-  Read the `update` skill (`/update`): it inspects apps, project workflows,
+  Read the `update` skill (`/update`): it inspects apps,
   platform notes, and open follow-ups via `lophn update status`, records
   decisions with `lophn update decide`, and hands work to each app or project
   workspace (no reply expected). Skip archived apps and archived projects.
-- **If you are lophn at a project**: follow "Migrating a project workflow
-  (`@lophn/flow`)" below for this project's workflows.
+- **If you are lophn at a project**: a project has no SDK to migrate. Project
+  workflows are playbooks with no SDK version (`write-workflow`); a handoff you
+  receive after an update is a platform note item, handled as that note says.
 - **If you are lophn at an app**: follow steps 1 to 12 below for this app only.
-
-## Migrating a project workflow (`@lophn/flow`)
-
-1. Inspect the workflow's `workflow.yaml` and `flow.ts` in `<Workflows folder>/<name>/`.
-   Check `flow_sdk` in `workflow.yaml` (missing `flow_sdk` is treated as
-   `1.0.0`). `lophn workflow list` shows `flow_sdk` and `flow_sdk_status`, and
-   `lophn follow-up list` shows open follow-up items (`fup_...`) for this
-   project.
-2. Read the `flow-<version>.md` notes after the recorded `flow_sdk` up to the
-   current `@lophn/flow` version with
-   `skill.read {name: "migrate-sdk", path: "flow-<version>.md"}`, following
-   `Previous:` back to the starting version.
-3. Update `flow.ts` and `workflow.yaml` to match the notes (for example,
-   omitting legacy `kind:`, wrapping primitives in `step(key, fn)` or explicit
-   `key`, handling `SoftOutput`, and applying any `## Instruction diff` habits).
-   Clean up obsolete workarounds by ownership: edit your memory (`agent.memory`)
-   and generated project skills directly and report what changed; propose edits
-   to `LOPHN.md` only (never edit `LOPHN.md` directly). Update project-scoped
-   `runtime: custom` agents with `agent.update` if their instructions changed.
-4. Run `lophn workflow check <project>/<name>` to type-check, verify erasable
-   TypeScript syntax, and stamp the current `flow_sdk` in `workflow.yaml`. Run
-   `lophn workflow list` to confirm no declaration problem remains.
-5. Running flow instances keep their start-time `code_snapshot`. If any instance
-   of the migrated workflow is `blocked`, tell the person they can continue it
-   with `[Resume with updated code]`.
-6. Report every follow-up item (`fup_...`) from the handoff with
-   `lophn follow-up report <id> --state done|changed|skipped --outcome "<one line>"`.
 
 ## Migrating an app (`@lophn/*`)
 

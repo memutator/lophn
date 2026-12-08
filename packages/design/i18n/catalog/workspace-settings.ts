@@ -2,7 +2,6 @@ export const workspaceSettings = {
   "jobs.button.delete": "Delete",
   "jobs.button.hide-history": "Hide history",
   "jobs.button.open-all": "Open all jobs",
-  "jobs.button.open-project": "Open project",
   "jobs.button.open-tab": "Open in tab",
   "jobs.button.show-history": "Show history",
   "jobs.button.take-over": "Run on this computer",
@@ -21,7 +20,6 @@ export const workspaceSettings = {
   "jobs.label.action-tool": "Uses an app tool",
   "jobs.label.action-tool-detail": "{app} · {tool}",
   "jobs.label.action-workflow": "Starts a workflow",
-  "jobs.label.action-workflow-detail": "{project} / {workflow}",
   "jobs.label.agent-lophn": "lophn",
   "jobs.label.agent-unnamed": "an agent",
   "jobs.label.at": "At",
@@ -1062,7 +1060,6 @@ export const workspaceSettings = {
   "waiting.label.fact-sha256": "SHA-256",
   "waiting.label.fact-reason": "Why",
   "waiting.label.outside-rewind": "Outside rewind",
-  "waiting.label.job-modes": "Permission modes",
   "waiting.notice.job-mode-escalated":
     "Paused: a remembered workflow mode was raised to Full auto. Re-approve to resume this job.",
   "jobs.label.paused-mode-escalated":

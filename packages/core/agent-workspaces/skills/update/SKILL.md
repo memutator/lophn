@@ -1,24 +1,23 @@
 ---
 name: update
-description: Review apps (@lophn/* SDKs), project workflows (flow_sdk), platform capability notes, and open follow-ups after a lophn update; decide per workspace what to migrate, adopt, or leave; record decisions with lophn update decide; and hand chosen work to each workspace.
+description: Review apps (@lophn/* SDKs), platform capability notes, and open follow-ups after a lophn update; decide per workspace what to migrate, adopt, or leave; record decisions with lophn update decide; and hand chosen work to each workspace.
 ---
 
 # Update workspace (the forest view)
 
 The person called this with `/update`, usually from the Inbox notice about
 workspace updates, with no argument. An optional argument may narrow it to one
-app, project, or workflow. After a lophn update, apps may pin older `@lophn/*`
-SDKs, project workflows may stamp an older `flow_sdk`, or new platform
-capabilities may open up across apps, workflows, and agents.
+app or project. After a lophn update, apps may pin older `@lophn/*` SDKs, or
+platform notes may say what changed or opened up for apps, workflows, and agents.
 
 You are the one who sees the whole forest. The person cannot judge what an SDK
 or platform change broke or made possible; that judgement is yours. Do not hand
-the person a list of version bumps. Required migrations (`required` apps or
-workflows, or `Breaking: yes` affecting existing assets) are software upkeep:
+the person a list of version bumps. Required migrations (`required` apps, or
+`Breaking: yes` affecting existing assets) are software upkeep:
 decide them without asking and hand them off right away. Ask the person only
 about new capabilities that bring concrete value to assets they already have.
 You do not edit app or project source directly: judge from what each asset is
-for (`lophn app read`, `lophn workflow list`) and the notes, and leave
+for (`lophn app read`) and the notes, and leave
 code-level detail to lophn in that workspace.
 
 lophn keeps update progress, not you: reviewed versions, platform note
@@ -34,9 +33,8 @@ Run `lophn update status`. It returns:
   `available`, `current`), `notes`, `unreviewed`, last `review`, and
   `elsewhere`. Archived apps are excluded; skip them. `unreviewed` already leaves
   out versions that Home on another of the person's computers decided about.
-- `workflows`: active project workflows with `project`, `project_name`,
-  `workflow`, `flow_sdk`, `current`, `supported_from`, `level`, `note`, and last
-  review. Archived projects are excluded; skip them.
+- `workflows`: always empty. Workflows have no SDK version; what changed for
+  them comes as platform notes.
 - `platform`: `through` (last reviewed note id or `null`), `latest`, and
   `unreviewed` platform notes (`{ id, breaking, areas, title, note_path }`).
 - `open_follow_ups`: unfinished `fup_...` items across workspaces.
@@ -44,7 +42,7 @@ Run `lophn update status`. It returns:
   `active_projects`, `workflows`, `custom_agents`, `harness_agents`,
   `providers`, `machines`).
 
-If the person named a specific app, project, or workflow, narrow your review to
+If the person named a specific app or project, narrow your review to
 that target.
 
 ## 2. Read only relevant notes
@@ -53,8 +51,6 @@ that target.
   `notes`): call `lophn app read <app ID>` to know the app's purpose and public
   commands, and read each listed note with
   `skill.read {name: "migrate-sdk", path: "<note file>"}`.
-- For workflows with `level: "required"` or an unreviewed `available` `note`:
-  read the flow note with `skill.read {name: "migrate-sdk", path: "<note>"}`.
 - For each entry in `platform.unreviewed`: read it with
   `skill.read {name: "update", path: "note-<id>.md"}` (or `note_path`).
 
@@ -70,15 +66,15 @@ that target.
      yet. Say which computer has it. Decide `update` here only if the person asks
      to take it over on this computer.
 1. **Required maintenance (no question)**:
-   - Any app with a `required` SDK, any workflow with `level: "required"`, or any
-     `Breaking: yes` platform note affecting an existing asset.
+   - Any app with a `required` SDK, or any `Breaking: yes` platform note
+     affecting an existing asset.
    - Decide `update` immediately without asking the person.
 2. **Optional proposals (`ask`) — strictly asset-matched**:
    - Check `workspace_summary` before proposing anything. ONLY ask about
      capabilities that deliver immediate value to assets that actually exist:
      - If `active_apps === 0`, skip app, phone native, app file, widget, and
        app-sync questions.
-     - If `workflows === 0`, skip workflow upgrade questions.
+     - If `workflows === 0`, skip workflow questions.
      - If `custom_agents === 0`, skip custom-agent instruction questions.
      - If `harness_agents === 0`, skip coding-agent `harness_config` profile
        questions unless the person already configured harness definitions.
@@ -89,7 +85,7 @@ that target.
      single concise one-line note at the very end of your report (for example,
      "Also available now in lophn: ...").
 3. **Leave as is**:
-   - A running app or workflow that is only `available` and has no chosen
+   - A running app that is only `available` and has no chosen
      proposal stays `leave`. Never bump versions with no functional benefit.
 4. **Open follow-ups (`open_follow_ups`)**:
    - Note unfinished follow-up items clearly (for example, what was handed off
@@ -131,8 +127,6 @@ action. It spawns each handoff as a child session of this conversation (do not s
 - App decision:
   `{ "kind": "app_sdk", "app": "<app ID>", "decision": "leave" | "update", "items": [{ "title": "...", "proposal": "...", "source_ref": "<note>" }] }`
   (`leave` is not allowed when any SDK is `required`.)
-- Workflow decision:
-  `{ "kind": "flow_sdk", "project": "<prj ID>", "workflow": "<slug>", "decision": "leave" | "update", "items": [{ "title": "...", "proposal": "...", "source_ref": "<note>" }] }`
 - Platform checkpoint & optional handoffs:
   `{ "kind": "platform", "through": "<platform.latest>", "handoffs": [{ "workspace": { "kind": "project" | "app", "id": "<id>" } | null, "items": [{ "title": "...", "proposal": "...", "source_ref": "<note id>" }] }] }`
   Always record `through: platform.latest` once you have reviewed
@@ -159,9 +153,6 @@ Tell the person in plain words:
   rather than starting a new one.
 - What you directly cleaned up in your memory, generated skills, or global
   custom agents (if any), and any proposed `LOPHN.md` edits left for them.
-- If a workflow migration affects a running instance that is `blocked` (Phase 4
-  instances keep their start-time `code_snapshot`), note that they can continue
-  it with `[Resume with updated code]`.
 - End with the concise one-line summary of any unmatched new platform
   capabilities (when applicable).
 

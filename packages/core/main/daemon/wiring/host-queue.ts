@@ -66,10 +66,6 @@ import { devicesList } from "../../../../protocol/remote/routes.ts";
 import type { Login } from "../../../../protocol/secrets/mod.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
 import {
-  type WorkflowOrigin,
-  workflowOriginSchema,
-} from "../../../../protocol/workflows/values.ts";
-import {
   codingAgentsSetting,
   devicesSetting,
 } from "../../../config/shell-settings.ts";
@@ -143,44 +139,6 @@ const PHONE_MISSING =
 const hostWorkspaceOf = (
   workspace: ReturnType<typeof workspaceOf>,
 ): HostWorkspace => workspace ?? { kind: "home" };
-
-function workflowOriginOf(
-  raw: string | null | undefined,
-): WorkflowOrigin | null {
-  if (raw == null) return null;
-  try {
-    const parsed = workflowOriginSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
-function workflowDeskOf(
-  origin: WorkflowOrigin | null,
-):
-  | { desk: { workflow: string; instance: string }; group: string }
-  | Record<never, never> {
-  return origin === null
-    ? {}
-    : {
-        desk: { workflow: origin.workflow, instance: origin.instance },
-        group: `${origin.instance}:${origin.step}`,
-      };
-}
-
-function sameProjectDeskOf(
-  workspace: HostWorkspace,
-  origin: WorkflowOrigin | null,
-):
-  | { desk: { workflow: string; instance: string }; group: string }
-  | Record<never, never> {
-  return origin !== null &&
-    workspace.kind === "project" &&
-    workspace.id === origin.project
-    ? workflowDeskOf(origin)
-    : {};
-}
 
 type RunningPreview = { release: string | null; bundle_hash: string };
 
@@ -411,7 +369,6 @@ export function createTabHandlers(deps: TabDeps) {
     if ("artifact" in input.target) {
       // agent는 자기 session의 workspace, 사람 token은 입력의 workspace의 artifact만 연다.
       let where: HostWorkspace;
-      let origin: WorkflowOrigin | null = null;
       if (caller.value === "person")
         where = input.workspace ?? { kind: "home" };
       else {
@@ -420,7 +377,6 @@ export function createTabHandlers(deps: TabDeps) {
           return err({ code: "not_found", message: "session not found" });
         }
         where = hostWorkspaceOf(workspaceOf(row));
-        origin = workflowOriginOf(row.workflow_origin);
       }
       if (where.kind === "home") {
         return err({
@@ -450,7 +406,6 @@ export function createTabHandlers(deps: TabDeps) {
         target: input.target,
         relation: input.relation ?? null,
         source: caller.value === "person" ? null : caller.value,
-        ...sameProjectDeskOf(where, origin),
       });
       const opened = await settled(sent.id, sent.result, starting);
       if (!opened.ok) {
@@ -461,7 +416,6 @@ export function createTabHandlers(deps: TabDeps) {
     }
     if ("terminal" in input.target) {
       let where: HostWorkspace;
-      let origin: WorkflowOrigin | null = null;
       if (caller.value === "person") {
         where = input.workspace ?? { kind: "home" };
       } else {
@@ -470,7 +424,6 @@ export function createTabHandlers(deps: TabDeps) {
           return err({ code: "not_found", message: "session not found" });
         }
         where = hostWorkspaceOf(workspaceOf(row));
-        origin = workflowOriginOf(row.workflow_origin);
       }
       if (where.kind === "app") {
         return err({
@@ -591,7 +544,6 @@ export function createTabHandlers(deps: TabDeps) {
         relation: input.relation ?? null,
         source: caller.value === "person" ? null : caller.value,
         drivableTerminal: true,
-        ...sameProjectDeskOf(where, origin),
       });
       deps.patchTerminalControl?.(opened.value, { held: false });
       return ok({ tab, status: "accepted" as const });
@@ -673,16 +625,13 @@ export function createTabHandlers(deps: TabDeps) {
         harness,
       });
       if (!terminal.ok) return terminal;
-      const origin = workflowOriginOf(from!.workflow_origin);
       queue.openTab({
         owner: caller.value,
-        workspace:
-          origin === null ? here : { kind: "project", id: origin.project },
+        workspace: here,
         target: { terminal: { terminal_ref: terminal.value } },
         relation: input.relation ?? "aside",
         source: caller.value as Id<"ses">,
         tab,
-        ...workflowDeskOf(origin),
       });
       return ok({ tab, status: "accepted" as const });
     }
@@ -720,19 +669,12 @@ export function createTabHandlers(deps: TabDeps) {
         });
         if (!terminal.ok) return terminal;
         deps.holdTui(terminal.value, session);
-        const origin = workflowOriginOf(
-          target.workflow_origin ?? from!.workflow_origin,
-        );
         const tab = queue.openTab({
           owner: caller.value,
-          workspace:
-            origin === null
-              ? hostWorkspaceOf(there!)
-              : { kind: "project", id: origin.project },
+          workspace: hostWorkspaceOf(there!),
           target: { terminal: { terminal_ref: terminal.value } },
           relation: input.relation ?? "aside",
           source: caller.value === "person" ? null : caller.value,
-          ...workflowDeskOf(origin),
         });
         return ok({ tab, status: "accepted" as const });
       }
@@ -750,13 +692,6 @@ export function createTabHandlers(deps: TabDeps) {
     const workspace = person
       ? (input.workspace ?? { kind: "home" as const })
       : hostWorkspaceOf(workspaceOf(from!));
-    const origin = person
-      ? null
-      : workflowOriginOf(
-          ("session" in input.target
-            ? sessionRow(input.target.session)?.workflow_origin
-            : undefined) ?? from!.workflow_origin,
-        );
     const opening = {
       owner: caller.value,
       // 사람 token은 입력의 workspace(없으면 home)에, agent는 자기 session의 workspace에 연다.
@@ -764,7 +699,6 @@ export function createTabHandlers(deps: TabDeps) {
       target: input.target,
       relation: input.relation ?? null,
       source: caller.value === "person" ? null : caller.value,
-      ...sameProjectDeskOf(workspace, origin),
     };
     if (!("browser" in input.target)) {
       const tab = queue.openTab(opening);

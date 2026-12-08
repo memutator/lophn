@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { err, ok } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
 import type { AgentAtWorkspace } from "../../protocol/lophn-agent/mod.ts";
+import { parseDeclaration } from "../workflows/declaration.ts";
 import {
   type CoordinatorDefinition,
   createCoordinatorService,
@@ -21,6 +22,7 @@ function setup(definition: Partial<CoordinatorDefinition>) {
   const service = createCoordinatorService(
     {
       project: async () => ok({ id: PROJECT, name: "docs" }),
+      parse: parseDeclaration,
       definition: async () =>
         ok({
           name: "translate",

@@ -31,14 +31,11 @@ import type { Query } from "../object-graph/declare.ts";
 import { objectGraph } from "../object-graph/ports.ts";
 import { JOB_OBJECTS } from "./objects.ts";
 import {
-  enrichJobWithModes,
-  hasModeEscalated,
   jobEventPolicyPort,
   jobMachinePort,
   jobsChanged,
   jobTargetsPort,
   jobZonePort,
-  workflowModesPortOf,
 } from "./ports.ts";
 import { creatorColumns } from "./rows.ts";
 import { firstDue } from "./schedule.ts";
@@ -65,7 +62,7 @@ function checkAt(every: string, at: string | null): Result<void> {
     : ok(undefined);
 }
 
-// 이름은 만들 때 풀어 id로 저장한다. 앱의 command 이름과 workflow file은 부를 때 본다.
+// 이름은 만들 때 풀어 id로 저장한다. 앱의 command 이름은 부를 때 본다.
 function resolveAction(tx: Tx, input: JobActionInput): Result<JobAction> {
   const targets = tx.port(jobTargetsPort);
   switch (input.kind) {
@@ -96,25 +93,6 @@ function resolveAction(tx: Tx, input: JobActionInput): Result<JobAction> {
         app: app.value,
         tool: input.tool,
         ...(input.input === undefined ? {} : { input: input.input }),
-      });
-    }
-    case "workflow_start": {
-      const [projectName, workflow] = input.workflow.split("/") as [
-        string,
-        string,
-      ];
-      const project = targets.resolveProject(projectName);
-      if (!project.ok) return project;
-      const definition = targets.resolveWorkflow(project.value, workflow);
-      if (!definition.ok) return definition;
-      return ok({
-        kind: "workflow_start",
-        project: project.value,
-        workflow,
-        workflow_id: definition.value,
-        text: input.text,
-        ...(input.step === undefined ? {} : { step: input.step }),
-        ...(input.inputs === undefined ? {} : { inputs: input.inputs }),
       });
     }
   }
@@ -189,7 +167,7 @@ function resolveTrigger(
   if (action.kind === "tool_run" && action.app === app.value.app) {
     return fail(
       "invalid_input",
-      `a job cannot call ${app.value.slug} when ${app.value.slug} publishes the event: events caused by a call to the same app never start the job (use an agent_run or a workflow that calls the app instead)`,
+      `a job cannot call ${app.value.slug} when ${app.value.slug} publishes the event: events caused by a call to the same app never start the job (use an agent_run that calls the app instead)`,
     );
   }
   if (!policy.declares(app.value.app, input.event)) {
@@ -255,8 +233,6 @@ function summarizeJob(row: Record<string, unknown>): string {
     what = `agent ${String(action["agent"] ?? "")}`;
   } else if (action["kind"] === "tool_run") {
     what = `tool ${String(action["app"] ?? "")}.${String(action["tool"] ?? "")}`;
-  } else if (action["kind"] === "workflow_start") {
-    what = `workflow ${String(action["project"] ?? "")}/${String(action["workflow"] ?? "")}`;
   }
   return `${cadence} -> ${what}`;
 }
@@ -420,20 +396,7 @@ export function createJobCommands(): {
         if (!loaded.ok) return loaded;
         const job = loaded.value;
         if (job === null) return fail("not_found", "job not found");
-        const modesPort = workflowModesPortOf(tx);
-        const currentModes =
-          job.action.kind === "workflow_start"
-            ? modesPort.workflowModesOf(
-                job.action.project as Id<"prj">,
-                job.action.workflow,
-                job.action.workflow_id,
-              )
-            : {};
-        const escalated =
-          job.approved_at !== null &&
-          job.action.kind === "workflow_start" &&
-          hasModeEscalated(job.participant_modes ?? null, currentModes);
-        if (job.approved_at !== null && !escalated) {
+        if (job.approved_at !== null) {
           return fail("conflict", "job is already approved");
         }
         jobsChanged(tx);
@@ -443,12 +406,6 @@ export function createJobCommands(): {
         }
         // 승인한 순간부터 센다. 기다린 동안은 놓친 것으로 치지 않는다.
         const now = tx.now();
-        const approvedModes =
-          job.action.kind === "workflow_start"
-            ? Object.keys(currentModes).length > 0
-              ? currentModes
-              : null
-            : undefined;
         approveJob(tx.sql, job.id, {
           approved_at: now,
           // event job은 때가 없다(next_due_at은 늘 null이고 event가 차례를 연다).
@@ -463,14 +420,9 @@ export function createJobCommands(): {
                   now,
                 )
               : null,
-          ...(approvedModes !== undefined
-            ? { approved_modes: approvedModes }
-            : {}),
         });
         const approved = loadJob(tx.sql, job.id, machine.value);
-        return approved.ok
-          ? ok({ job: enrichJobWithModes(approved.value!, modesPort) })
-          : approved;
+        return approved.ok ? ok({ job: approved.value! }) : approved;
       },
     },
     remove: {

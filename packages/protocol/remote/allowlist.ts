@@ -322,25 +322,17 @@ import {
   worktreesSettingsSet,
 } from "../projects/worktrees.ts";
 import { runList, runRead } from "../runs/runs.ts";
+import { coordinatorRuns, coordinatorStart } from "../coordinator/mod.ts";
 import { browserVaultExchange } from "../secrets/browser-vault.ts";
 import {
   secretDelete,
   secretPut,
   secretStatus,
 } from "../secrets/secret-file.ts";
-import { workflowInstanceRename } from "../workflows/commands.ts";
 import {
   workflowExport,
   workflowImport,
-  workflowInstanceList,
-  workflowInstanceRead,
   workflowList,
-  workflowOpenEditor,
-  workflowResume,
-  workflowRetry,
-  workflowSetDefaults,
-  workflowStart,
-  workflowStop,
 } from "../workflows/routes.ts";
 import { CARRY_ROUTES } from "./carry.ts";
 import { devicesSetPush, remoteRelayStatus, rosterLeave } from "./routes.ts";
@@ -488,14 +480,8 @@ export const REMOTE_ALLOWED_ROUTES = [
   // project workspace: workflow, file 내용 검색, file 목록과 글 읽기
   workflowList,
   workflowExport,
-  workflowInstanceList,
-  workflowInstanceRead,
-  workflowInstanceRename,
-  workflowStart,
-  workflowOpenEditor,
-  workflowRetry,
-  workflowResume,
-  workflowStop,
+  coordinatorStart,
+  coordinatorRuns,
   projectSearch,
   // 다른 컴퓨터의 창이 이 컴퓨터의 artifact를 읽는다(읽기 전용, artifact 폴더 안만)
   artifactsList,
@@ -729,7 +715,6 @@ export const REMOTE_PERSON_ROUTES = [
   settingsExportApply,
   settingsExportDismiss,
   workflowImport,
-  workflowSetDefaults,
   // 늘 켜 두기·Hub 수신 상태(다른 컴퓨터의 Settings › Remote › Keep running / Mobile Setup). 화면 없는 기계는 가서 켤 곳이 없다
   alwaysOnStatus,
   alwaysOnSet,

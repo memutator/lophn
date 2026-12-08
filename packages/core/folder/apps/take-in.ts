@@ -14,7 +14,7 @@ import type {
   FolderAppsDeps,
   FolderAppsHost,
 } from "./deps.ts";
-import { git, hasCommit } from "./git.ts";
+import { hasCommit } from "./git.ts";
 import {
   createRepository,
   fetchPeerSources,

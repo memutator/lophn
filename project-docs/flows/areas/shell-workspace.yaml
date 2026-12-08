@@ -2138,17 +2138,16 @@ flows:
       - packages/shell/renderer/shell/desk-model.ts
       - packages/shell/renderer/shell/desk-switcher.tsx
       - packages/shell/renderer/workflow/inputs-form.tsx
-      - packages/shell/renderer/workflow/start-box.tsx
-      - packages/shell/renderer/workflow/run-view.tsx
+      - packages/shell/renderer/workflow/workflow-page.tsx
+      - packages/shell/renderer/workflow/coordinator-runs.tsx
       - packages/shell/renderer/workflow/model.ts
     steps:
       - "openWorkflow가 workflow 탭을 연다. homeDesk 규칙으로 이미 열린 desk가 있으면 그리로 간다"
       - "desk가 없으면 addDesk로 workflow 이름의 desk를 만들고 그 안에 붙인다. desk가 200개 상한이면 desk를 못 만들고 아무 일도 없다"
       - "그 desk가 보이면 sidebar Workflows 줄이 강조된다"
-      - "title bar DeskSwitcher는 현재 project의 실행 중 workflow instance(derived_status 우선, 없으면 current·마지막 줄)를 읽어 각 workflow desk 줄에 진행 점·상태 글을 보이고, 활성 workflow가 하나라도 있으면 상단 Desk 단추에 요약 점·개수(needs_you > blocked > working)를 보인다"
-      - "Playbook 화면은 workflow.md(doc) 안내와 접이식 [Inspect workflow](참가자 worktree·고정 계정, flow.ts 코드, step 목록·프롬프트), flow_sdk_status required 안내를 보이고, 통합 StartBox는 Title(선택), Task / context note(선언적 inputs가 있으면 선택), InputsForm(9종 필드, when 가시성, callable_agents 선택지, 제출 전 validateWorkflowInputs 검증), 접이식 Participants & run options를 그려 정규화된 inputs를 workflows/start로 보낸다. 기본 step·inputs·session 열기를 기본값과 다르게 바꾸면 인라인 [Set as default]로 workflows/set-defaults를 불러 workflow.yaml에 바로 저장한다"
-      - "Run 화면은 시작 시 전달된 선언적 inputs 요약, started_by.workflow 부모 제목, 병렬 stage(parallel·join all|any), flow가 try-catch/withFallback으로 흡수한 실패 task의 중립 Handled 표시, 자식 sub-workflows 목록(선택 이동), 연결된 session tree, 명시적 산출물 refs 목록, cross-workspace [Open session], 단일 [Continue] 복구 단추(세션 task 재시도는 workflows/retry, 멈춘 flow process는 workflows/resume이며 code_changed일 때만 [Continue with updated code] 병기), 일회성·overridden 실행의 [Save to project](workflows/save), StartBox·Run 화면의 [Customize/Edit with lophn] split 세션 열기(workflows/open-editor)를 제공한다"
-    uses: [ipc:shell:workspace-layout-save, route:workflows/retry, route:workflows/resume, route:workflows/save, route:workflows/set-defaults, route:workflows/open-editor]
+      - "탭 본문(WorkflowPage)은 workflows/list로 그 정의를 읽어 이름, 시작하지 못하는 이유(problem), 입력 폼과 run 목록, 지침(workflow.md)을 보인다. [Open playbook]과 workflow.yaml 단추는 그 file을 편집기로 열고 [Refresh]는 목록을 다시 읽는다. workflow.yaml을 읽지 못해 id가 없는 폴더는 폼과 run 목록이 없다"
+      - "입력 폼(InputsForm)의 [Start]는 coordinator_runs/start를 부른다(coordinator-run-start). run 목록은 coordinator_runs/list의 줄마다 session store에서 읽은 coordinator session의 상태를 보이고, 줄을 펴면 [Open conversation]과 그 아래 열린 자식 session(spawned_by)이 서서 그 대화를 탭으로 연다(coordinator-run-list)"
+    uses: [ipc:shell:workspace-layout-save, route:workflows/list, route:coordinator_runs/start, route:coordinator_runs/list]
     outcomes:
       - id: opened
         observe: ["disk:<data>/shell/workspaces/<workspace>.json"]
@@ -2162,7 +2161,7 @@ flows:
         when: "main이 layout을 거절했다(탭 1200 상한 등) 또는 쓰지 못했다(unavailable). renderer는 결과를 무시한다"
         observe: ["disk:<data>/shell/workspaces/<workspace>.json (변화 없음)"]
     crosses_process: false
-    docs: [architecture/workspace-layout.md]
+    docs: [architecture/workspace-layout.md, architecture/coordinator.md]
 
   - id: app-screen-tab-open
     title: "앱 workspace의 앱 화면 탭을 연다"

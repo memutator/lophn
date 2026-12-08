@@ -31,7 +31,8 @@ export interface ExportableCommand {
 
 export interface ExportableWorkflow {
   readonly id: string;
-  readonly participantAgents: readonly string[];
+  /** coordinator agent의 handle. 같이 보낼 agent를 고르는 데 쓴다. */
+  readonly coordinator: string | null;
 }
 
 export interface ExportableCatalog {
@@ -156,19 +157,10 @@ export function useExportableCatalog(
         workflowsRes !== null && workflowsRes.ok
           ? (
               workflowsRes.value as z.output<typeof workflowList.output>
-            ).workflows.map((wf) => {
-              const participants = Object.values(wf.participants ?? {});
-              const refs: string[] = [];
-              for (const part of participants) {
-                if ("agent" in part && typeof part.agent === "string") {
-                  refs.push(part.agent);
-                }
-              }
-              return {
-                id: wf.name,
-                participantAgents: [...new Set(refs)],
-              };
-            })
+            ).workflows.map((wf) => ({
+              id: wf.name,
+              coordinator: wf.coordinator,
+            }))
           : [];
 
       setAgents(loadedAgents);
@@ -206,7 +198,7 @@ export function useAutoDependencies(
 
     for (const wf of catalog.workflows) {
       if (!selectedWorkflowIds.has(wf.id)) continue;
-      for (const ref of wf.participantAgents) {
+      for (const ref of wf.coordinator === null ? [] : [wf.coordinator]) {
         const match = catalog.agents.find(
           (a) => a.id === ref || a.handle === ref || a.name === ref,
         );

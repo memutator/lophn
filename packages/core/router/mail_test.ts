@@ -4,13 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, before, test } from "node:test";
-import {
-  err,
-  type Logger,
-  manualClock,
-  ok,
-  type Result,
-} from "../../base/mod.ts";
+import { manualClock, ok, type Result } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
 import type {
   CallFailReason,
@@ -32,7 +26,6 @@ import {
   workspaceOfLophn,
 } from "../../protocol/lophn-agent/workspaces.ts";
 import type { SchemaStep, Sql, Tx } from "../../protocol/server/mod.ts";
-import type { Participant } from "../../protocol/workflows/mod.ts";
 import { createWorkspaceNameRules } from "../agent-workspaces/workspace/session-directory.ts";
 import type { AgentDirectory } from "../lophn-agent/agents/directory.ts";
 import { interruptRunningTurns } from "../lophn-agent/run-loop/interrupt.ts";
@@ -42,24 +35,11 @@ import { createSessionDirectory } from "../lophn-agent/workspaces/directory.ts";
 import { UNWIRED_END_DEPS } from "../lophn-agent/workspaces/unwired.ts";
 import { TEAMS, WIRINGS } from "../main/daemon/assembly.ts";
 import { assemble } from "../main/daemon/registration.ts";
-import { createTurnResult } from "../main/daemon/wiring/turn-result.ts";
 import { objectGraph } from "../object-graph/ports.ts";
 import { createObjectRegistry } from "../object-graph/registry.ts";
 import { createObjectGraphTx } from "../object-graph/remove.ts";
 import { createMailInbox, type MailEntryDeps } from "../remote/mail-entry.ts";
 import { applyMigrations } from "../storage/migration/mod.ts";
-import { createWorkflowCommands } from "../workflows/commands.ts";
-import { parseDeclaration } from "../workflows/declaration.ts";
-import { planHandoff } from "../workflows/plan.ts";
-import type { WorkflowRemote } from "../workflows/ports.ts";
-import {
-  remoteHandOf,
-  remoteStepFailed,
-  remoteStepsOf,
-} from "../workflows/remote.ts";
-import { checkResultNext } from "../workflows/result-check.ts";
-import { createWorkflowService } from "../workflows/service.ts";
-import { loadInstance, loadLines, loadTasks } from "../workflows/store.ts";
 import { callsMailApply, callsMailRefuse } from "./commands.ts";
 import {
   createMailOutbox,
@@ -71,17 +51,11 @@ import {
   ASK_ENDED_TOPIC,
   LEFT_ROSTER_TEXT,
   TAKEN_RESTART_TEXTS,
-  WORKFLOW_CALL_SETTLED_TOPIC,
-  type WorkflowCallSettledNotice,
 } from "./model.ts";
 import { ROUTER_OBJECTS } from "./objects.ts";
 import type { RoutedInput } from "./ports.ts";
 import { createRouter } from "./router.ts";
-import {
-  createCallStore,
-  memberDeliveryOf,
-  openResultCallsTakenBy,
-} from "./store.ts";
+import { createCallStore, memberDeliveryOf } from "./store.ts";
 
 // 실제 ledger schema, store, session directory로 두 기계의 Router 사이에 mail을 오가게 한다. 같은 mail이 두 번 돌거나, 켤 때 정산이
 // 다른 기계로 보낸 call을 잃은 것으로 닫거나, private workspace와 사람이 연 session에 다른 컴퓨터가 끼어들면 곤란하다.
@@ -92,17 +66,8 @@ const C = "mch_0ccccccccccccccccccccccccc";
 const PROJECT = "prj_00000000000000000000000001";
 const IDENTITY = "pri_00000000000000000000000001";
 const REVIEWER = "agt_00000000000000000000000001";
-// workflow 참가자의 on이 푸는 명단.
+// mail 입구가 보는 컴퓨터 명단.
 const ROSTER = { laptop: A, windows: B, third: C } as const;
-const MACHINE = { actor: "machine" } as never;
-const SILENT: Logger = {
-  log: () => {},
-  debug: () => {},
-  info: () => {},
-  warn: () => {},
-  error: () => {},
-  flush: () => Promise.resolve(),
-};
 // 정의가 skip인 agent.
 const SKIPPER = "agt_00000000000000000000000002";
 
@@ -183,7 +148,7 @@ async function machine(self: string) {
   const tx = {
     sql,
     now: () => "2026-11-21T00:00:00.000Z",
-    // workflow command가 commit 뒤 낼 `lophn` event를 싣는 port다. 이 test는 보지 않는다.
+    // 그 밖의 port(commit 뒤 낼 event 등)는 이 test가 보지 않는다.
     port: (key: unknown) =>
       key === objectGraph
         ? createObjectGraphTx(tx, sessionGraph)
@@ -255,94 +220,7 @@ async function machine(self: string) {
     announce: (_tx, topic, data) => {
       announced.push({ topic, data });
     },
-    steps: {
-      failed: (tx, call, reason) =>
-        remoteStepFailed(tx, call, reason, () => {}),
-      changed: () => {},
-    },
-    checkNext: (tx, input) =>
-      checkResultNext(tx.sql, {
-        instance: input.workflow.instance,
-        task: input.workflow.task,
-        session: input.session,
-        next: input.next,
-      }),
-  });
-  // workflow: 실제 command와 service. 명단은 ROSTER다.
-  const commands = createWorkflowCommands(() => ok(router));
-  const remote: WorkflowRemote = {
-    computer(ref) {
-      const machine = ROSTER[ref as keyof typeof ROSTER];
-      if (machine === undefined || machine === self) {
-        return err({ code: "not_found", message: `no computer ${ref}` });
-      }
-      return ok({ machine: machine as Id<"mch">, computer: ref });
-    },
-    workspace: (name) =>
-      ok(
-        name !== undefined && "home" in name
-          ? { home: true }
-          : { project: IDENTITY },
-      ),
-    handOf(call) {
-      const hand = remoteHandOf(sql, call);
-      return ok(
-        hand === null
-          ? null
-          : { instance: hand.instance as Id<"wfi">, step: hand.step },
-      );
-    },
-  };
-  const read = (id: string) => {
-    const instance = loadInstance(sql, id);
-    const lines = loadLines(sql, id, { after: 0, limit: null });
-    assert.ok(instance.ok && instance.value !== null && lines.ok);
-    return {
-      instance: instance.value,
-      last_reports: {},
-      lines: lines.value,
-      tasks: (() => {
-        const tasks = loadTasks(sql, id);
-        assert.ok(tasks.ok);
-        return tasks.value;
-      })(),
-      remote_steps: remoteStepsOf(sql, id),
-    };
-  };
-  // project "shop"의 workflows 폴더. test가 선언 글(workflow.yaml)을 넣는다.
-  const declarations = new Map<string, string>();
-  const workflows = createWorkflowService({
-    files: {
-      list: async () =>
-        ok(
-          [...declarations].map(([name, declaration]) => ({
-            name,
-            declaration,
-            flow: false,
-            artifacts: { static: false, instance: false },
-          })),
-        ),
-    },
-    projects: {
-      resolve: async () => ok({ id: PROJECT as Id<"prj">, name: "shop" }),
-      nameOf: async () => ok("shop"),
-    },
-    turns: { stopSession: async () => ok(undefined) } as never,
-    flows: { stop: async () => ok(undefined) } as never,
-    remote,
-    ids: { newId: (prefix: never) => tx.newId(prefix) } as never,
-    logger: SILENT,
-    store: {
-      create: async (input) =>
-        commands.create.handle(tx, MACHINE, input, {}) as never,
-      apply: async (input, compare) =>
-        commands.apply.handle(tx, MACHINE, input, compare) as never,
-      read: async (id) =>
-        (loadInstance(sql, id) as { value: unknown }).value === null
-          ? err({ code: "not_found", message: "workflow instance not found" })
-          : (ok(read(id)) as never),
-      running: async () => ok([]),
-    },
+    steps: { failed: () => ok(undefined), changed: () => {} },
   });
   // mail 입구(link·폴더가 같이 쓴다). 명령은 Router를 같은 tx에서 바로 부른다.
   const inbox = createMailInbox({
@@ -377,78 +255,8 @@ async function machine(self: string) {
     granted: () => false,
     sql,
     received: () => undefined,
-    stepReport: (
-      mail: Extract<Mail, { kind: "reply" }>,
-      origin: { machine: string; computer: string },
-    ) => workflows.remoteReport(mail, origin),
+    stepReport: () => Promise.resolve(ok(null)),
   } as unknown as MailEntryDeps);
-  // review는 이 컴퓨터의 reviewer, build는 windows 컴퓨터의 reviewer다.
-  const start = (participants: Record<string, Participant>) => {
-    const id = tx.newId("wfi");
-    const steps = [
-      {
-        name: "build",
-        by: "builder",
-        with: null,
-        prompt: "Build it.",
-        in: "",
-        out: "",
-        next: ["review"],
-      },
-      {
-        name: "review",
-        by: "lead",
-        with: null,
-        prompt: "Review it.",
-        in: "",
-        out: "",
-        next: ["end"],
-      },
-      // windows에 넘기려 하면 글이 mail 상한을 넘는 step.
-      {
-        name: "huge",
-        by: "builder",
-        with: null,
-        prompt: "x".repeat(70 * 1024),
-        in: "",
-        out: "",
-        next: ["end"],
-      },
-    ];
-    const created = commands.create.handle(
-      tx,
-      MACHINE,
-      {
-        id,
-        project: PROJECT,
-        workflow: "ship",
-        input: "go",
-        participants,
-        steps,
-        started_by: { kind: "user" },
-        handoff: planHandoff({
-          instance: { id, project: PROJECT, steps },
-          task: "build#1",
-          step: "build",
-          assignee: {
-            role: "builder",
-            participant: participants["builder"] as { agent: string },
-            human: false,
-            override: false,
-          },
-          cause: "start",
-          session: null,
-          received: "go",
-          same: null,
-          remote,
-        }),
-      },
-      {},
-    );
-    assert.ok(created.ok, JSON.stringify(created));
-    return { id, handed: created.value.handed };
-  };
-  const lines = (id: string) => read(id).lines;
   const count = (table: string) =>
     Number(db.prepare(`select count(*) as n from ${table}`).get()?.["n"]);
   const call = (id: string) =>
@@ -485,13 +293,7 @@ async function machine(self: string) {
     count,
     call,
     openSession,
-    workflows,
-    declarations,
-    commands,
     inbox,
-    start,
-    lines,
-    read,
   };
 }
 
@@ -540,8 +342,8 @@ function carry(from: Machine, to: Machine, skipAllowed = false) {
   return mails;
 }
 
-// mail 입구(remote/mail-entry.ts의 applyFrom)처럼 건넨다: workflow step의 report는 workflows가, 그 밖은 Router가 받고, 적용하지
-// 못한 mail은 본 것으로 적고(call이면 실패 mail을 낸다) ack한다.
+// mail 입구(remote/mail-entry.ts의 applyFrom)처럼 건넨다: Router가 받고, 적용하지 못한 mail은 본 것으로 적고(call이면 실패 mail을
+// 낸다) ack한다.
 async function deliver(
   from: Machine,
   to: Machine,
@@ -906,32 +708,15 @@ test("폴더 길로 cancel이 call보다 먼저 닿으면 그 call은 돌지 않
 });
 
 // 받는 turn이 call을 가져간 뒤 끝나지 못한 것을 흉내 낸다: 받은 message와 도는 turn을 쓰고, 재시작처럼 turn을 interrupted로 닫는다.
-// workflow면 받은 message가 다른 컴퓨터에서 온 workflow call(보낸 쪽 remote, call id, 답 칸 result, workflow 칸)이다.
-function interruptAfterTake(
-  m: Machine,
-  session: string,
-  call: string,
-  workflow?: { instance: string; task: string },
-) {
+function interruptAfterTake(m: Machine, session: string, call: string) {
   const n = m.count("messages") + 1;
   const message = `msg_0${String(n).padStart(25, "0")}`;
   m.db
     .prepare(
-      `insert into messages (id, session, from_kind, from_ref, call, reply, workflow_instance, workflow_task, body, created_seq, created_at, state_seq)
-       values (?, ?, ?, ?, ?, 'result', ?, ?, ?, ?, 't', ?)`,
+      `insert into messages (id, session, from_kind, from_ref, call, reply, body, created_seq, created_at, state_seq)
+       values (?, ?, 'agent', 'x', ?, 'result', ?, ?, 't', ?)`,
     )
-    .run(
-      message,
-      session,
-      workflow === undefined ? "agent" : "remote",
-      workflow === undefined ? "x" : "{}",
-      call,
-      workflow?.instance ?? null,
-      workflow?.task ?? null,
-      "a".repeat(64),
-      1000 + n,
-      1000 + n,
-    );
+    .run(message, session, call, "a".repeat(64), 1000 + n, 1000 + n);
   m.db
     .prepare(
       `insert into turns (id, session, input_message, state, basis, started_at, limits, mode, state_seq)
@@ -1114,449 +899,7 @@ test("이미 있는 call id로 온 call mail은 session을 열지 않고 failed(
   assert.equal(b.count("sessions"), 1);
 });
 
-// workflow 참가자: build는 windows 컴퓨터의 reviewer, review는 이 컴퓨터의 reviewer다.
-const REMOTE_BUILD: Record<string, Participant> = {
-  builder: { agent: "reviewer", workspace: { home: true }, on: "windows" },
-  lead: { agent: "reviewer", workspace: { home: true } },
-};
-
-const linesOf = (m: Machine, id: string, kind: string) =>
-  m.lines(id).filter((line) => line.kind === kind);
-
-// 받은 기계에서 session이 그 workflow call을 가져가 일하고 결과를 낸다: `lophn result`가 다음 step을 적고 turn 끝에 마지막 글이 결과로 간다.
-function finishStep(
-  m: Machine,
-  session: string,
-  call: string,
-  text: string,
-  next?: string,
-) {
-  assert.ok(m.router.markConsumed(m.tx, call as Id<"cal">).ok);
-  if (next !== undefined) {
-    const noted = m.router.setResult(m.tx, { session }, { call, next: [next] });
-    assert.ok(noted.ok, JSON.stringify(noted));
-  }
-  return m.router.reply(
-    m.tx,
-    { session: session as Id<"ses"> },
-    { call: call as Id<"cal">, body: textBlocks(text), refs: [], auto: true },
-  );
-}
-
-test("다른 컴퓨터로 넘긴 step은 그 컴퓨터의 workflow call이 되고, 받은 session의 결과만 시작한 컴퓨터에서 한 번 적용되어 다음 step을 넘긴다", async () => {
-  const a = await machine(A);
-  const b = await machine(B);
-  const c = await machine(C);
-  const { id, handed } = a.start(REMOTE_BUILD);
-  assert.ok(handed?.outcome === "handed" && handed.receiver === null);
-  await deliver(a, b);
-  const [got] = b.delivered;
-  assert.equal(got?.input.kind, "call");
-  assert.equal(got.input.reply, "result");
-  assert.deepStrictEqual(got.input.workflow, { instance: id, task: "build" });
-  assert.equal(got.input.from.kind, "remote");
-  assert.equal(a.read(id).remote_steps[0]?.delivery, "running");
-  const call = got.input.call!;
-  assert.ok(b.router.markConsumed(b.tx, call as Id<"cal">).ok);
-
-  // 그 call을 받지 않은 session은 결과를 적지도 보내지도 못한다.
-  const other = b.openSession("lophn_home");
-  const stranger = b.router.setResult(
-    b.tx,
-    { session: other },
-    { next: ["review"] },
-  );
-  assert.ok(!stranger.ok && stranger.error.code === "invalid_input");
-  const notMine = b.router.reply(
-    b.tx,
-    { session: other as Id<"ses"> },
-    { call: call as Id<"cal">, body: textBlocks("done"), refs: [], auto: true },
-  );
-  assert.ok(!notMine.ok && notMine.error.code === "forbidden");
-  assert.equal(pendingMails(b.sql, A as never).length, 0);
-  // 다른 컴퓨터의 workflow는 다음 step을 하나만 받는다.
-  const two = b.router.setResult(
-    b.tx,
-    { session: got.session },
-    { next: ["review", "land"] },
-  );
-  assert.ok(!two.ok && two.error.code === "invalid_input");
-
-  const finished = finishStep(b, got.session, call, "built", "review");
-  assert.ok(finished.ok, JSON.stringify(finished));
-  const again = b.router.reply(
-    b.tx,
-    { session: got.session as Id<"ses"> },
-    {
-      call: call as Id<"cal">,
-      body: textBlocks("again"),
-      refs: [],
-      auto: true,
-    },
-  );
-  assert.ok(again.ok && again.value.closed);
-
-  const mails = pendingMails(b.sql, A as never);
-  assert.equal(mails.length, 1);
-  assert.ok(mails[0]?.kind === "reply");
-  assert.deepStrictEqual(mails[0].report, { next: "review", session: "new" });
-  assert.deepStrictEqual(mails[0].outcome, { state: "done", reason: null });
-  // 셋째 컴퓨터가 같은 결과를 흉내 내도 아무것도 바뀌지 않는다.
-  const forged = {
-    ...mails[0]!,
-    id: `mal_0${"9".repeat(25)}`,
-    from: { ...mails[0]!.from, machine: C },
-  };
-  await deliver(c, a, [forged]);
-  assert.equal(linesOf(a, id, "report").length, 0);
-
-  const [first] = await deliver(b, a, mails);
-  assert.ok(first?.ok, JSON.stringify(first));
-  await deliver(b, a, mails);
-  const reports = linesOf(a, id, "report");
-  assert.equal(reports.length, 1);
-  assert.deepStrictEqual(reports[0]!.by, {
-    kind: "remote",
-    machine: B,
-    computer: "windows",
-    name: mails[0]!.from.name,
-  });
-  // 다음 step(review)은 이 컴퓨터의 session으로 넘어갔다.
-  const handedLines = linesOf(a, id, "handed");
-  assert.equal(handedLines.length, 2);
-  assert.ok(
-    handedLines[1]?.kind === "handed" &&
-      handedLines[1].step === "review" &&
-      handedLines[1].receiver !== null,
-  );
-  assert.equal(a.read(id).remote_steps[0]?.state, "done");
-});
-
-test("다른 컴퓨터로 넘긴 step이 결과 없이 끝나면(그 컴퓨터에서 취소, 이 컴퓨터에서 취소) 시작한 컴퓨터에 읽을 수 있는 줄이 남는다", async () => {
-  const a = await machine(A);
-  const b = await machine(B);
-  const ending = async (end: (call: string, session: string) => void) => {
-    const { id } = a.start(REMOTE_BUILD);
-    await deliver(a, b);
-    const got = b.delivered.at(-1)!;
-    end(got.input.call!, got.session);
-    await deliver(b, a);
-    const lines = linesOf(a, id, "not_handed");
-    assert.equal(lines.length, 1);
-    return lines[0]?.kind === "not_handed" ? lines[0].message : "";
-  };
-  // 그 컴퓨터의 사람이 받은 step call을 취소했다.
-  assert.match(
-    await ending((call) => {
-      assert.ok(b.router.cancel(b.tx, { kind: "human" }, { call }).ok);
-    }),
-    /closed on windows without a report/,
-  );
-  // 이 컴퓨터의 사람이 그 step call을 id로 취소했다.
-  const { id } = a.start(REMOTE_BUILD);
-  const [sent] = a.read(id).remote_steps;
-  assert.ok(a.router.cancel(a.tx, { kind: "human" }, { call: sent!.call }).ok);
-  const cancelled = linesOf(a, id, "not_handed");
-  assert.ok(
-    cancelled.length === 1 &&
-      cancelled[0]?.kind === "not_handed" &&
-      /cancelled on this computer/.test(cancelled[0].message),
-  );
-});
-
-test("다른 컴퓨터가 가져간 step의 turn이 결과 없이 끝나면 실패 mail 하나가 가서 시작한 컴퓨터의 step이 닫히고, 결과로 닫힌 step은 mail이 더 없다", async () => {
-  const a = await machine(A);
-  const b = await machine(B);
-  const { id } = a.start(REMOTE_BUILD);
-  await deliver(a, b);
-  const got = b.delivered.at(-1)!;
-  const call = got.input.call!;
-  interruptAfterTake(b, got.session, call, { instance: id, task: "build" });
-  // 같은 turn을 다시 닫는 길(켤 때 정산이 또 돈다)은 둘째 mail을 내지 않는다.
-  assert.ok(
-    interruptRunningTurns(b.tx, undefined, "restarted", undefined, {
-      signals: {
-        consumed: (tx, one) => b.router.markConsumed(tx, one),
-        abandoned: (tx, input) => b.router.abandoned(tx, input),
-      },
-      notify: true,
-    }).ok,
-  );
-  const mails = pendingMails(b.sql, A as never);
-  assert.equal(mails.length, 1);
-  const [mail] = mails;
-  assert.ok(mail?.kind === "reply");
-  assert.deepStrictEqual(
-    { outcome: mail.outcome, report: mail.report },
-    {
-      outcome: { state: "failed", reason: "lophn_restarted" },
-      report: undefined,
-    },
-  );
-  assert.equal(b.call(call)?.["state"], "failed");
-  await deliver(b, a);
-  const [line] = linesOf(a, id, "not_handed");
-  assert.ok(line?.kind === "not_handed");
-  assert.match(line.message, /restarted before the step was taken/);
-  assert.equal(a.read(id).remote_steps[0]?.state, "failed");
-
-  // 결과(next)로 닫힌 step은 그 뒤 turn이 끊겨도 mail이 더 없다.
-  const second = a.start(REMOTE_BUILD);
-  await deliver(a, b);
-  const took = b.delivered.at(-1)!;
-  assert.ok(
-    finishStep(b, took.session, took.input.call!, "built", "review").ok,
-  );
-  await deliver(b, a);
-  interruptAfterTake(b, took.session, took.input.call!, {
-    instance: second.id,
-    task: "build",
-  });
-  assert.equal(pendingMails(b.sql, A as never).length, 0);
-});
-
-test("다른 컴퓨터의 결과는 다음 step을 넘기지 못해도 report 줄과 not_handed 줄로 남는다", async () => {
-  const a = await machine(A);
-  const b = await machine(B);
-  const { id } = a.start(REMOTE_BUILD);
-  await deliver(a, b);
-  const got = b.delivered[0]!;
-  const reported = finishStep(b, got.session, got.input.call!, "built", "huge");
-  assert.ok(reported.ok);
-  const [applied] = await deliver(b, a);
-  assert.ok(applied?.ok, JSON.stringify(applied));
-  assert.equal(linesOf(a, id, "report").length, 1);
-  const notHanded = linesOf(a, id, "not_handed");
-  assert.ok(
-    notHanded.length === 1 &&
-      notHanded[0]?.kind === "not_handed" &&
-      notHanded[0].step === "huge" &&
-      /cannot go to another computer/.test(notHanded[0].message),
-  );
-  assert.equal(a.read(id).remote_steps[0]?.state, "done");
-});
-
-const LOCAL_BUILD: Record<string, Participant> = {
-  builder: { agent: "reviewer", workspace: { home: true } },
-  lead: { agent: "reviewer", workspace: { home: true } },
-};
-
-// router(call 행, `lophn result`) → turn-result(마지막 글) → workflows(task 끝내기, 다음 task 시작)를 한 번 잇는다. 마지막 걸음은 wiring이 알림을 받아 하는 일이다.
-test("workflow step을 받은 session이 `lophn result --next` 뒤 turn을 끝내면 그 task가 끝나고 다음 task가 시작하며, 없는 step은 그 자리에서 거절되어 아무것도 더하지 않는다", async () => {
-  const a = await machine(A);
-  const { id } = a.start(LOCAL_BUILD);
-  const got = a.delivered.at(-1)!;
-  assert.deepStrictEqual(got.input.workflow, { instance: id, task: "build#1" });
-  assert.deepStrictEqual(got.input.from, { kind: "program" });
-  assert.equal(got.input.reply, "result");
-  const call = got.input.call!;
-  assert.ok(a.router.markConsumed(a.tx, call as Id<"cal">).ok);
-  const tasksBefore = a.read(id).tasks.length;
-
-  // 없는 step은 그 자리에서 invalid_input이고 아무 task도 더하지 않으며 call에도 아무것도 적지 않는다.
-  const bad = a.router.setResult(
-    a.tx,
-    { session: got.session },
-    { next: ["nope"] },
-  );
-  assert.ok(!bad.ok && bad.error.code === "invalid_input");
-  assert.equal(a.read(id).tasks.length, tasksBefore);
-  const meta = a.db
-    .prepare("select result_meta from agent_calls where call = ?")
-    .get(call);
-  assert.equal(meta?.["result_meta"], null);
-
-  // --session은 --next와 함께만 받는다.
-  const lone = a.router.setResult(
-    a.tx,
-    { session: got.session },
-    { session: "same" },
-  );
-  assert.ok(!lone.ok && lone.error.code === "invalid_input");
-  const noted = a.router.setResult(
-    a.tx,
-    { session: got.session },
-    { next: ["review"], refs: ["out.md"], session: "same" },
-  );
-  assert.ok(noted.ok, JSON.stringify(noted));
-  assert.deepStrictEqual(noted.value.next, [
-    { task: "review#1", step: "review", outcome: "started", waiting_for: [] },
-  ]);
-  // 아직 아무것도 시작하지 않았다: 결과는 turn이 끝날 때 나간다.
-  assert.equal(a.read(id).tasks.length, tasksBefore);
-
-  // turn이 끝나면 turn-result가 마지막 글을 그 call의 결과로 보낸다.
-  const turnEnded = createTurnResult({
-    turn: () =>
-      Promise.resolve(
-        ok({ session: got.session, input_message: "msg_1", unattended: true }),
-      ),
-    inputCallOf: () => Promise.resolve(ok(call)),
-    taken: () =>
-      Promise.resolve(
-        ok(
-          openResultCallsTakenBy(a, got.session as Id<"ses">).map((row) => ({
-            call: row.call as string,
-            ask: row.ask !== null,
-            parent: null,
-          })),
-        ),
-      ),
-    waiting: () => Promise.resolve(ok(0)),
-    queued: () => Promise.resolve(ok(false)),
-    explicitAnswer: () => Promise.resolve(ok(false)),
-    answer: () => Promise.resolve(ok("built it")),
-    reply: (input) => {
-      const sent = a.router.reply(
-        a.tx,
-        { session: input.session as Id<"ses"> },
-        {
-          call: input.call as Id<"cal">,
-          body: textBlocks(input.text),
-          refs: [],
-          auto: true,
-        },
-      );
-      return Promise.resolve(sent.ok ? ok(undefined) : sent);
-    },
-  });
-  assert.ok(
-    (await turnEnded({ turn: "trn_1", outcome: { kind: "completed" } })).ok,
-  );
-  const notice = a.announced.find(
-    (one) => one.topic === WORKFLOW_CALL_SETTLED_TOPIC,
-  )?.data as WorkflowCallSettledNotice;
-  assert.ok(notice !== undefined);
-  assert.deepStrictEqual(
-    {
-      task: notice.task,
-      text: notice.text,
-      next: notice.next,
-      refs: notice.refs,
-      choice: notice.choice,
-      state: notice.state,
-    },
-    {
-      task: "build#1",
-      text: "built it",
-      next: ["review"],
-      refs: ["out.md"],
-      choice: "same",
-      state: "done",
-    },
-  );
-
-  // workflows wiring이 알림을 받아 service.report를 부른다.
-  const reported = await a.workflows.report(
-    {
-      instance: notice.instance,
-      task: notice.task,
-      text: notice.text,
-      ...(notice.next === undefined ? {} : { next: notice.next }),
-      ...(notice.choice === undefined ? {} : { session: notice.choice }),
-      ...(notice.refs === undefined ? {} : { refs: notice.refs }),
-    },
-    { kind: "agent", session: got.session as Id<"ses"> },
-  );
-  assert.ok(reported.ok, JSON.stringify(reported));
-  const tasks = a.read(id).tasks;
-  assert.equal(tasks.find((t) => t.key === "build#1")?.state, "completed");
-  assert.equal(tasks.find((t) => t.key === "review#1")?.state, "started");
-  assert.equal(a.delivered.at(-1)!.input.workflow?.task, "review#1");
-  // 같은 call은 다시 결과를 내지 않는다.
-  assert.equal(a.call(call)?.["state"], "done");
-});
-
-// 올린 뒤나 다시 켠 뒤에도 쉬던 task를 맡은 session의 turn 끝 결과가 그 task를 끝낸다: 켤 때 정산이 닫은 call 행을 workflows가 다시 만든다.
-test("켤 때 정산이 call 행을 닫아도 그 session이 아직 하는 task는 행을 다시 만들면 turn 끝 결과로 끝난다", async () => {
-  const a = await machine(A);
-  const { id } = a.start(LOCAL_BUILD);
-  const got = a.delivered.at(-1)!;
-  const old = got.input.call!;
-  assert.ok(a.router.markConsumed(a.tx, old as Id<"cal">).ok);
-  const recovered = a.router.failLostOnStart(a.tx, false);
-  assert.ok(recovered.ok);
-  assert.equal(a.call(old)?.["state"], "failed");
-
-  const workflow = { instance: id as Id<"wfi">, task: "build#1" };
-  const adopted = a.router.adoptWorkflowCall(a.tx, {
-    session: got.session,
-    workflow,
-    unattended: true,
-  });
-  assert.ok(adopted.ok, JSON.stringify(adopted));
-  assert.notEqual(adopted.value.call, old);
-  const again = a.router.adoptWorkflowCall(a.tx, {
-    session: got.session,
-    workflow,
-    unattended: true,
-  });
-  assert.ok(again.ok && again.value.call === adopted.value.call);
-
-  a.announced.length = 0;
-  const replied = a.router.reply(
-    a.tx,
-    { session: got.session as Id<"ses"> },
-    {
-      call: adopted.value.call as Id<"cal">,
-      body: textBlocks("finished after the restart"),
-      refs: [],
-      auto: true,
-    },
-  );
-  assert.ok(replied.ok, JSON.stringify(replied));
-  const notice = a.announced.find(
-    (one) => one.topic === WORKFLOW_CALL_SETTLED_TOPIC,
-  )?.data as WorkflowCallSettledNotice;
-  assert.deepStrictEqual(
-    {
-      instance: notice.instance,
-      task: notice.task,
-      state: notice.state,
-      text: notice.text,
-    },
-    {
-      instance: id,
-      task: "build#1",
-      state: "done",
-      text: "finished after the restart",
-    },
-  );
-  const reported = await a.workflows.report(
-    {
-      instance: notice.instance,
-      task: notice.task,
-      text: notice.text,
-      next: ["end"],
-    },
-    { kind: "agent", session: got.session as Id<"ses"> },
-  );
-  assert.ok(reported.ok, JSON.stringify(reported));
-  assert.equal(
-    a.read(id).tasks.find((t) => t.key === "build#1")?.state,
-    "completed",
-  );
-});
-
-test("다른 컴퓨터가 next 없이 낸 결과는 중간 step이면 call은 닫혀도 task를 stall로 두어 사람이 본다", async () => {
-  const a = await machine(A);
-  const b = await machine(B);
-  const { id } = a.start(REMOTE_BUILD);
-  await deliver(a, b);
-  const got = b.delivered[0]!;
-  assert.ok(finishStep(b, got.session, got.input.call!, "built").ok);
-  const [applied] = await deliver(b, a);
-  assert.ok(applied?.ok, JSON.stringify(applied));
-  assert.equal(linesOf(a, id, "step_stalled").length, 1);
-  assert.equal(
-    a.read(id).tasks.find((t) => t.key === "build#1")?.state,
-    "interrupted",
-  );
-  assert.equal(a.read(id).remote_steps[0]?.state, "done");
-  assert.equal(linesOf(a, id, "handed").length, 1);
-});
-
-test("명단에서 빠진 컴퓨터로 보낸 call과 step은 만료를 기다리지 않고 곧바로 읽을 수 있는 실패로 닫힌다", async () => {
+test("명단에서 빠진 컴퓨터로 보낸 call은 만료를 기다리지 않고 곧바로 읽을 수 있는 실패로 닫힌다", async () => {
   const a = await machine(A);
   const sender = a.openSession("lophn_home");
   const to = { agent: "reviewer", workspace: { home: true as const } };
@@ -1581,7 +924,6 @@ test("명단에서 빠진 컴퓨터로 보낸 call과 step은 만료를 기다�
       },
     }).ok,
   );
-  const { id } = a.start(REMOTE_BUILD);
   // 명단에 남은 컴퓨터로 보낸 call은 그대로다.
   const kept = send(a, sender, C, to, "t4");
 
@@ -1597,156 +939,6 @@ test("명단에서 빠진 컴퓨터로 보낸 call과 step은 만료를 기다�
   for (const each of told) {
     assert.equal(blocksText(each.input.body), LEFT_ROSTER_TEXT);
   }
-  const notHanded = linesOf(a, id, "not_handed");
-  assert.ok(
-    notHanded.length === 1 &&
-      notHanded[0]?.kind === "not_handed" &&
-      /no longer one of the person's computers/.test(notHanded[0].message),
-  );
-});
-
-// 사람이 쓴 선언 글을 file 읽기가 낸 그대로 시작한다: 참가자의 on이 선언에서 instance와 목록까지 간다.
-const DECLARATION = (on: string) => `kind: agent
-participants:
-  here: { agent: reviewer, workspace: { home: true } }
-  there: { agent: reviewer, workspace: { home: true }, on: ${on} }
-steps:
-  one:
-    by: here
-    prompt: Start it.
-    next: [two]
-  two:
-    by: there
-    prompt: Finish it there.
-    next: [end]
-`;
-
-test("선언 file의 on이 instance와 목록까지 가서 다음 step이 그 컴퓨터로 넘어가고, 모르는 컴퓨터는 unknown_computer다", async () => {
-  const a = await machine(A);
-  a.declarations.set("ship", DECLARATION("windows"));
-  const listed = await a.workflows.list({ project: "shop" }, null);
-  assert.ok(listed.ok);
-  assert.deepStrictEqual(listed.value.workflows[0]?.participants?.["there"], {
-    agent: "reviewer",
-    workspace: { home: true },
-    on: "windows",
-  });
-  const started = await a.workflows.start(
-    { workflow: "shop/ship", text: "go" },
-    { kind: "user" },
-  );
-  assert.ok(started.ok, JSON.stringify(started));
-  const id = started.value.instance.id;
-  assert.equal(
-    (started.value.instance.participants["there"] as { on?: string }).on,
-    "windows",
-  );
-  const here = a.delivered.at(-1)!;
-  assert.equal(here.input.workflow?.task, "one#1");
-  const reported = await a.workflows.report(
-    { instance: id, task: "one", text: "half done", next: ["two"] },
-    { kind: "agent", session: here.session as Id<"ses"> },
-  );
-  assert.ok(reported.ok, JSON.stringify(reported));
-  const toTwo = reported.value.tasks[0];
-  assert.ok(
-    toTwo?.outcome === "handed" && toTwo.receiver === null,
-    JSON.stringify(reported.value.tasks),
-  );
-  const [step] = a.read(id).remote_steps;
-  assert.equal(step?.step, "two");
-  assert.equal(step?.machine, B);
-  const [mail] = pendingMails(a.sql, B as never);
-  assert.ok(mail?.kind === "call" && mail.step?.name === "two");
-
-  // 사람이 쓴 이름이 명단에 없으면 그 이유로 남는다.
-  a.declarations.set("ship", DECLARATION("nowhere"));
-  const again = await a.workflows.start(
-    { workflow: "shop/ship", text: "go", step: "two" },
-    { kind: "user" },
-  );
-  assert.ok(again.ok, JSON.stringify(again));
-  assert.ok(
-    again.value.handed?.outcome === "not_handed" &&
-      again.value.handed.reason === "unknown_computer",
-    JSON.stringify(again.value.handed),
-  );
-});
-
-test("사람 참가자의 on은 틀린 선언이다", () => {
-  const parsed = parseDeclaration({
-    name: "ship",
-    declaration: `kind: agent
-participants:
-  me: { kind: human, on: windows }
-steps:
-  one:
-    by: me
-    prompt: Do it.
-`,
-    flow: false,
-    artifacts: { static: false, instance: false },
-  });
-  assert.ok(!parsed.ok && parsed.problem.reason === "invalid_declaration");
-});
-
-test("늦게 닿은 step은 대기 목록에 서고, 그 컴퓨터의 사람이 건너뛰면 시작한 컴퓨터에 읽을 수 있는 줄이 남는다", async () => {
-  const a = await machine(A);
-  const b = await machine(B);
-  const { id } = a.start(REMOTE_BUILD);
-  const [mail] = pendingMails(a.sql, B as never);
-  assert.ok(mail !== undefined);
-  await deliver(a, b, [{ ...mail, sent_at: "2026-11-20T23:00:00.000Z" }]);
-  assert.equal(b.delivered.length, 0);
-  assert.equal(a.read(id).remote_steps[0]?.delivery, "held");
-  const skipped = b.router.decideHold(b.tx, {
-    origin: A,
-    mail: mail.id,
-    decision: "skip",
-    skipAllowed: false,
-  });
-  assert.ok(skipped.ok);
-  await deliver(b, a);
-  const notHanded = linesOf(a, id, "not_handed");
-  assert.equal(notHanded.length, 1);
-  assert.ok(
-    notHanded[0]?.kind === "not_handed" &&
-      notHanded[0].reason === "remote_failed" &&
-      /chose not to run this step/.test(notHanded[0].message),
-  );
-  assert.equal(a.read(id).remote_steps[0]?.fail_reason, "skipped");
-});
-
-test("멈춘 instance는 아직 가져가지 않은 다른 컴퓨터의 step을 거둬 그 컴퓨터에서 돌지 않는다", async () => {
-  const a = await machine(A);
-  const b = await machine(B);
-  const { id } = a.start(REMOTE_BUILD);
-  // drain이 call mail을 이미 읽었다.
-  const read = pendingMails(a.sql, B as never);
-  const stopped = a.commands.apply.handle(
-    a.tx,
-    MACHINE,
-    {
-      instance: id,
-      change: { kind: "stop" },
-      by: { kind: "user" },
-    },
-    { state_seq: a.read(id).instance.state_seq },
-  );
-  assert.ok(stopped.ok, JSON.stringify(stopped));
-  assert.deepStrictEqual(
-    pendingMails(a.sql, B as never).map((mail) => mail.kind),
-    ["cancel"],
-  );
-  const [step] = a.read(id).remote_steps;
-  assert.equal(step?.state, "cancelled");
-  // 거둔 step은 stopped 줄이 말한다. 따로 not_handed 줄을 남기지 않는다.
-  assert.equal(linesOf(a, id, "not_handed").length, 0);
-  assert.equal(step?.delivery, null);
-  await deliver(a, b);
-  await deliver(a, b, read);
-  assert.equal(b.delivered.length, 0);
-  assert.equal(b.count("sessions"), 0);
 });
 
 const lifecycleOf = (on: Machine, session: string) =>

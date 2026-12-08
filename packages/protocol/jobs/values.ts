@@ -7,12 +7,6 @@ import {
   workspaceOutputSchema,
 } from "../lophn-agent/workspaces.ts";
 import { machineRefSchema } from "../machine/requester.ts";
-import { workflowInputValuesSchema } from "../workflows/inputs.ts";
-import {
-  stepNameSchema,
-  workflowKeySchema,
-  workflowNameSchema,
-} from "../workflows/values.ts";
 
 export const jobIdSchema = idSchema("job");
 export const jobRunIdSchema = idSchema("jbr");
@@ -87,11 +81,7 @@ export const JOB_RUN_STATES = [
 export const jobRunStateSchema = z.enum(JOB_RUN_STATES);
 export type JobRunState = z.infer<typeof jobRunStateSchema>;
 
-export const JOB_ACTION_KINDS = [
-  "agent_run",
-  "tool_run",
-  "workflow_start",
-] as const;
+export const JOB_ACTION_KINDS = ["agent_run", "tool_run"] as const;
 export type JobActionKind = (typeof JOB_ACTION_KINDS)[number];
 
 export const JOB_APPROVAL_PAUSED_REASONS = ["mode_escalated"] as const;
@@ -121,18 +111,10 @@ export const jobActionInputSchema = z.discriminatedUnion("kind", [
     tool: toolNameSchema,
     input: z.json().optional(),
   }),
-  z.strictObject({
-    kind: z.literal("workflow_start"),
-    workflow: workflowKeySchema, // <project 이름>/<name>
-    text: z.string().min(1),
-    step: stepNameSchema.optional(),
-    inputs: workflowInputValuesSchema.optional(),
-  }),
 ]);
 export type JobActionInput = z.infer<typeof jobActionInputSchema>;
 
 // 저장하고 읽는 꼴. `agent`·`agent_workspace`는 만들 때 푼 부를 agent와 그 workspace다(home이면 null).
-// project·workflow 이름은 바뀌므로 workflow_start는 id로 저장한다(workflow는 `workflow_id`).
 export const jobActionSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("agent_run"),
@@ -147,15 +129,6 @@ export const jobActionSchema = z.discriminatedUnion("kind", [
     app: idSchema("app"),
     tool: toolNameSchema,
     input: z.json().optional(),
-  }),
-  z.object({
-    kind: z.literal("workflow_start"),
-    project: idSchema("prj"),
-    workflow: workflowNameSchema, // 만들 때의 이름(기록). 읽을 때는 workflow_id의 지금 이름으로 바뀐다
-    workflow_id: idSchema("wfl").optional(), // 옮길 때 정의가 없던 job은 없다
-    text: z.string().min(1),
-    step: stepNameSchema.optional(),
-    inputs: workflowInputValuesSchema.optional(),
   }),
 ]);
 export type JobAction = z.infer<typeof jobActionSchema>;

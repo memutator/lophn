@@ -1,7 +1,7 @@
 # a2a multi-device: 다른 기계의 agent에게 일을 맡긴다
 
 상태: 로드맵. 2026-11-21 사람이 방향을 냈고 planner가 정리했다. 단계 1~3(live mail, 늦게 가는 길과 대기 목록, handoff note)과 단계 5(workflow 참가자에 컴퓨터를 적기, run 화면의 컴퓨터와 배달 상태)는 계획 `machine-a2a`가, 단계 4(`team spawn --on`: 다른 컴퓨터에 연 팀원이 연 컴퓨터의 팀 규칙 하나 아래 일하고 sidebar 팀 tree에 선다)는 그 뒤의 일(change-log `team-spawn-across`)이 만들었다. 설계는 `project-docs/architecture/machine-a2a.md`("다른 컴퓨터에 연 팀원" 포함)와 `workflow.md`의 "다른 컴퓨터의 참가자"에 있고, 정한 것은 그 문서들의 결정으로 옮겼다. 여기에는 남은 일만 둔다.
-배경 문서: `project-docs/architecture/{machine-a2a,agent-call,workflow,remote,folder-sync}.md`, `project-docs/products/roadmap/{multi-device,multi-machine}.md`.
+배경 문서: `project-docs/architecture/{machine-a2a,agent-call,coordinator,remote,folder-sync}.md`, `project-docs/products/roadmap/{multi-device,multi-machine}.md`.
 
 ## 사람의 말 (원문)
 

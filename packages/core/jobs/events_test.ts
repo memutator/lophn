@@ -49,14 +49,13 @@ function setup() {
       {
         resolveSource: () => ok({ app: APP, slug: "masup" }),
         declares: (_app: string, event: string) => event === "usage.limit",
-        // 사람이 연 것이 아닌 session(팀의 자식, run·workflow step이 연 것).
+        // 사람이 연 것이 아닌 session(팀의 자식, run이 연 것).
         drivenSession: (session: string) => session === DRIVEN,
       },
     ],
     [
       jobTargetsPort,
       {
-        workflowName: () => null,
         creatorOf: () => ({ agent: "lophn_home", workspace: null }),
         resolveApp: (ref: string) => ok(ref === "other" ? OTHER_APP : APP),
       },
@@ -306,7 +305,7 @@ test("앞 차례가 도는 중이면 busy, 끝났어도 최소 간격 안이면 
   }
 });
 
-test("lophn의 session event는 사람이 연 session만 job을 깨운다: 어느 job의 run이 연 session, 팀·run·step으로 열린 session, 닿을 수 없는 workspace의 session은 열지도 건너뛰지도 않는다", () => {
+test("lophn의 session event는 사람이 연 session만 job을 깨운다: 어느 job의 run이 연 session, 팀·run으로 열린 session, 닿을 수 없는 workspace의 session은 열지도 건너뛰지도 않는다", () => {
   const { db, sql, job, fire, runs, advance } = setup();
   try {
     const idle = {
@@ -358,7 +357,7 @@ test("lophn의 session event는 사람이 연 session만 job을 깨운다: 어�
       }),
       none,
     );
-    // 팀·run·workflow step으로 열린 session이다.
+    // 팀·run으로 열린 session이다.
     assert.deepStrictEqual(
       fire({
         publisher: "lophn",
@@ -381,7 +380,7 @@ test("lophn의 session event는 사람이 연 session만 job을 깨운다: 어�
   }
 });
 
-test("lophn event는 자기 job의 것, 사람이 시작하지 않은 instance의 것, 사람이 열지 않은 session의 것으로는 job을 열지 않고 그 밖에는 연다", () => {
+test("lophn event는 자기 job의 것, 사람이 열지 않은 session의 것으로는 job을 열지 않고 그 밖에는 연다", () => {
   const { db, job, fire, advance } = setup();
   try {
     const trigger = (event: string) => ({
@@ -394,18 +393,12 @@ test("lophn event는 자기 job의 것, 사람이 시작하지 않은 instance�
     const ME = "job_01hzzzzzzzzzzzzzzzzzzzzzzm";
     job(ME, trigger("job.run_ended"));
     job("job_01hzzzzzzzzzzzzzzzzzzzzzzt", trigger("turn.ended"));
-    job("job_01hzzzzzzzzzzzzzzzzzzzzzzw", trigger("workflow.ended"));
     const workspace = { kind: "project", id: PRJ_A };
     const turn = (session: string, ws: object | null = workspace) => ({
       publisher: "lophn",
       event: "turn.ended",
       payload: { session, turn: "trn_1", outcome: "completed", workspace: ws },
       session: { id: session, workspace: null },
-    });
-    const workflow = (started_by: string) => ({
-      publisher: "lophn",
-      event: "workflow.ended",
-      payload: { instance: "wfi_1", started_by, workspace },
     });
     const jobEnded = (job: string) => ({
       publisher: "lophn",
@@ -414,16 +407,12 @@ test("lophn event는 자기 job의 것, 사람이 시작하지 않은 instance�
     });
     const none = { fired: 0, skipped: 0 };
     const one = { fired: 1, skipped: 0 };
-    // 사람이 열지 않은 session, 사람이 시작하지 않은 instance, 자기 job은 열지도 건너뛰지도 않는다.
+    // 사람이 열지 않은 session, 자기 job은 열지도 건너뛰지도 않는다.
     assert.deepStrictEqual(fire(turn(DRIVEN)), none);
-    for (const by of ["job", "workflow", "agent"]) {
-      assert.deepStrictEqual(fire(workflow(by)), none);
-    }
     assert.deepStrictEqual(fire(jobEnded(ME)), none);
-    // 사람이 연 session, 사람이 시작한 instance, 다른 job의 event는 연다.
+    // 사람이 연 session, 다른 job의 event는 연다.
     advance(10 * 60_000);
     assert.deepStrictEqual(fire(turn("ses_01hzzzzzzzzzzzzzzzzzzzzzzo")), one);
-    assert.deepStrictEqual(fire(workflow("user")), one);
     assert.deepStrictEqual(
       fire(jobEnded("job_01hzzzzzzzzzzzzzzzzzzzzzzx")),
       one,
@@ -756,7 +745,6 @@ test("event trigger dispatch skips jobs whose target app or project is archived 
           drivenSession: () => false,
         },
       ],
-      [jobTargetsPort, { workflowName: () => null }],
       [
         objectGraphRead,
         {
@@ -782,16 +770,9 @@ test("event trigger dispatch skips jobs whose target app or project is archived 
       action:
         | { kind: "tool_run"; app: string; tool: string }
         | {
-            kind: "workflow_start";
-            project: string;
-            workflow: string;
-            workflow_id: string;
-            text: string;
-          }
-        | {
             kind: "agent_run";
             agent: "lophn_home";
-            agent_workspace: null;
+            agent_workspace: { kind: "project"; id: string } | null;
             prompt: string;
           },
     ) => {
@@ -814,11 +795,11 @@ test("event trigger dispatch skips jobs whose target app or project is archived 
       });
     };
 
-    const wfOnSession = "job_01hzzzzzzzzzzzzzzzzzzzzzza";
+    const projectOnSession = "job_01hzzzzzzzzzzzzzzzzzzzzzza";
     const localAppTrigger = "job_01hzzzzzzzzzzzzzzzzzzzzzzb";
     const remoteAppTrigger = "job_01hzzzzzzzzzzzzzzzzzzzzzzc";
     addEventJob(
-      wfOnSession,
+      projectOnSession,
       {
         source: "lophn",
         app: null,
@@ -827,11 +808,10 @@ test("event trigger dispatch skips jobs whose target app or project is archived 
         pass_event: false,
       },
       {
-        kind: "workflow_start",
-        project: PRJ_A,
-        workflow: "review",
-        workflow_id: "wfl_01hzzzzzzzzzzzzzzzzzzzzzza",
-        text: "go",
+        kind: "agent_run",
+        agent: "lophn_home",
+        agent_workspace: { kind: "project", id: PRJ_A },
+        prompt: "review",
       },
     );
     addEventJob(
@@ -879,7 +859,7 @@ test("event trigger dispatch skips jobs whose target app or project is archived 
     assert.deepStrictEqual(
       listed.value.jobs.map((j) => [j.id, j.target_unavailable]),
       [
-        [wfOnSession, true],
+        [projectOnSession, true],
         [localAppTrigger, true],
         [remoteAppTrigger, undefined],
       ],
@@ -919,7 +899,7 @@ test("event trigger dispatch skips jobs whose target app or project is archived 
     assert.deepStrictEqual(fireSession(), ok({ fired: 0, skipped: 0 }));
     assert.deepStrictEqual(fireLocalApp(), ok({ fired: 0, skipped: 0 }));
     assert.equal(sql.all("SELECT id FROM job_runs", []).length, 0);
-    for (const id of [wfOnSession, localAppTrigger]) {
+    for (const id of [projectOnSession, localAppTrigger]) {
       const loaded = loadJob(sql, id, THIS_MACHINE);
       assert.ok(loaded.ok && loaded.value?.enabled === true);
     }

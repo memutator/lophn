@@ -17,13 +17,6 @@ files:
 
   - path: packages/base/redaction/product-redactor_test.ts
     covers:
-      - workflow-start-agent:unavailable
-      - workflow-start-flow:unavailable
-      - workflow-instance-create:unavailable
-      - workflow-result:unavailable
-      - workflow-edit:unavailable
-      - workflow-instance-apply:unavailable
-      - workflow-flow-report:unavailable
       - queued-edit-record:unavailable
       - turn-result-reply:unavailable
     note: 알려진 값과 prefix credential 가림, 알려진 값을 다 모르면 null(fail-closed). null이 "글 redaction이 끝나지 않음" 갈래를 정하므로 그 unavailable을 덮는다. 너무 넓으면 줄일 것
@@ -255,8 +248,8 @@ files:
     note: "remote key(자격이 key·url에 남지 않음). 이 순수 함수를 쓰는 route의 flow는 폴더 읽기를 짓는 변경이 잇는다"
 
   - path: packages/protocol/workflows/inputs_test.ts
-    covers: []
-    note: "선언적 workflow inputs/outputs schema와 순수 helper(evaluateInputWhen, resolveInputDefaults, validateWorkflowInputs, validateInputDeclaration). 아직 core·shell에 연결 전이라 outcome이 없다"
+    covers: [coordinator-run-start:invalid_input]
+    note: "workflow 입력 폼(inputs) schema와 순수 helper(evaluateInputWhen, resolveInputDefaults, validateWorkflowInputs, validateInputDeclaration)"
 
   - path: packages/sdk/agent/agent_test.ts
     covers: [sdk-agent-session:reply-failed, sdk-agent-session:reply-value]
@@ -273,10 +266,6 @@ files:
   - path: packages/sdk/cap-store/phone-bundle_test.ts
     covers: []
     note: "cap-store·cap-tool·cap-problem을 lophn-phone 조건으로 묶으면 node: import가 남지 않는다(폰 backend는 Node 내장 module이 없다). outcome이 없다"
-
-  - path: packages/sdk/flow/wire_test.ts
-    covers: []
-    note: "flow SDK 2.0.0의 start 줄 해석(inputs·checkpoints frozen), step(key, fn) replay cache hit, AsyncLocalStorage 병렬 step 격리, step 밖 key 없는 primitive 거절, AbortSignal cancel frame, onEvent subscribe/event/unsubscribe, withFallback(retry/substitute/throw/escalate), mod.ts 전체 export를 본다"
 
   - path: tests/support/fake-oauth/issuer_test.ts
     covers: []

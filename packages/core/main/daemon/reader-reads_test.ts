@@ -163,39 +163,6 @@ test("reader에서 project의 팀원은 session list에서 부모와 형제를 h
     2,
   );
 
-  // 일회성 workflow: instance가 연 root끼리는 형제이고 그 작성자(editor_session)와는 부모와 자식이다.
-  db.exec(
-    "create table workflow_instances (id text primary key, editor_session text)",
-  );
-  const WFI = "wfi_00000000000000000000000001";
-  const EDITOR = ses(200);
-  const W1 = ses(201);
-  const W2 = ses(202);
-  insert.run(EDITOR, "lophn", null, null, null, null, 200, 200);
-  db.prepare("insert into workflow_instances values (?, ?)").run(WFI, EDITOR);
-  for (const [id, at] of [
-    [W1, 201],
-    [W2, 202],
-  ] as const) {
-    db.prepare(
-      `insert into sessions (id, agent, opener, workflow_origin, created_seq, state_seq)
-       values (?, 'lophn', 'workflow', ?, ?, ?)`,
-    ).run(
-      id,
-      JSON.stringify({
-        project: PRJ,
-        workflow: "w",
-        instance: WFI,
-        step: "s",
-      }),
-      at,
-      at,
-    );
-  }
-  assert.deepEqual(pairs(W1), [
-    [EDITOR, "parent"],
-    [W2, "sibling"],
-  ]);
   // 앱이 연 root와 다른 컴퓨터의 mail이 연 root는 부모가 없어 사람이 연 root와 형제가 아니고 서로도 아니다.
   const APP_ROOT = ses(210);
   const MAIL_ROOT = ses(211);
@@ -214,14 +181,6 @@ test("reader에서 project의 팀원은 session list에서 부모와 형제를 h
     list(PARENT).sessions.every(
       (one) => one.session !== APP_ROOT && one.session !== MAIL_ROOT,
     ),
-  );
-  const editorView = pairs(EDITOR);
-  assert.deepEqual(
-    editorView.filter(([id]) => id === W1 || id === W2),
-    [
-      [W1, "child"],
-      [W2, "child"],
-    ],
   );
 });
 

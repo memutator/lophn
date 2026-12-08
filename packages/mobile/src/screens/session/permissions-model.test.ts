@@ -7,7 +7,6 @@ import {
   approvalTitleOf,
   canSelectMode,
   inboxPermissionDetails,
-  jobApprovalModeInfo,
   permissionDenialDisplay,
   permissionModeLabel,
 } from "./permissions-model.ts";
@@ -133,7 +132,7 @@ test("approval card helpers handle file_read, file_write, local_tool, session ch
   assert.ok(shellDetails.facts.some((f) => f.value === "npm test*"));
 });
 
-test("permission denial display and job approval mode escalation info format cleanly", () => {
+test("permission denial display formats cleanly", () => {
   const denied = permissionDenialDisplay({
     tool: "shell.run",
     category: "shell",
@@ -147,14 +146,4 @@ test("permission denial display and job approval mode escalation info format cle
   assert.equal(denied.badge, "Blocked");
   assert.equal(denied.rulePattern, "rm -rf ~");
   assert.equal(denied.recoveryHint, "Use a narrower path inside the workspace.");
-
-  const jobInfo = jobApprovalModeInfo({
-    participant_modes: { lophn: "workspace", runner: "full" },
-    approval_paused_reason: "mode_escalated",
-  });
-  assert.equal(jobInfo.modeEscalated, true);
-  assert.deepEqual(jobInfo.participantModes, [
-    { participant: "lophn", mode: "workspace", label: "Auto-edit in workspace", isFull: false },
-    { participant: "runner", mode: "full", label: "Full access", isFull: true },
-  ]);
 });

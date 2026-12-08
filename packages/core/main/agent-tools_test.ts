@@ -214,7 +214,7 @@ test("lophn tool의 write 명령은 tool call id를 idempotency key로 보낸다
       "--missed-policy",
       "run",
       "--action",
-      '{"kind":"workflow_start","workflow":"p/w","text":"go"}',
+      '{"kind":"agent_run","agent":{"agent":"claude"},"prompt":"go"}',
     ],
   });
   assert.deepStrictEqual(target.name, "job_create");

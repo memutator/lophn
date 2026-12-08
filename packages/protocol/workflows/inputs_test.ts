@@ -7,7 +7,6 @@ import {
   validateWorkflowInputs,
   type WorkflowInputsDeclaration,
   workflowInputsSchema,
-  workflowOutputsSchema,
 } from "./inputs.ts";
 
 test("evaluateInputWhen: equals, in, truthy, AND 배열을 평가한다", () => {
@@ -246,11 +245,4 @@ test("validateInputDeclaration: 없는 when 대상, 자기 참조, cycle, 옵션
     assert.ok(badOptionsAndDefaults.errors.badDefault);
     assert.ok(badOptionsAndDefaults.errors.badSelectDefault);
   }
-
-  const parsedOutputs = workflowOutputsSchema.parse({
-    summary: { type: "string", description: "final summary", required: true },
-    artifacts: { type: "refs" },
-  });
-  assert.equal(parsedOutputs.summary.type, "string");
-  assert.equal(parsedOutputs.artifacts.type, "refs");
 });

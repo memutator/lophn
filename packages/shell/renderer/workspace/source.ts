@@ -7,12 +7,7 @@ import type {
   SettingsExportDependency,
   SettingsExportKind,
 } from "../../../protocol/folder/settings-export.ts";
-import type { HarnessLaunch } from "../../../protocol/lophn-agent/agent-values.ts";
-import type { PermissionMode } from "../../../protocol/lophn-agent/turn-values.ts";
-import type {
-  WorkflowInputsDeclaration,
-  WorkflowOutputsDeclaration,
-} from "../../../protocol/workflows/inputs.ts";
+import type { WorkflowInputsDeclaration } from "../../../protocol/workflows/inputs.ts";
 import type { FileFailure } from "../../ipc/files.ts";
 import type { LayoutSource } from "../shell/layout-source.ts";
 import type { AgentsSource } from "./agents/source.ts";
@@ -56,14 +51,6 @@ export type FileOpResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly code: FileFailure };
 
-export type WorkflowProblemReason =
-  | "no_declaration"
-  | "invalid_yaml"
-  | "invalid_declaration"
-  | "invalid_inputs"
-  | "no_flow_file"
-  | "broken_flow";
-
 /** workflow `agent` 입력 칸의 선택지. ListWorkflows가 이 project에서 부를 수 있는 agent를 함께 돌려준다. */
 export interface CallableAgentOptionView {
   readonly name: string;
@@ -71,9 +58,9 @@ export interface CallableAgentOptionView {
   readonly kind?: string;
 }
 
-/** `workflows` 목록의 한 줄. 틀린 선언도 `invalid`로 남겨 자리를 잃지 않게 한다. workflow-shell의 desk selector도 읽는다. */
+/** `workflows` 목록의 한 줄(정의 하나). 시작하지 못하는 정의도 `problem`과 함께 남겨 자리를 잃지 않게 한다. */
 export interface WorkflowEntryView {
-  /** 정의의 id(`wfl_...`). desk와 탭의 key다. 이름을 바꿔도 그대로다. id를 모르는(옛 판 컴퓨터의) 목록은 null이다. */
+  /** 정의의 id(`wfl_...`). desk와 탭의 key다. 이름을 바꿔도 그대로다. workflow.yaml을 읽지 못한 폴더는 null이다. */
   readonly id: string | null;
   /** 보이는 이름 `<project 이름>/<name>`. 시작 입력으로도 쓴다. */
   readonly key: string;
@@ -81,415 +68,19 @@ export interface WorkflowEntryView {
   readonly project: string;
   /** workflow의 지금 이름(slug). */
   readonly name: string;
-  /** workflow 폴더의 절대 경로(편집기 탭에서 workflow.md·flow.ts·workflow.yaml을 열 때 쓴다). */
+  /** workflow 폴더의 절대 경로(편집기 탭에서 workflow.md·workflow.yaml을 열 때 쓴다). */
   readonly folder?: string;
-  /** workflow.md(Playbook)가 폴더에 있다. */
-  readonly has_doc?: boolean;
-  readonly invalid: boolean;
-  /** false면 시작하지 못한다(invalid 또는 flow.ts가 없다). */
+  /** workflow.md의 내용. */
+  readonly doc?: string;
   readonly startable: boolean;
-  readonly kind: "agent" | "flow" | "coordinator" | null;
-  /** coordinator workflow면 조율하는 agent의 handle. */
-  readonly coordinator?: string;
+  /** 조율하는 agent의 handle. 선언에 없으면 null이다. */
+  readonly coordinator: string | null;
   readonly problem: {
-    readonly reason: WorkflowProblemReason | (string & {});
+    readonly reason: string;
     readonly message: string;
   } | null;
-  /** 선언적 시작 입력 폼 정의. 없으면 입력 글 칸만 보인다. */
+  /** 시작 입력 폼 정의. 없으면 덧붙이는 말 칸만 보인다. */
   readonly inputs?: WorkflowInputsDeclaration;
-  /** 선언적 출력 스키마. */
-  readonly outputs?: WorkflowOutputsDeclaration;
-  /** 기본 시작 step 이름(없으면 첫 step). */
-  readonly default_step?: string;
-  /** flow workflow의 기본 세션 열기 방식(없으면 각 호출/agent 기본값). */
-  readonly open?: "tab" | "background";
-  /** workflow.yaml 기본 worktree 정책(없으면 main checkout). */
-  readonly worktree?: "main" | "new";
-  /** 선언의 참가자(key → agent handle이나 사람). 틀린 선언이면 null이다. */
-  readonly participants: Readonly<
-    Record<
-      string,
-      | {
-          readonly agent: string;
-          readonly workspace?:
-            | { readonly project: string }
-            | { readonly app: string };
-          /** 그 agent가 도는 다른 컴퓨터(명단의 이름이나 id). 없으면 이 컴퓨터다. */
-          readonly on?: string;
-          readonly harness_choice?: string;
-          readonly open?: "tab" | "background";
-        }
-      | { readonly kind: "human" }
-    >
-  > | null;
-  /** 선언의 step 순서. 시작할 step 고르기와 workflow 화면의 step 줄이 읽는다. */
-  readonly steps:
-    | readonly {
-        readonly name: string;
-        readonly by: string;
-        readonly with: string | null;
-        readonly next: readonly string[];
-        readonly parallel?: boolean;
-        readonly needs?: readonly string[];
-        readonly join?: "all" | "any";
-        readonly open?: "tab" | "background";
-      }[]
-    | null;
-  readonly artifacts: {
-    readonly static: boolean;
-    readonly instance: boolean;
-  };
-}
-
-/** `workflow_instances/list`의 거르기 칸. */
-export interface WorkflowInstanceFilter {
-  readonly project: string;
-  /** 정의 id. */
-  readonly workflow_id?: string;
-  readonly state?: WorkflowState;
-  readonly one_off?: boolean;
-}
-
-export type WorkflowState = "running" | "ended" | "stopped";
-
-/** 읽을 때 계산한 workflow 상태. */
-export type WorkflowDerivedStatus =
-  | "working"
-  | "needs_you"
-  | "blocked"
-  | "ended"
-  | "stopped";
-
-/** instance의 `workflow_origin`을 가진 session 한 줄. parent로 spawn tree를 이룬다. */
-export interface WorkflowSessionNodeView {
-  readonly session: string;
-  readonly parent: string | null;
-  readonly agent: string;
-  readonly workspace:
-    | { readonly kind: "project"; readonly id: string }
-    | { readonly kind: "app"; readonly id: string }
-    | null;
-  /** 이 session이 가장 나중에 받은 step. spawn된 자식은 태어난 때 부모의 step이다. */
-  readonly step?: string | null;
-  readonly state: "running" | "waiting" | "idle" | "unknown";
-  readonly waiting_for: "approval" | "question" | null;
-  readonly last_assistant_preview: string | null;
-  readonly last_error: string | null;
-  readonly in_tab?: boolean;
-  readonly harness?: string | null;
-  readonly cli_session?: string | null;
-  readonly worktree_id?: string | null;
-}
-
-/** instance에 묶였거나 session이 사용한 git worktree 요약. */
-export interface WorkflowWorktreeSummaryView {
-  readonly id: string;
-  readonly branch: string | null;
-  readonly label: string;
-  readonly path: string;
-  readonly status: "creating" | "ready" | "missing" | "removing" | "removed";
-  readonly provenance: "managed" | "adopted";
-}
-
-/** StartWorkflow에 넘기는 run 단위 worktree 선택. */
-export type WorkflowStartWorktreeView =
-  | { readonly mode: "main" }
-  | {
-      readonly mode: "new";
-      readonly branch?: string;
-      readonly base?: string;
-      readonly label?: string;
-    }
-  | { readonly mode: "existing"; readonly worktree_id: string };
-
-export type WorkflowTaskKind = "step" | "agent" | "human" | "workflow" | "tool";
-
-export type WorkflowTaskState =
-  | "pending"
-  | "started"
-  | "completed"
-  | "failed"
-  | "interrupted"
-  | "cancelled";
-
-export interface WorkflowOutcomeErrorView {
-  readonly reason: string;
-  readonly message: string;
-  readonly session?: string;
-}
-
-/** run의 일 한 번(task). YAML은 step 정의의 n번째, flow는 step(key)·primitive 호출 하나다. */
-export interface WorkflowTaskView {
-  readonly instance: string;
-  readonly key: string;
-  readonly seq: number;
-  readonly kind: WorkflowTaskKind;
-  /** YAML step 이름. flow task는 null이다. */
-  readonly step: string | null;
-  /** 시작할 때 푼 맡은 쪽. role은 채운 참가자 자리, participant.agent는 그때의 agent다. */
-  readonly assignee: {
-    readonly role: string;
-    readonly participant: {
-      readonly agent: string;
-      readonly on?: string;
-      /** 이 task의 session이 쓰는 계정(지정한 값). */
-      readonly credential?: string;
-      readonly harness_account?: string;
-    };
-    readonly human: boolean;
-    /** task를 더할 때 고른 agent(또는 그 갈래에서 이어받은 것). */
-    readonly override: boolean;
-  } | null;
-  readonly after: readonly string[];
-  readonly wait: "all" | "any";
-  readonly state: WorkflowTaskState;
-  readonly handle_ref: string | null;
-  readonly harness_launch?: HarnessLaunch;
-  readonly input: string | null;
-  readonly output: unknown | null;
-  readonly error: WorkflowOutcomeErrorView | null;
-  readonly added_at: string;
-  readonly started_at: string | null;
-  readonly finished_at: string | null;
-}
-
-/** 부모 workflow가 `workflow()`로 띄운 자식 sub-workflow 요약. */
-export interface WorkflowChildSummaryView {
-  readonly instance: string;
-  readonly workflow: string;
-  readonly title?: string | null;
-  readonly state: WorkflowState;
-  readonly derived_status: WorkflowDerivedStatus;
-  readonly started_at: string;
-  readonly ended_at: string | null;
-}
-
-export type WorkflowLineBy =
-  | { readonly kind: "user" }
-  | { readonly kind: "agent"; readonly session: string }
-  | { readonly kind: "lophn" }
-  | { readonly kind: "job"; readonly job: string }
-  | { readonly kind: "workflow"; readonly instance: string }
-  | { readonly kind: "program" }
-  /** 다른 컴퓨터의 참가자가 낸 report. computer는 받은 때 이 컴퓨터 명단의 이름이다. */
-  | {
-      readonly kind: "remote";
-      readonly machine: string;
-      readonly computer: string;
-      readonly name: string;
-    }
-  /** 다른 컴퓨터의 lophn이 쓴 줄: 그 컴퓨터에서 step을 가져간 turn이 report 없이 끝났다. */
-  | {
-      readonly kind: "remote_lophn";
-      readonly machine: string;
-      readonly computer: string;
-    };
-
-/** instance를 시작한 쪽. job이면 제목을 붙여 온다(지워진 job은 null). */
-export type WorkflowStartedBy =
-  | { readonly kind: "user" }
-  | {
-      readonly kind: "job";
-      readonly job: string;
-      readonly title: string | null;
-    }
-  | { readonly kind: "workflow"; readonly instance: string }
-  | { readonly kind: "agent"; readonly session: string };
-
-/** instance 줄. 줄은 instance 안에서 1부터 이어 센다(seq는 글). */
-export type WorkflowLineView = {
-  readonly instance: string;
-  readonly seq: string;
-  readonly at: string;
-  readonly by: WorkflowLineBy;
-} & (
-  | {
-      readonly kind: "started";
-      /** flow는 시작 step이 없다. */
-      readonly step: string | null;
-      readonly text: string;
-    }
-  | {
-      readonly kind: "report";
-      readonly step: string;
-      /** 끝낸 task. flow program의 report는 null이다. */
-      readonly task: string | null;
-      readonly text: string;
-      /** 비면 진행 메모, ["end"]는 아무것도 더하지 않았다. */
-      readonly next: readonly string[];
-      readonly session: "new" | "same";
-      readonly refs?: readonly string[];
-      readonly data?: unknown;
-    }
-  | {
-      readonly kind: "edit";
-      readonly op: string;
-      readonly step: string | null;
-      readonly task: string | null;
-      readonly detail: unknown;
-    }
-  | {
-      readonly kind: "handed";
-      readonly step: string;
-      readonly task: string;
-      readonly participant: string;
-      /** 다른 컴퓨터로 넘긴 step은 이 컴퓨터에 받은 session이 없다(null이고 `remote`가 있다). */
-      readonly receiver: string | null;
-      readonly human_turn: boolean;
-      readonly cause: "start" | "report" | "edit" | "retry";
-      readonly session: "new" | "same" | null;
-      readonly remote?: {
-        readonly machine: string;
-        readonly computer: string;
-        readonly call: string;
-      } | null;
-    }
-  | {
-      readonly kind: "not_handed";
-      readonly step: string;
-      readonly task: string;
-      readonly reason: string;
-      readonly message: string;
-    }
-  | { readonly kind: "ended" }
-  | { readonly kind: "stopped" }
-  | {
-      readonly kind: "lophn_restarted";
-      /** flow는 step도 받은 쪽도 없다. */
-      readonly step: string | null;
-      readonly task: string | null;
-      readonly receiver: string | null;
-    }
-  | {
-      readonly kind: "program_exited";
-      readonly code: number | null;
-      readonly stderr_tail: string;
-    }
-  | {
-      readonly kind: "step_stalled";
-      readonly step: string;
-      readonly task: string | null;
-      readonly session: string | null;
-    }
-  | {
-      readonly kind: "retried";
-      readonly step: string | null;
-      readonly task: string | null;
-      readonly session: string | null;
-    }
-  | {
-      readonly kind: "escalated";
-      readonly step: string | null;
-      readonly text: string;
-    }
-  | { readonly kind: "code_updated" }
-);
-
-/** 시작할 때 선언에서 옮긴 instance. `state_seq`는 화면이 쓰지 않아 뺐다. */
-export interface WorkflowInstanceView {
-  readonly id: string;
-  readonly project: string;
-  readonly workflow: string;
-  readonly workflow_id?: string | null;
-  readonly title?: string | null;
-  readonly input: string;
-  readonly inputs?: Readonly<Record<string, unknown>>;
-  readonly state: WorkflowState;
-  /** workflow.yaml의 참가자. agent는 agent 이름이고 workspace가 없으면 instance의 project다. */
-  readonly participants: Readonly<
-    Record<
-      string,
-      | {
-          readonly agent: string;
-          readonly workspace?:
-            | { readonly project: string }
-            | { readonly app: string };
-          /** 그 agent가 도는 다른 컴퓨터(명단의 이름이나 id). 없으면 이 컴퓨터다. */
-          readonly on?: string;
-          /** 이 참가자의 session이 쓸 provider 계정과 Claude Code·Codex 계정(id·이름·이메일). 없으면 그때 쓰는 계정이다. */
-          readonly credential?: string;
-          readonly harness_account?: string;
-        }
-      | { readonly kind: "human" }
-    >
-  >;
-  readonly steps: readonly {
-    readonly name: string;
-    readonly by: string;
-    readonly with: string | null;
-    readonly prompt: string;
-    readonly in: string;
-    readonly out: string;
-    readonly next: readonly string[];
-    readonly parallel?: boolean;
-    readonly needs?: readonly string[];
-    readonly join?: "all" | "any";
-    /** 이 step의 session이 쓸 계정. 참가자의 것보다 앞선다. */
-    readonly credential?: string;
-    readonly harness_account?: string;
-  }[];
-  readonly editor_session?: string | null;
-  readonly worktree_id?: string | null;
-  readonly started_by: WorkflowStartedBy;
-  readonly code_snapshot?: string | null;
-  readonly one_off?: boolean;
-  readonly overridden?: boolean;
-  readonly flow_agent?: string | null;
-  readonly created_at: string;
-  readonly finished_at: string | null;
-}
-
-export interface WorkflowInstanceSummaryView {
-  readonly id: string;
-  readonly project: string;
-  /** 시작한 때의 정의 이름(기록). */
-  readonly workflow: string;
-  /** 정의에서 시작했으면 그 id. 일회성이나 id가 없던 때의 instance는 null이다. */
-  readonly workflow_id?: string | null;
-  readonly title?: string | null;
-  readonly state: WorkflowState;
-  /** 지금 열린 task(기다림·돎·막힘). */
-  readonly open_tasks: readonly {
-    readonly task: string;
-    readonly step: string | null;
-    readonly state: WorkflowTaskState;
-    readonly human_turn: boolean;
-  }[];
-  readonly input: string;
-  readonly inputs?: Readonly<Record<string, unknown>>;
-  readonly started_by: WorkflowStartedBy;
-  readonly worktree_id?: string | null;
-  readonly one_off?: boolean;
-  readonly overridden?: boolean;
-  readonly created_at: string;
-  readonly finished_at: string | null;
-  readonly last_line: WorkflowLineView | null;
-  readonly derived_status?: WorkflowDerivedStatus;
-}
-
-/** 다른 컴퓨터로 넘긴 step call의 지금 상태. `delivery`는 끝나지 않은 동안만 있다. */
-export interface WorkflowRemoteStepView {
-  readonly call: string;
-  readonly step: string;
-  readonly machine: string;
-  readonly computer: string;
-  readonly state: "accepted" | "done" | "failed" | "cancelled";
-  readonly delivery: "pending" | "unknown" | "held" | "running" | null;
-}
-
-/** `workflow_instances/read` 결과. 줄은 끝까지 이어 붙인 것이다. */
-export interface WorkflowInstanceDetailView {
-  readonly instance: WorkflowInstanceView;
-  readonly last_reports: Readonly<Record<string, WorkflowLineView>>;
-  readonly lines: readonly WorkflowLineView[];
-  readonly remote_steps: readonly WorkflowRemoteStepView[];
-  readonly derived_status?: WorkflowDerivedStatus;
-  readonly sessions?: readonly WorkflowSessionNodeView[];
-  readonly refs?: readonly string[];
-  readonly inputs?: Readonly<Record<string, unknown>>;
-  readonly tasks: readonly WorkflowTaskView[];
-  readonly children?: readonly WorkflowChildSummaryView[];
-  readonly worktrees?: readonly WorkflowWorktreeSummaryView[];
 }
 
 export type ReadResult<T> =
@@ -556,66 +147,6 @@ export interface WorkspaceSource {
   readonly searchSource?: FileSearchSource;
   /** workflow 정의 목록. 틀린 선언도 이유와 함께 담긴다. 읽기 실패를 빈 목록으로 돌려주지 않는다. */
   workflows(project: string): Promise<WorkflowListResult>;
-  /** workflow instance 목록, 새것이 앞. */
-  workflowInstances(
-    filter: WorkflowInstanceFilter,
-  ): Promise<ReadResult<readonly WorkflowInstanceSummaryView[]>>;
-  workflowInstance(
-    instance: string,
-  ): Promise<ReadResult<WorkflowInstanceDetailView>>;
-  /**
-   * `workflow`는 entry의 key다. 넘기지 못해도(not_handed) 줄이 남으므로 결과는 instance id만 돌려주고
-   * 화면이 instance를 다시 읽어 보인다.
-   */
-  startWorkflow(input: {
-    workflow: string;
-    title?: string;
-    text: string;
-    step?: string;
-    inputs?: Record<string, unknown>;
-    open?: "tab" | "background";
-    step_open?: Record<string, "tab" | "background">;
-    step_modes?: Record<string, PermissionMode>;
-    participant_modes?: Record<string, PermissionMode>;
-    participant_harness_choices?: Record<string, string>;
-    worktree?: WorkflowStartWorktreeView;
-  }): Promise<ReadResult<{ instance: string; title?: string | null }>>;
-  /** core 설정 `approvals.workflow_modes`에 기억해 둔 workflow 권한 단계를 읽는다. */
-  readWorkflowModes?(
-    workflowId: string,
-  ): Promise<ReadResult<Readonly<Record<string, PermissionMode>>>>;
-  /** workflow 권한 단계(단계별 `step:<name>` 또는 참가자별 key)를 core 설정 `approvals.workflow_modes`에 합쳐 저장한다(`workflow.yaml`은 건드리지 않는다). */
-  saveWorkflowModes?(
-    workflowId: string,
-    modes: Readonly<Record<string, PermissionMode>>,
-  ): Promise<ReadResult<null>>;
-  /** 전역 기본 권한 단계(`approvals.default_mode`)를 읽는다. */
-  readDefaultMode?(): Promise<ReadResult<PermissionMode>>;
-  /** workflow instance의 제목을 바꾼다. */
-  renameWorkflowInstance?(
-    instance: string,
-    title: string,
-  ): Promise<ReadResult<{ title: string }>>;
-  /** 시작 전(instance 생략) 또는 실행 중(instance 지정) workflow 편집용 lophn 세션을 열거나 기존 세션을 돌려준다. */
-  openWorkflowEditor?(input: {
-    readonly project: string;
-    readonly workflow: string;
-    readonly instance?: string;
-  }): Promise<
-    ReadResult<{
-      readonly session: string;
-      readonly agent: string;
-      readonly created: boolean;
-    }>
-  >;
-  stopWorkflow(instance: string): Promise<ReadResult<null>>;
-  /** 막힌 step을 같은 session에서 이어서 다시 시도한다. step을 빼면 current step이다. */
-  retryWorkflowTask(instance: string, task?: string): Promise<ReadResult<null>>;
-  /** 멈춘(blocked) flow instance를 replay로 이어 간다. useLatestCode가 true면 최신 flow code로 snapshot을 갱신한다. */
-  resumeWorkflow(
-    instance: string,
-    options?: { readonly useLatestCode?: boolean },
-  ): Promise<ReadResult<WorkflowInstanceView>>;
   /** workflow 폴더와 관련 job·layout 이름을 바꾼다. */
   renameWorkflow?(input: {
     readonly project: string;
@@ -647,16 +178,6 @@ export interface WorkspaceSource {
       readonly environment: ExportEnvironment | null;
     }>
   >;
-  /** workflow.yaml의 기본값(default_step, open, steps.*.open, inputs.*.default)을 갱신한다. */
-  setWorkflowDefaults?(input: {
-    readonly project: string;
-    readonly workflow: string;
-    readonly default_step?: string | null;
-    readonly open?: "tab" | "background" | null;
-    readonly worktree?: "main" | "new" | null;
-    readonly step_open?: Readonly<Record<string, "tab" | "background" | null>>;
-    readonly inputs?: Readonly<Record<string, unknown>>;
-  }): Promise<ReadResult<{ readonly entry: WorkflowEntryView }>>;
   /** 팔레트 파일 묶음. 문서로 잡힌 파일만 탭으로 열 수 있다. */
   files(project: string): Promise<ReadResult<readonly FileRow[]>>;
   /** workspace(project)의 desk layout 읽기와 저장. */

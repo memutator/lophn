@@ -40,7 +40,6 @@ export interface JobLineProps {
   onDelete?: () => void;
   onTakeOver?: () => void;
   onOpenSession: (session: string) => void;
-  onOpenProject: (project: string) => void;
 }
 
 export function JobLine({
@@ -54,7 +53,6 @@ export function JobLine({
   onDelete,
   onTakeOver,
   onOpenSession,
-  onOpenProject,
 }: JobLineProps) {
   const now = new Date();
   const machineNameOf = useMachineNameOf();
@@ -62,8 +60,6 @@ export function JobLine({
   const action = actionText(job.action, names);
   const last = job.last_run;
   const open = history !== undefined;
-  const project =
-    job.action.kind === "workflow_start" ? job.action.project : null;
   return (
     <li className={styles.job} data-job={job.id} data-enabled={job.enabled}>
       <div className={styles.head}>
@@ -202,16 +198,6 @@ export function JobLine({
                     {t("waiting.button.open-session")}
                   </Button>
                 )}
-                {row.instance !== null && project !== null ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    trailingIcon={actionIcons.open}
-                    onClick={() => onOpenProject(project)}
-                  >
-                    {t("jobs.button.open-project")}
-                  </Button>
-                ) : null}
               </span>
             </li>
           ))}

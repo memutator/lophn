@@ -133,7 +133,7 @@
     - 그래서 `tools[]`는 workspace 종류와 MCP 설정으로 정해진다. session 시작 때 목록을 고정하고, 바뀌면 `tools_changed` notice로 알리는 규칙은 MCP tool 때문에 남는다.
 15. **coding agent가 답을 받는 길은 이 roadmap에서 다루지 않는다.**
     - `call`을 보낸 coding agent가 `reply`를 받으려면 session과 queue가 있어야 한다.
-    - 이것은 coding agent를 workflow 참가자로 두는 일(`products/roadmap/workflow.md`)에서 함께 정한다.
+    - 이것은 coding agent를 workflow 참가자로 두는 일(`products/roadmap/coordinator.md`)에서 함께 정한다.
     - 이 roadmap에서는 actor `agent`만 받는 `calls.send`·`calls.reply`를 그대로 둔다.
 
 16. **data root의 앱(Mahas, Masup 포함)은 migration code 대신 Claude Code worker가 직접 옮긴다(사람 제안, 2026-11-01).**

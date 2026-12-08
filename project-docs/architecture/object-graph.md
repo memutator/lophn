@@ -4,7 +4,7 @@ lophn의 object(앱, release, project, session, agent 정의, job, workflow 정�
 
 ## 문제
 
-전에는 지우는 command마다 다른 module에서 같이 지울 것의 목록을 손으로 적었다. 앱 지우기 하나에 목록이 넷이었고, 설정 다섯 곳과 skill 배포 네 자리는 따로 돌았다. agent 지우기는 session 지우는 순서를 한 벌 더 베껴 가졌다. workflow 이름 바꾸기는 표 넷을 SQL로 고쳤고 설정과 follow-up 글은 놓쳤다. 그래서 이런 일이 났다.
+전에는 지우는 command마다 다른 module에서 같이 지울 것의 목록을 손으로 적었다. 앱 지우기 하나에 목록이 넷이었고, 설정 다섯 곳과 skill 배포 네 자리는 따로 돌았다. agent 지우기는 session 지우는 순서를 한 벌 더 베껴 가졌다. workflow 이름 바꾸기는 표 넷을 SQL로 고쳤고 설정과 follow-up 글은 놓쳤다(엔진 때의 일이다). 그래서 이런 일이 났다.
 
 - 새 종류나 새 칸을 더한 사람이 지울 때의 정리를 잊으면 지운 대상을 가리키는 행과 설정이 조용히 남는다. 같은 slug로 만든 새 앱이 지운 앱의 고정, 배포, 단축키를 물려받는다.
 - 지우기 확인 창이 따로 짠 조회라 실제로 지워지는 것과 어긋났다(지울 앱은 늘 보관된 앱인데 조회는 active인 앱만 읽어, 앱 범위 agent와 job이 늘 0개로 보였다).
@@ -19,7 +19,7 @@ lophn의 object(앱, release, project, session, agent 정의, job, workflow 정�
 - 목표: 다른 object의 id를 담는 ledger 칸이 선언 없이 생기면 test가 잡는다.
 - 비목표: object를 한 표나 한 저장소로 모으기. 종류마다 사는 곳(ledger 표, file, 설정, 메모리)은 그대로다.
 - 비목표: module을 건너는 DB foreign key. file·설정·메모리에 사는 object가 많아 FK로는 닿지 않는다.
-- 비목표: program이 고치지 못하는 참조(flow code 안의 이름, 다른 앱의 선언, skill 글)를 고치는 것. 그 줄은 지금처럼 follow-up으로 agent에게 넘긴다(`architecture/app-call.md`의 cascade).
+- 비목표: program이 고치지 못하는 참조(workflow 지침과 스크립트 안의 이름, 다른 앱의 선언, skill 글)를 고치는 것. 그 줄은 지금처럼 follow-up으로 agent에게 넘긴다(`architecture/app-call.md`의 cascade).
 - 비목표: "가리키는 대상이 없어 보이는 것"을 찾아 지우는 고아 찾기. 이유는 "결정"에 있다.
 - 비목표: 내보낼 때 home 경로나 OS 차이를 program이 바꿔 쓰는 것. 찾아서 표시만 하고 받는 쪽 agent가 고친다("결정").
 
@@ -51,7 +51,7 @@ lophn의 object(앱, release, project, session, agent 정의, job, workflow 정�
 - 종류(kind)는 닫힌 목록 열셋이다: `app`, `release`, `project`, `session`, `agent`, `skill`, `job`, `workflow`, `artifact`, `annotation`, `memory_entry`, `provider_account`, `harness_account`. 신호와 process 안 표가 kind를 검사하므로 새 종류는 이 목록을 고친다. object는 kind와 id 글자 한 쌍으로 가리킨다(id 꼴이 종류마다 다르다. artifact는 workspace와 이름이 key다).
 - 종류마다 선언하는 것: 사는 곳(ledger, file, 설정, 메모리), 할 수 있는 수명 동작(보관, 되살림, 지움, 이름 바꿈), 이름을 읽는 길(없으면 없는 object), 보관하는 종류면 지금 상태, 참조보다 먼저 할 준비 걸음(session은 도는 turn을 끊고 받은 call을 닫는다), 마지막에 자기 행을 지우는 걸음.
 - 지금 할 수 있는 것: app은 보관·되살림·지움·이름 바꿈, project는 보관·되살림·지움, session은 보관·되살림·지움, agent·workflow·provider 계정·harness 계정은 지움·이름 바꿈, job·artifact·annotation·memory 항목은 지움이다. release는 수명 동작이 없고 앱과 같이 지워진다. skill은 아직 선언하지 않았다.
-- file에 사는 종류(agent 정의, artifact)는 그 file을 읽는 길을 품은 값으로 선언한다. workflow 정의는 폴더에 살지만 id는 ledger 표 `workflow_definitions`의 행이라 ledger 종류다(`architecture/workflow.md`).
+- file에 사는 종류(agent 정의, artifact)는 그 file을 읽는 길을 품은 값으로 선언한다. workflow 정의는 폴더에 살지만 id는 ledger 표 `workflow_definitions`의 행이라 ledger 종류다(`architecture/coordinator.md`).
 - 선언은 module마다 낸 값을 core main이 한 목록으로 모아 그래프에 넘긴다. 그래프는 feature module을 import하지 않는다(`architecture/layers.md`). 목록의 순서가 뜻을 가진다: 한 object를 지울 때 남의 참조는 이 순서로 돈다. 앱 지우기는 그 앱 workspace의 session → 앱이 보낸 call → 앱 범위 agent → 앱에 묶인 job → 앱 자신의 참조 → 앱 행 순서다.
 
 ### 참조와 정책
@@ -66,16 +66,16 @@ lophn의 object(앱, release, project, session, agent 정의, job, workflow 정�
   | 보관될 때 | 쉰다(pause. 되살리면 이어진다) / 그대로 둔다(keep) |
   | 이름이 바뀔 때 | 따라간다(follow) / agent에게 넘긴다(hand_off) |
 
-- 정책이 비어 있던 줄은 원칙 하나로 정했다: 기록(run, job run, workflow instance, 대화)은 남기고 "지워진 대상"으로 보인다. 설정과 배치처럼 대상 없이는 뜻이 없는 것은 같이 지운다. 앱을 지우면 단축키의 앱 panel key, `sync.app_policies`, 권한 규칙의 앱 tool 줄이 같이 지워진다. workflow를 지우면 `approvals.workflow_modes`의 그 workflow 줄이 지워진다. artifact를 지우면 거기 단 annotation이 지워진다. 앱이 다른 workspace에 연 session은 남는다(그 대화는 그 workspace의 것이다).
+- 정책이 비어 있던 줄은 원칙 하나로 정했다: 기록(run, job run, coordinator run, 대화)은 남기고 "지워진 대상"으로 보인다. 설정과 배치처럼 대상 없이는 뜻이 없는 것은 같이 지운다. 앱을 지우면 단축키의 앱 panel key, `sync.app_policies`, 권한 규칙의 앱 tool 줄이 같이 지워진다. artifact를 지우면 거기 단 annotation이 지워진다. 앱이 다른 workspace에 연 session은 남는다(그 대화는 그 workspace의 것이다).
 - memory 항목은 대상 하나에 정책 둘을 참조 둘로 적는다: 그 대상만 가리키는 항목은 같이 지우고(보관이면 싣지 않고 쉰다), 다른 것도 가리키는 항목은 남겨 그 대상을 지운 것으로 싣는다(`architecture/agent-definition.md`의 memory).
 - 보관은 다른 kind의 기록이 앱·project를 따라 쉬는 곳만 선언의 정책이다(job의 대상, session·agent의 workspace 검사). 읽는 쪽은 그래프에 그 object가 active인지, 보관됐는지, 없는지를 묻는다. 앱 module이 보관된 앱의 입력(화면 bind, tray, widget, release 준비)을 거절하는 것은 그 kind의 규칙으로 둔다.
 
-- 보관한 project는 사람만 영구히 지울 수 있다. project workspace의 session, 범위 agent, job, workflow 정의의 id, annotation과 project memory는 선언을 따라 같이 지운다. 진행 중인 workflow와 worktree 생성·삭제는 지움을 막는다. 지운 project의 workflow는 새로 시작하거나 기존 instance에서 이어 갈 수 없다. commit 뒤에는 project command의 실행과 runtime 상태를 정리한다. 끝난 workflow instance와 run 기록, 등록 폴더와 Git worktree, project data 폴더에 있는 workflow 파일·artifact·지침은 남긴다.
+- 보관한 project는 사람만 영구히 지울 수 있다. project workspace의 session, 범위 agent, job, workflow 정의의 id, annotation과 project memory는 선언을 따라 같이 지운다. 진행 중인 worktree 생성·삭제는 지움을 막는다. commit 뒤에는 project command의 실행과 runtime 상태를 정리한다. run 기록, 등록 폴더와 Git worktree, project data 폴더에 있는 workflow 파일·artifact·지침은 남긴다.
 
 ### 이름 바꿈
 
 - 따라가는 ledger 참조는 같은 tx에서 고치고, 따라가는 설정 참조는 commit 뒤에 고친다. agent에게 넘기는 참조(workflow 정의 안의 계정 이름 등)는 follow-up이 된다.
-- 참조를 id로 두면 따라갈 것이 없다. workflow 정의는 그래서 ledger id를 받았다. 이름을 바꿔도 job, desk, sidebar는 id로 지금 이름을 읽고, 기록(지난 instance, session origin)은 쓴 때의 이름을 보인다.
+- 참조를 id로 두면 따라갈 것이 없다. workflow 정의는 그래서 ledger id를 받았다. 이름을 바꿔도 desk와 sidebar는 id로 지금 이름을 읽고, 기록(coordinator run)은 쓴 때의 이름을 보인다.
 
 ### commit 뒤 정리
 
@@ -90,7 +90,7 @@ lophn의 object(앱, release, project, session, agent 정의, job, workflow 정�
 
 ### 내보내기
 
-- 내보내기는 같은 의존을 반대로 읽는다: "이것이 기대는 것". `settings export send`는 고른 항목(agent 정의, workflow 등)이 기대는 것(정의의 skill, 배포한 skill의 앱, workflow 참가자의 agent)을 따라가 실을 수 있는 agent와 skill은 같이 싣고(`added`), 다른 길로 가는 앱은 `other_path`(release와 folder sync), 이 컴퓨터에서 찾지 못한 것은 `not_found`로 결과와 batch에 적는다. 고른 항목 자신은 `carried`다.
+- 내보내기는 같은 의존을 반대로 읽는다: "이것이 기대는 것". `settings export send`는 고른 항목(agent 정의, workflow 등)이 기대는 것(정의의 skill, 배포한 skill의 앱, workflow의 coordinator agent)을 따라가 실을 수 있는 agent와 skill은 같이 싣고(`added`), 다른 길로 가는 앱은 `other_path`(release와 folder sync), 이 컴퓨터에서 찾지 못한 것은 `not_found`로 결과와 batch에 적는다. 고른 항목 자신은 `carried`다.
 - 환경에 기대는 곳은 고치지 않고 찾아서 표시한다: 보낸 쪽 home 경로가 든 줄, 그 밖의 절대 경로, workflow의 계정 줄(`home_path`, `absolute_path`, `account`. 200개까지, 넘치면 잘렸다고 적는다)과 보낸 쪽 OS·home이 batch에 실린다.
 - 받는 쪽 `apply`는 적용한 항목이 기대는데 이 컴퓨터에 없는 것을 `missing`으로 돌려주고 막지 않는다. 표시된 줄이나 `missing`이 있으면 그 workspace의 agent가 볼 follow-up 하나를 cascade와 같은 길로 쓴다. 이 칸이 없던 옛 batch도 그대로 읽힌다.
 
@@ -146,7 +146,7 @@ lophn의 object(앱, release, project, session, agent 정의, job, workflow 정�
 - process 안의 표는 kind에 딸린 owned 표로 만들고 손으로 구독하지 않는다. 이유: 지운 앱의 key를 쥔 표가 여럿이었고 socket 자리는 64개에서 끝났다(이슈 `app-socket-slot-never-released`). (agent)
 - 보관은 다른 kind의 기록이 앱·project를 따라 쉬는 곳만 선언의 정책으로 옮기고, 앱 module이 자기 입력을 거절하는 곳은 그 kind의 규칙으로 둔다. 이유: 거절은 그 command의 검사라 참조가 아니다. (agent, 2026-11-29)
 - agent memory를 항목으로 나눠 ledger 표에 두고 가리키는 object를 칸으로 적는다. 이유: 자유 글 file이면 cascade가 줄을 정확히 찾을 수 없다. (사람, 2026-11-29: "md 말고 sqlite로, 우리 데이터 모델대로")
-- workflow 정의의 id는 ledger에 두고 `workflow.yaml`에 쓰지 않는다. (사람, 2026-11-30. `architecture/workflow.md`)
+- workflow 정의의 id는 ledger에 두고 `workflow.yaml`에 쓰지 않는다. (사람, 2026-11-30. `architecture/coordinator.md`)
 - 내보낼 때 기대는 것 가운데 실을 수 있는 agent와 skill은 묻지 않고 같이 싣고 결과에 `added`로 보인다. 이유: 받는 쪽에서 빠진 agent를 하나씩 다시 보내게 하는 것보다 싣고 알리는 쪽이 사람의 걸음이 적다. (agent: lead, 2026-11-29)
 - 내보낼 때 home 경로, OS 같은 환경 차이를 program이 기억해 바꿔 쓰지 않는다. 찾아서 표시하고 받는 쪽 agent에게 follow-up으로 넘긴다. 이유: 내보내는 것의 대부분이 자유 글과 code라 program이 정확히 바꿀 수 없고 틀리게 바꾸면 조용히 깨진다. (사람, 2026-11-29. roadmap 정한 것 7)
 - 기대는 것이 받는 쪽에 없어도 막지 않고 알리고 보낸다. 받는 쪽에서 그 줄이 "대상 없음"으로 보이고 대상이 나중에 오면 이어진다. (사람이 추천을 받음, 2026-11-29. roadmap 정한 것 9)
@@ -157,5 +157,5 @@ lophn의 object(앱, release, project, session, agent 정의, job, workflow 정�
 - harness 폴더에 놓인 skill 사본(harness 등록의 `skills` 자리)은 배포 sync가 다시 맞추고 그래프의 참조가 아니다.
 - artifact를 지우는 memory route는 폴더를 먼저 지우고 그래프를 부른다(annotation을 지운다). 그래프가 실패하면 폴더는 이미 없고 log만 남는다.
 - harness 계정은 폴더를 ledger보다 먼저 지운다(지우다 멈춰도 새 session이 반쯤 지운 폴더로 뜨지 않게). 같은 폴더 지우기를 commit 뒤 정리로도 등록해 끊긴 것을 다시 한다.
-- 빠진 선언 test의 목록에 "미확인"으로 둔 칸이 있다(session을 지워도 남는 기록 칸 여럿, `runs.job`, `app_remote_calls.caller_app`, `workflow_instances.flow_agent`). 지금은 남기고, 정책을 keep으로 선언할지 정하지 않았다.
+- 빠진 선언 test의 목록에 "미확인"으로 둔 칸이 있다(session을 지워도 남는 기록 칸 여럿, `runs.job`, `app_remote_calls.caller_app`). 지금은 남기고, 정책을 keep으로 선언할지 정하지 않았다.
 - 세 번 다시 해도 실패한 정리는 다음 기동까지 기다린다. core를 오래 켜 두면 그동안 남는다.

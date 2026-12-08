@@ -603,8 +603,8 @@ flows:
       - packages/shell/renderer/desktop/settings/connections/accounts-section.tsx
       - packages/shell/renderer/desktop/settings/connections/core-source.ts
     steps:
-      - "… menu의 [Remove]가 곧바로 지우지 않고 확인 창을 연다. 창이 열려 있는 동안 impact.read로 그 계정의 영향(지워지는 정리, 남는 session 고정, 그 계정을 이름으로 가리키는 workflow)을 읽는다. 읽지 못하면 가벼운 확인(단추 하나)이다"
-      - "가리키는 workflow가 1곳 이상이면 [Delete & clean up now](기본)과 [Delete only]를 보이고, 고른 값을 clean_up(now·later)으로 지우기 route에 싣는다. 없으면 단추 하나이고 clean_up은 none이다"
+      - "… menu의 [Remove]가 곧바로 지우지 않고 확인 창을 연다. 창이 열려 있는 동안 impact.read로 그 계정의 영향(지워지는 정리, 남는 session 고정, declared 인계 대상)을 읽는다. 읽지 못하면 가벼운 확인(단추 하나)이다"
+      - "declared 인계 대상이 1곳 이상이면 [Delete & clean up now](기본)과 [Delete only]를 보이고, 고른 값을 clean_up(now·later)으로 지우기 route에 싣는다. 없으면 단추 하나이고 clean_up은 none이다(workflow 정의가 계정을 가리키던 칸이 엔진과 같이 없어져 지금은 늘 이쪽이다)"
       - "지우기가 거절되면(그 계정으로 도는 session이 있어 profile_in_use 등) 창은 열린 채 그 글을 창 안에 보인다. 성공하면 창이 닫히고 목록이 다시 읽힌다"
       - "Rename 창은 영향을 읽지 않는다(이름 바꿈의 후속 정리는 follow-up 목록에서 본다)"
     outcomes:

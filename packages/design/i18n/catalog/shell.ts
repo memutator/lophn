@@ -1,6 +1,5 @@
 export const shell = {
   "shell.button.back": "Back",
-  "shell.button.clear-finished-desks": "Clear finished",
   "shell.button.desk": "Desk: {name}",
   "shell.button.desk-close": "Close desk",
   "shell.button.desk-delete": "Delete desk {name}",

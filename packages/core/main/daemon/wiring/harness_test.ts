@@ -334,34 +334,8 @@ test("only a GUI member is described for opening a tab, and forgetting a coding 
       agent: "coding_claude",
       cli_session: "cli-p",
       team: false,
-      workflow_origin: null,
       harness_account: null,
       worktree_id: null,
-    });
-    const origin = {
-      project: id("prj", 9),
-      workflow: "release",
-      instance: id("wfi", 7),
-      step: "verify",
-    };
-    const db = new DatabaseSync(kit.ledgerPath);
-    try {
-      db.prepare("update sessions set workflow_origin = ? where id = ?").run(
-        JSON.stringify(origin),
-        PROJECT_MEMBER,
-      );
-    } finally {
-      db.close();
-    }
-    assert.deepEqual(kit.members.describe(PROJECT_MEMBER), {
-      project: PROJECT,
-      harness: "claude-code",
-      agent: "coding_claude",
-      cli_session: "cli-p",
-      team: false,
-      workflow_origin: origin,
-      worktree_id: null,
-      harness_account: null,
     });
     const agent = {
       ...PERSON,

@@ -20,7 +20,7 @@ export function createMemoryAgentSessions(
       id text primary key, agent text not null, project text, workspace_kind text, workspace_id text,
       lifecycle text not null default 'open', harness text, in_tab integer not null default 0,
       worktree_id text, harness_account text, title text, name text, name_pinned integer not null default 0,
-      cwd text, folder_ref text, last_at integer, spawned_by text, workflow_origin text,
+      cwd text, folder_ref text, last_at integer, spawned_by text,
       created_seq integer not null, state_seq integer not null);
     create table session_harness_ids (
       session text not null, seq integer not null, harness text not null, harness_id text not null,

@@ -6,8 +6,6 @@ import { test } from "node:test";
 
 import { nodeArtifactFs, resolveSource } from "./source.ts";
 
-const noWorkflows = () => Promise.resolve(null);
-
 async function setup() {
   const root = await mkdtemp(join(tmpdir(), "lophn-artifact-source-"));
   const artifacts = join(root, "projects", "prj_a", "artifacts");
@@ -36,7 +34,6 @@ test("artifact 이름이 slug가 아니거나 폴더가 artifacts 밖을 가리�
         root,
         { kind: "artifact", project: "prj_a", name },
         nodeArtifactFs,
-        noWorkflows,
       );
     const bad = await open("../outside");
     assert.equal(!bad.ok && bad.error.code, "invalid_input");
@@ -55,12 +52,7 @@ test(".html이 아니거나 일반 file이 아닌 대상은 file 대상으로 �
   const { root } = await setup();
   try {
     const open = (path: string) =>
-      resolveSource(
-        root,
-        { kind: "file", project: "p", path },
-        nodeArtifactFs,
-        noWorkflows,
-      );
+      resolveSource(root, { kind: "file", project: "p", path }, nodeArtifactFs);
     await writeFile(join(root, "a.txt"), "x");
     await mkdir(join(root, "dir.html"));
     await writeFile(join(root, "a.html"), "x");
@@ -73,72 +65,6 @@ test(".html이 아니거나 일반 file이 아닌 대상은 file 대상으로 �
     assert.equal(!dir.ok && dir.error.code, "not_found");
     const ok = await open(join(root, "a.html"));
     assert.ok(ok.ok && ok.value.name === null && ok.value.entry === "a.html");
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("workflow artifact는 그 project의 workflows/ 밖으로 root를 풀지 못한다", async () => {
-  const { root } = await setup();
-  try {
-    const A = "prj_a";
-    const FLOW = "wfl_01jz0000000000000000000001";
-    const OTHER = "wfl_01jz0000000000000000000002";
-    const workflows = join(root, "projects", A, "workflows");
-    const folder = join(workflows, "flow", "artifacts");
-    // artifact 대상은 정의 id이고 폴더 이름은 core가 푼다.
-    await mkdir(join(folder, "instance"), { recursive: true });
-    await writeFile(join(folder, "instance", "index.html"), "<html></html>");
-    const outside = join(root, "outside");
-    await mkdir(outside);
-    await writeFile(join(outside, "index.html"), "<html></html>");
-    await symlink(outside, join(folder, "static"), "junction");
-    // 다른 project의 workflow artifact를 가리키는 symlink도 workflows/ 밖이다.
-    const other = join(
-      root,
-      "projects",
-      "prj_b",
-      "workflows",
-      "flow",
-      "artifacts",
-      "static",
-    );
-    await mkdir(other, { recursive: true });
-    await writeFile(join(other, "index.html"), "<html></html>");
-    await mkdir(join(workflows, "other", "artifacts"), { recursive: true });
-    await symlink(
-      other,
-      join(workflows, "other", "artifacts", "static"),
-      "junction",
-    );
-
-    const open = (
-      workflow: string,
-      view: "static" | "instance",
-      instance?: string,
-    ) =>
-      resolveSource(
-        root,
-        { kind: "workflow", project: A, workflow, view, instance },
-        nodeArtifactFs,
-        (project, id) =>
-          Promise.resolve(
-            project === A
-              ? ({ [FLOW]: "flow", [OTHER]: "other" }[id] ?? null)
-              : null,
-          ),
-      );
-    const bad = await open("../x", "static");
-    assert.equal(!bad.ok && bad.error.code, "invalid_input");
-    const missing = await open(FLOW, "instance");
-    assert.equal(!missing.ok && missing.error.code, "invalid_input");
-    const escaped = await open(FLOW, "static");
-    assert.equal(!escaped.ok && escaped.error.code, "not_found");
-    const borrowed = await open(OTHER, "static");
-    assert.equal(!borrowed.ok && borrowed.error.code, "not_found");
-    const good = await open(FLOW, "instance", "wfi_01jz0000000000000000000000");
-    assert.ok(good.ok && good.value.entry === "index.html");
-    assert.equal(good.value.scope, "wfi_01jz0000000000000000000000");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

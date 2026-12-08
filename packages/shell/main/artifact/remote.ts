@@ -104,7 +104,6 @@ export function createRemoteArtifacts(link: RemoteArtifactLink): {
         entry: ARTIFACT_ENTRY,
         file: "",
         name: source.name,
-        scope: null,
         remote: { machine: source.machine, workspace, name: source.name },
       });
     },

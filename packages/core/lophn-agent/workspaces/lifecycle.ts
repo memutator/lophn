@@ -12,10 +12,6 @@ import {
 import type { TeamLimits } from "../../../protocol/lophn-agent/team.ts";
 import type { Tx } from "../../../protocol/server/mod.ts";
 import {
-  type WorkflowOrigin,
-  workflowOriginSchema,
-} from "../../../protocol/workflows/values.ts";
-import {
   activeHarnessAccount,
   loadHarnessAccount,
   resolveHarnessAccountRef,
@@ -125,8 +121,6 @@ export function startSession(
     permissionMode?: PermissionMode;
     // 팀 자식의 부모 단계 override(생략하면 spawnedBy session에서 읽는다).
     parentMode?: PermissionMode;
-    // workflow step이 새로 여는 session이면 시작 시점에 workflow_origin을 바로 적는다(생략하면 spawnedBy에서 상속).
-    workflowOrigin?: WorkflowOrigin | null;
     // worktree에 묶어 여는 project session. 열 때 고정되며 removing·removed·missing이면 conflict다.
     worktreeId?: string | null;
     // 이 session이 쓸 provider 계정(지정 값: id, id 앞머리, 이름, 이메일). lophn session만 받는다.
@@ -270,15 +264,13 @@ export function startSession(
   const kind = workspace?.kind ?? null;
   const id = workspace?.id ?? null;
   const inherit = input.inherit;
-  const explicitOrigin =
-    input.workflowOrigin != null ? JSON.stringify(input.workflowOrigin) : null;
   tx.sql.run(
     `insert into sessions (id, agent, project, app, workspace_kind,
        workspace_id, title, lifecycle, forked_from_session, forked_from_through_seq,
        model_selection, permission_mode, harness, in_tab, called_from_kind, called_from_id, spawned_by, opened_by_app, opened_by_machine, remote_origin,
-       opener, workflow_origin, worktree_id, credentials, harness_account, harness_launch, created_seq, state_seq)
+       opener, worktree_id, credentials, harness_account, harness_launch, created_seq, state_seq)
      values (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-       ?, coalesce(?, (select workflow_origin from sessions where id = ?)), ?, ?, ?, ?, ?, ?)`,
+       ?, ?, ?, ?, ?, ?, ?)`,
     [
       input.id,
       input.agent,
@@ -300,9 +292,6 @@ export function startSession(
       input.openedByMachine ?? null,
       input.remoteOrigin ?? null,
       input.opener ?? "person",
-      explicitOrigin,
-      // spawn 자식은 부모의 workflow_origin을 열 때 이어받는다. fork와 일반 call은 spawnedBy가 없어 null이다.
-      input.spawnedBy ?? null,
       worktreeId,
       credentials,
       harnessAccount,
@@ -312,17 +301,6 @@ export function startSession(
     ],
   );
   const row = loadSession(tx, input.id)!;
-  let workflowOrigin: WorkflowOrigin | null = null;
-  if (row.workflow_origin !== null) {
-    try {
-      const parsed = workflowOriginSchema.safeParse(
-        JSON.parse(row.workflow_origin),
-      );
-      if (parsed.success) workflowOrigin = parsed.data;
-    } catch {
-      // 손상된 값은 무시한다.
-    }
-  }
   deps.publish({
     session: row.id as Id<"ses">,
     type: "SessionStarted",
@@ -332,7 +310,6 @@ export function startSession(
       workspace: workspaceOf(row),
       spawned_by: row.spawned_by as Id<"ses"> | null,
       revived: false,
-      ...(workflowOrigin === null ? {} : { workflow_origin: workflowOrigin }),
     },
   });
   return ok(row);
@@ -356,9 +333,8 @@ export function startMemberSession(
   const id = input.workspace?.id ?? null;
   tx.sql.run(
     `insert into sessions (id, agent, project, app, workspace_kind, workspace_id, lifecycle,
-       spawned_by, runs_on, opener, workflow_origin, created_seq, state_seq)
-     values (?, ?, ?, ?, ?, ?, 'open', ?, ?, 'agent',
-       (select workflow_origin from sessions where id = ?), ?, ?)`,
+       spawned_by, runs_on, opener, created_seq, state_seq)
+     values (?, ?, ?, ?, ?, ?, 'open', ?, ?, 'agent', ?, ?)`,
     [
       input.id,
       input.handle,
@@ -368,7 +344,6 @@ export function startMemberSession(
       id,
       input.parent,
       input.machine,
-      input.parent,
       seq,
       seq,
     ],

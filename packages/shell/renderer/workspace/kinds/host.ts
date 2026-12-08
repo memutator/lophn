@@ -62,7 +62,7 @@ export interface AgentViewSlice {
   openSettings(target: "skills" | "mcp" | "rules"): void;
   /** provider 끊김 줄의 행동이 Settings › Providers로 간다. */
   openConnections(): void;
-  /** 그 session의 agent 탭을 연다. 이 project(또는 이 project workflow 출처)의 agent가 아니면 열지 않고 false다. `open.options`는 탭을 놓을 자리다(`openTab`의 옵션). */
+  /** 그 session의 agent 탭을 연다. 이 project의 agent가 아니면 열지 않고 false다. `open.options`는 탭을 놓을 자리다(`openTab`의 옵션). */
   openSession(
     session: string,
     open?: { readonly options?: Parameters<TabHost["openTab"]>[1] },
@@ -133,11 +133,9 @@ export interface TabHost {
       readonly beside?: boolean;
       readonly splitRight?: boolean;
       readonly relation?: OpenRelation;
-      /** 붙일 desk. `after`보다 먼저 따르고, workflow(또는 instance) desk가 아직 없으면 만든다. */
+      /** 붙일 desk. 있는 desk면 `after`보다 먼저 따른다. */
       readonly desk?: string;
-      /** `desk`가 workflow instance id(`wfi_...`)일 때 그 instance가 속한 workflow 이름. */
-      readonly deskWorkflow?: string;
-      /** 같은 부모·step에서 병렬로 생긴 탭의 묶음 key(예: `"<instance>:<step>"`). 2번째 탭부터 1-leaf bundle로 자동 묶는다. */
+      /** 같은 부모에서 병렬로 생긴 탭의 묶음 key. 2번째 탭부터 1-leaf bundle로 자동 묶는다. */
       readonly group?: string;
     },
   ): void;

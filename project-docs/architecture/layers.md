@@ -103,7 +103,7 @@ core는 daemon main thread, writer·reader Worker, I/O child process, agent runt
 |---|---|---|
 | 장치 | `lophn-agent` | agent loop, tool registry·schema 검사·Gate 연결, tool 등록 계약(`agent-tool-spi`), prompt 조립 틀(층, 예산, cache marker), provider·model 호출 |
 | 범용 능력 | `lophn-agent` | file, shell, web, call, ask, MCP, skill, `lophn` tool |
-| feature module tool | 그 feature module | 앱 부품을 담은 surface, workflow·job·release·package·preview 등은 `lophn` tool이 부르는 CLI 명령 표로 닿는다 |
+| feature module tool | 그 feature module | 앱 부품을 담은 surface, job·release·package·preview 등은 `lophn` tool이 부르는 CLI 명령 표로 닿는다 |
 | workspace 종류 층 | `agent-workspaces` | workspace 종류별 tool 목록과 순서, credential의 workspace 몫, 제품 고정 규칙과 workspace 종류 지침, workspace 정보, file tool hook, workspace 폴더 규칙, data root 아래 자리, Home·project·앱 설정 층, 지침 읽기 규칙, session 이름 풀기, 내장 skill |
 
 - harness는 tool을 등록받은 목록으로만 안다. core main이 범용·feature module·workspace 종류 층의 tool 정의를 모아 workspace 종류 층이 정한 순서로 harness에 넘긴다. workspace 종류별 tool 목록, prompt, workspace 재료, credential 상한도 조립이 그 층에서 꽂는다. 순서가 바뀌면 같은 재료가 같은 bytes가 아니게 되므로 순서는 값으로 고정한다.
@@ -122,9 +122,9 @@ core는 daemon main thread, writer·reader Worker, I/O child process, agent runt
 3. `lophn-agent`는 `agent-workspaces`와 feature module을 import하지 않는다.
 4. `agent-workspaces`와 feature module은 서로 import하지 않는다. feature module끼리도 import하지 않는다.
 5. 둘 이상을 알아야 하는 일(feature module의 읽기 함수를 workspace 종류 층 규칙과 함께 harness에 꽂기)은 core main이 한다. 예: reader·writer Worker가 싣는 `lophn-agent` 팀 등록 파일이 projects·apps의 읽기 함수와 agent 이름 풀기를 harness에 꽂는다.
-6. `runs`, `workflows`, `jobs`는 `lophn-agent`와 다른 feature module을 import하지 않고, 필요한 것(agent 이름 풀기, 메시지 넣기, turn 읽기·멈추기, 앱 tool 호출, 정의 file 읽기, project 이름 풀기, flow process 띄우기·멈추기, 시간대·timer)은 자기 port로 받는다. wiring이 끼운다(`architecture/run.md`, `workflow.md`, `job.md`).
-7. 두 module을 같이 알아야 하는 host는 module이 아니라 core main에 둔다. flow process를 띄우는 host와 `workflow.check`는 runs와 apps(SDK 설치 사본)를 같이 알아야 해서 core main의 flow host에 있다.
-8. 어떤 module도 다른 module의 표를 SQL로 직접 읽지 않는다. 표를 가진 module이 읽기 함수를 내고 조립이 꽂는다. `jobs`가 `runs`와 `workflows`의 표를 읽지 않고, scheduler가 run과 workflow instance를 시작하고 읽는 길도 wiring이 끼운 service와 읽기 함수다.
+6. `runs`, `workflows`, `jobs`는 `lophn-agent`와 다른 feature module을 import하지 않고, 필요한 것(agent 이름 풀기, 메시지 넣기, turn 읽기·멈추기, 앱 tool 호출, 정의 file 읽기, project 이름 풀기, 시간대·timer)은 자기 port로 받는다. wiring이 끼운다(`architecture/run.md`, `coordinator.md`, `job.md`).
+7. 두 module을 같이 알아야 하는 host는 module이 아니라 core main에 둔다.
+8. 어떤 module도 다른 module의 표를 SQL로 직접 읽지 않는다. 표를 가진 module이 읽기 함수를 내고 조립이 꽂는다. `jobs`가 `runs`의 표를 읽지 않고, scheduler가 run을 시작하고 읽는 길도 wiring이 끼운 service와 읽기 함수다.
 9. harness 폴더는 feature module의 protocol과 workspace 종류 이름을 새로 들이지 않는다(예외 목록 밖). workspace 종류 규칙을 import 없이 다시 짜는 것도 하지 않는다. 폴더·층 규칙은 workspace 종류 층이 낸 값을 받아 쓴다.
 10. feature module의 tool 정의 파일은 base, protocol, 같은 폴더, harness의 tool 등록 계약만 import하고 sqlite·storage를 import하지 않는다.
 11. core는 cli에서 명령 표, parser, help만 import한다. cli의 그 셋은 binary 입구·core client·출력을 import하지 않는다.
@@ -138,7 +138,7 @@ core는 daemon main thread, writer·reader Worker, I/O child process, agent runt
 
 - boundary ID: `core`(core main, install-and-update, host queue), `lophn-agent`(하위: `agents`, `agent-sessions`, `run-loop`, `agent-tools`, `models`, `host-queue-core`, `harness-host-core`), `agent-workspaces`, `projects`, `apps`, `runs`, `workflows`, `jobs`, `approvals`, `router`, `events`, `storage`, `server`, `supervision`, `secrets`, `config`, `diagnostics`, `protocol`, `base`, `coding-agent`, `coding-agent-cli`, `design`, `sdk`, `shell`.
 - `agent-tool-spi`: feature module와 `agent-workspaces`가 harness에 agent tool을 등록하는 계약. 제공은 apps 같은 feature module과 `agent-workspaces`, 정의는 `lophn-agent`의 `agent-tools`다.
-- port: module이 바깥에서 받는 것을 자기 안에 type으로 둔 것. 구현은 core main의 wiring이 끼운다. `runs`는 agent·메시지·turn·앱 tool 호출·origin, `workflows`는 정의 file·project·turn·flow process, `jobs`는 대상 이름 풀기·시간대·timer·run과 instance 시작, `router`는 session directory·input transport·call store, `approvals`는 다른 컴퓨터 앱 할당 읽기·쓰기에 port를 둔다.
+- port: module이 바깥에서 받는 것을 자기 안에 type으로 둔 것. 구현은 core main의 wiring이 끼운다. `runs`는 agent·메시지·turn·앱 tool 호출·origin, `workflows`는 정의 file·project, `jobs`는 대상 이름 풀기·시간대·timer·run 시작, `router`는 session directory·input transport·call store, `approvals`는 다른 컴퓨터 앱 할당 읽기·쓰기에 port를 둔다.
 - wiring: daemon은 module마다 하나의 wiring이 자기 module의 값을 끼우고, 순서는 조립 목록이 정한다. 저장된 data의 새 schema step은 그 목록 맨 뒤 wiring이 낸다(AGENTS.md "호환성"). `lophn-agent` 팀 등록처럼 reader·writer Worker가 싣는 파일은 따로 있다. reader Worker는 reader 등록을 내는 파일만 싣고, 조회를 꽂는 등록 파일은 import가 아니라 등록을 만들 때 꽂는다. 그래서 read가 없어도 reader의 read가 쓰는 조회(project·앱 조회, agent 이름 풀기)를 꽂는 파일은 빈 reader 등록을 낸다.
 - agent tool 이름이 아니라 route 이름이 agent credential 상한이다(위 "harness" 절).
 - 설정 key, 저장 파일은 이 문서가 정하지 않는다. 각 메커니즘 문서가 가진다.
@@ -153,7 +153,7 @@ core는 daemon main thread, writer·reader Worker, I/O child process, agent runt
 - **core process의 OS 권한을 좁히지 않는다.** 이유: core의 좁힘은 경계가 아니었다. lophn 자신의 코드이고, 개발과 배포의 권한이 달라 test가 잡지 못하는 실패(project 폴더가 data root 밖이면 등록이 죽음)만 만들었다. process에 무엇이 실리나는 import 규칙이 정한다. (사람) agent runtime child의 좁힘도 처음엔 이슈로 미뤘다가 같은 이유로 걷어 냈다.
 - **"다른 module은 정문(barrel)으로만 import한다"는 규칙을 두지 않는다.** 이유: 정문은 지나는 순간 그 module 전체를 싣는다(예: storage의 정문은 sqlite를 싣는다). 함수 하나를 위해 정문을 쓰면 "문제"의 실행 때 import 문제를 스스로 만든다. 이 규칙이 아껴 주는 것은 안쪽 파일 이름이 바뀔 때 바깥 import를 고치는 수고인데, 그 깨짐은 type check가 100% 잡고 고치기는 기계적이다. 검증할 수 있고 싼 비용(옆문 import가 깨짐)을 받고, 검증하기 어렵고 비싼 비용(쓸데없이 실림)을 피한다. (agent)
 - **core가 cli에서 가져오는 것을 명령 표·parser·help로 좁힌다.** 이유: `lophn` tool이 같은 명령 표를 쓰는데, binary 입구와 HTTP client가 agent runtime child에 실리면 안 된다.
-- **lophn tool과 coding agent CLI를 한 정의로 내지 않는다.** 이유: 둘은 이미 같은 route를 쓰고, 감싸는 코드를 합치면 CLI 출력·인증과 얽혀 일이 커진다. (agent) 뒤에 workflow·job·release·package 등의 tool은 `lophn` tool이 명령 표를 부르는 길로 합쳐졌다.
+- **lophn tool과 coding agent CLI를 한 정의로 내지 않는다.** 이유: 둘은 이미 같은 route를 쓰고, 감싸는 코드를 합치면 CLI 출력·인증과 얽혀 일이 커진다. (agent) 뒤에 job·release·package 등의 tool은 `lophn` tool이 명령 표를 부르는 길로 합쳐졌다.
 - **tool context의 agent·workspace 값은 묶지 않는다.** 범용 `call` tool과 Gate의 intent가 읽고, type은 protocol의 것이라 harness가 workspace 종류 이름 문자열을 갖게 되지는 않는다. (agent)
 
 ## 열린 것

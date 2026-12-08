@@ -1,12 +1,11 @@
 // Pure permission view-model helpers for mobile screens (approval cards, 4-stage mode picker,
-// PermissionDenied timeline cards, and job approval participant modes). Kept React-free so Node tests import it directly.
+// PermissionDenied timeline cards). Kept React-free so Node tests import it directly.
 import { t } from "@lophn/i18n";
 import type { PermissionDenial } from "../../../../protocol/approvals/denial.ts";
 import type {
   TurnRequest,
   TurnRequestChoiceKind,
 } from "../../../../protocol/approvals/turn-request.ts";
-import type { JobRecord } from "../../../../protocol/jobs/jobs.ts";
 import {
   PERMISSION_MODES,
   type PermissionMode,
@@ -472,33 +471,5 @@ export function permissionDenialDisplay(
       denial.recovery_hint !== null && denial.recovery_hint.trim() !== ""
         ? denial.recovery_hint
         : null,
-  };
-}
-
-// ---- job approval participant modes & escalation notice
-
-export interface JobParticipantModeRow {
-  readonly participant: string;
-  readonly mode: PermissionMode;
-  readonly label: string;
-  readonly isFull: boolean;
-}
-
-export function jobApprovalModeInfo(
-  job: Pick<JobRecord, "participant_modes" | "approval_paused_reason">,
-): {
-  readonly modeEscalated: boolean;
-  readonly participantModes: readonly JobParticipantModeRow[];
-} {
-  const modes = job.participant_modes ?? {};
-  const participantModes = Object.entries(modes).map(([participant, mode]) => ({
-    participant,
-    mode,
-    label: PERMISSION_MODE_LABELS[mode],
-    isFull: mode === "full",
-  }));
-  return {
-    modeEscalated: job.approval_paused_reason === "mode_escalated",
-    participantModes,
   };
 }

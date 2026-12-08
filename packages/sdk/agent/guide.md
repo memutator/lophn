@@ -121,10 +121,9 @@ lophn만 아는 것(어떤 session이 있고 무슨 상태인가)을 앱이 읽�
 - **앱 process**는 `@lophn/agent/process`의 `sessions`(`list`·`status`·`stop`, React 없이)를 쓴다. 부모 invocation이 돌고 있지 않아도 된다(시작 code, timer).
   - `sessions.list(filter?)` → `{ok, value: {sessions}}`. 대화 하나가 한 줄이고 `session`은 늘 기록 id(`ses_…`)다. 한 줄은 `{session, kind("lophn"|"coding"), agent,
     harness, harness_session, workspace, title, state("running"|"waiting"|"idle"|"unknown"), waiting_for("approval"|"question"|null), last_active_at, spawned_by, cwd,
-    folders, terminal, workflow}`이다. `kind: "coding"`은 coding agent(harness) CLI의 대화이고 `harness`(`claude`, `codex`, …)와 지금 harness session id
+    folders, terminal}`이다. `kind: "coding"`은 coding agent(harness) CLI의 대화이고 `harness`(`claude`, `codex`, …)와 지금 harness session id
     (`harness_session`)가 찬다. 터미널 탭에서 사람이 쓰는 대화든 background로 도는 대화든 같다. `terminal`은 그 대화가 지금 묶인 탭 `{tab, shell_pid}`이고 묶인 탭이
     없으면 `null`이다(`shell_pid`는 PTY shell이고 CLI 자신이 아니다). 탭에 묶인 대화의 `state`와 `title`은 그 탭이 아는 값이다.
-    `workflow`는 workflow step이 넘겼거나 그 세션이 `spawn`으로 연 자식 세션일 때 `{project, workflow, instance, step}`이고 아니면 `null`이다.
   - **process를 session에 잇는 법.** 환경 표지를 먼저 본다. lophn agent의 `shell.run`과 그 아래 process, headless harness CLI와 그 아래 process는
     `LOPHN_SESSION_ID=<session>`(`ses_…`)이다. 터미널 탭의 shell과 그 안에서 뜬 모든 process(TUI CLI, GUI view가 띄운 CLI)는 `LOPHN_TERMINAL=<탭>`이고
     `LOPHN_SESSION_ID`는 없다. 탭의 대화가 `/clear`나 resume으로 바뀌어도 탭 표지는 같으므로 목록 한 줄의 `terminal.tab`과 견준다. GUI view가 띄운 CLI도 같은 표지를 받지만

@@ -25,7 +25,6 @@ import {
   useWindowCommands,
 } from "../../commands/react.tsx";
 import type { AgentTabSourceFactory } from "../../conversation/agent-tab-source.ts";
-import { useFollowedRead } from "../../desktop/connection/core-read.ts";
 import { runToastAction } from "../../desktop/connection/toasts/toast-actions.ts";
 import type { JobsSource } from "../../desktop/jobs/source.ts";
 import { useMachines } from "../../desktop/machines/context.tsx";
@@ -45,7 +44,6 @@ import {
   type RegisterTarget,
 } from "../../desktop/workspaces/register-dialog.tsx";
 import { pluginIcon } from "../../icons/mod.ts";
-import type { SessionDot } from "../../parts/agent-session/activity.ts";
 import { type AgentChoice } from "../../parts/agent-session/agent-session.tsx";
 import { codingDot } from "../../parts/agent-session/coding.ts";
 import { usePluginValues, ValuePlace } from "../../plugins/value-place.tsx";
@@ -67,7 +65,6 @@ import leftStyles from "../../shell/left-sidebar.module.css";
 import { LeftSidebar } from "../../shell/left-sidebar.tsx";
 import {
   type SidebarCommand,
-  type SidebarDeskItem,
   type SidebarSession,
   type SidebarTab,
   type SidebarWorkspace,
@@ -76,10 +73,8 @@ import {
 } from "../../shell/left-sidebar-model.ts";
 import {
   type LayoutDesks,
-  type SidebarWaitingWorkflow,
   sidebarWorkspaces,
 } from "../../shell/left-sidebar-workspaces.ts";
-import { useRemembered } from "../../shell/sidebar-memory.tsx";
 import { useTabDrag } from "../../shell/tab-drag.tsx";
 import {
   type SessionTitles,
@@ -87,7 +82,6 @@ import {
   useTabsElsewhere,
 } from "../../shell/use-left-sidebar.ts";
 import { closeTerminalTab, type TerminalDeps } from "../../terminal/deps.ts";
-import { activeToneOf, instanceTitle } from "../../workflow/model.ts";
 import { agentOf, sessionOf } from "../agent/tab-fields.ts";
 import { sidebarAgentsAt } from "../agents/sidebar-agents.ts";
 import {
@@ -118,111 +112,12 @@ import { movedTab, putTab, sessionTab } from "./move-tab.ts";
 import type { PanelTerminal } from "./panel-types.ts";
 import type { SidebarAgent } from "./sidebar-agent.ts";
 
-const NO_WORKFLOWS: readonly SidebarWaitingWorkflow[] = [];
-const NO_WORKFLOW_DOTS: ReadonlyMap<string, SessionDot> = new Map();
-
-function workflowDotOf(tone: ReturnType<typeof activeToneOf>): SessionDot {
-  if (tone === "blocked") return "failed";
-  if (tone === "needs_you") return "waiting";
-  return "working";
-}
-
-function applyWorkflowDots(
-  items: readonly SidebarDeskItem[],
-  dots: ReadonlyMap<string, SessionDot>,
-): SidebarDeskItem[] {
-  if (dots.size === 0) return [...items];
-  return items.map((item) => {
-    if (item.kind === "group") {
-      return {
-        ...item,
-        items: item.items.map((child) =>
-          child.kind === "workflow"
-            ? { ...child, dot: dots.get(child.ref) ?? child.dot }
-            : child,
-        ),
-      };
-    }
-    return item.kind === "workflow"
-      ? { ...item, dot: dots.get(item.ref) ?? item.dot }
-      : item;
-  });
-}
-
-// plugin 배지와 menu 항목이 서는 줄. draft와 workflow 줄은 session이 아직 없거나 session이 아니다.
+// plugin 배지와 menu 항목이 서는 줄. draft 줄은 session이 아직 없다.
 const PLUGIN_ROW_KINDS: ReadonlySet<string> = new Set([
   "session",
   "terminal",
   "member",
 ]);
-
-/** 이 project에서 도는 workflow instance 목록과 derived_status 점(Home은 없다). instance가 바뀔 때마다 다시 읽는다. */
-function useActiveWorkflows(
-  source: WorkspaceSource,
-  project: string | null,
-): {
-  readonly workflows: readonly SidebarWaitingWorkflow[];
-  readonly dots: ReadonlyMap<string, SessionDot>;
-} {
-  // workspace를 옮기면 창의 마지막 값에서 시작한다.
-  const [all, setAll] = useRemembered("workflows");
-  const [dotsByProject, setDotsByProject] = useState<
-    ReadonlyMap<string, ReadonlyMap<string, SessionDot>>
-  >(new Map());
-  // 값에 project를 실어 project를 옮긴 직후 앞 project의 값이 새 project 자리에 들지 않게 한다.
-  const read = useFollowedRead(
-    async () => {
-      if (project === null) return { ok: true as const, value: null };
-      const listed = await source.workflowInstances({
-        project,
-        state: "running",
-      });
-      return listed.ok
-        ? { ok: true as const, value: { project, items: listed.value } }
-        : listed;
-    },
-    ["workflow_instances"],
-    project ?? "",
-  ).loaded;
-  useEffect(() => {
-    if (read.state !== "ready" || read.value === null) return;
-    const { project: at, items } = read.value;
-    const active: SidebarWaitingWorkflow[] = items.map((item) => ({
-      instance: item.id,
-      workflow: item.workflow,
-      title: instanceTitle(item),
-    }));
-    const dots = new Map<string, SessionDot>(
-      items.map((item) => [item.id, workflowDotOf(activeToneOf(item))]),
-    );
-    setAll((now) => new Map(now).set(at, active));
-    setDotsByProject((now) => new Map(now).set(at, dots));
-  }, [read, setAll]);
-  const liveDots = useMemo(() => {
-    if (
-      project === null ||
-      read.state !== "ready" ||
-      read.value === null ||
-      read.value.project !== project
-    ) {
-      return null;
-    }
-    return new Map<string, SessionDot>(
-      read.value.items.map((item) => [
-        item.id,
-        workflowDotOf(activeToneOf(item)),
-      ]),
-    );
-  }, [project, read]);
-  return {
-    workflows:
-      (project === null ? undefined : all.get(project)) ?? NO_WORKFLOWS,
-    dots:
-      liveDots ??
-      (project === null ? undefined : dotsByProject.get(project)) ??
-      NO_WORKFLOW_DOTS,
-  };
-}
 
 export interface WorkspaceLeftSidebarProps {
   workspace: WindowWorkspace;
@@ -280,9 +175,8 @@ export interface WorkspaceLeftSidebarProps {
   /** 다른 workspace 줄의 터미널(다른 기계 coding agent 포함). 그 workspace로 가서 곧바로 탭을 연다. */
   onTerminalAt?: (workspace: WorkspaceRef, terminal: string) => void;
   onTerminal: (terminal: PanelTerminal) => void;
-  onWorkflow: (workflow: string) => void;
-  /** 이 workspace의 desk를 고른다. 없으면 `onWorkflow`로 간다. */
-  onDesk?: (deskKey: string) => void;
+  /** 이 workspace의 desk를 고른다. */
+  onDesk: (deskKey: string) => void;
   /** 다른 workspace의 session이거나 Inbox 카드의 session. 그 workspace로 가서 연다. */
   onOpenSession: (session: string) => void;
   /** Home 또는 다른 workspace로 이동한다. */
@@ -337,7 +231,6 @@ export interface SidebarRowDrops {
 export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
   const { workspace: current } = props;
   const machines = useMachines();
-  const projectId = current.kind === "project" ? current.id : null;
   const lists = useMachineLists();
   const { entries, dataOf } = lists;
   // 왼쪽 sidebar는 창 전체(이 컴퓨터 + 연결된 기계) 목록이라 project 등록·앱 만들기·handoff note는 열린 workspace 기계와 무관하게 이 컴퓨터 묶음을 기준으로 둔다.
@@ -594,10 +487,6 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
       }),
     [props.agentDrafts],
   );
-  const { workflows, dots: workflowDots } = useActiveWorkflows(
-    props.source,
-    projectId,
-  );
   const globalFloats = useGlobalFloats();
   // 지운 lophn session 줄을 기억한다(coding 줄은 core가 기록을 보관한다).
   const recentHidden = useHiddenRecent(null);
@@ -636,20 +525,8 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
         otherTerminals,
         remoteTerminals: lists.terminals,
         attached,
-        workflows,
         hidden: recentHidden.hidden,
-      }).map((ws) =>
-        workflowDots.size === 0 ||
-        workspaceKey(ws.ref) !== workspaceKey(current)
-          ? ws
-          : {
-              ...ws,
-              current: ws.current.map((group) => ({
-                ...group,
-                items: applyWorkflowDots(group.items, workflowDots),
-              })),
-            },
-      ),
+      }),
     [
       workspaceKey(current),
       globalFloats.floats,
@@ -667,8 +544,6 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
       otherTerminals,
       lists.terminals,
       attached,
-      workflows,
-      workflowDots,
       recentHidden.hidden,
     ],
   );
@@ -965,8 +840,7 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
       props.onOpenOn(item.ref, item.machine);
       return;
     }
-    if (item.kind === "workflow") props.onWorkflow(item.ref);
-    else if (item.kind === "draft") props.onTab(item.ref);
+    if (item.kind === "draft") props.onTab(item.ref);
     else if (item.kind === "terminal" && item.remote !== undefined) {
       openRemoteTerminal(workspace, item, item.remote);
     } else if (item.kind === "terminal") {
@@ -998,7 +872,7 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
   // current 줄의 desk 머리 줄. 이 workspace면 바로 desk를 바꾸고, 다른 workspace면 그 layout의 active_desk를 맞춘 뒤 이동한다.
   const openDesk = (workspace: SidebarWorkspace, deskKey: string) => {
     if (workspaceKey(workspace.ref) === workspaceKey(current)) {
-      (props.onDesk ?? props.onWorkflow)(deskKey);
+      props.onDesk(deskKey);
       return;
     }
     void (async () => {

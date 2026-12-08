@@ -72,15 +72,15 @@ elements:
 
       - id: coordinator
         kind: subsystem
-        description: coordinator workflow(지침, 입력 폼, coordinator agent)의 run을 시작하고 "어느 session이 어느 정의의 run인가"를 적는다. run은 그 agent의 session 하나이고 조율은 그 session이 팀 기능으로 한다. step, task, 재시도, 상태를 두지 않는다.
+        description: workflow(지침, 입력 폼, coordinator agent)의 run을 시작하고 "어느 session이 어느 정의의 run인가"를 적는다. run은 그 agent의 session 하나이고 조율은 그 session이 팀 기능으로 한다. step, task, 재시도, 상태를 두지 않는다.
 
       - id: workflows
         kind: subsystem
-        description: project에 PM이 정의한 workflow를 instance로 돌리고, 참가자의 report와 고친 기록을 남기고, 말한 step의 담당에게 step 메시지를 넣는다. flow면 그 code를 띄우는 port를 부르고 code의 report와 process의 끝을 줄로 남긴다. 판정과 넘기기 정책을 두지 않는다.
+        description: project의 workflow 정의(폴더)를 목록으로 읽고, 정의 id(`workflow_definitions`)를 쥐고, 이름 바꾸기·지우기·내보내기·들여오기를 한다. 정의를 돌리지 않는다. 시작과 run은 `coordinator`의 일이다.
 
       - id: jobs
         kind: subsystem
-        description: agent가 만든 job(주기, 할 일 하나, 놓친 차례 정책)을 lophn이 켜져 있을 때 정해진 때 만든 기계(주인 기계)에서만 돌린다. 다른 기계의 job은 사람이 가져올 때까지 멈춘다. 할 일은 agent 호출 run, 앱 tool 호출 run, workflow instance 시작이다. 놓친 차례를 hold로 사람에게 묻는다. instance의 끝을 판정하지 않고 상태만 읽는다.
+        description: agent가 만든 job(주기, 할 일 하나, 놓친 차례 정책)을 lophn이 켜져 있을 때 정해진 때 만든 기계(주인 기계)에서만 돌린다. 다른 기계의 job은 사람이 가져올 때까지 멈춘다. 할 일은 agent 호출 run, 앱 tool 호출 run이다. 놓친 차례를 hold로 사람에게 묻는다.
 
       - id: problems
         kind: subsystem
@@ -347,7 +347,7 @@ interfaces:
 
   - id: child-supervision-protocol
     kind: interface
-    description: core daemon과 그 child process(writer·reader Worker, platform/io, 앱 supervisor child, agent runtime, flow host, job child) 사이의 감독 계약. control frame은 json 하나가 256KiB 안이고, 넘는 본문은 같은 request의 channel에 bytes frame과 end·abort로 보낸다(blob 준비, 앱 rewind 적용). child의 crash는 진단 한 줄로 core에 오고 core가 component·location을 정해 log에 쓴다. shell main과 CLI는 core의 부모가 아니고 `core-control-protocol`로 붙는다.
+    description: core daemon과 그 child process(writer·reader Worker, platform/io, 앱 supervisor child, agent runtime, job child) 사이의 감독 계약. control frame은 json 하나가 256KiB 안이고, 넘는 본문은 같은 request의 channel에 bytes frame과 end·abort로 보낸다(blob 준비, 앱 rewind 적용). child의 crash는 진단 한 줄로 core에 오고 core가 component·location을 정해 log에 쓴다. shell main과 CLI는 core의 부모가 아니고 `core-control-protocol`로 붙는다.
     interface_type: protocol
     defined_by: protocol
     provided_by:
@@ -377,7 +377,6 @@ interfaces:
     provided_by:
       - apps
       - agent-workspaces
-      - workflows
       - jobs
     used_by:
       - run-loop

@@ -5,7 +5,6 @@ import { err, ok, type Result } from "../../base/mod.ts";
 import type { GuiHarness } from "../../protocol/acp/mod.ts";
 import { HARNESS_SESSION_ID } from "../../protocol/base/harness-session-id.ts";
 import type { codingSessionsOpen } from "../../protocol/coding-agent/relay.ts";
-import type { WorkflowOrigin } from "../../protocol/workflows/values.ts";
 import type { HarnessRegistry } from "../harness-registry/mod.ts";
 import type { PluginHooks } from "../plugins/hooks/mod.ts";
 import { isTypableArg } from "../plugins/hooks/mod.ts";
@@ -14,26 +13,18 @@ import { isTypableArg } from "../plugins/hooks/mod.ts";
 const OPEN_KEYS_MAX = 200;
 type OpenInput = ReturnType<typeof codingSessionsOpen.input.parse>;
 
-/** workflow_origin이 있는 팀원 탭의 배치(원 workflow의 workspace·instance desk·묶음). 터미널 PTY는 실행 project에 둔다. */
-export type CodingOpenTab = {
-  workspace: string;
-  desk: { workflow: string; instance?: string };
-  group: string;
-};
-
 export type CodingOpenDeps = {
   // GUI가 있는 harness만 chat으로 연다.
   registry: Pick<HarnessRegistry, "entry" | "list">;
   // harness-gui handler가 준비돼 있다. 기동 중이거나 없으면 `<harness> gui`를 쳐도 GUI가 서지 않는다.
   guiOn(): boolean;
-  // project에 새 터미널을 열고 command를 친다(탭도 연다). tab을 주면 탭은 그 workspace·desk에 놓는다. 그 터미널(shell과 GUI가
+  // project에 새 터미널을 열고 command를 친다(탭도 연다). 그 터미널(shell과 GUI가
   // 띄우는 CLI)은 harness_account 계정으로 뜬다(null은 기본 로그인). 연 터미널 참조다.
   open(input: {
     project: string;
     command: string;
     harness: GuiHarness;
     harness_account: string | null;
-    tab?: CodingOpenTab;
     worktree_id?: string | null;
     // plugin hook(`session.opening`)이 더한 env. 계정 env보다 아래다.
     env?: Readonly<Record<string, string>>;
@@ -298,12 +289,11 @@ export function createCodingOpen(deps: CodingOpenDeps) {
 
   return {
     // GUI 탭 팀원에게 입력이 왔는데 묶인 탭이 없다. 그 project에 그 CLI session을 이어(없으면 새로) GUI로 연다. 그 CLI session이 이미
-    // 터미널에 열려 있으면 둘째 process를 띄우지 않는다. workflow_origin이 있으면 PTY는 실행 project에 두고 탭은 원 workflow desk에 놓는다.
+    // 터미널에 열려 있으면 둘째 process를 띄우지 않는다.
     async member(input: {
       project: string;
       harness: string;
       cli_session: string | null;
-      workflow_origin?: WorkflowOrigin | null;
       worktree_id?: string | null;
       harness_account: string | null;
       // plugin hook(`session.opening`)이 더한 env와 인자.
@@ -341,15 +331,6 @@ export function createCodingOpen(deps: CodingOpenDeps) {
           message: "This session is already open on the computer.",
         });
       }
-      const origin = input.workflow_origin ?? null;
-      const tab: CodingOpenTab | undefined =
-        origin === null
-          ? undefined
-          : {
-              workspace: origin.project,
-              desk: { workflow: origin.workflow, instance: origin.instance },
-              group: `${origin.instance}:${origin.step}`,
-            };
       return await deps.open({
         project: input.project,
         command: guiCommand(
@@ -360,7 +341,6 @@ export function createCodingOpen(deps: CodingOpenDeps) {
         ),
         harness: input.harness,
         harness_account: input.harness_account,
-        ...(tab === undefined ? {} : { tab }),
         worktree_id: input.worktree_id ?? null,
         ...(input.env === undefined ? {} : { env: input.env }),
       });

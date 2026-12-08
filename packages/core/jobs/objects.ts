@@ -48,14 +48,7 @@ const ofAgent = (name: string, column: string, where: string) =>
     on_archive: "keep",
   });
 
-// workflow를 지우면 그 workflow를 시작하는 job이 같이 간다(job run도 `deleteJob`이 같이 지운다). `workflow_id`가 없는 job은 이 참조에 걸리지 않는다.
-const ofWorkflow = (name: string, column: string, where: string) =>
-  ofJob(name, "workflow", column, where, {
-    on_delete: "cascade",
-    on_archive: "keep",
-  });
-
-// project에 묶인 job은 project와 같이 지운다. 보관하면 쉬는 것은 action의 project뿐이다.
+// project에 묶인 job은 project와 같이 지운다. 보관하면 쉬는 것은 action이 부르는 agent의 project뿐이다.
 const ofProject = (
   name: string,
   column: string,
@@ -111,17 +104,6 @@ export const JOB_OBJECTS: ObjectDeclarations = {
       "jobs.jobs.action.$.agent",
       "action.$.agent",
       "json_extract(action, '$.kind') = 'agent_run' AND json_extract(action, '$.agent') = ?1",
-    ),
-    ofProject(
-      "jobs.jobs.action.$.project",
-      "action.$.project",
-      "json_extract(action, '$.kind') = 'workflow_start' AND json_extract(action, '$.project') = ?1",
-      "pause",
-    ),
-    ofWorkflow(
-      "jobs.jobs.action.$.workflow_id",
-      "action.$.workflow_id",
-      "json_extract(action, '$.kind') = 'workflow_start' AND json_extract(action, '$.workflow_id') = ?1",
     ),
     // job run은 session을 이어 읽지 않는다. 지운 session의 run 기록은 남는다.
     {

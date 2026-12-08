@@ -684,7 +684,6 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
       spawned_by: null,
       opened_by_machine: null,
       virtual_parent: null,
-      editor: null,
       runs_on: null,
       held: false,
     });
@@ -711,7 +710,6 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
           membersOn: () => [],
           membersFrom: () => [],
           membersUnder: () => [],
-          setWorkflowOrigin: () => {},
           openMember: () =>
             err({ code: "forbidden", message: "not in this test" }),
           open: (_tx, _agent, _opener, spawnedBy) => {

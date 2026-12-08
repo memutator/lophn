@@ -21,6 +21,7 @@ import {
   remoteSenderMessagesSchemaSteps,
 } from "./remote-sender-schema.ts";
 import { workflowCallMessagesSchemaSteps } from "./workflow-call-schema.ts";
+import { WORKFLOW_ORIGIN_DROP_SCHEMA_STEP } from "./workflow-origin-drop-schema.ts";
 import { workflowOriginSchemaSteps } from "./workflow-origin-schema.ts";
 
 // 대화 표(session·message)를 직접 만드는 test가 같이 쓰는 step 목록이다. session 표의 뒤 step(`opened_by_app`, `in_tab`)까지 들어 있어 새 열이 생겨도
@@ -71,6 +72,7 @@ export const conversationTestSteps: readonly SchemaStep[] = [
   SESSION_TURN_STATE_SCHEMA_STEP,
   HARNESS_LAUNCH_SCHEMA_STEP,
   REMOTE_ORIGIN_SCHEMA_STEP,
+  WORKFLOW_ORIGIN_DROP_SCHEMA_STEP,
 ];
 
 export const conversationHarnessTestSteps: readonly SchemaStep[] = [
@@ -79,4 +81,5 @@ export const conversationHarnessTestSteps: readonly SchemaStep[] = [
   SESSION_TURN_STATE_SCHEMA_STEP,
   HARNESS_LAUNCH_SCHEMA_STEP,
   REMOTE_ORIGIN_SCHEMA_STEP,
+  WORKFLOW_ORIGIN_DROP_SCHEMA_STEP,
 ];

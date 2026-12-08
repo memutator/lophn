@@ -1,6 +1,5 @@
-// Search: one box finds sessions, workflows, files, jobs and agents of the computer on screen. The phone already holds the
-// session list (`useWorkspaces`), and reads the job and agent lists and each project's workflow runs once and follows them;
-// those are filtered here as the person types. Files are the only read that depends on the words (`project.search`, the same
+// Search: one box finds sessions, files, jobs and agents of the computer on screen. The phone already holds the
+// session list (`useWorkspaces`), and reads the job and agent lists once and follows them; those are filtered here as the person types. Files are the only read that depends on the words (`project.search`, the same
 // keyword search the desktop palette uses), so only that read waits for a pause in typing.
 import { t } from "@lophn/i18n";
 import { useEffect, useMemo, useState } from "react";
@@ -8,11 +7,8 @@ import type { AgentId } from "../../../protocol/lophn-agent/workspaces.ts";
 import { agentList } from "../../../protocol/lophn-agent/agent-definitions.ts";
 import { jobList, type JobRecord } from "../../../protocol/jobs/jobs.ts";
 import { projectSearch } from "../../../protocol/projects/project-search.ts";
-import { workflowInstanceList } from "../../../protocol/workflows/routes.ts";
-import type { WorkflowInstanceSummary } from "../../../protocol/workflows/instances.ts";
 import {
   readRoute,
-  readsOf,
   useCoreRead,
   useFollowedRead,
 } from "../../../shell/renderer/desktop/connection/core-read.ts";
@@ -30,14 +26,6 @@ const PAUSE_MS = 300;
 export interface SessionHit {
   readonly row: SessionRow;
   readonly workspaceName: string;
-}
-
-export interface WorkflowHit {
-  readonly project: string;
-  readonly projectName: string;
-  readonly run: string;
-  readonly workflow: string;
-  readonly state: "human" | "running" | "ended" | "stopped";
 }
 
 export interface FileHit {
@@ -68,7 +56,6 @@ export interface AgentHit {
 
 export interface SearchResults {
   readonly sessions: readonly SessionHit[];
-  readonly workflows: readonly WorkflowHit[];
   readonly files: readonly FileHit[];
   readonly jobs: readonly JobHit[];
   readonly agents: readonly AgentHit[];
@@ -87,12 +74,6 @@ export function useSettled<T>(value: T, ms: number): T {
 const has = (text: string | null | undefined, needle: string) =>
   text?.toLowerCase().includes(needle) === true;
 
-function workflowStateOf(run: WorkflowInstanceSummary): WorkflowHit["state"] {
-  return run.state === "running" && run.open_tasks.some((task) => task.human_turn)
-    ? "human"
-    : run.state;
-}
-
 export function useSearch(query: string): SearchResults {
   const needle = query.trim().toLowerCase();
   const workspaces = useWorkspaces();
@@ -102,25 +83,6 @@ export function useSearch(query: string): SearchResults {
 
   const jobs = useCoreRead(jobList, {}).loaded;
   const agents = useCoreRead(agentList, {}).loaded;
-
-  // The newest runs of every project, one read each; the person's words pick among them.
-  const runs = useFollowedRead<WorkflowInstanceSummary[]>(
-    async (core) => {
-      const found = await Promise.all(
-        projects.map(async (project) => {
-          const read = await readRoute(core, workflowInstanceList, {
-            project: project.id,
-          });
-          return read.ok ? read.value.instances : [];
-        }),
-      );
-      return { ok: true as const, value: found.flat() };
-    },
-    projects.flatMap((project) =>
-      readsOf(workflowInstanceList, { project: project.id }),
-    ),
-    projects.map((project) => project.id).join(),
-  ).loaded;
 
   const settled = useSettled(needle, PAUSE_MS);
   const files = useFollowedRead<FileHit[]>(
@@ -159,7 +121,7 @@ export function useSearch(query: string): SearchResults {
 
   return useMemo(() => {
     if (needle === "") {
-      return { sessions: [], workflows: [], files: [], jobs: [], agents: [] };
+      return { sessions: [], files: [], jobs: [], agents: [] };
     }
     const home = t("left-sidebar.label.home");
     const sessions = workspaces
@@ -170,28 +132,6 @@ export function useSearch(query: string): SearchResults {
       )
       .sort((a, b) => b.row.at - a.row.at)
       .slice(0, SESSIONS_SHOWN);
-
-    // The newest run of each workflow.
-    const seen = new Set<string>();
-    const workflows: WorkflowHit[] = [];
-    if (runs.state === "ready") {
-      for (const run of [...runs.value].sort((a, b) =>
-        a.created_at < b.created_at ? 1 : -1,
-      )) {
-        const key = `${run.project}\0${run.workflow}`;
-        if (seen.has(key) || !has(run.workflow, needle)) continue;
-        seen.add(key);
-        workflows.push({
-          project: run.project,
-          projectName:
-            projects.find((project) => project.id === run.project)?.title ??
-            run.project,
-          run: run.id,
-          workflow: run.workflow,
-          state: workflowStateOf(run),
-        });
-      }
-    }
 
     const jobHits =
       jobs.state === "ready"
@@ -238,7 +178,6 @@ export function useSearch(query: string): SearchResults {
 
     return {
       sessions,
-      workflows: workflows.slice(0, OTHERS_SHOWN),
       // A file read for words the person has since changed is not shown.
       files:
         files.state === "ready" && settled === needle
@@ -251,7 +190,6 @@ export function useSearch(query: string): SearchResults {
     needle,
     settled,
     workspaces,
-    runs,
     jobs,
     agents,
     files,

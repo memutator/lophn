@@ -1,47 +1,57 @@
 import { z } from "zod";
-import { withReadCommon } from "../base/envelope.ts";
 import { cleanUpModeSchema, followUpItemSchema } from "../base/follow-ups.ts";
 import { idSchema } from "../base/ids.ts";
-import { defineMemory, defineRead } from "../base/route.ts";
-import { readCursorSchema, seqSchema } from "../base/values.ts";
-import { harnessChoiceKeySchema } from "../lophn-agent/agent-values.ts";
-import { permissionModeSchema } from "../lophn-agent/turn-values.ts";
-import { workflowInputValuesSchema } from "./inputs.ts";
-import {
-  handResultSchema,
-  listWorkflowsResponseSchema,
-  remoteStepSchema,
-  reportLineSchema,
-  taskOutcomeSchema,
-  workflowChildSummarySchema,
-  workflowEditInputSchema,
-  workflowEntrySchema,
-  workflowInstanceSchema,
-  workflowInstanceSummarySchema,
-  workflowLineSchema,
-  workflowSessionNodeSchema,
-  workflowTaskSchema,
-  workflowWorktreeSummarySchema,
-} from "./instances.ts";
-import {
-  derivedStatusSchema,
-  participantKeySchema,
-  participantSchema,
-  sessionOpenModeSchema,
-  stepJoinModeSchema,
-  stepNameSchema,
-  stepNextSchema,
-  workflowDefaultWorktreeSchema,
-  workflowKeySchema,
-  workflowNameSchema,
-  workflowRefsSchema,
-  workflowStartWorktreeSchema,
-  workflowStateSchema,
-  workflowTitleSchema,
-  worktreePolicySchema,
-} from "./values.ts";
+import { defineMemory } from "../base/route.ts";
+import { workflowInputsSchema } from "./inputs.ts";
+import { workflowNameSchema } from "./values.ts";
 
-const instanceRef = { instance: idSchema("wfi") };
+export const WORKFLOW_DOC_MAX_BYTES = 32 * 1024;
+
+// workflow 정의 하나다: 폴더의 workflow.yaml(coordinator, inputs)과 workflow.md(지침). 시작은 `coordinator_runs/start`다.
+export const workflowEntrySchema = z
+  .object({
+    // ledger가 그 폴더에 준 정의 id. workflow.yaml을 읽지 못한 폴더에는 없다.
+    id: idSchema("wfl").optional(),
+    key: z.string(), // 그 순간 project 이름으로 만든 보이는 글
+    project: idSchema("prj"),
+    name: workflowNameSchema,
+    coordinator: z.string().nullable(),
+    startable: z.boolean(),
+    problem: z
+      .object({
+        reason: z.enum([
+          "no_declaration",
+          "invalid_yaml",
+          "invalid_declaration",
+          "invalid_inputs",
+          "no_coordinator",
+          "no_playbook",
+        ]),
+        message: z.string(),
+      })
+      .nullable(),
+    inputs: workflowInputsSchema.optional(),
+    folder: z.string().optional(),
+    doc: z.string().optional(),
+  })
+  .refine((v) => (v.problem !== null) === !v.startable, {
+    message: "only unstartable workflows have a problem",
+  });
+export type WorkflowEntry = z.infer<typeof workflowEntrySchema>;
+
+// 시작 폼의 agent 입력 칸 선택지다.
+export const callableAgentOptionSchema = z.object({
+  name: z.string().min(1),
+  label: z.string().min(1).optional(),
+  kind: z.string().min(1).optional(),
+});
+export type CallableAgentOption = z.infer<typeof callableAgentOptionSchema>;
+
+export const listWorkflowsResponseSchema = z.object({
+  workflows: z.array(workflowEntrySchema),
+  callable_agents: z.array(callableAgentOptionSchema).optional(),
+});
+export type ListWorkflowsResponse = z.infer<typeof listWorkflowsResponseSchema>;
 
 const readErrors = [
   "invalid_input",
@@ -62,177 +72,12 @@ export const workflowList = defineMemory({
   errors: [...readErrors],
 });
 
-// key나 project가 안 풀리면 not_found, 시작할 수 없는 workflow는 conflict, 없는 step은 not_found다.
-// 시작 입력에는 8 KiB 한도를 두지 않는다.
-export const workflowStart = defineMemory({
-  resource: "workflows",
-  method: "start",
-  name: "StartWorkflow",
-  changes: [],
-  input: z.strictObject({
-    workflow: workflowKeySchema,
-    title: workflowTitleSchema.optional(),
-    text: z.string().default(""),
-    step: stepNameSchema.optional(),
-    inputs: workflowInputValuesSchema.optional(),
-    open: sessionOpenModeSchema.optional(),
-    step_open: z.record(stepNameSchema, sessionOpenModeSchema).optional(),
-    step_modes: z.record(stepNameSchema, permissionModeSchema).optional(),
-    participant_harness_choices: z
-      .record(participantKeySchema, harnessChoiceKeySchema)
-      .optional(),
-    participant_modes: z
-      .record(participantKeySchema, permissionModeSchema)
-      .optional(),
-    worktree: workflowStartWorktreeSchema.optional(),
-  }),
-  // flow는 넘기지 않아 handed가 null이다.
-  output: z.object({
-    instance: workflowInstanceSchema,
-    handed: handResultSchema.nullable(),
-  }),
-  actors: ["user"],
-  errors: [...readErrors, "conflict"],
-});
-
-// errors가 비면 통과다.
-export const workflowCheck = defineMemory({
-  resource: "workflows",
-  method: "check",
-  name: "CheckWorkflow",
-  input: z.strictObject({ workflow: workflowKeySchema }),
-  output: z.object({ errors: z.array(z.string()) }),
-  actors: ["agent"],
-  errors: [...readErrors],
-});
-
-// stopped인 instance는 conflict. 없는 task·step·참가자는 not_found다. add_task·cancel_task는 YAML instance에서만 된다.
-export const workflowEdit = defineMemory({
-  resource: "workflows",
-  method: "edit",
-  name: "EditWorkflow",
-  changes: [],
-  input: workflowEditInputSchema,
-  output: z.object({
-    line: seqSchema,
-    tasks: z.array(taskOutcomeSchema),
-    instance_state: workflowStateSchema,
-  }),
-  actors: ["user", "agent"],
-  errors: [...readErrors, "conflict"],
-});
-
-// 막힌(failed·interrupted) task에만 된다(아니면 conflict). 기록된 같은 session에 이어서 하라는 입력을 넣는다.
-// session이 열리기 전(not_handed)이면 넘기기를 다시 한다. task는 task key나 step 이름이고 빼면 막힌 task다. line은 retried 줄의 seq다.
-export const workflowRetry = defineMemory({
-  resource: "workflows",
-  method: "retry",
-  name: "RetryWorkflowStep",
-  changes: [],
-  input: z.strictObject({ ...instanceRef, task: z.string().min(1).optional() }),
-  output: z.object({ instance: workflowInstanceSchema, line: seqSchema }),
-  actors: ["user"],
-  errors: [...readErrors, "conflict"],
-});
-
-// flow process가 멈춘(blocked) running flow instance의 process를 다시 띄워 replay로 이어간다.
-// 기본은 시작 시점 code snapshot을 쓰고, use_latest_code: true면 최신 flow code로 snapshot을 갱신한 뒤 이어간다.
-export const workflowResume = defineMemory({
-  resource: "workflows",
-  method: "resume",
-  name: "ResumeWorkflow",
-  changes: [],
-  input: z.strictObject({
-    ...instanceRef,
-    use_latest_code: z.boolean().optional(),
-  }),
-  output: z.object({ instance: workflowInstanceSchema }),
-  actors: ["user"],
-  errors: [...readErrors, "conflict"],
-});
-
-export const workflowStop = defineMemory({
-  resource: "workflows",
-  method: "stop",
-  name: "StopWorkflow",
-  changes: [],
-  input: z.strictObject(instanceRef),
-  output: z.object({ instance: workflowInstanceSchema }),
-  actors: ["user"],
-  errors: [...readErrors, "conflict"],
-});
-
-// machine도 받는다. core 안 service(wf-service)가 상태를 읽어 plan을 만든다.
-// last_reports는 step마다 가장 큰 seq의 report 줄이고, lines는 seq 오름차순 200개씩이다. tasks는 더한 순서의 모든 task다.
-export const workflowInstanceRead = defineRead({
-  resource: "workflow_instances",
-  method: "read",
-  name: "ReadWorkflowInstance",
-  input: z.strictObject({
-    ...instanceRef,
-    cursor: readCursorSchema.optional(),
-  }),
-  output: withReadCommon(
-    z.object({
-      instance: workflowInstanceSchema,
-      last_reports: z.record(stepNameSchema, reportLineSchema),
-      lines: z.array(workflowLineSchema),
-      // 다른 컴퓨터로 넘긴 step call마다 지금 상태(handed 줄의 remote.call로 잇는다).
-      remote_steps: z.array(remoteStepSchema),
-      // 2a: 읽을 때 계산한 상태, 이 instance의 workflow_origin을 가진 session tree, report가 명시한 산출물 경로.
-      derived_status: derivedStatusSchema.optional(),
-      sessions: z.array(workflowSessionNodeSchema).optional(),
-      refs: workflowRefsSchema.optional(),
-      tasks: z.array(workflowTaskSchema),
-      children: z.array(workflowChildSummarySchema).optional(),
-      worktrees: z.array(workflowWorktreeSummarySchema).optional(),
-      code_changed: z.boolean().optional(),
-    }),
-  ),
-  reads: [{ name: "workflow_instances", id: (input) => input.instance }],
-  actors: ["user", "agent", "machine"],
-  errors: [...readErrors],
-});
-
-// 새것이 앞이고 50개씩이다.
-export const workflowInstanceList = defineRead({
-  resource: "workflow_instances",
-  method: "list",
-  name: "ListWorkflowInstances",
-  input: z.strictObject({
-    project: idSchema("prj"),
-    workflow_id: idSchema("wfl").optional(),
-    state: workflowStateSchema.optional(),
-    one_off: z.boolean().optional(),
-    cursor: readCursorSchema.optional(),
-  }),
-  output: withReadCommon(
-    z.object({
-      instances: z.array(workflowInstanceSummarySchema),
-    }),
-  ),
-  reads: ["workflow_instances"],
-  actors: ["user", "agent"],
-  errors: [...readErrors],
-});
-
-// idle-exit가 보는 일이다. project를 가리지 않고 running인 instance가 있으면 true다.
-export const workflowInstanceActivity = defineRead({
-  resource: "workflow_instances",
-  method: "activity",
-  name: "WorkflowInstanceActivity",
-  input: z.strictObject({}),
-  output: withReadCommon(z.object({ busy: z.boolean() })),
-  actors: ["machine"],
-  errors: [...readErrors],
-});
-
 export const workflowRename = defineMemory({
   resource: "workflows",
   method: "rename",
   name: "RenameWorkflow",
-  // 폴더 이름만 바뀐다. job 목록은 정의 id의 지금 이름을 다시 읽는다.
-  changes: ["projects", "jobs"],
+  // 폴더 이름만 바뀐다. 가리키는 쪽은 정의 id를 쓴다.
+  changes: ["projects"],
   input: z.strictObject({
     project: idSchema("prj").optional(),
     from: workflowNameSchema,
@@ -251,7 +96,7 @@ export const workflowDelete = defineMemory({
   resource: "workflows",
   method: "delete",
   name: "DeleteWorkflow",
-  changes: ["projects", "jobs", "workflow_instances", "follow_ups", "sessions"],
+  changes: ["projects", "coordinator_runs", "follow_ups"],
   input: z.strictObject({
     project: idSchema("prj").optional(),
     name: workflowNameSchema,
@@ -260,7 +105,6 @@ export const workflowDelete = defineMemory({
   output: z.object({
     project: idSchema("prj"),
     name: workflowNameSchema,
-    erased_jobs: z.number().int().nonnegative(),
     follow_ups: z.array(followUpItemSchema),
     handoff_session: idSchema("ses").nullable(),
   }),
@@ -278,7 +122,6 @@ export const workflowExportFileSchema = z.strictObject({
   path: z.string().min(1).max(512),
   content_base64: z.string(),
 });
-
 export type WorkflowExportFile = z.infer<typeof workflowExportFileSchema>;
 
 export const workflowExport = defineMemory({
@@ -322,228 +165,10 @@ export const workflowImport = defineMemory({
   errors: [...readErrors, "forbidden", "conflict"],
 });
 
-export const workflowTitleRequestSchema = z.strictObject({
-  instance: idSchema("wfi"),
-  workflow: workflowNameSchema,
-  input: z.string(),
-  inputs: workflowInputValuesSchema.optional(),
-  expected: z.string().nullable(),
-});
-export type WorkflowTitleRequest = z.infer<typeof workflowTitleRequestSchema>;
-
-// agent-runtime이 새로 시작된 workflow instance의 AI 제목 생성 요청을 하나씩 가져간다.
-export const workflowTitleRequestTake = defineMemory({
-  resource: "workflow_instances",
-  method: "title-request-take",
-  name: "TakeWorkflowTitleRequest",
-  input: z.strictObject({}),
-  output: z.object({
-    request: workflowTitleRequestSchema.nullable(),
-  }),
-  actors: ["machine"],
-  errors: ["unauthorized", "forbidden", "unavailable"],
-});
-
-export const workflowSetDefaults = defineMemory({
-  resource: "workflows",
-  method: "set-defaults",
-  name: "SetWorkflowDefaults",
-  changes: [],
-  input: z.strictObject({
-    project: idSchema("prj"),
-    workflow: workflowNameSchema,
-    default_step: stepNameSchema.nullable().optional(),
-    open: sessionOpenModeSchema.nullable().optional(),
-    worktree: workflowDefaultWorktreeSchema.nullable().optional(),
-    step_open: z
-      .record(stepNameSchema, sessionOpenModeSchema.nullable())
-      .optional(),
-    inputs: z.record(z.string().min(1), z.unknown()).optional(),
-  }),
-  output: z.object({
-    entry: workflowEntrySchema,
-  }),
-  actors: ["user"],
-  errors: [...readErrors, "conflict"],
-});
-
-const inlineStepInputSchema = z.strictObject({
-  name: stepNameSchema,
-  by: participantKeySchema,
-  with: participantKeySchema.optional(),
-  prompt: z.string(),
-  in: z.string().optional(),
-  out: z.string().optional(),
-  next: z.array(stepNextSchema).optional(),
-  parallel: z.boolean().optional(),
-  needs: z.array(stepNameSchema).optional(),
-  join: stepJoinModeSchema.optional(),
-  open: sessionOpenModeSchema.optional(),
-  worktree: worktreePolicySchema.optional(),
-  harness_choice: harnessChoiceKeySchema.optional(),
-});
-
-const overrideStepPatchSchema = z.strictObject({
-  by: participantKeySchema.optional(),
-  with: participantKeySchema.nullable().optional(),
-  prompt: z.string().optional(),
-  in: z.string().optional(),
-  out: z.string().optional(),
-  next: z.array(stepNextSchema).optional(),
-  parallel: z.boolean().nullable().optional(),
-  needs: z.array(stepNameSchema).nullable().optional(),
-  join: stepJoinModeSchema.nullable().optional(),
-  open: sessionOpenModeSchema.nullable().optional(),
-  worktree: worktreePolicySchema.nullable().optional(),
-  harness_choice: harnessChoiceKeySchema.nullable().optional(),
-});
-
-const workflowFilesMapSchema = z
-  .record(z.string().min(1).max(512), z.string())
-  .refine((m) => Object.keys(m).length > 0 && Object.keys(m).length <= 200, {
-    message: "files must have between 1 and 200 entries",
-  });
-
-const workflowFilePatchesSchema = z
-  .record(z.string().min(1).max(512), z.string().nullable())
-  .refine((m) => Object.keys(m).length > 0 && Object.keys(m).length <= 200, {
-    message: "files must have between 1 and 200 entries",
-  });
-
-export const workflowRunOverrideSchema = z.strictObject({
-  participants: z
-    .record(participantKeySchema, participantSchema.nullable())
-    .optional(),
-  patch_steps: z.record(stepNameSchema, overrideStepPatchSchema).optional(),
-  add_steps: z
-    .array(
-      z.strictObject({
-        step: inlineStepInputSchema,
-        after: stepNameSchema.optional(),
-      }),
-    )
-    .optional(),
-  remove_steps: z.array(stepNameSchema).optional(),
-  steps: z.array(inlineStepInputSchema).optional(),
-  files: workflowFilePatchesSchema.optional(),
-  agent: z.string().min(1).optional(),
-});
-export type WorkflowRunOverride = z.infer<typeof workflowRunOverrideSchema>;
-
-// 일회성 workflow(workflow 생략 + inline participants/steps 또는 files)나
-// 기존 workflow의 instance 전용 override(workflow + override)를 시작한다.
-// agent가 부르면 검증·flow type-check 뒤에 사람 전용 승인 카드(workflow_run)를 거친다.
-export const workflowRun = defineMemory({
-  resource: "workflows",
-  method: "run",
-  name: "RunWorkflow",
-  changes: [],
-  input: z.strictObject({
-    workflow: workflowKeySchema.optional(),
-    project: z.string().min(1).optional(),
-    name: workflowNameSchema.optional(),
-    title: workflowTitleSchema.optional(),
-    text: z.string().min(1),
-    step: stepNameSchema.optional(),
-    inputs: workflowInputValuesSchema.optional(),
-    open: sessionOpenModeSchema.optional(),
-    step_open: z.record(stepNameSchema, sessionOpenModeSchema).optional(),
-    participants: z.record(participantKeySchema, participantSchema).optional(),
-    steps: z.array(inlineStepInputSchema).optional(),
-    files: workflowFilesMapSchema.optional(),
-    agent: z.string().min(1).optional(),
-    override: workflowRunOverrideSchema.optional(),
-    tool_call: z.string().min(1).optional(),
-  }),
-  output: z.object({
-    instance: workflowInstanceSchema,
-    handed: handResultSchema.nullable(),
-  }),
-  actors: ["user", "agent"],
-  errors: [...readErrors, "conflict"],
-});
-
-// 실행 중·막힌 flow instance 하나의 code_snapshot만 패치해 이어 간다(원본 workflow 폴더는 건드리지 않는다).
-// agent가 부르면 검증·flow type-check 뒤에 사람 전용 승인 카드(workflow_run, override_code)를 거친다.
-export const workflowOverrideCode = defineMemory({
-  resource: "workflows",
-  method: "override-code",
-  name: "OverrideWorkflowCode",
-  changes: [],
-  input: z.strictObject({
-    ...instanceRef,
-    files: workflowFilePatchesSchema,
-    agent: z.string().min(1).optional(),
-    resume: z.boolean().optional(),
-    tool_call: z.string().min(1).optional(),
-  }),
-  output: z.object({
-    instance: workflowInstanceSchema,
-  }),
-  actors: ["user", "agent"],
-  errors: [...readErrors, "conflict"],
-});
-
-// 일회성 또는 override된 instance의 정의·code snapshot을 project의 정식 workflow 폴더로 저장(승격)한다.
-export const workflowSave = defineMemory({
-  resource: "workflows",
-  method: "save",
-  name: "SaveWorkflow",
-  changes: ["projects"],
-  input: z.strictObject({
-    ...instanceRef,
-    name: workflowNameSchema,
-    overwrite: z.boolean().optional(),
-  }),
-  output: z.object({
-    project: idSchema("prj"),
-    name: workflowNameSchema,
-    kind: z.enum(["agent", "flow"]),
-    files_written: z.number().int().nonnegative(),
-  }),
-  actors: ["user", "agent"],
-  errors: [...readErrors, "conflict"],
-});
-
-// 시작 전(instance 생략) 또는 실행 중(instance 지정) workflow를 대화로 수정할 lophn 세션을 on-demand로 열거나 기존 세션을 돌려준다.
-export const workflowOpenEditor = defineMemory({
-  resource: "workflows",
-  method: "open-editor",
-  name: "OpenWorkflowEditor",
-  changes: ["sessions", "workflow_instances"],
-  input: z.strictObject({
-    project: idSchema("prj"),
-    workflow: workflowNameSchema,
-    instance: idSchema("wfi").optional(),
-  }),
-  output: z.object({
-    session: idSchema("ses"),
-    agent: z.string().min(1),
-    created: z.boolean(),
-  }),
-  actors: ["user"],
-  errors: [...readErrors, "conflict"],
-});
-
 export const WORKFLOW_ROUTES = [
   workflowList,
-  workflowStart,
-  workflowRun,
-  workflowOverrideCode,
-  workflowSave,
-  workflowOpenEditor,
-  workflowCheck,
   workflowRename,
   workflowDelete,
   workflowExport,
   workflowImport,
-  workflowSetDefaults,
-  workflowEdit,
-  workflowRetry,
-  workflowResume,
-  workflowStop,
-  workflowInstanceRead,
-  workflowInstanceList,
-  workflowInstanceActivity,
-  workflowTitleRequestTake,
 ] as const;

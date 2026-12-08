@@ -81,7 +81,7 @@ export function whenOf(
     : scheduleText(job.every!, job.at);
 }
 
-/** 이 project에 걸린 job: 그 project workspace의 agent가 만들었거나, 그 project의 agent를 부르거나, 그 project의 workflow를 시작하는 것. */
+/** 이 project에 걸린 job: 그 project workspace의 agent가 만들었거나, 그 project의 agent를 부르는 것. */
 export function jobsOfProject(
   jobs: readonly JobView[],
   project: string,
@@ -92,8 +92,7 @@ export function jobsOfProject(
         creator.workspace.id === project) ||
       (action.kind === "agent_run" &&
         action.agent_workspace?.kind === "project" &&
-        action.agent_workspace.id === project) ||
-      (action.kind === "workflow_start" && action.project === project),
+        action.agent_workspace.id === project),
   );
 }
 
@@ -198,14 +197,6 @@ export function actionText(
         detail: t("jobs.label.action-tool-detail", {
           app: nameOf(names.apps, action.app),
           tool: action.tool,
-        }),
-      };
-    case "workflow_start":
-      return {
-        summary: t("jobs.label.action-workflow"),
-        detail: t("jobs.label.action-workflow-detail", {
-          project: nameOf(names.projects, action.project),
-          workflow: action.workflow,
         }),
       };
   }

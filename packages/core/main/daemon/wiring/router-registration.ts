@@ -32,11 +32,7 @@ import {
 } from "../../../router/mod.ts";
 import { transportBySession } from "../../../router/router.ts";
 import { afterCommit } from "../../../storage/ledger/after-commit.ts";
-import { lastAnswerOf } from "../../../workflows/reads.ts";
-import {
-  remoteStepChanged,
-  remoteStepFailed,
-} from "../../../workflows/remote.ts";
+import { lastAnswerOf } from "./last-answer.ts";
 
 const announce = (tx: Tx, topic: string, data: unknown) =>
   tx.port(afterCommit).push(topic, data);
@@ -94,11 +90,8 @@ const environment: RouterEnvironment = {
         return machine.value;
       },
       announce,
-      steps: {
-        failed: (tx, call, reason) =>
-          remoteStepFailed(tx, call, reason, announce),
-        changed: (tx, call) => remoteStepChanged(tx, call, announce),
-      },
+      // program이 다른 컴퓨터로 넘긴 call(엔진의 step)의 뒤처리 자리다. 그런 call을 내는 엔진이 없어 할 일이 없다.
+      steps: { failed: () => ok(undefined), changed: () => {} },
     };
   },
   // turn의 mode는 시작 때 정해져 바뀌지 않는다.

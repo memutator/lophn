@@ -35,7 +35,6 @@ import {
   UNKNOWN_ACTIVITY,
 } from "../../protocol/lophn-agent/session-activity.ts";
 import type { TerminalSessionReport } from "../../protocol/lophn-agent/session-lifecycle.ts";
-import type { WorkflowOrigin } from "../../protocol/workflows/origin.ts";
 import type { AgentSessions, SessionCard } from "../agent-sessions/mod.ts";
 import type { HarnessRegistry } from "../harness-registry/mod.ts";
 import type { RoutedInput } from "../router/ports.ts";
@@ -72,8 +71,6 @@ export type CodingSessionsDeps = {
   redact<T>(value: T): T | null;
   // custom harness agent 프로필로 열린 GUI 탭이면 그 agent id와 이름. 내장 coding agent나 일반 터미널은 null이다.
   agentOf?(terminalRef: string): { id: string; name: string } | null;
-  // workflow step 또는 그 팀 자식으로 열린 GUI 탭이면 원 workflow 출처.
-  workflowOriginOf?(terminalRef: string): WorkflowOrigin | null;
   // 탭이 쥔 기록의 core 줄(다른 agent·앱의 입력, 사람이 기록으로 보낸 말)과 Esc 보류. GUI 화면의 대기열과 이어 하기가 이것을 덧입는다.
   coreQueue?(record: string): {
     held: boolean;
@@ -214,7 +211,6 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
       card === undefined ? null : (deps.activityOf?.(card.session) ?? null);
     const blocked = blockedOf(report);
     const agent = deps.agentOf?.(report.terminal_ref) ?? null;
-    const workflowOrigin = deps.workflowOriginOf?.(report.terminal_ref) ?? null;
     return {
       session: report.session as CodingSession["session"],
       terminal: report.terminal_ref,
@@ -222,7 +218,6 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
       label: labelOf(report.harness),
       ...(handle?.sideChat === undefined ? {} : { side_chat: handle.sideChat }),
       ...(agent === null ? {} : { agent: agent.id, agent_name: agent.name }),
-      ...(workflowOrigin === null ? {} : { workflow_origin: workflowOrigin }),
       project: card?.project ?? report.project,
       cwd: report.cwd,
       title: card?.name ?? card?.title ?? report.title,

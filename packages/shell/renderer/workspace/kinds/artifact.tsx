@@ -1,6 +1,5 @@
-// artifact 탭 kind. project나 앱의 artifact(project·app 가운데 하나와 name), 사람의 폴더에 있는 .html(project, path),
-// project의 workflow artifact(project, workflow, view[, instance]) 하나를 보인다. layout에는 대상만
-// 남기고 title은 page가 알려 주는 대로 탭 이름에 쓴다. view는 다른 탭으로 가도 남기고 숨긴다(BrowserTab과 같다).
+// artifact 탭 kind. project나 앱의 artifact(project·app 가운데 하나와 name)나 사람의 폴더에 있는 .html(project, path) 하나를 보인다.
+// layout에는 대상만 남기고 title은 page가 알려 주는 대로 탭 이름에 쓴다. view는 다른 탭으로 가도 남기고 숨긴다(BrowserTab과 같다).
 import { ArtifactTab } from "../../artifact/artifact-tab.tsx";
 import { fileNameOf } from "../../editor/model.ts";
 import { artifactIcons } from "../../icons/mod.ts";
@@ -68,49 +67,11 @@ export function openArtifactFile(
   );
 }
 
-/** project의 workflow artifact를 탭으로 연다. 대상은 정의 id이고 탭 이름은 page의 title을 따른다(없으면 `name`, 정의의 지금 이름). */
-export function openWorkflowArtifact(
-  host: TabHost,
-  open: {
-    project: string;
-    workflow: string;
-    name: string;
-    view: "static" | "instance";
-    instance?: string;
-  },
-): void {
-  const { project, workflow, view } = open;
-  const instance = view === "instance" ? open.instance : undefined;
-  host.openTab({
-    key: `artifact-workflow:${project}:${workflow}:${view}${
-      instance === undefined ? "" : `:${instance}`
-    }`,
-    kind: "artifact",
-    title: open.name,
-    fields:
-      instance === undefined
-        ? { project, workflow, view }
-        : { project, workflow, view, instance },
-  });
-}
-
-// 꼴은 workflow 필드의 유무와 name의 유무로 가른다(project는 file 꼴에도 있다).
+// 꼴은 name의 유무로 가른다(project는 file 꼴에도 있다).
 function sourceFrom(
   fields: Readonly<Record<string, unknown>>,
 ): ArtifactSource | null {
-  const { app, name, project, path, workflow, view, instance } = fields;
-  if (workflow !== undefined) {
-    if (typeof project !== "string" || typeof workflow !== "string") {
-      return null;
-    }
-    if (view === "static" && instance === undefined) {
-      return { kind: "workflow", project, workflow, view };
-    }
-    if (view === "instance" && typeof instance === "string") {
-      return { kind: "workflow", project, workflow, view, instance };
-    }
-    return null;
-  }
+  const { app, name, project, path } = fields;
   if (typeof name === "string") {
     if (typeof project === "string") return { kind: "artifact", project, name };
     if (typeof app === "string") return { kind: "artifact", app, name };
@@ -127,7 +88,7 @@ function sourceOf(tab: TabItem): ArtifactSource | null {
 }
 
 export const artifactKind: TabKindDef = {
-  // project·앱의 artifact는 다른 컴퓨터의 것도 읽기 전용으로 연다. 디스크 .html과 workflow artifact는 이 컴퓨터만 연다.
+  // project·앱의 artifact는 다른 컴퓨터의 것도 읽기 전용으로 연다. 디스크 .html은 이 컴퓨터만 연다.
   thisComputerOnly: (tab) => sourceOf(tab)?.kind !== "artifact",
   kind: "artifact",
   labelKey: "artifact.label.kind",
@@ -137,11 +98,7 @@ export const artifactKind: TabKindDef = {
     if (source === null) return null;
     const { kind: _kind, ...fields } = source;
     const title =
-      source.kind === "artifact"
-        ? source.name
-        : source.kind === "file"
-          ? fileNameOf(source.path)
-          : source.workflow;
+      source.kind === "artifact" ? source.name : fileNameOf(source.path);
     return { key, kind: "artifact", title, fields };
   },
   toStored(tab) {

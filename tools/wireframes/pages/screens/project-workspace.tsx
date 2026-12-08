@@ -114,7 +114,7 @@ function WithEvents({ children }: { children: React.ReactNode }) {
   return <EventsProvider client={client}>{children}</EventsProvider>;
 }
 
-/** sidebar · Workflows. fake source의 기본 목록이 줄이 된다: 도는 instance가 있는 workflow, 쉬는 workflow, 오류 workflow, flow. */
+/** sidebar · Workflows. fake source의 기본 목록이 줄이 된다: 시작할 수 있는 workflow와 선언이 틀린 workflow. */
 function SidebarWorkflows() {
   const tab = documentTab("eval/experiments/exp-008-query-tools.md");
   return (
@@ -671,7 +671,7 @@ export const projectWorkspaceArea: Area = {
       id: "new-sidebar-workflows",
       title: "Sidebar · Workflows",
       description:
-        "오른쪽 sidebar의 Workflows panel이다. workflow마다 아이콘, 이름, 아래 줄이 있다. 아래 줄은 사람 차례인 run 수와 도는 run 수이고, 사람 차례가 있으면 오른쪽 끝 점이 주황, 도는 것만 있으면 초록이다. 선언이 틀린 workflow는 경고 아이콘과 빨간 글자다. 줄을 누르면 그 workflow의 탭이 열린다. 목록 아래 [Ask lophn for a workflow]는 lophn과 새 대화를 연다(workflow는 agent가 만든다).",
+        "오른쪽 sidebar의 Workflows panel이다. workflow마다 아이콘, 이름, 아래 줄이 있다. 아래 줄은 coordinator agent이고, 선언이 틀린 workflow는 Invalid로 보인다.",
       render: () => <SidebarWorkflows />,
     },
     {

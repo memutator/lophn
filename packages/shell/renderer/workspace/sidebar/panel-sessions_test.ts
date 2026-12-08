@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { SessionEntry } from "../../desktop/connection/events/sessions-store.ts";
 import { openWorkspaceTerminal } from "../../desktop/router.ts";
-import { sessionAgentTarget, sessionWorkflowDesk } from "./panel-sessions.ts";
+import { sessionAgentTarget } from "./panel-sessions.ts";
 
 function sessionEntry(overrides: Partial<SessionEntry> = {}): SessionEntry {
   return {
@@ -84,57 +84,6 @@ test("sessionAgentTarget opens remote sessions without waiting for sidebar agent
       [],
       workspace,
     ),
-    undefined,
-  );
-  // 다른 workspace에서 돌더라도 workflowOrigin이 이 project에 속하면 instance desk에서 열 수 있다.
-  assert.deepEqual(
-    sessionAgentTarget(
-      sessionEntry({
-        agent: "coding_claude",
-        workspace: { kind: "project", id: "prj_other" },
-        workflowOrigin: {
-          project: workspace.id,
-          workflow: "feature-cleanroom",
-          instance: "wfi_01000000000000000000000001",
-          step: "research",
-        },
-      }),
-      [],
-      workspace,
-    ),
-    {
-      assignment: "coding_claude",
-      name: "Claude Code",
-    },
-  );
-});
-
-test("sessionWorkflowDesk resolves the workflow instance desk only in its owning project", () => {
-  const origin = {
-    project: "prj_01000000000000000000000001",
-    workflow: "feature-cleanroom",
-    instance: "wfi_01000000000000000000000001",
-    step: "design",
-  };
-  assert.deepEqual(
-    sessionWorkflowDesk(sessionEntry({ workflowOrigin: origin }), {
-      kind: "project",
-      id: origin.project,
-    }),
-    { desk: origin.instance, deskWorkflow: origin.workflow },
-  );
-  assert.equal(
-    sessionWorkflowDesk(sessionEntry({ workflowOrigin: origin }), {
-      kind: "project",
-      id: "prj_other",
-    }),
-    undefined,
-  );
-  assert.equal(
-    sessionWorkflowDesk(sessionEntry({ workflowOrigin: null }), {
-      kind: "project",
-      id: origin.project,
-    }),
     undefined,
   );
 });

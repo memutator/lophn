@@ -119,9 +119,6 @@ import type {
 } from "../../../terminal-agents/mod.ts";
 import type { TerminalView } from "../../../terminal-view/mod.ts";
 import type { PersonEnv, Terminals } from "../../../terminals/ports.ts";
-import type { FlowEventRegistry } from "../../../workflows/event-subscriptions.ts";
-import type { createWorkflowService } from "../../../workflows/mod.ts";
-import type { WorkflowFlows } from "../../../workflows/ports.ts";
 import type { CoreOptions } from "../core.ts";
 import type { Assembled } from "../registration.ts";
 import type { CoreRuntime } from "../runtime.ts";
@@ -390,13 +387,8 @@ type Late = {
   // API server가 쓰는 쓰기 앞 처리기를 모두 접은 writer다. core 안에서 command를 내는 곳은 날 writer(runtime.writer)가 아니라
   // 이것을 써야 사람이 낸 것과 같은 층(commit 뒤 Bus, 본문 준비, queue 적용)을 지난다. 층이 다 생긴 뒤에 채워지므로 부를 때 읽는다.
   writer: Writer;
-  // runs와 workflows가 낸다. jobs가 차례마다 run을 열고 instance를 시작할 때 쓴다.
+  // runs가 낸다. jobs가 차례마다 run을 열 때 쓴다.
   runService: RunService;
-  workflowService: ReturnType<typeof createWorkflowService>;
-  // flows wiring이 낸다. workflows wiring이 먼저 만들어지므로 부를 때 읽는다.
-  flowHost: WorkflowFlows;
-  // jobs wiring이 낸다. 비영속 flow onEvent 메모리 구독 표다(flows wiring이 부를 때 읽는다).
-  flowEvents: FlowEventRegistry;
   // notices wiring이 낸다. program이 사람에게 남기는 기록을 쓴다. 다른 wiring이 부를 때 읽는다.
   noticeRecorder: NoticeRecorder;
   // attention wiring이 낸다. 기기 목록과 push 보내기를 꽂고(`bindPush`) 기기가 끊길 때 보고를 지운다(`forgetReporter`). 터미널
@@ -566,9 +558,6 @@ const LATE_KEYS: Record<keyof Late, true> = {
   liveTurns: true,
   writer: true,
   runService: true,
-  workflowService: true,
-  flowHost: true,
-  flowEvents: true,
   noticeRecorder: true,
   attention: true,
   alwaysOn: true,

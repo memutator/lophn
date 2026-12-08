@@ -46,7 +46,7 @@ flows:
         when: 다음 turn 전에 이전 대화를 Compact하도록 session을 잡았다. turn은 아직 열리지 않는다
     crosses_process: true
     risk: []
-    refs: [T4, W4]
+    refs: [T4]
     docs: [architecture/agent-chat.md, architecture/workspace-session.md]
     unclear:
       - "waiting은 로그도 응답도 없어 observe가 비었다. prepare Err를 log:diagnostics에 남길지 정한다(지금은 driver가 unavailable로만 돌려준다)"
@@ -361,7 +361,7 @@ flows:
     boundary: [run-loop, acp, core-api]
     code: [packages/core/lophn-agent/run-loop/live-turns.ts, packages/core/lophn-agent/run-loop/commands.ts, packages/core/main/daemon/wiring/lophn-agent-runtime.ts, packages/core/main/daemon/wiring/acp-send.ts]
     steps:
-      - "화면의 멈춤 단추가 AcpSend의 stop으로 가고, 그 입구가 turn의 state_seq를 읽은 뒤 사람 자격으로 StopTurn(reason user_stopped)을 부른다. run과 workflow의 멈춤도 machine 자격으로 같은 길을 쓴다"
+      - "화면의 멈춤 단추가 AcpSend의 stop으로 가고, 그 입구가 turn의 state_seq를 읽은 뒤 사람 자격으로 StopTurn(reason user_stopped)을 부른다. run의 멈춤도 machine 자격으로 같은 길을 쓴다"
       - "사람이나 machine 자격이 아니면 forbidden이다. turn이 없으면 not_found다. 이미 끝난 turn이면 기존 결과를 replayed로 돌려주고 turn을 바꾸지 않는다"
       - "state_seq가 다르면 conflict다. 그 밖이면 writer 앞 처리기 withLiveTurns가 StopTurn 전에 사람이 본 글(writing)을 RecordMessage로 저장하고 MessageRecorded를 낸다. 저장이 실패해도 멈춤은 간다"
       - "active 시간을 CheckpointTurn으로 마감한 뒤 StopTurn이 turn을 interrupted(user_stopped)로 닫고 TurnEnded를 낸다"
@@ -457,7 +457,7 @@ flows:
         when: 메시지 본문을 읽지 못해 그 입력만 건너뛰었다(requeue_message_failed)
     crosses_process: false
     risk: []
-    refs: [W5]
+    refs: []
     docs: [architecture/workspace-session.md, architecture/run.md]
     unclear:
       - "TurnEnded를 낸 interrupted turn은 다시 돌지 않는다. 사용자가 말한 turn fate의 '복구'는 코드에 없고 interrupted로 닫히는 것뿐이다"

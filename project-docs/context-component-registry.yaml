@@ -315,11 +315,11 @@ components:
   - id: architecture-workflow
     kind: doc
     roles: [planner, lead]
-    description: "workflow(agent step을 넘기는 일, flow code가 도는 일)의 설계: instance와 줄, 넘기기와 step 입력, 켤 때와 멈춤, 쓰기 범위, workflow artifact와 kit, `workflow.check`."
-    path: project-docs/architecture/workflow.md
+    description: "workflow(coordinator agent 하나가 조율하는 일)의 설계: 정의 폴더와 id, 시작과 첫 메시지, run 한 행, run 화면, 이름 바꾸기·지우기·내보내기·들여오기, 엔진을 지운 결정."
+    path: project-docs/architecture/coordinator.md
     change_reasons:
-      boundaries: [workflows, router, agent-workspaces, coding-agent-cli]
-      paths: [packages/shell/renderer/workflow/, packages/shell/renderer/workspace/kinds/workflow.tsx, packages/shell/renderer/workspace/sidebar/workflow-panel.tsx, packages/shell/renderer/artifact-kit/, packages/core/main/daemon/wiring/workflows.ts, packages/core/main/daemon/wiring/workflows-files.ts, packages/core/main/daemon/wiring/flows.ts, packages/core/main/flow-host/, packages/sdk/flow/]
+      boundaries: [workflows, coordinator]
+      paths: [packages/shell/renderer/workflow/, packages/shell/renderer/workspace/kinds/workflow.tsx, packages/shell/renderer/workspace/sidebar/workflow-panel.tsx, packages/shell/renderer/artifact-kit/, packages/core/main/daemon/wiring/workflows.ts, packages/core/main/daemon/wiring/workflows-files.ts, packages/core/main/daemon/wiring/coordinator.ts]
 
   - id: architecture-job
     kind: doc
@@ -788,7 +788,7 @@ components:
   - id: tool-check-events
     kind: tool
     roles: [worker]
-    description: 밖에 내는 `lophn` event 목록(`LOPHN_EVENTS`)에서 route가 낸다고 적은 이름을 어느 route도 `emits`에 적지 않으면 실패한다. 듣는 쪽(앱 구독, job trigger, monitor, flow `onEvent`)이 영영 받지 못하는 event를 잡는다. check의 events 단계.
+    description: 밖에 내는 `lophn` event 목록(`LOPHN_EVENTS`)에서 route가 낸다고 적은 이름을 어느 route도 `emits`에 적지 않으면 실패한다. 듣는 쪽(앱 구독, job trigger, monitor)이 영영 받지 못하는 event를 잡는다. check의 events 단계.
     path: tools/check-events.ts
     run: node tools/check-events.ts
     change_reasons:

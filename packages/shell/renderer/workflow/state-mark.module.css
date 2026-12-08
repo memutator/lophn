@@ -21,7 +21,3 @@
 .stateMark[data-shown="ended"] {
   color: var(--status-neutral-text);
 }
-
-.stateMark[data-shown="stopped"] {
-  color: var(--status-serious-text);
-}

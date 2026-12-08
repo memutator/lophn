@@ -17,7 +17,6 @@ export const CHANGE_NAMES = [
   "runs",
   "coordinator_runs",
   "jobs",
-  "workflow_instances",
   "settings",
   "tray",
   "widgets",

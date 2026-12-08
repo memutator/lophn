@@ -30,11 +30,6 @@ export type Place =
   | { readonly name: "agent"; readonly id: AgentId }
   /** A project or an app. Home is `home`. */
   | { readonly name: "workspace"; readonly workspace: Workspace }
-  | {
-      readonly name: "workflow-run";
-      readonly project: string;
-      readonly run: string;
-    }
   /** A file of a project, `path` relative to `folder` (one of its folders, absolute; without it the first). */
   | {
       readonly name: "file";

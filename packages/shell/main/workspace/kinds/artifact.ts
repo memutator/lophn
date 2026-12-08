@@ -1,25 +1,12 @@
-// artifact 탭 kind. project나 앱의 artifact(project·app 가운데 하나와 name), 사람의 폴더에 있는 .html(project, path),
-// project의 workflow artifact(project, workflow, view[, instance]) 하나를 연다. 넷 중 정확히 하나다.
-// instance는 view가 instance일 때만 있고 그때는 꼭 있다.
+// artifact 탭 kind. project나 앱의 artifact(project·app 가운데 하나와 name)나 사람의 폴더에 있는 .html(project, path) 하나를 연다.
+// 셋 중 정확히 하나다.
 import { z } from "zod";
 
-import {
-  artifactNameSchema,
-  workflowIdSchema,
-  workflowNameSchema,
-} from "../../../ipc/artifact.ts";
+import { artifactNameSchema } from "../../../ipc/artifact.ts";
 import { defineTabKind } from "./kind.ts";
 import { idOf, tabKey } from "./values.ts";
 
-const FIELDS = [
-  "project",
-  "app",
-  "name",
-  "path",
-  "workflow",
-  "view",
-  "instance",
-] as const;
+const FIELDS = ["project", "app", "name", "path"] as const;
 
 const layout = z
   .strictObject({
@@ -35,12 +22,6 @@ const layout = z
       .optional(),
     name: artifactNameSchema.optional(),
     path: z.string().min(1).max(4096).optional(),
-    workflow: workflowIdSchema.or(workflowNameSchema).optional(),
-    view: z.enum(["static", "instance"]).optional(),
-    instance: z
-      .string()
-      .refine((value) => idOf("wfi", value) !== null)
-      .optional(),
   })
   .refine(
     (tab) => {
@@ -48,14 +29,11 @@ const layout = z
       return (
         shape === "project,name" ||
         shape === "app,name" ||
-        shape === "project,path" ||
-        (shape === "project,workflow,view" && tab.view === "static") ||
-        (shape === "project,workflow,view,instance" && tab.view === "instance")
+        shape === "project,path"
       );
     },
     {
-      message:
-        "exactly one of (project|app, name), (project, path) and (project, workflow, view[, instance])",
+      message: "exactly one of (project|app, name) and (project, path)",
     },
   );
 

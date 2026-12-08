@@ -77,9 +77,8 @@ says so where an agent differs.
 ## Built-in skills
 
 lophn's own skills for coding agents (`lophn-agent-protocol`, `lophn-team`,
-`lophn-workflow`, `lophn-computers`, `lophn-browser`, `lophn-terminal`,
-`lophn-screens`, `lophn-apps`, `lophn-automation`, `lophn-project`,
-`lophn-memory`) are deployed with the app slug `lophn`, and only to a
+`lophn-computers`, `lophn-browser`, `lophn-terminal`, `lophn-screens`,
+`lophn-apps`, `lophn-automation`, `lophn-project`, `lophn-memory`) are deployed with the app slug `lophn`, and only to a
 `harness:<id>` place. When a coding agent's lophn hook is first installed it gets
 `lophn-agent-protocol` and `lophn-team` in the user scope for every account; the
 person can turn them off in Settings, and adds the topic skills there or with
@@ -137,7 +136,7 @@ a workspace or an agent), and the remote computer if any.
   card for it, whoever you are. Only the person deploys it without a card.
 - In any other session the person gets a card and decides; if they refuse, the
   command fails with `forbidden` and their reason.
-- An unattended run (a job, a workflow step, a background run) is refused with
+- An unattended run (a job, a background run) is refused with
   `forbidden`: it has no one to ask. Report that the person has to deploy it.
 
 ## Undeploy, and look before you change

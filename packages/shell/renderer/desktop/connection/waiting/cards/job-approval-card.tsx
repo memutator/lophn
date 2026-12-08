@@ -4,7 +4,6 @@
 import { t } from "@lophn/i18n";
 import { Button } from "@lophn/ui/primitives";
 import { useEffect, useState } from "react";
-import type { PermissionMode } from "../../../../../../protocol/lophn-agent/turn-values.ts";
 import { useMachineNameOf } from "../../../jobs/machine-names.ts";
 import { intervalText, scheduleText } from "../../../jobs/model.ts";
 import { useMachinesView } from "../../../machines/context.tsx";
@@ -120,10 +119,6 @@ export function JobApprovalCard({
     setBusy(false);
   }
 
-  const modeEntries = Object.entries(entry.job.participant_modes ?? {}) as [
-    string,
-    PermissionMode,
-  ][];
   const modeEscalated = entry.job.approval_paused_reason === "mode_escalated";
 
   return (
@@ -168,19 +163,6 @@ export function JobApprovalCard({
           </p>
         ) : null}
       </div>
-      {modeEntries.length > 0 ? (
-        <dl className={styles.facts} data-job-modes="">
-          <dt>{t("waiting.label.job-modes")}</dt>
-          <dd>
-            {modeEntries
-              .map(
-                ([participant, mode]) =>
-                  `${participant}: ${t(`settings.label.mode-${mode}`)}`,
-              )
-              .join(" · ")}
-          </dd>
-        </dl>
-      ) : null}
       {failed ? (
         <p className={styles.error}>{t("waiting.notice.decide-failed")}</p>
       ) : null}

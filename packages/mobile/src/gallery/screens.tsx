@@ -70,7 +70,6 @@ import {
   Smartphone,
   Terminal,
   Users,
-  Workflow,
   X,
 } from "lucide-react-native";
 import { type ReactElement, type ReactNode, useState } from "react";
@@ -319,7 +318,7 @@ function SidebarBody() {
           tone="good"
         />
         <WorktreeLabel>weekly-review</WorktreeLabel>
-        <SessionRow face={<Icon icon={Workflow} size={17} />} title="weekly-review" tone="warning" />
+        <SessionRow face={<Face who="lophn" size={20} />} title="weekly-review" tone="warning" />
         <SessionRow face={<Face who="Codex" size={20} />} title="Split the eval board loader" tone="good" />
         <WorkspaceRow lead={<Mark kind="app" name="Orders" tone={1} />} label="Orders" />
         <SessionRow face={<Face who="lophn" size={20} />} title="Add a CSV export" tone="warning" />

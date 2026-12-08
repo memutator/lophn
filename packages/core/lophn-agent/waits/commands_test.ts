@@ -36,7 +36,6 @@ function setup() {
     spawned_by: null,
     opened_by_machine: null,
     virtual_parent: null,
-    editor: null,
     runs_on: null,
     held: false,
   });
@@ -53,7 +52,6 @@ function setup() {
         membersOn: () => [],
         membersFrom: () => [],
         membersUnder: () => [],
-        setWorkflowOrigin: () => {},
         openMember: () => err({ code: "forbidden", message: "no" }),
         open: () => err({ code: "forbidden", message: "no" }),
         accepts: () => null,

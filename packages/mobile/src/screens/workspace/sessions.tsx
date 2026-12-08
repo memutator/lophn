@@ -10,8 +10,8 @@ import {
 } from "../../data/mod.ts";
 import { ago, EmptyNote, Face, LOPHN, SessionDot } from "../../parts/mod.ts";
 
-
-function subOf(row: SessionRow): string {
+/** A session's state in words, as its row says it. */
+export function subOf(row: SessionRow): string {
   switch (row.status) {
     case "waiting":
       return t(

@@ -135,7 +135,7 @@ flows:
         when: "명령이 ok로 끝났다. exit 0"
       - id: note
         observe: [response]
-        when: "명령은 ok이고 알릴 것이 있다(workflow.start가 첫 step을 넘기지 못함). stderr에 한 줄, exit 0"
+        when: "명령은 ok이고 알릴 것이 있다(preview의 탭을 열지 못함 등, 결과의 note). stderr에 한 줄, exit 0"
       - id: failed
         observe: [response]
         when: "명령은 끝났지만 일의 결과가 실패다(끝난 run이 failed나 cancelled, preview가 ready가 아님, release prepare·activate의 failed). stderr에 사유, exit 4다"
@@ -622,21 +622,6 @@ links:
   - {entry: "cli:tab.show", flow: host-tab-show}
   - {entry: "cli:tab.list", flow: host-tab-list}
   - {entry: "cli:tab.give", flow: host-tab-give}
-  - {entry: "cli:workflow.list", flow: workflow-list}
-  - {entry: "cli:workflow.get", flow: workflow-instance-read}
-  - {entry: "cli:workflow.add", flow: workflow-edit}
-  - {entry: "cli:workflow.cancel", flow: workflow-edit}
-  - {entry: "cli:workflow.edit", flow: workflow-edit}
-  - {entry: "cli:workflow.run", flow: workflow-run}
-  - {entry: "cli:workflow.override-code", flow: workflow-override-code}
-  - {entry: "cli:workflow.save", flow: workflow-save}
-  - {entry: "cli:workflow.check", flow: workflow-check}
-  - {entry: "cli:workflow.rename", flow: workflow-rename}
-  - {entry: "cli:workflow.delete", flow: workflow-delete}
-  - {entry: "cli:workflow.start", flow: workflow-start-agent}
-  - {entry: "cli:workflow.retry", flow: workflow-retry}
-  - {entry: "cli:workflow.resume", flow: workflow-resume}
-  - {entry: "cli:workflow.stop", flow: workflow-stop}
   - {entry: "cli:worktree.list", flow: worktrees-read}
   - {entry: "cli:worktree.get", flow: worktrees-read}
   - {entry: "cli:worktree.status", flow: worktrees-read}

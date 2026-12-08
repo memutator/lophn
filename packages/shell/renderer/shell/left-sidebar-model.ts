@@ -19,25 +19,17 @@ import {
 
 /**
  * session 줄의 종류. lophn agent session, 첫 메시지 전이라 아직 session이 없는 lophn Agent 탭(draft),
- * 터미널 coding agent session, 사람 차례인 workflow desk, 다른 컴퓨터에서 도는 팀원(member: 부모 줄 아래에만 선다).
+ * 터미널 coding agent session, 다른 컴퓨터에서 도는 팀원(member: 부모 줄 아래에만 선다).
  */
-export type SidebarSessionKind =
-  | "session"
-  | "draft"
-  | "terminal"
-  | "workflow"
-  | "member";
+export type SidebarSessionKind = "session" | "draft" | "terminal" | "member";
 
 export interface SidebarSession {
   readonly kind: SidebarSessionKind;
-  /** session id, draft는 탭 key, 터미널 key, workflow 이름. */
+  /** session id, draft는 탭 key, 터미널 key. */
   readonly ref: string;
   readonly title: string;
-  /** 줄 앞의 agent 아이콘. workflow desk는 vendor도 profile도 없다. 다른 컴퓨터의 팀원은 이 컴퓨터의 agent가 아니라 컴퓨터 아이콘이다. */
-  readonly agent:
-    | AgentFace
-    | { readonly kind: "workflow" }
-    | { readonly kind: "member" };
+  /** 줄 앞의 agent 아이콘. 다른 컴퓨터의 팀원은 이 컴퓨터의 agent가 아니라 컴퓨터 아이콘이다. */
+  readonly agent: AgentFace | { readonly kind: "member" };
   readonly dot: SessionDot | null;
   /** lophn session 줄의 lophn agent id. sidebar 보기 함수의 입력이다. */
   readonly agentId?: string;
@@ -100,7 +92,7 @@ export interface SidebarTab extends OwnedTab {
   readonly workspace: WorkspaceRef;
 }
 
-/** 탭 줄의 group(bundle·split)이나 같은 workflow step으로 묶인 session 줄 묶음. 2개 이상일 때만 묶인다. */
+/** 탭 줄의 group(bundle·split)으로 묶인 session 줄 묶음. 2개 이상일 때만 묶인다. */
 export interface SidebarTabGroup {
   readonly kind: "group";
   /** workspace·desk 안에서 묶음을 구분하는 key. */
@@ -177,18 +169,13 @@ function highestDot(items: readonly SidebarSession[]): SessionDot | null {
 }
 
 /**
- * 같은 탭 group(`desk.groups`)이나 같은 workflow step(`workflowGroupOf`)에 속한 맨 위 줄이 2개 이상이면
- * 하나의 접히는 묶음(`SidebarTabGroup`)으로 모은다. 1개뿐이면 묶지 않고 그대로 둔다.
+ * 같은 탭 group(`desk.groups`)에 속한 맨 위 줄이 2개 이상이면 하나의 접히는 묶음(`SidebarTabGroup`)으로 모은다. 1개뿐이면 묶지 않고 그대로 둔다.
  */
 export function groupDeskSessions(input: {
   readonly roots: readonly SidebarSession[];
   readonly layoutGroups: readonly LayoutTabGroup[];
-  readonly workflowGroupOf?: (
-    item: SidebarSession,
-  ) => { readonly key: string; readonly label: string } | null;
 }): SidebarDeskItem[] {
-  const { roots, layoutGroups, workflowGroupOf } = input;
-  const groupByKey = new Map(layoutGroups.map((one) => [one.key, one]));
+  const { roots, layoutGroups } = input;
   const groupByRef = new Map<string, LayoutTabGroup>();
   for (const lg of layoutGroups) {
     for (const r of lg.refs) groupByRef.set(r, lg);
@@ -197,38 +184,22 @@ export function groupDeskSessions(input: {
     readonly key: string;
     readonly label?: string;
     readonly focusRef?: string;
-    readonly refs?: readonly string[];
+    readonly refs: readonly string[];
     readonly items: SidebarSession[];
   };
   const buckets = new Map<string, Bucket>();
   const assigned = new Map<SidebarSession, string>();
   for (const item of roots) {
-    let groupKeyForItem: string | undefined;
-    let meta: LayoutTabGroup | undefined = groupByRef.get(item.ref);
-    let fallbackLabel: string | undefined;
-    if (meta !== undefined) {
-      groupKeyForItem = meta.key;
-    } else if (workflowGroupOf !== undefined) {
-      const wf = workflowGroupOf(item);
-      if (wf !== null) {
-        meta = groupByKey.get(wf.key);
-        groupKeyForItem = wf.key;
-        fallbackLabel = wf.label;
-      }
-    }
-    if (groupKeyForItem === undefined) continue;
-    assigned.set(item, groupKeyForItem);
-    const existing = buckets.get(groupKeyForItem);
+    const meta = groupByRef.get(item.ref);
+    if (meta === undefined) continue;
+    assigned.set(item, meta.key);
+    const existing = buckets.get(meta.key);
     if (existing === undefined) {
-      buckets.set(groupKeyForItem, {
-        key: groupKeyForItem,
-        ...(meta?.label !== undefined
-          ? { label: meta.label }
-          : fallbackLabel !== undefined
-            ? { label: fallbackLabel }
-            : {}),
-        ...(meta?.focusRef === undefined ? {} : { focusRef: meta.focusRef }),
-        ...(meta === undefined ? {} : { refs: meta.refs }),
+      buckets.set(meta.key, {
+        key: meta.key,
+        ...(meta.label === undefined ? {} : { label: meta.label }),
+        ...(meta.focusRef === undefined ? {} : { focusRef: meta.focusRef }),
+        refs: meta.refs,
         items: [item],
       });
     } else {
@@ -250,17 +221,14 @@ export function groupDeskSessions(input: {
     }
     if (emitted.has(gKey)) continue;
     emitted.add(gKey);
-    const ordered =
-      bucket.refs === undefined
-        ? bucket.items
-        : [...bucket.items].sort((a, b) => {
-            const ia = bucket.refs!.indexOf(a.ref);
-            const ib = bucket.refs!.indexOf(b.ref);
-            return (
-              (ia < 0 ? Number.MAX_SAFE_INTEGER : ia) -
-              (ib < 0 ? Number.MAX_SAFE_INTEGER : ib)
-            );
-          });
+    const ordered = [...bucket.items].sort((a, b) => {
+      const ia = bucket.refs.indexOf(a.ref);
+      const ib = bucket.refs.indexOf(b.ref);
+      return (
+        (ia < 0 ? Number.MAX_SAFE_INTEGER : ia) -
+        (ib < 0 ? Number.MAX_SAFE_INTEGER : ib)
+      );
+    });
     const focused =
       bucket.focusRef === undefined
         ? undefined

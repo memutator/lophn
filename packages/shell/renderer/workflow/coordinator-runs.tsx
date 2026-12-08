@@ -20,20 +20,18 @@ import {
   useSessions,
 } from "../desktop/connection/events/hooks.tsx";
 import type { SessionEntry } from "../desktop/connection/events/sessions-store.ts";
-import type { CallableAgentOptionView } from "../workspace/source.ts";
+import type {
+  CallableAgentOptionView,
+  WorkflowEntryView,
+} from "../workspace/source.ts";
 import { InputsForm } from "./inputs-form.tsx";
-import {
-  type DesktopShown,
-  type FaceOf,
-  type RichWorkflowEntryView,
-  whenOf,
-} from "./model.ts";
-import listStyles from "./run-list.module.css";
+import { type FaceOf, type RunShown, whenOf } from "./model.ts";
+import listStyles from "./coordinator-runs.module.css";
 import { StateMark } from "./state-mark.tsx";
 import pageStyles from "./workflow-page.module.css";
 
 /** 끝난 session은 store에서 빠질 수 있다(창이 뜨기 전에 보관된 것). 없으면 끝난 것으로 본다. */
-function shownOf(entry: SessionEntry | undefined): DesktopShown {
+function shownOf(entry: SessionEntry | undefined): RunShown {
   if (entry === undefined || entry.archived || entry.ended !== null) {
     return "ended";
   }
@@ -115,7 +113,7 @@ function RunRow({
         </span>
       </button>
       {open ? (
-        <div className={pageStyles.section} data-coordinator-detail="">
+        <div className={listStyles.detail} data-coordinator-detail="">
           {onOpenSession === null ? null : (
             <Button size="sm" onClick={() => onOpenSession(run.session)}>
               {t("workflow.coordinator.open")}
@@ -161,7 +159,7 @@ export function CoordinatorRuns({
   onOpenSession,
 }: {
   project: string;
-  entry: RichWorkflowEntryView;
+  entry: WorkflowEntryView;
   callableAgents: readonly CallableAgentOptionView[];
   faceOf: FaceOf | undefined;
   onOpenSession: ((session: string) => void) | null;

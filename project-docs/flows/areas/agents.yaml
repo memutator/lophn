@@ -453,7 +453,7 @@ flows:
     steps:
       - agent가 lophn message로 받는 session ID, 본문(글과 image), dedup(tool call ID)을 보낸다. 답 방식은 고르지 않는다
       - 자격이 session에 묶였고 turn 표시가 있는지 본다(아니면 forbidden). 같은 보낸 session과 dedup의 call이 이미 있으면 그 상태를 돌려준다
-      - "Router가 받는 session을 찾고(없으면 not_found) 보낸 session과의 관계를 본다. 부모, 자식, 형제만 닿는다(자기 자신은 닿지 않는다). session이 열릴 때 정해져 바뀌지 않는 opener로 root를 가른다: 사람이 연 root끼리, 같은 workflow instance가 연 root끼리는 형제이고 앱, machine, job, run, 자리는 형제가 없다. 일회성 workflow의 editor session은 그 instance의 root들의 부모다. 닿지 않으면 forbidden이고 그 session이 살았는지는 알리지 않는다"
+      - "Router가 받는 session을 찾고(없으면 not_found) 보낸 session과의 관계를 본다. 부모, 자식, 형제만 닿는다(자기 자신은 닿지 않는다). session이 열릴 때 정해져 바뀌지 않는 opener로 root를 가른다: 사람이 연 root끼리, 같은 workflow instance가 연 root끼리는 형제이고 앱, machine, job, run, 자리는 형제가 없다. 닿지 않으면 forbidden이고 그 session이 살았는지는 알리지 않는다"
       - 닿는 session이 죽었으면(보관됐거나 입력을 받지 않는다) conflict다. 살았으면 받는 agent 명함의 입력 modality를 본다. 거르면 err라 tx가 되돌아가 행이 없다
       - 통과하면 agent_calls에 accepted 행을 쓰고 받는 session의 queue에 넣는다. 결과가 돌아오는지(reply result)는 보낸 쪽이 받는 쪽의 부모인지로 Router가 정한다. 자식에게 보낸 말은 그 turn의 마지막 글이 저절로 돌아오고(turn-result), 부모나 형제에게 보낸 말은 자동 답이 없다
       - 받는 session이 다른 컴퓨터에서 도는 자식의 자리(runs_on)면 queue 대신 그 컴퓨터로 가는 call mail과 행(to remote, delivery pending)을 쓴다. 글만 되고 64 KiB를 넘으면 invalid_input이다. 다른 컴퓨터가 연 자식이 이 컴퓨터에 없는 부모에게 보내는 말도 연 기계로 가는 call mail이다
@@ -648,7 +648,7 @@ flows:
       - 화면이 call을 취소한다. 사람만 취소한다(agent는 call을 취소하지 못하고, 보낸 일을 거두려면 session end로 자식을 끝낸다)
       - 끝나지 않은 call을 cancelled로 바꾼다
       - 받은 session(lophn이든 harness든)이 그 call을 이미 가져갔으면 call_cancelled 알림을 queue에 넣는다(다음 turn 입력). 아직 가져가지 않았으면 그 call 입력을 commit 뒤 queue에서 거둔다(알림 없음, 닫힌 call은 입력이 되지 않는다)
-      - 다른 컴퓨터로 보낸 call이면 남은 call mail을 지우고 cancel mail을 그 기계로 낸다(drain이 call mail을 이미 냈을 수 있다. 받는 쪽은 모르는 call의 cancel을 무시한다). workflow가 넘긴 step call이면 그 instance에 이 컴퓨터에서 취소했다는 not_handed 줄을 남긴다(StopWorkflow가 거둔 것은 빼고)
+      - 다른 컴퓨터로 보낸 call이면 남은 call mail을 지우고 cancel mail을 그 기계로 낸다(drain이 call mail을 이미 냈을 수 있다. 받는 쪽은 모르는 call의 cancel을 무시한다). program이 보낸 workflow step call의 취소를 workflows에 알리는 갈래는 router에 남아 있지만 엔진이 없어져 그런 call도 알릴 곳도 없다
       - 다른 컴퓨터에서 받은 call을 이 기계의 사람이 취소하면 받는 session에 알리고 보낸 기계에 cancelled reply mail을 낸다(보낸 session에는 입력이 없다)
     outcomes:
       - id: cancelled
@@ -1408,7 +1408,7 @@ flows:
       - 사람이 composer에 /update를 치거나 Inbox 알림에서 부르면 core가 Use the "update" skill for this request.를 사람 메시지로 접수한다
       - agent가 skill.read로 update 본문과 플랫폼 메모(notes/<id>.md)를 읽는다
       - home이 아니면 선언에 없어 그 turn의 skill 목록에 없어 forbidden으로 막힌다
-      - 본문을 tool 결과로 준다. update.status로 앱·workflow·플랫폼 메모·열린 follow-up을 읽고 자산 매칭 질문과 소유별 정리 뒤 update.decide로 결정·인계하는 절차는 본문이 정한다
+      - 본문을 tool 결과로 준다. update.status로 앱·플랫폼 메모·열린 follow-up을 읽고 자산 매칭 질문과 소유별 정리 뒤 update.decide로 결정·인계하는 절차는 본문이 정한다
     outcomes:
       - id: loaded
         observe: [response]
@@ -1495,7 +1495,7 @@ flows:
     steps:
       - agent가 workflow 정의를 쓰기 전에 skill.read로 write-workflow 본문을 읽는다
       - project 종류가 아니면 선언에 없어 그 turn의 skill 목록에 없어 forbidden으로 막힌다
-      - 본문(폴더, workflow.yaml 선언, step 메시지 규칙)을 tool 결과로 준다
+      - 본문(정의 폴더, workflow.yaml의 coordinator와 inputs, workflow.md 지침, 스크립트)을 tool 결과로 준다
     outcomes:
       - id: loaded
         observe: [response]
@@ -1755,34 +1755,6 @@ flows:
     crosses_process: false
     docs: [architecture/agent-definition.md, architecture/coding-agent.md]
 
-  - id: skill-lophn-workflow
-    title: agent가 lophn-workflow skill을 읽는다
-    actor: agent
-    entries: [skill:lophn-workflow]
-    uses: [tool:skill.read, route:coding_agents/builtin_skills]
-    boundary: [agent-workspaces, agent-tools]
-    code: [packages/core/agent-workspaces/skills/lophn-workflow/, packages/core/lophn-agent/extensions/skill-read.ts, packages/core/lophn-agent/tools/bundles/skill.ts]
-    steps:
-      - lophn agent가 workflow 정책(step call을 받았을 때 lophn result --next, workflow add·cancel, stall)이 필요하면 skill.read로 lophn-workflow 본문을 읽는다. 선언한 workspace 종류는 project이고 다른 종류는 turn의 skill 목록에 없어 forbidden으로 막힌다
-      - coding agent는 같은 폴더를 배포한 사본(harness-sync-skills)으로 받는다. 원본은 core의 내장 skill 폴더 하나다
-    outcomes:
-      - id: loaded
-        observe: [response]
-      - id: not-available
-        code: forbidden
-        when: 선언하지 않은 workspace 종류이거나 turn의 skill 목록에 없다
-        observe: [response]
-      - id: not-found
-        code: not_found
-        when: turn 목록에는 있었지만 판에 그 이름이 없다(첫 읽기 전에 사라졌다), 또는 path가 가리키는 딸린 file이 없다
-        observe: [response]
-      - id: unavailable
-        code: unavailable
-        when: 본문이나 딸린 .md를 온전히 읽지 못했다
-        observe: [response]
-    crosses_process: false
-    docs: [architecture/agent-definition.md, architecture/coding-agent.md]
-
   - id: skill-lophn-computers
     title: agent가 lophn-computers skill을 읽는다
     actor: agent
@@ -1875,7 +1847,7 @@ flows:
     boundary: [agent-workspaces, agent-tools]
     code: [packages/core/agent-workspaces/skills/lophn-automation/, packages/core/lophn-agent/extensions/skill-read.ts, packages/core/lophn-agent/tools/bundles/skill.ts]
     steps:
-      - lophn agent가 job과 workflow run을 만들고 다루는 명령이 필요하면 skill.read로 lophn-automation 본문을 읽는다. 선언한 workspace 종류는 home, project, app이고 다른 종류는 turn의 skill 목록에 없어 forbidden으로 막힌다
+      - lophn agent가 job을 만들고 다루는 명령이 필요하면 skill.read로 lophn-automation 본문을 읽는다. 선언한 workspace 종류는 home, project, app이고 다른 종류는 turn의 skill 목록에 없어 forbidden으로 막힌다
       - coding agent는 같은 폴더를 배포한 사본(harness-sync-skills)으로 받는다. 원본은 core의 내장 skill 폴더 하나다
     outcomes:
       - id: loaded
@@ -2350,9 +2322,9 @@ flows:
     code: [packages/core/main/daemon/wiring/workspace-reader.ts, packages/core/workflows/objects.ts]
     steps:
       - "앱·agent·artifact·workflow의 즉각 삭제 대상과 declared·mentioned 인계 대상을 조회한다 (P12, user와 Home agent만 호출)"
-      - "앱·agent·workflow의 \"바로 지워지는 것\" 줄은 object graph의 미리 보기(kind마다 한 번씩 센 object 수와 참조 group)로 만든다. 앱은 App data와 release 수, session, 앱 범위 agent 정의, job, 그 밖의 kind(annotation 등), 그 앱을 가리키는 설정 항목 수를, agent는 session, job, memory entry와 commit 뒤 정리(MCP secret 등)를, workflow는 그 workflow를 시작하는 job과 flow SDK 검토 기록을 싣는다. artifact와 인계 대상은 snapshot에서 읽는다"
+      - "앱·agent·workflow의 \"바로 지워지는 것\" 줄은 object graph의 미리 보기(kind마다 한 번씩 센 object 수와 참조 group)로 만든다. 앱은 App data와 release 수, session, 앱 범위 agent 정의, job, 그 밖의 kind(annotation 등), 그 앱을 가리키는 설정 항목 수를, agent는 session, job, memory entry와 commit 뒤 정리(MCP secret 등)를, workflow는 정의 폴더와 desk 배치 한 줄이고, 인계 대상은 그 workflow 이름을 말하는 skill(mentioned)이다. agent는 그 agent를 coordinator나 agent 입력의 기본값으로 가리키는 workflow 정의를 declared(workflow_participant, workflow_input)로 싣는다. artifact와 인계 대상은 snapshot에서 읽는다"
       - "project는 object graph에서 같이 지워지는 object 수와 지움을 막는 참조를 읽는다"
-      - "provider 계정·harness 계정(action은 delete나 rename, 없으면 delete)은 object graph의 미리 보기에서 지워질 정리(계정 폴더, 저장된 로그인·key)와 남는 session 고정을 줄로 만들고, 그 계정을 이름으로 가리키는 workflow 정의 전체를 declared(workflow_account)로 싣는다. mentioned는 없다"
+      - "provider 계정·harness 계정(action은 delete나 rename, 없으면 delete)은 object graph의 미리 보기에서 지워질 정리(계정 폴더, 저장된 로그인·key)와 남는 session 고정을 줄로 만든다. declared와 mentioned는 비어 있다(workflow 정의가 계정을 가리키던 칸은 엔진과 같이 없어졌다)"
     outcomes:
       - id: ok
         observe: [response]

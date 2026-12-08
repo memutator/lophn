@@ -37,7 +37,6 @@ import { artifactsFolder } from "../../../../protocol/projects/artifact.ts";
 import type { Sql } from "../../../../protocol/server/mod.ts";
 import {
   WORKFLOW_DECLARATION_FILE,
-  WORKFLOW_FLOW_FILE,
   type WorkflowDeclaration,
   workflowDeclarationSchema,
   workflowFolder,
@@ -67,10 +66,6 @@ import {
   createSkillDeployments,
   type DeploymentEntry,
 } from "./skill-deploy.ts";
-import {
-  createWorkflowDirectory,
-  workflowDirectoryOf,
-} from "./workflows-files.ts";
 
 type Query = Pick<Sql, "get" | "all">;
 
@@ -94,9 +89,6 @@ export type WorkflowSnapshot = {
   project_name: string;
   name: string;
   declaration: WorkflowDeclaration | null;
-  flow_sdk: string | null;
-  has_flow: boolean;
-  flow_source: string | null;
 };
 
 export type SkillDocSnapshot = {
@@ -264,25 +256,6 @@ function immediateOfAgent(preview: ObjectPreview): string[] {
       cleanup?.id === group.reference
     ) {
       lines.push(plural(group.count, cleanup.label));
-    }
-  }
-  return lines;
-}
-
-// workflow를 지울 때 같이 지우는 것의 줄이다: 그 workflow를 시작하는 job과 flow SDK 검토 기록(kind 없는 ledger 행 group).
-function immediateOfWorkflow(preview: ObjectPreview): string[] {
-  const lines: string[] = [];
-  const jobs =
-    preview.objects.find(
-      (one) => one.outcome === "removed" && one.kind === "job",
-    )?.count ?? 0;
-  if (jobs > 0) lines.push(plural(jobs, "job"));
-  for (const group of preview.groups) {
-    if (
-      group.outcome === "removed" &&
-      group.reference === "follow-ups.flow_sdk_reviews.workflow_id"
-    ) {
-      lines.push(plural(group.count, "flow SDK review"));
     }
   }
   return lines;
@@ -629,19 +602,13 @@ export async function readWorkspaceSnapshot(
       if (!workflowNameSchema.safeParse(name).success) continue;
       const dir = workflowFolder(dataRoot, project.id, name);
       if (!(await isRegularDir(dir))) continue;
-      const yamlText = await readTextIfFile(
-        `${dir}/${WORKFLOW_DECLARATION_FILE}`,
-      );
-      const flowSource = await readTextIfFile(`${dir}/${WORKFLOW_FLOW_FILE}`);
-      const declaration = parseWorkflowYaml(yamlText);
       workflows.push({
         project: project.id,
         project_name: project.name,
         name,
-        declaration,
-        flow_sdk: declaration?.flow_sdk ?? null,
-        has_flow: flowSource !== null,
-        flow_source: flowSource,
+        declaration: parseWorkflowYaml(
+          await readTextIfFile(`${dir}/${WORKFLOW_DECLARATION_FILE}`),
+        ),
       });
     }
 
@@ -752,162 +719,6 @@ function wordMentionExcerpt(
   return null;
 }
 
-// flow.ts 안의 agent(...), tool(...), workflow(...), onEvent(...) 리터럴 호출을 뽑는다.
-// @lophn/flow 2.0 객체 인자(`tool({ app: "x", tool: "y" })`)와 문자열 리터럴 인자(`tool("x.y")`) 모두 잡는다.
-function extractFlowToolCalls(
-  source: string,
-): Array<{ app: string; tool?: string; excerpt: string }> {
-  const found: Array<{ app: string; tool?: string; excerpt: string }> = [];
-  const objPattern = /\btool\s*\(\s*\{([\s\S]*?)\}\s*\)/g;
-  for (const m of source.matchAll(objPattern)) {
-    const body = m[1] ?? "";
-    const appMatch = /\bapp\s*:\s*["'`]([^"'`]+)["'`]/.exec(body);
-    if (appMatch === null) continue;
-    const toolMatch = /\btool\s*:\s*["'`]([^"'`]+)["'`]/.exec(body);
-    found.push({
-      app: appMatch[1],
-      ...(toolMatch !== null ? { tool: toolMatch[1] } : {}),
-      excerpt: excerptAt(source, m.index ?? 0),
-    });
-  }
-  const strPattern =
-    /\btool\s*\(\s*["'`]([^"'`]+)["'`](?:\s*,\s*["'`]([^"'`]+)["'`])?/g;
-  for (const m of source.matchAll(strPattern)) {
-    const first = m[1];
-    const second = m[2];
-    if (second !== undefined) {
-      found.push({
-        app: first,
-        tool: second,
-        excerpt: excerptAt(source, m.index ?? 0),
-      });
-    } else {
-      const sep = /[.:/]/.exec(first);
-      if (sep !== null) {
-        found.push({
-          app: first.slice(0, sep.index),
-          tool: first.slice(sep.index + 1),
-          excerpt: excerptAt(source, m.index ?? 0),
-        });
-      } else {
-        found.push({
-          app: first,
-          excerpt: excerptAt(source, m.index ?? 0),
-        });
-      }
-    }
-  }
-  return found;
-}
-
-function extractFlowOnEventCalls(
-  source: string,
-): Array<{ source: string; event?: string; excerpt: string }> {
-  const found: Array<{ source: string; event?: string; excerpt: string }> = [];
-  const objPattern = /\bonEvent\s*\(\s*\{([\s\S]*?)\}/g;
-  for (const m of source.matchAll(objPattern)) {
-    const body = m[1] ?? "";
-    const srcMatch = /\bsource\s*:\s*["'`]([^"'`]+)["'`]/.exec(body);
-    if (srcMatch === null) continue;
-    const evMatch = /\bevent\s*:\s*["'`]([^"'`]+)["'`]/.exec(body);
-    found.push({
-      source: srcMatch[1],
-      ...(evMatch !== null ? { event: evMatch[1] } : {}),
-      excerpt: excerptAt(source, m.index ?? 0),
-    });
-  }
-  const strPattern =
-    /\bonEvent\s*\(\s*["'`]([^"'`]+)["'`](?:\s*,\s*["'`]([^"'`]+)["'`])?/g;
-  for (const m of source.matchAll(strPattern)) {
-    const first = m[1];
-    const second = m[2];
-    if (second !== undefined) {
-      found.push({
-        source: first,
-        event: second,
-        excerpt: excerptAt(source, m.index ?? 0),
-      });
-    } else {
-      const sep = /[.:/]/.exec(first);
-      if (sep !== null) {
-        found.push({
-          source: first.slice(0, sep.index),
-          event: first.slice(sep.index + 1),
-          excerpt: excerptAt(source, m.index ?? 0),
-        });
-      } else {
-        found.push({
-          source: first,
-          excerpt: excerptAt(source, m.index ?? 0),
-        });
-      }
-    }
-  }
-  return found;
-}
-
-function extractFlowAgentCalls(
-  source: string,
-): Array<{ agent: string; excerpt: string }> {
-  const found: Array<{ agent: string; excerpt: string }> = [];
-  const strPattern = /\bagent\s*\(\s*["'`]([^"'`]+)["'`]/g;
-  for (const m of source.matchAll(strPattern)) {
-    found.push({ agent: m[1], excerpt: excerptAt(source, m.index ?? 0) });
-  }
-  const objPattern = /\bagent\s*\(\s*\{([\s\S]*?)\}\s*\)/g;
-  for (const m of source.matchAll(objPattern)) {
-    const body = m[1] ?? "";
-    const inner = /\bagent\s*:\s*["'`]([^"'`]+)["'`]/.exec(body);
-    if (inner !== null) {
-      found.push({ agent: inner[1], excerpt: excerptAt(source, m.index ?? 0) });
-    }
-  }
-  const humanPattern = /\bhuman\s*\(\s*\{([\s\S]*?)\}\s*\)/g;
-  for (const m of source.matchAll(humanPattern)) {
-    const body = m[1] ?? "";
-    const direct = /\bwith\s*:\s*["'`]([^"'`]+)["'`]/.exec(body);
-    if (direct !== null) {
-      found.push({
-        agent: direct[1],
-        excerpt: excerptAt(source, m.index ?? 0),
-      });
-      continue;
-    }
-    const nested = /\bwith\s*:\s*\{[^}]*\bagent\s*:\s*["'`]([^"'`]+)["'`]/.exec(
-      body,
-    );
-    if (nested !== null) {
-      found.push({
-        agent: nested[1],
-        excerpt: excerptAt(source, m.index ?? 0),
-      });
-    }
-  }
-  return found;
-}
-
-function extractFlowWorkflowCalls(
-  source: string,
-): Array<{ workflow: string; excerpt: string }> {
-  const found: Array<{ workflow: string; excerpt: string }> = [];
-  const strPattern = /\bworkflow\s*\(\s*["'`]([^"'`]+)["'`]/g;
-  for (const m of source.matchAll(strPattern)) {
-    found.push({ workflow: m[1], excerpt: excerptAt(source, m.index ?? 0) });
-  }
-  const objPattern = /\bworkflow\s*\(\s*\{([\s\S]*?)\}\s*\)/g;
-  for (const m of source.matchAll(objPattern)) {
-    const body = m[1] ?? "";
-    const wfMatch = /\bworkflow\s*:\s*["'`]([^"'`]+)["'`]/.exec(body);
-    if (wfMatch !== null) {
-      found.push({
-        workflow: wfMatch[1],
-        excerpt: excerptAt(source, m.index ?? 0),
-      });
-    }
-  }
-  return found;
-}
-
 function workspaceNameResolver(snapshot: WorkspaceSnapshot) {
   const projectNames = new Map<string, string>(
     snapshot.projects.map((p) => [p.id, p.name]),
@@ -922,47 +733,6 @@ function workspaceNameResolver(snapshot: WorkspaceSnapshot) {
     }
     return appNames.get(workspace.id) ?? workspace.id;
   };
-}
-
-function matchesAgentScope(
-  agentWorkspace: FollowUpWorkspace | null,
-  workflowProjectId: Id<"prj">,
-  workflowProjectName: string,
-  explicitWorkspace:
-    | { project: string }
-    | { app: string }
-    | { home: true }
-    | undefined,
-  appById: ReadonlyMap<string, ActiveAppSnapshot>,
-  projectById: ReadonlyMap<string, ActiveProjectSnapshot>,
-): boolean {
-  if (agentWorkspace === null) {
-    // 전역 agent는 workspace 지정이 없거나 home일 때 어디서나 부른다.
-    return explicitWorkspace === undefined || "home" in explicitWorkspace;
-  }
-  if (explicitWorkspace !== undefined) {
-    if ("home" in explicitWorkspace) return false;
-    if ("project" in explicitWorkspace) {
-      if (agentWorkspace.kind !== "project") return false;
-      const p = projectById.get(agentWorkspace.id);
-      return (
-        explicitWorkspace.project === agentWorkspace.id ||
-        (p !== undefined && explicitWorkspace.project === p.name)
-      );
-    }
-    if (agentWorkspace.kind !== "app") return false;
-    const a = appById.get(agentWorkspace.id);
-    return (
-      explicitWorkspace.app === agentWorkspace.id ||
-      (a !== undefined &&
-        (explicitWorkspace.app === a.slug || explicitWorkspace.app === a.name))
-    );
-  }
-  return (
-    agentWorkspace.kind === "project" &&
-    (agentWorkspace.id === workflowProjectId ||
-      projectById.get(agentWorkspace.id)?.name === workflowProjectName)
-  );
 }
 
 // 계정을 지우거나 이름을 바꿀 때의 줄이다. 지울 때 같이 가는 것(계정 폴더, 저장된 로그인·key)과 남는 session 고정은 미리 보기가 같은 선언에서 낸다.
@@ -989,37 +759,6 @@ function immediateOfAccount(preview: ObjectPreview): string[] {
   return lines;
 }
 
-// 계정을 이름으로 가리키는 workflow 정의의 전체 목록이다(미리 보기의 examples는 다섯까지라 쓰지 않는다). 그 참조의 `find`를 그대로 부른다.
-function workflowsReferencingAccount(
-  sql: Query,
-  target: ObjectRef,
-): DeclaredRef[] {
-  const directory = workflowDirectoryOf(sql);
-  const found = new Map<
-    string,
-    { project: string; name: string; places: string[] }
-  >();
-  for (const reference of OBJECT_DECLARATIONS.flatMap(
-    (declaration) => declaration.files ?? [],
-  )) {
-    if (reference.from !== "workflow" || reference.to !== target.kind) continue;
-    for (const one of reference.find(sql, target.id)) {
-      const at = directory.where(one.id);
-      if (at === null) continue;
-      const entry = found.get(one.id) ?? { ...at, places: [] };
-      entry.places.push(reference.place.replace(/^.*workflow\.yaml의 /, ""));
-      found.set(one.id, entry);
-    }
-  }
-  return [...found.values()].map((one) => ({
-    kind: "workflow_account",
-    workspace: { kind: "project", id: one.project as Id<"prj"> },
-    workspace_name: directory.projectName(one.project) ?? one.project,
-    label: one.name,
-    detail: one.places.join(", "),
-  }));
-}
-
 // 대상(app·agent·artifact·workflow·계정)을 지우거나 고치기 전 즉각 정리 항목(immediate)과
 // lophn 인계 대상(declared: 정확 / mentioned: 후보)을 계산한다.
 export async function scanImpact(
@@ -1038,7 +777,7 @@ export async function scanImpact(
       target_label: previewed.value.target.label,
       immediate: action === "delete" ? immediateOfAccount(previewed.value) : [],
       impact: {
-        declared: workflowsReferencingAccount(deps.sql, ref),
+        declared: [],
         mentioned: [],
       },
     });
@@ -1165,34 +904,6 @@ export async function scanImpact(
       declared.push(skillDeploymentRef(place, app.slug, wsName));
     }
 
-    for (const wf of snapshot.workflows) {
-      if (wf.flow_source === null) continue;
-      const ws: FollowUpWorkspace = { kind: "project", id: wf.project };
-      const file = `workflows/${wf.name}/${WORKFLOW_FLOW_FILE}`;
-      for (const call of extractFlowToolCalls(wf.flow_source)) {
-        if (call.app === app.slug || call.app === app.id) {
-          mentioned.push({
-            kind: "flow_literal",
-            workspace: ws,
-            workspace_name: wf.project_name,
-            file,
-            excerpt: call.excerpt,
-          });
-        }
-      }
-      for (const ev of extractFlowOnEventCalls(wf.flow_source)) {
-        if (ev.source === app.slug || ev.source === app.id) {
-          mentioned.push({
-            kind: "flow_literal",
-            workspace: ws,
-            workspace_name: wf.project_name,
-            file,
-            excerpt: ev.excerpt,
-          });
-        }
-      }
-    }
-
     for (const doc of snapshot.skills) {
       if (doc.workspace?.kind === "app" && doc.workspace.id === app.id) {
         continue;
@@ -1264,106 +975,35 @@ export async function scanImpact(
       }
     }
 
-    const appById = new Map(snapshot.apps.map((a) => [a.id, a]));
-    const projectById = new Map(snapshot.projects.map((p) => [p.id, p]));
-    const matchesRef = (ref: string) => ref === handle || ref === target.agent;
+    const matchesRef = (ref: unknown) => ref === handle || ref === target.agent;
+    // coordinator와 agent 입력의 기본값은 workflow의 project에서 푼다: 전역 agent이거나 그 project의 agent여야 가리킨 것이다.
+    const reachableFrom = (project: Id<"prj">) =>
+      agentWorkspace === null ||
+      (agentWorkspace.kind === "project" && agentWorkspace.id === project);
 
     for (const wf of snapshot.workflows) {
+      if (wf.declaration === null || !reachableFrom(wf.project)) continue;
       const ws: FollowUpWorkspace = { kind: "project", id: wf.project };
-      if (wf.declaration !== null) {
-        for (const [key, participant] of Object.entries(
-          wf.declaration.participants ?? {},
-        )) {
-          if ("kind" in participant || participant.on !== undefined) continue;
-          if (
-            matchesRef(participant.agent) &&
-            matchesAgentScope(
-              agentWorkspace,
-              wf.project,
-              wf.project_name,
-              participant.workspace,
-              appById,
-              projectById,
-            )
-          ) {
-            declared.push({
-              kind: "workflow_participant",
-              workspace: ws,
-              workspace_name: wf.project_name,
-              label: `${wf.name} (${key})`,
-              detail: `participant agent ${participant.agent}`,
-            });
-          }
-        }
-        if (
-          wf.declaration.agent !== undefined &&
-          matchesRef(wf.declaration.agent) &&
-          matchesAgentScope(
-            agentWorkspace,
-            wf.project,
-            wf.project_name,
-            undefined,
-            appById,
-            projectById,
-          )
-        ) {
+      if (matchesRef(wf.declaration.coordinator)) {
+        declared.push({
+          kind: "workflow_participant",
+          workspace: ws,
+          workspace_name: wf.project_name,
+          label: wf.name,
+          detail: `coordinator agent ${wf.declaration.coordinator}`,
+        });
+      }
+      for (const [inputKey, field] of Object.entries(
+        wf.declaration.inputs ?? {},
+      )) {
+        if (field.type === "agent" && matchesRef(field.default)) {
           declared.push({
-            kind: "workflow_creator",
+            kind: "workflow_input",
             workspace: ws,
             workspace_name: wf.project_name,
-            label: wf.name,
-            detail: `creator agent ${wf.declaration.agent}`,
+            label: `${wf.name} (input: ${inputKey})`,
+            detail: `default agent ${field.default}`,
           });
-        }
-        for (const [inputKey, field] of Object.entries(
-          wf.declaration.inputs ?? {},
-        )) {
-          if (
-            field.type === "agent" &&
-            typeof field.default === "string" &&
-            matchesRef(field.default) &&
-            matchesAgentScope(
-              agentWorkspace,
-              wf.project,
-              wf.project_name,
-              undefined,
-              appById,
-              projectById,
-            )
-          ) {
-            declared.push({
-              kind: "workflow_input",
-              workspace: ws,
-              workspace_name: wf.project_name,
-              label: `${wf.name} (input: ${inputKey})`,
-              detail: `default agent ${field.default}`,
-            });
-          }
-        }
-      }
-
-      if (wf.flow_source !== null) {
-        const file = `workflows/${wf.name}/${WORKFLOW_FLOW_FILE}`;
-        for (const call of extractFlowAgentCalls(wf.flow_source)) {
-          if (
-            matchesRef(call.agent) &&
-            matchesAgentScope(
-              agentWorkspace,
-              wf.project,
-              wf.project_name,
-              undefined,
-              appById,
-              projectById,
-            )
-          ) {
-            mentioned.push({
-              kind: "flow_literal",
-              workspace: ws,
-              workspace_name: wf.project_name,
-              file,
-              excerpt: call.excerpt,
-            });
-          }
         }
       }
     }
@@ -1407,72 +1047,7 @@ export async function scanImpact(
     }
     const target_label = `${project.value.name}/${target.name}`;
 
-    // 가리키는 쪽(instance, job, SDK 검토 기록)은 정의 id로 찾는다. lophn이 아직 못 본 폴더는 가리키는 쪽이 없다.
-    const workflowId = createWorkflowDirectory(deps.sql, deps.dataRoot).idOf(
-      target.project,
-      target.name,
-    );
-    const runningInstances =
-      workflowId !== null && hasTable(deps.sql, "workflow_instances")
-        ? safeCount(
-            deps.sql,
-            "SELECT COUNT(*) AS n FROM workflow_instances WHERE workflow_id = ? AND state = 'running'",
-            [workflowId],
-          )
-        : 0;
-    const wfJobs = snapshot.jobs.filter(
-      (j) =>
-        j.action.kind === "workflow_start" &&
-        workflowId !== null &&
-        j.action.workflow_id === workflowId,
-    );
-    // 같이 지워지는 것은 object graph의 미리 보기가 같은 선언에서 낸다.
-    const previewed =
-      workflowId === null
-        ? null
-        : await deps.objects.preview(
-            deps.sql,
-            { kind: "workflow", id: workflowId },
-            "delete",
-          );
-    if (previewed !== null && !previewed.ok) return previewed;
-
     immediate.push(`Workflow folder workflows/${target.name} and desk layout`);
-    if (runningInstances > 0) {
-      immediate.push(
-        `${runningInstances} running workflow instance${runningInstances === 1 ? "" : "s"}`,
-      );
-    }
-    if (previewed !== null) {
-      immediate.push(...immediateOfWorkflow(previewed.value));
-    }
-
-    for (const job of wfJobs) {
-      declared.push({
-        kind: "job_action",
-        workspace: job.creator_workspace,
-        workspace_name: wsName(job.creator_workspace),
-        label: job.title,
-        detail: `workflow_start ${project.value.name}/${target.name}`,
-      });
-    }
-
-    for (const wf of snapshot.workflows) {
-      if (wf.project !== target.project || wf.name === target.name) continue;
-      if (wf.flow_source === null) continue;
-      const file = `workflows/${wf.name}/${WORKFLOW_FLOW_FILE}`;
-      for (const call of extractFlowWorkflowCalls(wf.flow_source)) {
-        if (call.workflow === target.name) {
-          mentioned.push({
-            kind: "flow_literal",
-            workspace: { kind: "project", id: wf.project },
-            workspace_name: wf.project_name,
-            file,
-            excerpt: call.excerpt,
-          });
-        }
-      }
-    }
 
     for (const doc of snapshot.skills) {
       if (
@@ -1537,27 +1112,6 @@ export async function scanImpact(
       .filter((group) => group.outcome === "removed")
       .map((group) => `${group.count} ${group.reference}`),
   );
-
-  const artifactPattern = new RegExp(
-    `["'\`](?:[^"'\`]*\\/)?artifacts\\/${escapeRegExp(target.name)}(?:\\/[^"'\`]*)?["'\`]`,
-  );
-  if (target.workspace.kind === "project") {
-    for (const wf of snapshot.workflows) {
-      if (wf.project !== target.workspace.id || wf.flow_source === null) {
-        continue;
-      }
-      const match = artifactPattern.exec(wf.flow_source);
-      if (match !== null) {
-        mentioned.push({
-          kind: "flow_literal",
-          workspace: target.workspace,
-          workspace_name: ownerName,
-          file: `workflows/${wf.name}/${WORKFLOW_FLOW_FILE}`,
-          excerpt: excerptAt(wf.flow_source, match.index),
-        });
-      }
-    }
-  }
 
   for (const doc of snapshot.skills) {
     if (
@@ -1754,52 +1308,7 @@ export async function scanReleaseContractUsers(
     }
   }
 
-  // 4. 활성 project workflow의 flow.ts tool/onEvent 리터럴.
-  for (const wf of snapshot.workflows) {
-    if (wf.flow_source === null) continue;
-    const ws: FollowUpWorkspace = { kind: "project", id: wf.project };
-    const file = `workflows/${wf.name}/${WORKFLOW_FLOW_FILE}`;
-    if (changedCommands.size > 0) {
-      for (const call of extractFlowToolCalls(wf.flow_source)) {
-        if (call.app !== app.slug && call.app !== app.id) continue;
-        if (call.tool !== undefined && !changedCommands.has(call.tool)) {
-          continue;
-        }
-        mentioned.push({
-          kind: "flow_literal",
-          workspace: ws,
-          workspace_name: wf.project_name,
-          file,
-          excerpt: call.excerpt,
-        });
-        noteWorkspace(
-          ws,
-          wf.project_name,
-          `workflow ${wf.name} calls ${app.slug}${call.tool ? `.${call.tool}` : ""}`,
-        );
-      }
-    }
-    if (changedEvents.size > 0) {
-      for (const ev of extractFlowOnEventCalls(wf.flow_source)) {
-        if (ev.source !== app.slug && ev.source !== app.id) continue;
-        if (ev.event !== undefined && !changedEvents.has(ev.event)) continue;
-        mentioned.push({
-          kind: "flow_literal",
-          workspace: ws,
-          workspace_name: wf.project_name,
-          file,
-          excerpt: ev.excerpt,
-        });
-        noteWorkspace(
-          ws,
-          wf.project_name,
-          `workflow ${wf.name} listens to ${app.slug}${ev.event ? `.${ev.event}` : ""}`,
-        );
-      }
-    }
-  }
-
-  // 5. 활성 skill markdown 언급.
+  // 4. 활성 skill markdown 언급.
   const skillTerms = [
     ...[...changedCommands.keys()].flatMap((c) => [
       `${app.slug} ${c}`,

@@ -1,6 +1,6 @@
 # machine-a2a
 
-한 컴퓨터의 agent가 사람의 다른 컴퓨터(내 기기 명단의 컴퓨터)에 자식 session을 열어(`spawn --on`) 일을 맡기고, 그 session에 말을 넣고(`message`), 결과를 받는 길이다. 다른 컴퓨터에 닿는 동사는 `spawn --on` 하나이고 그 session은 이 컴퓨터 팀의 잎 자리다. 기계 사이의 call, 결과, 실패, 취소, 받은 상태는 모두 mail 하나의 꼴로 오간다. 보내는 기계는 call 행과 mail을 한 transaction에 outbox에 넣고 바로 돌아오며, mail은 link가 닿으면 link로, 닿지 않으면 `computers` 폴더의 길(연결, 폰, 같이 보는 폴더)로 간다. 받는 기계는 mail id마다 한 번만 적용하고 자기 Router로 그 기계의 call처럼 돌린다. 보낸 지 10분 넘게 늦게 닿은 call은 돌지 않고 그 기계의 대기 목록에서 사람을 기다린다. agent는 다른 컴퓨터의 agent 목록과 명함을 명령으로 읽는다. 다른 컴퓨터에 연 session은 이 컴퓨터의 `session list`가 자리로 보인다. 따로, session은 handoff note를 남길 수 있고 그 note는 같은 폴더 길로 다른 컴퓨터에 가서 그 컴퓨터의 사람이 이어 열 수 있게 왼쪽 sidebar에 선다. 한 컴퓨터 안의 통신 규칙은 `agent-call.md`, link와 기기 자격은 `remote.md`·`approval.md`, 폴더 길은 `folder-sync.md`, workflow step을 다른 컴퓨터로 넘기는 것은 `workflow.md`의 "다른 컴퓨터의 참가자"다.
+한 컴퓨터의 agent가 사람의 다른 컴퓨터(내 기기 명단의 컴퓨터)에 자식 session을 열어(`spawn --on`) 일을 맡기고, 그 session에 말을 넣고(`message`), 결과를 받는 길이다. 다른 컴퓨터에 닿는 동사는 `spawn --on` 하나이고 그 session은 이 컴퓨터 팀의 잎 자리다. 기계 사이의 call, 결과, 실패, 취소, 받은 상태는 모두 mail 하나의 꼴로 오간다. 보내는 기계는 call 행과 mail을 한 transaction에 outbox에 넣고 바로 돌아오며, mail은 link가 닿으면 link로, 닿지 않으면 `computers` 폴더의 길(연결, 폰, 같이 보는 폴더)로 간다. 받는 기계는 mail id마다 한 번만 적용하고 자기 Router로 그 기계의 call처럼 돌린다. 보낸 지 10분 넘게 늦게 닿은 call은 돌지 않고 그 기계의 대기 목록에서 사람을 기다린다. agent는 다른 컴퓨터의 agent 목록과 명함을 명령으로 읽는다. 다른 컴퓨터에 연 session은 이 컴퓨터의 `session list`가 자리로 보인다. 따로, session은 handoff note를 남길 수 있고 그 note는 같은 폴더 길로 다른 컴퓨터에 가서 그 컴퓨터의 사람이 이어 열 수 있게 왼쪽 sidebar에 선다. 한 컴퓨터 안의 통신 규칙은 `agent-call.md`, link와 기기 자격은 `remote.md`·`approval.md`, 폴더 길은 `folder-sync.md`다.
 
 ## 문제
 
@@ -22,7 +22,7 @@
 - 비목표: transcript와 commit하지 않은 변경을 옮기기. 글과 선택적 전송 첨부(`--attach`, `transfers/*` 참조)만 간다. code는 git이 옮기고 방법은 지침에 있다.
 - 비목표: 받은 일을 또 다른 기계로 넘기기. program이 기계나 agent를 대신 고르기, 꺼진 기계 대신 이 기계에서 돌리기, 지침이 가리킨 기계·agent가 맞는지 검사하기.
 - 비목표: 결과를 모르는 일을 새 call로 다시 시키기. relay나 서버가 mail을 맡아 두기.
-- 비목표: workflow run 화면의 컴퓨터와 배달 상태(roadmap `a2a-multi-device.md`에 남았다). 다른 컴퓨터에 연 팀원이 그 컴퓨터에서 또 팀원을 열기(팀원은 잎이다).
+- 비목표: 다른 컴퓨터에 연 팀원이 그 컴퓨터에서 또 팀원을 열기(팀원은 잎이다).
 - 비목표: handoff note를 자동으로 다른 컴퓨터의 agent에게 넘기기. note는 사람이 열 때만 돈다.
 
 ## 모델
@@ -44,7 +44,7 @@
 ### mail
 
 - **꼴.** mail 하나는 `{id: mal_…, call, from, to_machine, seq, sent_at, expires_at}`와 종류마다의 칸이다. id와 call id는 보낸 기계가 짓고 두 기계가 같은 값을 쓴다. `from`은 쓴 쪽 `{machine, agent, session, name}`이고 받는 기계는 `machine`만 믿는다(나머지는 표시다). `seq`는 받는 기계마다 1부터 늘고 줄을 지워도 다시 쓰지 않는다.
-  - `call`: 주소, 답 방식(`reply`: none, result), 본문, unattended. 답 방식 칸은 agent가 고르지 않는다. 이 컴퓨터의 Router가 관계로 정한다(`agent-call.md` 모델): `spawn --on`과 부모가 자리로 보낸 `message`는 result이고, 팀원이 부모에게 보낸 진행 보고는 none이다. workflow의 step이면 `step: {instance, name}`: 받는 기계는 보통 call로 넣고 workflow 칸을 단다(`workflow.md`). `spawn --on`이면 `spawn: {session}`: 보낸 기계가 지은 팀원 session id이고 받는 기계는 그 id로 session을 열어 보낸 session을 부모(`spawned_by`)로 적는다. 주소는 agent 꼴이고 그 id의 session이 이미 있으면 열지 않고 실패(`not_found`)로 답한다. `spawn`도 `step`도 없이 agent 꼴 주소만 싣는 call mail은 받는 기계가 `invalid_input`으로 거절한다(agent는 spawn으로만 session을 연다. 보내는 쪽 Router도 같은 규칙으로 막는다. `step`을 싣는 workflow program의 mail만 agent 꼴 주소로 새 session을 연다). 다른 컴퓨터가 연 팀원의 질문이나 승인이면 `ask: question | approval`(아래 "다른 컴퓨터에 연 팀원").
+  - `call`: 주소, 답 방식(`reply`: none, result), 본문, unattended. 답 방식 칸은 agent가 고르지 않는다. 이 컴퓨터의 Router가 관계로 정한다(`agent-call.md` 모델): `spawn --on`과 부모가 자리로 보낸 `message`는 result이고, 팀원이 부모에게 보낸 진행 보고는 none이다. workflow의 step이면 `step: {instance, name}`: 받는 기계는 보통 call로 넣고 workflow 칸을 단다(workflow 엔진을 지워 `step`을 싣는 mail과 아래 reply의 `report`를 내는 곳이 없다. 꼴과 받는 길만 남았다, `products/roadmap/coordinator.md` "남은 것"). `spawn --on`이면 `spawn: {session}`: 보낸 기계가 지은 팀원 session id이고 받는 기계는 그 id로 session을 열어 보낸 session을 부모(`spawned_by`)로 적는다. 주소는 agent 꼴이고 그 id의 session이 이미 있으면 열지 않고 실패(`not_found`)로 답한다. `spawn`도 `step`도 없이 agent 꼴 주소만 싣는 call mail은 받는 기계가 `invalid_input`으로 거절한다(agent는 spawn으로만 session을 연다. 보내는 쪽 Router도 같은 규칙으로 막는다. `step`을 싣는 workflow program의 mail만 agent 꼴 주소로 새 session을 연다). 다른 컴퓨터가 연 팀원의 질문이나 승인이면 `ask: question | approval`(아래 "다른 컴퓨터에 연 팀원").
   - `reply`: 본문(없을 수 있다), 끝(`outcome`: done·failed·cancelled와 실패 이유), unattended. 받은 컴퓨터의 session이 turn을 끝내며 돌려주는 결과(`agent-call.md` 26)가 본문이 있는 done reply다. workflow call의 결과면 `report: {next, session}`: `next`는 받은 session이 `lophn result --next`로 적은 다음 step 하나(없으면 null, 그 task만 끝난다)다. refs와 data는 기계를 건너지 않는다. 받은 컴퓨터에서 step을 가져간 turn이 결과 없이 끝나면 다른 call처럼 실패 알림이 간다. 실패 알림은 본문 없이 이유만 싣고 받는 쪽이 자기 고정 글로 만든다(그 기계가 고른 글을 실을 때만 본문이 있다: 가져간 뒤 재시작). 본문 없는 done·cancelled는 보낸 쪽 행만 닫고 입력을 넣지 않는다(답 없는 call의 소비, 받는 기계의 사람이 취소). 팀원의 승인 ask에 부모가 답하면 `decision: allow | reject`를 싣는다.
   - `cancel`: 보낸 쪽이 call을 취소했다(사람이 화면에서). `end: true`면 그 call이 연 팀원 session을 닫으라는 것이다(연 기계의 `session end`나 사람의 보관).
   - `state`: 받는 기계가 call을 어떻게 받았는지(`held`, `running`, 받은 session)를 알린다. 답이 없는 길(폴더, 대기 뒤 시작)에서만 낸다. link는 답(`{delivery, reason, session}`)이 같은 일을 한다. `ended`는 다른 컴퓨터가 연 팀원 session이 이 기계에서 끝났다는 것이다(그 session을 연 call로 낸다).
@@ -187,7 +187,7 @@ agent가 누구를 부를지 고르는 길이다. system prompt에 싣지 않고
 4. 다른 컴퓨터로 보낸 call은 늘 끝난다: 답, 실패 mail, 취소, 옛 판, 만료, 버리기(다섯 번의 `internal`), 7일 + 10분 뒤의 쓸기 가운데 하나가 닫는다. 켤 때 정산은 보낸 쪽 행을 닫지 않는다.
 5. 받는 기계는 명단의 다른 컴퓨터가 쓰고 이 기계로 보낸 mail만 받는다. 폰, 모르는 기기, 다른 기계를 주장하는 mail, 자기 하위 폴더와 사람의 폴더의 file은 Router에 닿지 않는다. 요청한 쪽의 이름과 agent는 표시이고 무엇도 정하지 않는다.
 6. 다른 컴퓨터의 mail은 그 기계의 mail이 연 session에만 이어 들어간다. 사람이 연 session과 다른 기계의 mail이 연 session에 끼어들지 못한다. 예외는 이 컴퓨터가 그 기계에 연 팀원(열린 자리)의 mail 하나이고 이 컴퓨터의 팀원처럼 닿는 범위가 거른다(16). 팀원의 정체는 그 자리가 도는 기계가 보낸 mail에만 붙는다.
-7. mail이 연 session은 다른 컴퓨터로 새 말을 보내지 못한다(받은 일의 결과는 보내기가 아니다. 목록과 명함은 어디로도 읽지 못한다). 예외는 다른 컴퓨터가 spawn mail로 연 팀원 하나이고 자기를 연 컴퓨터로만 보낸다. `opened_by_machine`은 바뀌지 않는다. 그 session이 이 컴퓨터에서 spawn하거나 새로 연 session은 `sessions.remote_origin`(바뀌지 않는다)으로 같은 제한을 이어받으며, workflow의 `edit`·`run`과 앱의 다른 컴퓨터 call도 부른 session의 `opened_by_machine`·`remote_origin`을 보아 셋째 컴퓨터로 넘기지 않는다.
+7. mail이 연 session은 다른 컴퓨터로 새 말을 보내지 못한다(받은 일의 결과는 보내기가 아니다. 목록과 명함은 어디로도 읽지 못한다). 예외는 다른 컴퓨터가 spawn mail로 연 팀원 하나이고 자기를 연 컴퓨터로만 보낸다. `opened_by_machine`은 바뀌지 않는다. 그 session이 이 컴퓨터에서 spawn하거나 새로 연 session은 `sessions.remote_origin`(바뀌지 않는다)으로 같은 제한을 이어받으며, 앱의 다른 컴퓨터 call도 부른 session의 `opened_by_machine`·`remote_origin`을 보아 셋째 컴퓨터로 넘기지 않는다.
 9. mail이 연 session은 받는 컴퓨터가 보낸 컴퓨터에 터미널 입력 허락을 켜 두었을 때만 skip이다. [Start now]는 정하는 때의 허락으로 본다.
 10. 늦게 닿은 call은 사람의 [Start now] 없이 돌지 않는다. 만료된 call과 만료된 대기 줄은 돌지 않는다. 대기 줄의 결정은 사람만 하고 다른 컴퓨터의 터미널과 agent·앱은 하지 못한다.
 11. 기계를 건너는 것은 글뿐이다(64 블록, 64 KiB). 보내는 쪽과 받는 쪽이 모두 redaction을 거친다. image, file, refs, transcript, 자격은 가지 않는다.
@@ -224,7 +224,7 @@ agent가 누구를 부를지 고르는 길이다. system prompt에 싣지 않고
 
 - **다른 컴퓨터에 닿는 동사는 `spawn --on` 하나이고 말은 자리의 session id로 `message`한다(2026-11-29, `agent-call.md` 결정).** 이유: 통신 동사가 둘(spawn, message)이고 닿는 범위가 spawn tree라, 다른 컴퓨터의 임의 agent·session에 call을 보내는 길(`call send --on`, 이름 주소, `fallback`)은 팀 밖에 session을 늘리고 길을 잃게 했다. 그 컴퓨터에 session을 두는 길이 내 자식으로 여는 것 하나뿐이면 그 session이 연 컴퓨터의 팀 tree에 보이고 닿는 범위 하나가 거른다. mail의 `reply` 칸은 남지만 agent가 고르지 않는다. 버린 안: `message --on <컴퓨터> <session>`(자리가 아닌 session은 사람이나 다른 기계의 것이라 mail이 닿을 수 없는 규칙과 어긋난다).
 - **꺼져 있는 컴퓨터에 맡겨 둔다. 늦게 온 mail은 사람에게 묻고 돈다.** 늦은 것을 가르는 꼴은 job의 `hold`를 쓴다. 버린 안: 늦은 mail을 그대로 돌리기(바뀐 상황에 일이 돈다), 꺼진 컴퓨터에는 보내지 못하게 하기. (사람, 2026-11-21. 꼴은 agent)
-- **agent가 다른 컴퓨터를 부르는 길을 열고 누가 언제 어느 컴퓨터를 고르는지는 workflow, 지침, prompt가 정한다.** program은 고르지도, 지침이 가리킨 것이 맞는지 검사하지도 않는다. 버린 안: program이 기계를 고르거나 꺼진 기계 대신 이 기계에서 돌리기. (사람, 2026-11-21)
+- **agent가 다른 컴퓨터를 부르는 길을 열고 누가 언제 어느 컴퓨터를 고르는지는 지침과 prompt가 정한다.** program은 고르지도, 지침이 가리킨 것이 맞는지 검사하지도 않는다. 버린 안: program이 기계를 고르거나 꺼진 기계 대신 이 기계에서 돌리기. (사람, 2026-11-21)
 - **agent 정의는 기계 사이에 맞추지 않는다.** 부르는 쪽은 그 기계·workspace의 agent 목록을 읽어 고르거나 지침에 적힌 것을 쓴다. 버린 안: agent 정의 동기화(환경과 지침이 기계마다 다르다). (사람, 2026-11-21)
 - **받는 컴퓨터에 project가 없거나 옛것일 때의 처리는 지침의 일이다.** program은 기계를 건너는 id로 찾고 없으면 없다고 답한다. 버린 안: code를 옮기기. (사람, 2026-11-21)
 - **명단에 든 내 컴퓨터끼리는 mail을 받는다.** 컴퓨터마다 켜는 스위치가 없다. 터미널 입력 허락은 받을지가 아니라 skip을 따를지에만 쓴다. 버린 안: 앱 command처럼 허락이 있어야 받기(허락이 없는 컴퓨터에는 말도 못 건다), 허락 없이 skip을 따르기(꺼 둔 허락이 mail로 뚫린다). (사람, 2026-11-21. skip 규칙은 agent)

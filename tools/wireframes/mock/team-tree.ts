@@ -231,7 +231,6 @@ function sidebarOf(
     otherTerminals: new Map(),
     remoteTerminals: [],
     attached: new Map(),
-    workflows: [],
     hidden: new Map(),
   });
 }

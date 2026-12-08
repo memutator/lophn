@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { idSchema } from "../base/ids.ts";
 import { defineMemory, defineRead } from "../base/route.ts";
-import { workflowOriginSchema } from "../base/workflow-origin.ts";
 import {
   type AcpRewindPreview,
   acpCliSessionSchema,
@@ -30,8 +29,6 @@ export const codingSessionSchema = z.strictObject({
   agent: idSchema("agt").optional(),
   agent_name: z.string().min(1).optional(),
   side_chat: sideChatKindSchema.optional(),
-  // workflow step 또는 그 팀 자식으로 열린 GUI 탭이면 원 workflow 출처.
-  workflow_origin: workflowOriginSchema.optional(),
   // Home의 터미널은 `home`이다.
   project: terminalProjectSchema,
   cwd: z.string().nullable(),

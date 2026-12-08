@@ -110,3 +110,16 @@ export function renameDefinition(
 export function eraseDefinition(sql: Pick<Sql, "run">, id: string): void {
   sql.run("DELETE FROM workflow_definitions WHERE id = ?", [id]);
 }
+
+// 엔진의 표를 지운다: instance, task, 줄, checkpoint. 지난 run의 step별 기록은 없어지고
+// 그 run이 연 session의 대화는 남는다(`architecture/coordinator.md`). 자식 표를 먼저 지운다(FK).
+// instance가 쥐던 code snapshot의 blob_refs 행은 둔다: 그 표는 지우기가 막혀 있어(immutable trigger) schema step이 지우지 못한다.
+// 낸 step 목록의 끝에 붙어야 해서 WIRINGS 맨 뒤 wiring의 schemaStepsAfterTeams 끝에서 잇는다(schema-steps.lock.json).
+export const WORKFLOWS_DROP_ENGINE_SCHEMA_STEP: SchemaStep = {
+  id: "workflows.drop-engine",
+  sql: `DROP TABLE IF EXISTS workflow_checkpoints;
+DROP TABLE IF EXISTS workflow_task_moves;
+DROP TABLE IF EXISTS workflow_tasks;
+DROP TABLE IF EXISTS workflow_lines;
+DROP TABLE IF EXISTS workflow_instances;`,
+};

@@ -89,7 +89,6 @@ function world(refuse: boolean) {
     spawned_by: null,
     opened_by_machine: null,
     virtual_parent: null,
-    editor: null,
     runs_on: null,
     held: false,
   };
@@ -120,7 +119,6 @@ function world(refuse: boolean) {
         membersOn: () => [],
         membersFrom: () => [],
         membersUnder: () => [],
-        setWorkflowOrigin: () => {},
         openMember: () =>
           err({ code: "forbidden", message: "not in this test" }),
         // handoff는 호출한 home session의 자식으로 열린다.

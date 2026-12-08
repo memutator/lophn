@@ -603,56 +603,6 @@ flows:
     crosses_process: false
     docs: [architecture/package.md]
 
-  # ---------- flow: @lophn/flow ----------
-
-  - id: sdk-flow-request
-    title: "flow code가 durable primitive(step, agent, human, workflow, tool, onEvent, report, escalate, withFallback)를 core 통로로 실행하고 답을 받는다"
-    actor: system
-    entries:
-      - sdk:flow/step
-      - sdk:flow/agent
-      - sdk:flow/human
-      - sdk:flow/createWorktree
-      - sdk:flow/workflow
-      - sdk:flow/tool
-      - sdk:flow/onEvent
-      - sdk:flow/report
-      - sdk:flow/escalate
-      - sdk:flow/withFallback
-    uses: [workflow-flow-agent-run:answered, workflow-flow-agent-run:run-failed, workflow-flow-agent-run:cancelled, workflow-flow-tool-run:answered, workflow-flow-tool-run:run-failed, workflow-flow-tool-run:cancelled, workflow-flow-report:recorded, workflow-flow-report:ended]
-    pre: [workflow-start-flow:running]
-    boundary: [sdk-api, child-supervision-protocol, workflows]
-    code: [packages/sdk/flow/wire.ts, packages/sdk/flow/runtime.ts, packages/sdk/flow/fallback.ts, packages/sdk/flow/mod.ts]
-    steps:
-      - "flow host가 준 start 줄(instance, 입력, 선언적 inputs, 저장된 checkpoints)을 port로 잡는다. flow process 밖에서 import하면 mod.ts가 Error를 던진다"
-      - "step(key, fn)은 필수 고유 key로 checkpoint 범위를 열고, 이미 completed인 key는 fn을 다시 돌리지 않고 저장된 출력을 바로 돌려준다. AsyncLocalStorage로 병렬 분기의 순번(${key}/${kind}#${n})을 격리한다"
-      - "agent, human, workflow, tool은 step(key, fn) 안이거나 명시적 key가 있어야 한다. 둘 다 없으면 즉시 Error를 던진다. AbortSignal이 취소되면 cancel_id와 함께 cancel frame을 보낸다"
-      - "onEvent는 subscribe frame을 보내고(core는 lophn event 가운데 들을 수 있는 이름만 받고 아니면 invalid_input으로 답한다) subscription_id로 도착하는 비영속 event frame을 handler에 넘긴다. disposer는 unsubscribe frame을 보낸다"
-      - "withFallback은 실패한 Outcome을 fallbackAgent에게 넘겨 retry, substitute, throw, escalate 중 하나를 결정·실행하는 core 밖 SDK helper다"
-      - "요청은 JSON 한 줄로 stdout에 쓴다. JSON이 아니거나 1 MiB를 넘으면 core에 보내지 않고 invalid_input 답을 준다. core가 stdin을 닫으면 process를 1로 끝낸다"
-    outcomes:
-      - id: answered
-        when: "core가 결과를 돌려줬다(step·agent·human·workflow·tool·report·escalate·subscribe)"
-        observe: ["response"]
-      - id: run-failed
-        when: "core가 primitive 실패 Outcome(경계 오류 코드 일곱 또는 cancelled, interrupted, stalled, model_error)을 돌려줬다"
-        observe: ["response"]
-      - id: cancelled
-        when: "AbortSignal 취소나 instance 중지로 cancelled Outcome이 돌아왔다"
-        observe: ["response"]
-      - id: value-refused
-        code: invalid_input
-        when: "요청이 JSON이 아니거나 1 MiB를 넘어 core에 보내지 않았다(process는 산다)"
-        observe: ["response"]
-      - id: stdin-closed
-        when: "core가 통로를 닫아 process가 1로 끝난다. 기다리던 요청은 버려진다"
-        observe: ["process:flow"]
-    unclear:
-      - "flow process 밖에서 import할 때 mod.ts가 던지는 Error는 개발 중 잘못 실행한 경우라 outcome으로 쓰지 않았다"
-
-    crosses_process: true
-    docs: [architecture/workflow.md]
-
   # ---------- 앱 file ----------
 
   - id: sdk-app-file-store
@@ -789,7 +739,3 @@ ignore:
   - {entry: "sdk:declaration/canonicalInputHash", reason: "정본 hash 함수의 재내보내기다. core의 child가 같은 방식으로 호출 입력 hash를 만든다(app-command-call의 inputHash, app-broker-secret-use의 input hash)"}
   - {entry: "sdk:declaration/validateDeclaration", reason: "정본 검증기의 재내보내기다. core의 declaration-check와 release 준비가 같은 함수를 쓴다"}
   - {entry: "sdk:declaration/validateInput", reason: "정본 입력 검사의 재내보내기다. command 입력은 app-command-call의 child가 같은 함수로 검사한다"}
-  - {entry: "sdk:flow/input", reason: "start 줄의 입력 글을 옮겨 담은 상수다. 시작은 workflow-start-flow가 한다"}
-  - {entry: "sdk:flow/inputs", reason: "start 줄의 선언적 inputs 객체(없으면 빈 객체, frozen)를 옮겨 담은 상수다. 시작은 workflow-start-flow가 한다"}
-  - {entry: "sdk:flow/instance", reason: "start 줄의 instance id를 옮겨 담은 상수다. 시작은 workflow-start-flow가 한다"}
-  - {entry: "sdk:flow/worktree", reason: "start 줄의 run 기본 worktree id(없으면 null)를 옮겨 담은 상수다. 시작은 workflow-start-flow가 한다"}

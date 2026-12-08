@@ -1,9 +1,0 @@
-{
-  "name": "@lophn/flow",
-  "version": "2.9.1",
-  "type": "module",
-  "lophn": {
-    "supported_from": "2.0.0"
-  },
-  "exports": "./mod.ts"
-}

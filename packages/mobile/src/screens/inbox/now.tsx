@@ -1,6 +1,6 @@
 // Inbox, Now: what waits on the person, in the desktop waiting model's kinds, answered where it stands.
 import { t } from "@lophn/i18n";
-import { Band, Button, Pre, StatusMark, Tag, Text } from "@lophn/ui-native";
+import { Band, Button, Pre, StatusMark, Text } from "@lophn/ui-native";
 import { Check, ChevronRight, Play, X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
@@ -24,7 +24,6 @@ import { ago, Character, DIM, LOPHN } from "../../parts/mod.ts";
 import {
   type InboxFact,
   inboxPermissionDetails,
-  jobApprovalModeInfo,
 } from "../session/permissions-model.ts";
 import { DenySheet } from "../session/sheets.tsx";
 import { Asker, Buttons, Item, useAnswering } from "./item.tsx";
@@ -483,7 +482,7 @@ function JobApprovalItem({
       : t("waiting.notice.job-approval", {
           schedule: scheduleText(job.every!, job.at),
         });
-  const { modeEscalated, participantModes } = jobApprovalModeInfo(job);
+  const modeEscalated = job.approval_paused_reason === "mode_escalated";
   return (
     <Item
       face={<Asker agent={entry.agent} />}
@@ -498,35 +497,8 @@ function JobApprovalItem({
         <View style={{ marginTop: 8, gap: 4 }}>
           <StatusMark tone="warning" label="Paused · re-approval required" />
           <Text variant="note" tone="secondary">
-            Remembered workflow permission mode escalated to Full access. Review the participant modes below before approving.
+            The permission mode this job runs with was raised to Full access. Review it before approving.
           </Text>
-        </View>
-      )}
-      {participantModes.length > 0 && (
-        <View style={{ marginTop: 8, gap: 4 }}>
-          <Text variant="caption" tone="muted">
-            Participant permission modes
-          </Text>
-          {participantModes.map((row) => (
-            <View
-              key={row.participant}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 8,
-              }}
-            >
-              <Text variant="note" mono style={{ flexShrink: 1 }}>
-                {row.participant}
-              </Text>
-              {row.isFull ? (
-                <StatusMark tone="warning" label={row.label} />
-              ) : (
-                <Tag>{row.label}</Tag>
-              )}
-            </View>
-          ))}
         </View>
       )}
       <Buttons>

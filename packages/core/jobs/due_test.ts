@@ -11,7 +11,6 @@ import {
   isJobTargetUnavailable,
   jobEventPolicyPort,
   jobMachinePort,
-  jobTargetsPort,
   jobZonePort,
 } from "./ports.ts";
 import { createJobReads } from "./reads.ts";
@@ -34,13 +33,6 @@ const USER = { actor: "user" } as never;
 const APP = "app_01hzzzzzzzzzzzzzzzzzzzzzza";
 const PRJ = "prj_01hzzzzzzzzzzzzzzzzzzzzzza";
 const TOOL: JobAction = { kind: "tool_run", app: APP as never, tool: "sweep" };
-const WORKFLOW: JobAction = {
-  kind: "workflow_start",
-  project: PRJ as never,
-  workflow: "flow",
-  workflow_id: "wfl_01hzzzzzzzzzzzzzzzzzzzzzza" as never,
-  text: "go",
-};
 
 // 시각은 변수 하나다. 실제로 기다리지 않는다.
 function setup() {
@@ -217,37 +209,29 @@ test("missed turns fold into one job run and the job runs once", () => {
 
 // 앞 차례가 도는데 또 돌면 한 job이 겹쳐 돈다.
 test("a job does not run again while its previous turn is running", () => {
-  for (const action of [TOOL, WORKFLOW]) {
-    const t = setup();
-    try {
-      t.setNow(T(1, 30));
-      const job = t.job(action, "run", T(1));
-      t.runRow(job, "running", T(0));
-      const live = t.claim(false);
-      assert.deepStrictEqual(live.start, []);
-      assert.deepStrictEqual(
-        t.runs(job).map((r) => [r.state, r.reason]),
-        [
-          ["running", null],
-          ["skipped", "overlap"],
-        ],
-      );
+  const live = setup();
+  try {
+    live.setNow(T(1, 30));
+    const job = live.job(TOOL, "run", T(1));
+    live.runRow(job, "running", T(0));
+    assert.deepStrictEqual(live.claim(false).start, []);
+    assert.deepStrictEqual(
+      live.runs(job).map((r) => [r.state, r.reason]),
+      [
+        ["running", null],
+        ["skipped", "overlap"],
+      ],
+    );
 
-      // 켤 때: agent_run·tool_run의 줄만 닫힌다. workflow_start는 instance가 계속 돈다.
-      t.setNow(T(3, 30));
-      const boot = t.claim(true);
-      const states = t.runs(job).map((r) => r.state);
-      if (action.kind === "workflow_start") {
-        assert.deepStrictEqual(boot.start, []);
-        assert.deepStrictEqual(states, ["running", "skipped", "skipped"]);
-        assert.deepStrictEqual(t.runs(job)[2]!.missed_count, 2);
-      } else {
-        assert.deepStrictEqual(boot.start.length, 1);
-        assert.deepStrictEqual(states, ["interrupted", "skipped", "queued"]);
-      }
-    } finally {
-      t.db.close();
-    }
+    // 켤 때는 도는 줄을 닫고 새 차례를 연다.
+    live.setNow(T(3, 30));
+    assert.deepStrictEqual(live.claim(true).start.length, 1);
+    assert.deepStrictEqual(
+      live.runs(job).map((r) => r.state),
+      ["interrupted", "skipped", "queued"],
+    );
+  } finally {
+    live.db.close();
   }
 
   const t = setup();
@@ -334,7 +318,6 @@ test("archived app or project jobs skip dynamically without mutating enabled, ex
           declares: () => true,
         },
       ],
-      [jobTargetsPort, { workflowName: () => null }],
       [
         objectGraphRead,
         {
@@ -375,7 +358,6 @@ test("archived app or project jobs skip dynamically without mutating enabled, ex
     };
 
     const toolJob = add(TOOL, "run");
-    const wfJob = add(WORKFLOW, "hold");
     const agentInPrj = add(
       {
         kind: "agent_run",
@@ -393,7 +375,6 @@ test("archived app or project jobs skip dynamically without mutating enabled, ex
       listedArchived.value.jobs.map((j) => [j.id, j.target_unavailable]),
       [
         [toolJob, true],
-        [wfJob, true],
         [agentInPrj, true],
       ],
     );
@@ -410,7 +391,7 @@ test("archived app or project jobs skip dynamically without mutating enabled, ex
     );
     assert.ok(skipped.ok);
     assert.deepStrictEqual(skipped.value.start, []);
-    for (const id of [toolJob, wfJob, agentInPrj]) {
+    for (const id of [toolJob, agentInPrj]) {
       const loaded = loadJob(sql, id, THIS_MACHINE);
       assert.ok(loaded.ok && loaded.value !== null);
       assert.equal(loaded.value.enabled, true);
@@ -426,7 +407,7 @@ test("archived app or project jobs skip dynamically without mutating enabled, ex
     assert.ok(listedActive.ok);
     assert.deepStrictEqual(
       listedActive.value.jobs.map((j) => j.target_unavailable),
-      [undefined, undefined, undefined],
+      [undefined, undefined],
     );
     const actActive = reads.activity.handle(tx as never, MACHINE, {});
     assert.ok(actActive.ok && actActive.value.busy === true);
@@ -446,7 +427,6 @@ test("archived app or project jobs skip dynamically without mutating enabled, ex
       ]),
       [
         [toolJob, 0],
-        [wfJob, 0],
         [agentInPrj, 0],
       ],
     );
@@ -459,7 +439,6 @@ test("archived app or project jobs skip dynamically without mutating enabled, ex
 test("a job whose target app or project is missing or archived rests, and an active one does not", () => {
   const jobs = [
     { action: { kind: "tool_run", app: APP, tool: "t" } },
-    { action: { kind: "workflow_start", project: PRJ, workflow_id: "wfl_x" } },
     {
       action: {
         kind: "agent_run",

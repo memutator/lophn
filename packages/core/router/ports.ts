@@ -29,7 +29,6 @@ import type {
   AgentId,
 } from "../../protocol/lophn-agent/workspaces.ts";
 import type { Tx } from "../../protocol/server/mod.ts";
-import type { WorkflowOrigin } from "../../protocol/workflows/values.ts";
 
 // Router가 바깥에서 받는 것들이다. Router는 feature module을 import하지 않고,
 // 구현은 main/daemon/wiring/router.ts가 끼운다.
@@ -49,11 +48,9 @@ export type TargetSession = {
   workspace_archived: boolean;
   // `spawn`으로 열린 session이면 연 session. 닿는 범위 규칙이 보낸 쪽과 받는 쪽의 관계를 이걸로 푼다.
   spawned_by: Id<"ses"> | null;
-  // root(spawned_by 없음)의 보이지 않는 부모. 사람이 연 root는 사람, workflow engine이 연 root는 그 instance이고 같은 부모의 root끼리 형제다.
+  // root(spawned_by 없음)의 보이지 않는 부모. 사람이 연 root는 사람이고 사람이 연 root끼리 형제다.
   // 앱, job, 다른 컴퓨터의 mail이 연 root는 부모가 없어(null) 형제도 없다. root가 아니면 null이다.
   virtual_parent: VirtualParent | null;
-  // workflow root의 instance가 일회성이면 그 작성자(`editor_session`). 작성자와 그 root는 부모와 자식이다. 없으면 null이다.
-  editor: Id<"ses"> | null;
   // 다른 컴퓨터에서 온 mail이 연 session이면 그 기계. 그 session은 다른 컴퓨터로 보내지 못하고, 그 기계의 mail만 이 session에 이어 들어간다.
   opened_by_machine: Id<"mch"> | null;
   // 다른 컴퓨터의 mail이 연 session이 이 컴퓨터에서 spawn·호출로 열어 이어받은 기계. 다른 컴퓨터로 보내지 못한다.
@@ -70,9 +67,7 @@ export type SessionListing = TargetSession & {
   title: string | null;
 };
 
-export type VirtualParent =
-  | { kind: "person" }
-  | { kind: "workflow"; instance: string };
+export type VirtualParent = { kind: "person" };
 
 // 한 번 배달할 입력. 종류마다 tag를 고르는 것은 받는 쪽이 한다.
 // surface의 단추를 누른 사람 메시지가 싣는 단추와 묶인 값.
@@ -139,8 +134,6 @@ export interface SessionDirectory {
       member?: { id: Id<"ses">; parent: Id<"ses"> };
       // session을 탭으로 열지 background로 돌릴지. 없으면 agent 정의와 내장 기본을 따른다.
       open?: SessionOpenMode;
-      // workflow step이 새 session을 열 때 SessionStarted에 바로 실어 보낼 workflow_origin.
-      workflowOrigin?: WorkflowOrigin;
       // project session이 묶일 git worktree id.
       worktreeId?: Id<"wkt"> | null;
       // 새 session이 쓸 provider 계정과 harness 계정(지정 값).
@@ -151,8 +144,6 @@ export interface SessionDirectory {
       unlimited?: boolean;
     },
   ): Result<TargetSession>;
-  // 그 agent의 기본 session 열기 방식(agent 정의의 open 또는 내장 기본).
-  defaultOpen?(agent: AgentId): SessionOpenMode;
   // `spawn --on`: 다른 컴퓨터에서 도는 팀원의 자리를 이 기계의 부모 밑에 연다. 팀 상한을 센다(넘으면 conflict).
   openMember(
     tx: Tx,
@@ -172,8 +163,6 @@ export interface SessionDirectory {
   membersFrom(tx: Tx, machine: Id<"mch">): Id<"ses">[];
   // 그 session 밑에 연, 다른 컴퓨터에서 도는 팀원의 열린 자리.
   membersUnder(tx: Tx, parent: Id<"ses">): Id<"ses">[];
-  // workflow가 step을 넘길 때마다 받은 session의 workflow_origin을 갱신한다(session: same이면 step이 최신으로 바뀐다).
-  setWorkflowOrigin(tx: Tx, session: Id<"ses">, origin: WorkflowOrigin): void;
   // 기계를 건너는 project 정체(`pri_`)로 이 기계의 project를 찾는다. 없으면 null이다.
   projectOfIdentity(identity: string): Id<"prj"> | null;
   // 이 기계의 project(id나 정확한 이름)의 기계를 건너는 정체. 없는 project는 not_found, 정체가 없으면 null이다.

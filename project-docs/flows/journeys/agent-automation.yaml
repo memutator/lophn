@@ -660,134 +660,42 @@ journeys:
 
   # ---- workflow ----
 
-  - id: workflow-define-flow
-    title: "agent가 flow workflow의 flow.ts를 쓰고 type check를 통과시킨다"
+  - id: workflow-define
+    title: "agent가 workflow 정의(지침과 입력 폼)를 쓴다"
     actor: agent
-    goal: "project의 agent가 write-workflow 지침을 읽고 workflow 폴더에 flow.ts를 쓰고, 실행 없이 type check를 통과시킨다"
+    goal: "project의 agent가 write-workflow 지침을 읽고 workflow 폴더에 workflow.yaml(coordinator, inputs)과 workflow.md(지침)를 쓰고, 사람이 목록에서 시작할 수 있는지 본다"
     refs: [C29]
     steps:
       - {do: "write-workflow skill을 읽는다", flow: skill-write-workflow:loaded}
-      - {do: "flow.ts를 쓴다", flow: tool-file-write:created}
-      - {do: "실행 없이 type check를 돌린다", flow: workflow-check:has-errors}
-      - {do: "오류를 고쳐 flow.ts 전체를 다시 쓴다", flow: tool-file-write:overwritten}
-      - {do: "type check를 다시 돌려 통과한다", flow: workflow-check:passed}
+      - {do: "workflow.yaml과 workflow.md를 쓴다", flow: tool-file-write:created}
       - {do: "사람이 Workflows 목록에서 시작할 수 있는지 본다", screen: new-sidebar-workflows, flow: workflow-list:ok}
     gaps:
-      - "agent kind의 선언(workflow.yaml) 검사는 workflow.check가 아니라 workflow-list의 invalid·problem이 한다. workflow.check는 flow.ts type check만 본다"
+      - "선언을 미리 검사하는 명령은 없다. 틀린 workflow.yaml이나 없는 workflow.md는 workflow-list의 problem으로만 보인다"
 
-  - id: workflow-start-agent
-    title: "사람이 agent workflow를 시작하고 참가자들이 step을 넘긴다"
+  - id: workflow-run
+    title: "사람이 workflow를 시작하고 coordinator agent가 팀으로 일을 나눠 끝낸다"
     actor: person
-    goal: "사람이 agent workflow를 시작하면 첫 step이 담당 agent에게 넘어가고, 참가자의 report가 다음 step으로 이어져 끝난다"
-    refs: [H7, W1, E9]
+    goal: "사람이 정의를 고르고 입력을 채워 Start를 누르면 coordinator와의 대화가 열리고, coordinator가 지침대로 자식 session에 일을 맡겨 끝낸다. 사람은 run 목록에서 상태와 자식을 본다"
+    refs: [C29]
     steps:
-      - {do: "Workflows 목록에서 workflow를 고른다", screen: new-sidebar-workflows, flow: workflow-list:ok}
-      - {do: "workflow 화면에서 누가 어느 step을 맡는지 읽는다", screen: workflow-home, flow: workflow-list:ok}
-      - {do: "새 run 칸에 입력 글을 적고 Start를 누른다", screen: workflow-start-dialog, flow: workflow-start-agent:handed}
-      - {do: "run 화면에서 지금 어느 step을 누가 하는지 읽는다", screen: workflow-tab-running, flow: workflow-instance-read:ok}
-      - {do: "Open session으로 그 step을 받은 agent의 대화를 workflow 탭 옆에 연다", screen: new-agent-conversation, flow: session-read:ok}
-      - {do: "참가자가 결과를 내고 다음 step으로 넘긴다", screen: workflow-tab-running, flow: workflow-result:handed}
-      - {do: "마지막 참가자가 next를 end로 결과를 낸다", screen: workflow-tab-ended, flow: workflow-result:ended}
+      - {do: "Workflows 목록에서 workflow를 고른다", screen: new-sidebar-workflows, flow: workflow-tab-open:opened}
+      - {do: "입력 폼을 채우고 Start를 누른다", screen: workflow-inputs, flow: coordinator-run-start:started}
+      - {do: "coordinator가 지침대로 자식 session에 일을 맡긴다", flow: spawn:spawned}
+      - {do: "run 목록에서 coordinator의 상태와 열린 자식을 보고 대화를 연다", screen: workflow-home, flow: coordinator-run-list:listed}
+      - {do: "coordinator가 결과를 받은 자식을 끝낸다", flow: session-end:ended}
+    gaps:
+      - "정의 폴더의 스크립트가 `lophn spawn --wait`로 agent를 부르는 길(결과가 coordinator의 입력이 되지 않는다)은 따로 flow가 없다. spawn flow의 한 갈래다"
 
-  - id: workflow-step-to-human
-    title: "사람 step에서 with agent와 논의하면 agent가 결과를 낸다"
-    actor: agent
-    goal: "참가자가 사람 step으로 넘기면 with agent의 session에 step 메시지가 가고, 사람이 그 agent와 논의한 뒤 agent가 결과를 낸다"
-    refs: [H8, W1, E9]
-    steps:
-      - {do: "참가자가 결과를 내며 사람 step으로 넘긴다", screen: workflow-tab-human-turn, flow: workflow-result:handed}
-      - {do: "run 목록의 Needs you에서 그 run을 고르고 Open conversation을 누른다", screen: workflow-home, flow: workflow-instance-read:ok}
-      - {do: "사람이 with agent의 session에 글을 보낸다", screen: new-agent-conversation, flow: session-send:ok}
-      - {do: "with agent가 `lophn result`로 결과를 내고 다음 step으로 넘긴다", flow: workflow-result:handed}
-
-  - id: workflow-start-not-handed
-    title: "첫 task의 담당을 풀지 못하면 사람이 다시 넘기거나 참가자가 task를 더한다"
+  - id: workflow-start-refused
+    title: "시작할 수 없는 workflow는 session을 열지 않고 거절된다"
     actor: person
-    goal: "workflow 시작 때 첫 task의 담당을 풀지 못하면 task는 failed로 남아 instance가 running(blocked)이고, 줄의 이유를 보고 사람이 [Retry]로 같은 task를 다시 넘기거나 참가자가 다른 담당으로 task를 더한다"
-    refs: [E9, W5]
+    goal: "입력이 선언과 맞지 않거나, coordinator가 없는 옛 정의(steps, participants, flow.ts)이거나, 지침이 없으면 시작이 거절되고 대화가 열리지 않는다. 옛 정의는 agent가 지침으로 다시 쓴다"
+    refs: [C29]
     steps:
-      - {do: "Start를 누른다", screen: workflow-start-dialog, flow: workflow-start-agent:not-handed}
-      - {do: "사람이 [Retry]로 같은 task를 다시 넘긴다", screen: workflow-tab-not-handed, flow: workflow-retry:retried}
-      - {do: "또는 참가자가 다른 agent로 task를 더하고 막힌 task를 취소한다", flow: workflow-edit:handed}
-
-  - id: workflow-participant-edit
-    title: "참가자가 run에 task를 더한다(다른 agent, 다른 글, 새 step)"
-    actor: agent
-    goal: "예외가 생기면 참가자가 lophn workflow add로 task를 더하고(필요하면 step 정의도 함께), 누가 더했는지 줄로 남으며, after가 비면 바로 넘어간다"
-    refs: [W3]
-    steps:
-      - {do: "참가자가 step 정의를 고친다", flow: workflow-edit:edited}
-      - {do: "참가자가 그 step의 task를 다른 agent로 더해 지금 넘긴다", flow: workflow-edit:handed}
-
-  - id: workflow-restart-step-lost
-    title: "lophn이 다시 켜져 돌던 task가 끊기면 이어 가거나 다시 더한다"
-    actor: person
-    goal: "lophn을 다시 켜면 돌던 task는 interrupted와 lophn_restarted 줄로 남고 자동으로 다시 넣지 않으며, 사람이 [Retry]로 같은 session에서 잇거나 참가자가 task를 다시 더한다"
-    refs: [W5]
-    steps:
-      - {do: "lophn을 다시 켠다", flow: workflow-restart:step-lost}
-      - {do: "끊긴 task를 확인하고 같은 session에서 잇는다", screen: workflow-tab-restarted, flow: workflow-retry:retried}
-
-  - id: workflow-stop-late-report
-    title: "사람이 instance를 멈추면 뒤늦은 결과는 줄만 남는다"
-    actor: person
-    goal: "사람이 Stop으로 instance를 멈추고, 멈춘 뒤 도착한 참가자의 결과는 줄로만 남고 instance는 다시 running이 되지 않는다"
-    refs: [H7]
-    steps:
-      - {do: "도는 instance의 Stop을 누른다", screen: workflow-tab-stopped, flow: workflow-stop:stopped}
-      - {do: "멈춘 뒤 참가자의 결과가 도착한다", flow: workflow-result:after-stop}
-
-  - id: workflow-flow-kind-run
-    title: "flow workflow를 시작하면 code가 agent와 앱 tool을 부르고 report로 끝낸다"
-    actor: person
-    goal: "사람이 flow workflow를 시작하면 flow.ts 프로그램이 agent run과 앱 tool 호출을 하고, report를 남긴 뒤 끝난다"
-    refs: [E11, W6, R8]
-    steps:
-      - {do: "입력 글을 적고 flow workflow를 Start한다", screen: workflow-start-dialog-flow, flow: workflow-start-flow:running}
-      - {do: "flow code가 agent(...)로 run을 열고 답을 받는다", flow: workflow-flow-agent-run:answered}
-      - {do: "flow code가 앱 tool을 부르고 creator에게 닿은 skill로 판정을 통과한다", flow: app-call-deployment-judge:passed}
-      - {do: "flow code가 tool(...) 결과를 받는다", flow: workflow-flow-tool-run:answered}
-      - {do: "flow code가 report를 next end로 남겨 끝낸다", screen: workflow-tab-flow, flow: workflow-flow-report:ended}
-      - {do: "끝난 뒤 program의 끝 code가 줄로 남는다", flow: workflow-flow-exit:after-stop}
-
-  - id: workflow-flow-program-crash
-    title: "flow program이 오류로 끝나면 instance가 ended로 닫힌다"
-    actor: person
-    goal: "flow program이 report를 남긴 뒤 오류로 끝나면 instance는 ended로 닫히고, 끝 code와 stderr 끝 줄이 화면에 남는다"
-    refs: [E11]
-    steps:
-      - {do: "flow workflow를 Start한다", screen: workflow-start-dialog-flow, flow: workflow-start-flow:running}
-      - {do: "flow code가 report를 next 없이 남긴다", flow: workflow-flow-report:recorded}
-      - {do: "program이 오류로 끝나 instance가 ended로 닫힌다", screen: workflow-tab-flow-exited, flow: workflow-flow-exit:ended}
-
-  - id: workflow-flow-missing-file
-    title: "flow.ts가 없으면 시작이 막히고 agent가 쓴 뒤 시작한다"
-    actor: person
-    goal: "flow.ts가 없는 flow workflow는 시작이 conflict로 막히고, agent가 flow.ts를 쓰고 통과시킨 뒤 다시 시작한다"
-    refs: [C29, E11]
-    steps:
-      - {do: "flow workflow를 Start한다", screen: workflow-tab-flow-missing, flow: workflow-start-flow:conflict}
-      - {do: "agent가 flow.ts를 쓴다", flow: tool-file-write:created}
-      - {do: "agent가 type check를 통과시킨다", flow: workflow-check:passed}
-      - {do: "다시 Start한다", screen: workflow-start-dialog-flow, flow: workflow-start-flow:running}
-
-  - id: workflow-flow-restart-closed
-    title: "flow가 도는 중 lophn이 다시 켜지면 flow는 닫힌 채 다시 뜨지 않는다"
-    actor: person
-    goal: "flow가 도는 중에 lophn이 꺼졌다 켜지면 instance는 flow-closed로 닫히고 program은 다시 띄우지 않는다"
-    refs: [W6]
-    steps:
-      - {do: "lophn을 다시 켠다", screen: workflow-tab-flow-restarted, flow: workflow-restart:flow-closed}
-
-  - id: workflow-flow-tool-denied
-    title: "flow code가 다른 workspace의 비공개 앱 command를 부르면 막힌다"
-    actor: person
-    goal: "flow code가 비공개 command를 다른 workspace에서 부르면 판정에서 막히고, tool run이 실패로 끝나 code가 그 실패를 받는다"
-    refs: [E11, J4]
-    steps:
-      - {do: "flow workflow를 Start한다", screen: workflow-start-dialog-flow, flow: workflow-start-flow:running}
-      - {do: "flow code가 다른 workspace의 비공개 command를 부른다", flow: app-call-deployment-judge:gate-blocked}
-      - {do: "tool run이 failed로 끝나 code가 실패를 받는다", flow: workflow-flow-tool-run:run-failed}
+      - {do: "옛 정의가 목록에 시작할 수 없는 이유(no_coordinator)와 함께 보인다", screen: workflow-no-coordinator, flow: workflow-list:ok}
+      - {do: "틀린 입력으로 Start를 누른다", screen: workflow-inputs, flow: coordinator-run-start:invalid_input}
+      - {do: "agent가 write-workflow skill을 읽고 옛 정의를 workflow.yaml의 coordinator와 workflow.md로 다시 쓴다", flow: skill-write-workflow:loaded}
+      - {do: "다시 Start한다", flow: coordinator-run-start:started}
 
   # ---- job ----
 
@@ -964,7 +872,7 @@ journeys:
     title: "사람이 없는 run 안의 ask는 기다리지 않고 unattended를 받는다"
     actor: person
     goal: "사람이 없는 run의 agent가 ask를 부르면 질문을 열지 않고 unattended를 받아 스스로 정하고, run이 done으로 닫힌다"
-    refs: [W4, T4, R7]
+    refs: [T4, R7]
     steps:
       - {do: "입력을 사람 없는 run으로 시작한다", flow: run-agent-start:running}
       - {do: "agent가 ask를 부르지만 묻지 않고 unattended를 받는다", flow: ask-unattended-returns:unattended}

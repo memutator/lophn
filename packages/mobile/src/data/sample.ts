@@ -27,14 +27,8 @@ import {
   lophnIdOf,
 } from "../../../protocol/lophn-agent/workspaces.ts";
 import type { ProjectFileEntry } from "../../../protocol/projects/project-files.ts";
-import type {
-  ReportLine,
-  WorkflowEntry,
-  WorkflowInstance,
-  WorkflowInstanceSummary,
-  WorkflowLine,
-  WorkflowTask,
-} from "../../../protocol/workflows/instances.ts";
+import type { CoordinatorRun } from "../../../protocol/coordinator/mod.ts";
+import type { WorkflowEntry } from "../../../protocol/workflows/routes.ts";
 import type { JobRunView, JobView } from "../../../shell/renderer/desktop/jobs/source.ts";
 import { sampleOrdersRoutes } from "../apps/sample-orders.ts";
 import type { SampleComputer } from "../../../remote-client/mod.ts";
@@ -212,181 +206,42 @@ function inbox() {
 const DAY = 24 * 60;
 const PROJECT = PHRONER.id;
 
-const PARTICIPANTS = {
-  lophn: { agent: "lophn" },
-  analyst: { agent: "Eval analyst" },
-  human: { kind: "human" },
-} as const;
-
-const STEPS = [
-  { name: "plan", by: "lophn", with: null, prompt: "Plan the run.", in: "", out: "", next: ["execute"] },
-  { name: "execute", by: "analyst", with: null, prompt: "Run the scenarios.", in: "", out: "", next: ["review"] },
-  {
-    name: "review",
-    by: "human",
-    with: "lophn",
-    prompt: "Decide whether the fix is good enough to keep.",
-    in: "",
-    out: "",
-    next: ["report", "plan"],
-  },
-  { name: "report", by: "lophn", with: null, prompt: "Write it up.", in: "", out: "", next: ["end"] },
-];
+const EVAL_LOOP = "wfl_01hzzzzzzzzzzzzzzzzzzzzzza";
 
 const DEFINITIONS: readonly WorkflowEntry[] = [
   {
-    id: "wfl_01hzzzzzzzzzzzzzzzzzzzzzza",
+    id: EVAL_LOOP,
     key: "phroner/eval-loop",
     project: PROJECT,
     name: "eval-loop",
-    state: "ok",
-    kind: "agent",
+    coordinator: "lophn",
     startable: true,
     problem: null,
-    participants: PARTICIPANTS,
-    steps: STEPS.map(({ name, by, with: withKey, next }) => ({ name, by, with: withKey, next })),
-    artifacts: { static: false, instance: false },
   },
   {
     id: "wfl_01hzzzzzzzzzzzzzzzzzzzzzzb",
     key: "phroner/weekly-review",
     project: PROJECT,
     name: "weekly-review",
-    state: "ok",
-    kind: "flow",
-    startable: true,
-    problem: null,
-    participants: null,
-    steps: [{ name: "fetch", by: "program", with: null, next: [] }],
-    artifacts: { static: false, instance: false },
+    coordinator: null,
+    startable: false,
+    problem: { reason: "no_coordinator", message: "workflow.yaml names no coordinator." },
   },
 ];
 
-interface SampleRun {
-  readonly instance: WorkflowInstance;
-  readonly last_reports: Record<string, ReportLine>;
-  readonly lines: readonly WorkflowLine[];
-  readonly tasks: readonly WorkflowTask[];
-}
-
-function workflowRun(n: number, input: string, step: string, human: boolean, minutes: number): SampleRun {
-  const at = (back: number) => ago(minutes - back);
-  const id = `wfi_sample${n}`;
-  const report = (seq: string, name: string, text: string, back: number): ReportLine => ({
-    instance: id,
-    seq,
-    at: at(back),
-    by: { kind: "agent", session: SESSION_MAIN },
-    kind: "report",
-    step: name,
-    task: `${name}#1`,
-    text,
-    next: [STEPS.find((one) => one.name === name)!.next[0]!],
-    session: "new",
-  });
-  const handed = (seq: string, name: string, participant: string, back: number, humanTurn: boolean): WorkflowLine => ({
-    instance: id,
-    seq,
-    at: at(back),
-    by: { kind: "lophn" },
-    kind: "handed",
-    step: name,
-    task: `${name}#1`,
-    participant,
-    receiver: SESSION_MAIN,
-    human_turn: humanTurn,
-    cause: "report",
-    session: null,
-  });
-  const task = (
-    name: string,
-    role: string,
-    after: string[],
-    back: number,
-    state: WorkflowTask["state"],
-    human: boolean,
-    summary?: string,
-  ): WorkflowTask => ({
-    instance: id,
-    key: `${name}#1`,
-    seq: after.length + 1,
-    kind: human ? "human" : "agent",
-    step: name,
-    assignee: {
-      role,
-      participant: PARTICIPANTS[role as keyof typeof PARTICIPANTS] as { agent: string },
-      human,
-      override: false,
-    },
-    after,
-    wait: "all",
-    state,
-    handle_ref: SESSION_MAIN,
-    input: null,
-    output: summary === undefined ? null : { summary },
-    error: null,
-    added_at: at(back),
-    started_at: at(back),
-    finished_at: state === "completed" ? at(back + 1) : null,
-  });
-  const planText = "Repeat exp-011 on the full scenario set with the chest-name fix.";
-  const executeText =
-    "Ran exp-013 on 24 scenarios. 19 passed, 5 failed, all five on quest lookups with more than one quest line.";
-  const plan = report("2", "plan", planText, 5);
-  const execute = report("4", "execute", executeText, 40);
-  const started: WorkflowLine = { instance: id, seq: "1", at: at(0), by: { kind: "user" }, kind: "started", step: "plan", text: input };
-  const role = STEPS.find((one) => one.name === step)!;
-  return {
-    instance: {
-      id,
-      project: PROJECT,
-      workflow: "eval-loop",
-      input,
-      state: "running",
-      participants: PARTICIPANTS,
-      steps: STEPS,
-      started_by: { kind: "user" },
-      created_at: ago(minutes),
-      finished_at: null,
-      state_seq: "1",
-    },
-    last_reports: n === 1 ? { plan, execute } : {},
-    lines:
-      n === 1
-        ? [started, plan, handed("3", "execute", "analyst", 6, false), execute, handed("5", "review", "lophn", 41, true)]
-        : [started],
-    tasks:
-      n === 1
-        ? [
-            task("plan", "lophn", [], 0, "completed", false, planText),
-            task("execute", "analyst", ["plan#1"], 6, "completed", false, executeText),
-            task("review", "lophn", ["execute#1"], 41, "started", true),
-          ]
-        : [task(step, role.with ?? role.by, [], 0, "started", human)],
-  };
-}
-
-const workflowRuns = (): SampleRun[] => [
-  workflowRun(1, "Check whether the chest-name fix holds on the full scenario set", "review", true, 120),
-  workflowRun(2, "Plan the next round of ftb quests experiments", "execute", false, 300),
-  workflowRun(3, "Look into why the recipe lookups flip", "execute", false, DAY),
-  workflowRun(4, "Re-check the inventory read scenarios", "plan", false, DAY + 120),
-];
-
-const summaryOf = ({ instance, lines, tasks }: SampleRun): WorkflowInstanceSummary => ({
-  id: instance.id,
-  project: instance.project,
-  workflow: instance.workflow,
-  state: instance.state,
-  open_tasks: tasks
-    .filter((one) => one.state === "started" || one.state === "pending")
-    .map((one) => ({ task: one.key, step: one.step, state: one.state, human_turn: one.assignee?.human === true })),
-  input: instance.input,
-  started_by: instance.started_by,
-  created_at: instance.created_at,
-  finished_at: instance.finished_at,
-  last_line: lines.at(-1) ?? null,
-});
+// A run is its coordinator's session: these are sessions of the sample list.
+const coordinatorRunsOf = (): CoordinatorRun[] =>
+  [
+    { session: SESSION_MAIN, minutes: 120 },
+    { session: id("ses", 4), minutes: DAY },
+  ].map(({ session, minutes }) => ({
+    session: session as CoordinatorRun["session"],
+    project: PROJECT,
+    workflow_id: EVAL_LOOP,
+    workflow: "eval-loop",
+    inputs: {},
+    started_at: ago(minutes),
+  }));
 
 const entry = (name: string, kind: "file" | "folder", minutes: number): ProjectFileEntry => ({
   name,
@@ -485,19 +340,6 @@ function jobs(): JobView[] {
     },
     {
       ...base,
-      id: "job_sample_weekly",
-      title: "Weekly review",
-      creator: { agent: LOPHN_HOME_ID, workspace: null },
-      every: "7d",
-      at: "10:00",
-      action: { kind: "workflow_start", project: PROJECT, workflow: "weekly-review" },
-      next_due_at: ago(-4 * DAY),
-      machine: null,
-      runs_here: true,
-      last_run: { job_run: "jbr_s2", state: "done", due_at: ago(3 * DAY), started_at: ago(3 * DAY) },
-    },
-    {
-      ...base,
       id: "job_sample_export",
       title: "Export orders nightly",
       creator: { agent: LOPHN_HOME_ID, workspace: null },
@@ -520,7 +362,6 @@ function jobRuns(job: JobView): JobRunView[] {
     missed_count: 0,
     state,
     reason: null,
-    instance: null,
     session: null,
     started_at: state === "held" || state === "skipped" ? null : ago(hours * 60),
     ...extra,
@@ -588,16 +429,9 @@ type Answer = (body: Record<string, unknown>) => unknown;
 /** The reads and changes of the place screens, over one memory of jobs so switching one stays switched. */
 function placeRoutes(): Record<string, Answer> {
   const jobList = jobs();
-  const runs = workflowRuns();
   return {
     "workflows/list": () => ({ workflows: DEFINITIONS }),
-    "workflow_instances/list": () => ({ ...COMMON, instances: runs.map(summaryOf) }),
-    "workflow_instances/read": (body) => {
-      const found = runs.find((one) => one.instance.id === body.instance);
-      return found === undefined ? undefined : { ...COMMON, ...found };
-    },
-    "workflows/start": () => ({ instance: runs[0]!.instance, handed: null }),
-    "workflows/stop": () => ({}),
+    "coordinator_runs/list": () => ({ ...COMMON, runs: coordinatorRunsOf() }),
     "project_files/list": (body) => ({ entries: files()[(body.path as string | undefined) ?? ""] ?? [] }),
     "project_files/read": (body) => ({
       text: String(body.path).endsWith(".csv") ? CSV : REPORT,

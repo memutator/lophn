@@ -37,7 +37,6 @@ import { WidgetPickScreen } from "../screens/widgets/index.tsx";
 import {
   AppActivityScreen,
   FileScreen,
-  WorkflowRunScreen,
   WorkspaceScreen,
 } from "../screens/workspace/index.tsx";
 import { FrameContext, type PlaceName, type PlaceOf } from "./nav.ts";
@@ -56,7 +55,6 @@ const SCREENS: Screens = {
   agents: AgentsScreen,
   agent: AgentScreen,
   workspace: WorkspaceScreen,
-  "workflow-run": WorkflowRunScreen,
   file: FileScreen,
   "app-activity": AppActivityScreen,
   app: AppScreen,

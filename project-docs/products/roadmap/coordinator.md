@@ -1,7 +1,7 @@
 # coordinator: workflow 엔진을 버리고 agent가 조율한다
 
-상태: 로드맵 초안(2026-12-08). 사람의 확인 전이다.
-배경 문서: `project-docs/architecture/{workflow,agent-call,approval,harness-gui,workspace-layout}.md`, `project-docs/products/roadmap/workflow.md`(지금 엔진을 만든 로드맵).
+상태: 1~4단계 끝(2026-12-08). 엔진을 지웠다. 뒤에 할 것은 "남은 것".
+배경 문서: `project-docs/architecture/{coordinator,agent-call,approval,harness-gui,workspace-layout}.md`. 엔진을 만든 로드맵(`roadmap/workflow.md`)과 엔진의 설계 문서(`architecture/workflow.md`)는 엔진과 같이 지웠다.
 
 ## 사람의 말 (2026-12-08)
 
@@ -12,7 +12,7 @@
 
 ## 문제
 
-lophn core가 workflow 엔진이다. step, task, 넘기기, 재시도, stall 판정, session 열기 방식, session의 workflow 소속, 참가자별 권한 단계를 core가 알고 저장한다(core `workflows/` 약 22k LOC, 화면 7k, flow SDK와 flow 실행기, ledger 표 넷, router file 23개 중 13개가 workflow를 안다).
+(엔진을 지우기 전의 모습이다.) lophn core가 workflow 엔진이다. step, task, 넘기기, 재시도, stall 판정, session 열기 방식, session의 workflow 소속, 참가자별 권한 단계를 core가 알고 저장한다(core `workflows/` 약 22k LOC, 화면 7k, flow SDK와 flow 실행기, ledger 표 넷, router file 23개 중 13개가 workflow를 안다).
 
 엔진이 아는 것이 많을수록 그중 하나가 어긋나면 run 전체가 막힌다. 2026-12-07 번역 run 하나에서 연달아 난 것:
 
@@ -69,16 +69,36 @@ lophn core가 workflow 엔진이다. step, task, 넘기기, 재시도, stall 판
 3. **팀 한도**: 기본 8명·깊이 2는 그대로 두고 run의 root는 정의가 정한 한도를 쓴다.
 4. **조용한 자식 알림**: 만들지 않는다(2026-12-08). coordinator가 자식을 띄운 뒤 `lophn wake --in 15m`을 걸고, 깨면 `lophn session list`로 자식의 상태와 마지막 답을 본다(agy swarm의 monitor와 같은 길이고 지금 있는 명령이다). playbook에 그렇게 적는다. `--wait`의 자식은 `--timeout`이 끊는다.
 5. **끝 알림 묶기**: 만들지 않는다(2026-12-08). lophn runtime은 입력 하나가 turn 하나라 묶으려면 run-loop의 그 규칙을 바꿔야 한다. 기다리지 않는 자식은 팀 한도(8)까지라 부모의 turn도 그만큼이고, 대량 작업은 `--wait`라 부모의 입력이 되지 않는다. 실제로 turn이 낭비되는 것이 보이면 다시 연다.
-6. **run 입구와 화면** (됨, `architecture/coordinator.md`): 정의의 입력 폼으로 root session을 열고, Workflows 탭의 run 목록이 줄마다 coordinator의 상태와 열린 자식을 보인다. 남은 것: 끝난 자식 보이기, 폰·원격 화면, job의 시작 길(그 문서의 "열린 것").
+6. **run 입구와 화면** (됨, `architecture/coordinator.md`): 정의의 입력 폼으로 root session을 열고, Workflows 탭의 run 목록이 줄마다 coordinator의 상태와 열린 자식을 보인다. 남은 것: 끝난 자식 보이기, 폰의 시작 폼, job의 시작 길(그 문서의 "열린 것").
 
 재시작: 돌던 자식 call이 `lophn_restarted`로 닫히고 부모에게 알림이 가는 지금 동작을 그대로 쓴다. coordinator가 `resume`하거나 다시 띄운다. 엔진의 durable checkpoint는 두지 않는다. 스크립트는 끝난 일을 file로 남겨 건너뛴다.
 
 ## 순서
 
-1. **기본 동작 채우기**: 위 1~5. 엔진과 나란히 산다.
-2. **run 입구와 화면**: 위 6. 새 정의 모양(playbook + inputs + coordinator)을 읽는다.
-3. **옮기기**: 사람의 workflow 정의(`i18n-translate` 등)를 playbook과 스크립트로 옮긴다. 내장 skill `write-workflow`는 coordinator workflow 쓰는 법으로 다시 썼다(됨). `lophn-workflow`는 엔진의 task를 받는 법이라 4단계에서 엔진과 같이 지운다.
-4. **지우기**: core `workflows/`, flow 실행기, `@lophn/flow`, router의 workflow 부분, `workflow_origin`, `workflow_modes`, `workflow_start` job, CLI `workflow`, 화면의 StartBox step 설정, 폰·원격의 workflow route. ledger 표는 schema step으로, 정의 폴더와 설정은 data step으로 옮긴다.
+1. **기본 동작 채우기** (됨): 위 1~5.
+2. **run 입구와 화면** (됨): 위 6. 새 정의 모양(playbook + inputs + coordinator)을 읽는다.
+3. **옮기기** (됨, 2026-12-08): 내장 skill `write-workflow`를 coordinator workflow 쓰는 법으로 다시 썼다. 사람의 옛 정의는 program이 옮기지 않는다: 폴더는 그대로 두고 목록에 `no_coordinator`로 보이며, 사람이 project의 lophn에게 지침과 스크립트로 다시 쓰게 한다. 그 방법은 platform 메모 `workflow-engine-removed`가 `/update`로 알린다.
+4. **지우기** (됨, 2026-12-08):
+   - core: 엔진(instance, task, 줄, checkpoint, step interpreter), flow 실행기, `@lophn/flow` SDK와 그 판 메모, session의 `workflow_origin`, 참가자별 권한 단계(`approvals.workflow_modes`), job의 `workflow_start`, `workflow.*` event와 `job.run_started`의 `instance`. `workflows` module은 정의의 목록·id·이름 바꾸기·지우기·내보내기·들여오기만 남았다.
+   - route와 CLI: `workflows/start|run|override_code|save|open_editor|edit|retry|resume|stop|check|set_defaults`와 `workflow_instances/*` 전부, CLI `lophn workflow` 전부. 남은 route는 `workflows/list|rename|delete|export|import`와 `coordinator_runs/start|record|list`다.
+   - 화면: StartBox와 step 설정, instance 화면, instance desk와 탭, workflow artifact의 static·instance view. 폰은 정의와 run의 목록만 보인다.
+   - agent 지침: 내장 skill `lophn-workflow`, `write-workflow`의 일회성 실행 글, prompt와 다른 skill의 task·`--next`·`lophn workflow` 글.
+   - data: schema step `workflows.drop-engine`(표 다섯과 code snapshot blob 참조), `jobs.drop-workflow-start`(그 job과 run, 칸 둘), `lophn-agent.sessions.workflow-origin.drop`. data step `workflows.drop-engine-settings`(`approvals.workflow_modes`, 설치된 flow SDK 사본). 정의 폴더는 건드리지 않았다.
+   - SDK 판: `@lophn/agent` 4.0.0(session 줄의 `workflow`가 없어졌다), `@lophn/declaration` 8.0.0(`workflow.*` event, `job.run_started`의 `instance`와 action `workflow_start`가 없어졌다), `@lophn/app-ui` 3.3.2와 `@lophn/app-ui-native` 2.0.6(pin만).
+
+## 남은 것
+
+엔진은 없지만 엔진의 말이 아래에 남아 있다. 내는 곳이 없어 동작에는 닿지 않는다. 설계가 아니라 다음에 걷을 것이다.
+
+- **router의 workflow call.** call과 메시지의 `workflow_instance`·`workflow_task` 칸, 옛 기록의 `<lophn-call from="program" instance= task=>` 그리기, `lophn result --next`(늘 거절한다)와 그 도움말, route `calls/workflow-adopt`, 기계 사이 mail의 `workflow` 칸.
+- **앱 호출.** caller kind `flow`와 run의 `instance` 칸, `<lophn-run from="flow:…">` 갈래.
+- **승인.** gate subject `workflow_run`, protocol의 `approvals.workflow_modes` key.
+- **update와 follow-up.** `flow_sdk` 결정·follow-up origin·notice 말(`update.status`의 `workflows`는 늘 비고 `flow_sdk` 결정은 `invalid_input`이다), 표 `flow_sdk_reviews`(새 행이 없다).
+- **job.** protocol과 화면(창, 폰)의 `approval_paused_reason: "mode_escalated"`. core는 이 값을 내지 않는다.
+- **shell.** workflow 정의 desk(정의마다 desk 하나), host queue 탭 요청의 `group` hint.
+- **이미 낸 platform 메모.** `durable-workflows-and-flow-2`, `workflow-tasks`는 없어진 명령을 말한다. 낸 메모는 고치지 않고 `workflow-engine-removed`가 "앞 메모는 더 맞지 않다"고 적는다.
+
+제품으로 열린 것(끝난 자식 보이기, job이 run을 시작하는 길, 폰의 시작 폼, agent가 정의의 `problem`을 읽는 명령)은 `architecture/coordinator.md`의 "열린 것"에 있다.
 
 ## 하지 않는 것
 
@@ -87,8 +107,10 @@ lophn core가 workflow 엔진이다. step, task, 넘기기, 재시도, stall 판
 - **엔진의 재시도·fallback.** 판단은 coordinator가 한다.
 - **desk 바꾸기.** layout의 일이다.
 
-## 사람이 정할 것
+## 정한 것 (2026-12-08)
 
-1. **지난 run 기록.** 지금 ledger의 workflow instance·task·줄을 4단계에서 지울지, 읽기 전용으로 남길지. 추천: 지운다. 남기면 그 표를 읽는 화면과 route가 엔진의 일부로 계속 남는다. 잃는 것은 지난 run의 step별 기록이다(그 run이 연 session의 대화는 남는다).
-2. **스크립트 길(`spawn --wait`)을 둘지.** 추천: 둔다. 번역 460 batch 같은 일을 coordinator가 한 건씩 부르면 느리고 비싸다. 두지 않으면 lophn은 더 단순하지만 대량 작업은 coordinator가 묶음 몇 개로 나눠 맡기는 길만 남는다.
-3. **옮기는 동안 두 방식이 같이 사는 기간.** 추천: 1~3단계 동안만 같이 두고 4단계에서 한 번에 지운다.
+사람이 "남은 것을 한 번에 다 하라"고 해서 셋 다 추천대로 진행했다. 사람이 하나씩 고른 것은 아니다.
+
+1. **지난 run 기록.** 지금 ledger의 workflow instance·task·줄을 4단계에서 지울지, 읽기 전용으로 남길지. 정함: 지운다. 남기면 그 표를 읽는 화면과 route가 엔진의 일부로 계속 남는다. 잃는 것은 지난 run의 step별 기록이다(그 run이 연 session의 대화는 남는다).
+2. **스크립트 길(`spawn --wait`)을 둘지.** 정함: 둔다. 번역 460 batch 같은 일을 coordinator가 한 건씩 부르면 느리고 비싸다. 두지 않으면 lophn은 더 단순하지만 대량 작업은 coordinator가 묶음 몇 개로 나눠 맡기는 길만 남는다.
+3. **옮기는 동안 두 방식이 같이 사는 기간.** 정함: 1~3단계 동안만 같이 두고 4단계에서 한 번에 지웠다.

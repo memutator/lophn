@@ -4,7 +4,7 @@ import { iconPixels } from "@lophn/ui/shared";
 import { t } from "@lophn/i18n";
 
 import { commonIcons, editorIcons } from "../icons/mod.ts";
-import { DESKTOP_STATE_KEY, type DesktopShown } from "./model.ts";
+import { RUN_STATE_KEY, type RunShown } from "./model.ts";
 import styles from "./state-mark.module.css";
 
 const STATE_ICON = {
@@ -12,14 +12,13 @@ const STATE_ICON = {
   human: commonIcons.stateYourTurn,
   blocked: editorIcons.problem,
   ended: commonIcons.stateEnded,
-  stopped: commonIcons.stateStopped,
 } as const;
 
-export function StateMark({ shown }: { shown: DesktopShown }) {
+export function StateMark({ shown }: { shown: RunShown }) {
   return (
     <span className={styles.stateMark} data-shown={shown}>
       <Icon icon={STATE_ICON[shown]} pixels={iconPixels("base")} />
-      <span>{t(DESKTOP_STATE_KEY[shown])}</span>
+      <span>{t(RUN_STATE_KEY[shown])}</span>
     </span>
   );
 }

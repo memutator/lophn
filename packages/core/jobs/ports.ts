@@ -9,7 +9,6 @@ import type {
 import type {
   AgentAddress,
   AgentAtWorkspace,
-  PermissionMode,
 } from "../../protocol/lophn-agent/mod.ts";
 import type { Tx } from "../../protocol/server/mod.ts";
 import type { ObjectGraphRead } from "../object-graph/ports.ts";
@@ -33,15 +32,10 @@ export const jobMachinePort = definePort<{ id(): Result<Id<"mch">> }>(
 // job을 만들 때 이름을 푸는 port. 구현은 조립(core/main)이 꽂는다.
 export type JobTargets = {
   creatorOf(session: Id<"ses">): AgentAtWorkspace | undefined;
-  // 정의가 없으면 not_found. 반환은 정의 id(`workflow.yaml`의 id)다.
-  resolveWorkflow(project: Id<"prj">, name: string): Result<Id<"wfl">>;
-  // 정의 id의 지금 이름. 정의가 없으면 null.
-  workflowName(workflow: Id<"wfl">): string | null;
   // 못 풀면 not_found.
   resolveAgent(address: AgentAddress): Result<AgentAtWorkspace>;
   // 없으면 not_found.
   resolveApp(ref: string): Result<Id<"app">>;
-  resolveProject(ref: string): Result<Id<"prj">>;
 };
 export const jobTargetsPort = definePort<JobTargets>("jobs.targets");
 
@@ -68,118 +62,7 @@ export function isJobTargetUnavailable(
     case "agent_run":
       if (action.agent_workspace == null) return false;
       return resting(action.agent_workspace.kind, action.agent_workspace.id);
-    case "workflow_start":
-      // id 없이 옮겨진 job(옮길 때 정의가 없던 것)은 돌지 않는다.
-      return (
-        action.workflow_id === undefined || resting("project", action.project)
-      );
   }
-}
-
-// workflow_start job의 현재 participant별 권한 단계(기억된 설정·기본값 해석)를 읽는 port.
-// 구현은 조립(jobs-registration)이 settings(`approvals.workflow_modes`)와 workflow 선언으로 꽂는다.
-export type JobWorkflowModes = {
-  // workflow는 job에 적힌 이름(기록)이고 workflowId가 있으면 그 정의의 지금 이름으로 묻는다.
-  workflowModesOf(
-    project: Id<"prj">,
-    workflow: string,
-    workflowId?: string,
-  ): Record<string, PermissionMode>;
-};
-export const jobWorkflowModesPort = definePort<JobWorkflowModes>(
-  "jobs.workflow_modes",
-);
-
-const NO_WORKFLOW_MODES: JobWorkflowModes = {
-  workflowModesOf: () => ({}),
-};
-
-// 격리된 단위 테스트가 이 port를 꽂지 않았으면 빈 map으로 본다.
-export function workflowModesPortOf(
-  holder: Pick<Tx, "port">,
-): JobWorkflowModes {
-  const port = holder.port(jobWorkflowModesPort) as
-    | Partial<JobWorkflowModes>
-    | undefined;
-  if (typeof port?.workflowModesOf === "function") {
-    return port as JobWorkflowModes;
-  }
-  return NO_WORKFLOW_MODES;
-}
-
-// 승인 시점의 participant별 권한 단계(approvedModes)와 지금 기억된 단계(currentModes)를 비교해
-// 어느 participant라도 'full'로 올라갔으면 true를 돌려준다(재승인 전까지 멈춤).
-export function hasModeEscalated(
-  approvedModes: Readonly<Record<string, PermissionMode>> | null | undefined,
-  currentModes: Readonly<Record<string, PermissionMode>> | null | undefined,
-): boolean {
-  if (currentModes === null || currentModes === undefined) return false;
-  for (const [key, mode] of Object.entries(currentModes)) {
-    if (mode === "full" && (approvedModes?.[key] ?? "workspace") !== "full") {
-      return true;
-    }
-  }
-  return false;
-}
-
-export function isJobModeEscalated(
-  job: Pick<JobRecord, "action" | "approved_at" | "participant_modes">,
-  modes: JobWorkflowModes,
-): boolean {
-  if (job.approved_at === null || job.action.kind !== "workflow_start") {
-    return false;
-  }
-  const current = modes.workflowModesOf(
-    job.action.project as Id<"prj">,
-    job.action.workflow,
-    job.action.workflow_id,
-  );
-  return hasModeEscalated(job.participant_modes ?? null, current);
-}
-
-// 읽는 쪽에 보이는 이름이다: workflow_start job은 정의 id의 지금 이름을 보인다(job에 적힌 이름은 만든 때의 것). 정의가 없으면 적힌 이름 그대로다.
-export function withCurrentWorkflowName(
-  job: JobRecord,
-  targets: Pick<JobTargets, "workflowName">,
-): JobRecord {
-  if (
-    job.action.kind !== "workflow_start" ||
-    job.action.workflow_id === undefined
-  ) {
-    return job;
-  }
-  const name = targets.workflowName(job.action.workflow_id as Id<"wfl">);
-  return name === null
-    ? job
-    : { ...job, action: { ...job.action, workflow: name } };
-}
-
-export function enrichJobWithModes(
-  job: JobRecord,
-  modes: JobWorkflowModes,
-): JobRecord {
-  if (job.action.kind !== "workflow_start") return job;
-  const approvedModes = job.participant_modes ?? null;
-  const currentModes = modes.workflowModesOf(
-    job.action.project as Id<"prj">,
-    job.action.workflow,
-    job.action.workflow_id,
-  );
-  const escalated =
-    job.approved_at !== null && hasModeEscalated(approvedModes, currentModes);
-  const effectiveModes =
-    Object.keys(currentModes).length > 0
-      ? currentModes
-      : approvedModes !== null && Object.keys(approvedModes).length > 0
-        ? approvedModes
-        : undefined;
-  return {
-    ...job,
-    ...(effectiveModes !== undefined
-      ? { participant_modes: effectiveModes }
-      : {}),
-    approval_paused_reason: escalated ? "mode_escalated" : null,
-  };
 }
 
 // event를 때로 가진 job이 쓰는 판정. 앱 이름 풀기와 선언된 event는 다른 module의 일이라 조립이 꽂는다.
@@ -189,8 +72,8 @@ export type JobEventPolicy = {
   // 그 앱의 active release가 그 event를 선언했나.
   declares(app: Id<"app">, event: string): boolean;
   // 그 session이 사람(또는 사람이 보는 앱 화면)이 연 것이 아닌가: 팀의 자식(`spawned_by`)이나 다른 workspace가 불러 연 것(`called_from`),
-  // run(unattended 입력)이 연 것, workflow step이 받은 것. 그런 session의 event는 event job을 깨우지 않는다(job이 job을 깨우는 고리).
-  // 터미널 탭에서 사람이 쓰는 coding 대화는 spawn·call·workflow가 연 것이 아니라 사람이 연 것이다. 모르는 session은 driven으로 본다.
+  // run(unattended 입력)이 연 것. 그런 session의 event는 event job을 깨우지 않는다(job이 job을 깨우는 고리).
+  // 터미널 탭에서 사람이 쓰는 coding 대화는 spawn·call이 연 것이 아니라 사람이 연 것이다. 모르는 session은 driven으로 본다.
   drivenSession(session: string): boolean;
 };
 export const jobEventPolicyPort = definePort<JobEventPolicy>("jobs.events");
@@ -238,7 +121,6 @@ export type JobSchedulerStore = {
     jobRun: Id<"jbr">,
     found: {
       run: Id<"run"> | null;
-      instance: Id<"wfi"> | null;
       session: Id<"ses"> | null;
     },
   ): Promise<Result<void>>;
@@ -256,7 +138,6 @@ export type JobStarter = {
   ): Promise<
     Result<{
       run: Id<"run"> | null;
-      instance: Id<"wfi"> | null;
       session: Id<"ses"> | null;
     }>
   >;
@@ -267,9 +148,6 @@ export type JobStarter = {
   runState(
     run: Id<"run">,
   ): Promise<Result<"running" | "done" | "failed" | "cancelled">>;
-  instanceState(
-    instance: Id<"wfi">,
-  ): Promise<Result<"running" | "ended" | "stopped">>;
 };
 
 export type JobSchedulerDeps = {
@@ -278,11 +156,6 @@ export type JobSchedulerDeps = {
   store: JobSchedulerStore;
   starter: JobStarter;
   logger: Logger;
-  workflowModesOf?(
-    project: string,
-    workflow: string,
-    workflowId?: string,
-  ): Promise<Record<string, PermissionMode>> | Record<string, PermissionMode>;
 };
 
 export type JobScheduler = {

@@ -10,7 +10,7 @@
 // shell/desk-model.ts와 짝이다.
 import { z } from "zod";
 import { tabKindOf } from "./kinds/registry.ts";
-import { idOf, tabKey } from "./kinds/values.ts";
+import { tabKey } from "./kinds/values.ts";
 import {
   DEFAULT_DESK,
   deskKey,
@@ -101,17 +101,8 @@ const groupSchema = z
 const workspaceDeskSchema = z
   .strictObject({
     label: z.string().min(1).max(200),
+    // workflow 정의의 desk면 그 정의 id다. 사람이 만든 desk에는 없다.
     workflow: z.string().min(1).max(200).optional(),
-    // workflow instance 전용 desk면 그 instance id(`wfi_...`)다. 판 14 안에서 더한 선택 필드라 없는 옛 파일은 정의 desk다.
-    workflow_instance: z
-      .string()
-      .refine((value) => idOf("wfi", value) !== null)
-      .optional(),
-    // instance desk가 시작한 정의의 id(`wfl_...`)다. 정의를 지우면 이 id로 desk를 찾는다. 없으면 일회성이거나 id를 모르는 옛 desk다.
-    workflow_id: z
-      .string()
-      .refine((value) => idOf("wfl", value) !== null)
-      .optional(),
     tabs: z.array(layoutTabSchema).max(TABS_MAX),
     selected_tab: tabKey.nullable(),
     // 초기 개발 파일에는 없다. 없으면 group이 없다.
@@ -256,8 +247,8 @@ export function parseLegacyV13Layout(value: unknown): {
 }
 
 /**
- * 파일에서 읽은 값을 검증한다. 다른 판은 이 판으로 읽지 않고 파일은 그대로 둔다. registry에 없는 kind의 tab은
- * 건너뛰고 고른 tab이 그 tab이면 고친다.
+ * 파일에서 읽은 값을 검증한다. 다른 판은 이 판으로 읽지 않고 파일은 그대로 둔다. registry에 없는 kind의 tab과
+ * workflow engine 때의 tab(instance 탭, workflow artifact 탭)은 건너뛰고 고른 tab이 그 tab이면 고친다.
  */
 export function parseWorkspaceLayoutFile(
   value: unknown,
@@ -288,7 +279,13 @@ const registered = (tab: unknown): boolean => {
   const kind = (tab as { kind?: unknown } | null)?.kind;
   if (typeof kind !== "string") return true;
   if (tabKindOf(kind) === undefined) return false;
-  if (kind === "terminal" || kind === "agent") {
+  // workflow·artifact는 engine 때의 꼴(instance 탭, workflow artifact 탭)이 옛 파일에 남아 있다. 지금 schema에 맞지 않으면 건너뛴다.
+  if (
+    kind === "terminal" ||
+    kind === "agent" ||
+    kind === "workflow" ||
+    kind === "artifact"
+  ) {
     return layoutTabSchema.safeParse(tab).success;
   }
   return true;
@@ -367,8 +364,15 @@ function stripStacksInNode(node: unknown): {
 }
 
 function skipInDesk(value: unknown): unknown {
-  const desk = value as Record<string, unknown> | null;
-  if (typeof desk !== "object" || desk === null) return value;
+  const stored = value as Record<string, unknown> | null;
+  if (typeof stored !== "object" || stored === null) return value;
+  // workflow engine 때 instance마다 하나씩 생긴 desk(`workflow_instance`, `workflow_id`)는 run이 없어졌다. `workflow`에 instance id를
+  // 두어 목록에 없는 workflow의 desk로 읽히게 한다: renderer가 그런 desk를 Main에 합쳐 탭을 잃지 않는다.
+  const { workflow_instance, workflow_id: _definition, ...kept } = stored;
+  const desk =
+    typeof workflow_instance === "string"
+      ? { ...kept, workflow: workflow_instance }
+      : kept;
   const { tabs, detached } = desk;
   if (!Array.isArray(tabs) || !Array.isArray(detached)) {
     return value;

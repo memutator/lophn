@@ -13,19 +13,12 @@ import {
 } from "../../../protocol/projects/project-files.ts";
 import { runList } from "../../../protocol/runs/runs.ts";
 import {
-  type ReportLine,
-  type WorkflowEntry,
-  type WorkflowInstance,
-  type WorkflowInstanceSummary,
-  type WorkflowLine,
-  type WorkflowTask,
-} from "../../../protocol/workflows/instances.ts";
+  type CoordinatorRun,
+  coordinatorRuns,
+} from "../../../protocol/coordinator/mod.ts";
 import {
-  workflowInstanceList,
-  workflowInstanceRead,
+  type WorkflowEntry,
   workflowList,
-  workflowStart,
-  workflowStop,
 } from "../../../protocol/workflows/routes.ts";
 import type { CoreSource } from "../../../shell/renderer/desktop/connection/connection.ts";
 import {
@@ -47,9 +40,9 @@ export type { ProjectFileEntry } from "../../../protocol/projects/project-files.
 const ok = <T>(value: T) => ({ ok: true, value }) as const;
 const useCore = (): CoreSource => useEventClient().core;
 
-// ---- a session to open from a workflow
+// ---- a session to open by its id
 
-/** Where to open a session that is only known by its id (a workflow hands its step to one). Null while the list has not got it. */
+/** Where to open a session that is only known by its id (a workflow run, an app's failed run). Null while the list has not got it. */
 export function useSessionTarget(
   session: string | null,
 ): ConversationTarget | null {
@@ -67,115 +60,33 @@ export function useSessionTarget(
 // ---- workflows
 
 export type WorkflowDefinition = WorkflowEntry;
-export type WorkflowRunSummary = WorkflowInstanceSummary;
-
-export interface WorkflowDetail {
-  readonly instance: WorkflowInstance;
-  /** The last report of each step. */
-  readonly last_reports: Readonly<Record<string, ReportLine>>;
-  readonly lines: readonly WorkflowLine[];
-  /** Every task of the run (one occurrence of a step each), in the order added. */
-  readonly tasks: readonly WorkflowTask[];
-}
-
-// Every list the core pages through is read to its end, up to this many pages.
-const PAGE_LIMIT = 20;
+export type WorkflowRun = CoordinatorRun;
 
 export interface Workflows {
   readonly definitions: readonly WorkflowEntry[];
-  /** Newest first, every workflow of the project. */
-  readonly instances: readonly WorkflowInstanceSummary[];
+  /** Newest first, every workflow of the project. A run is the coordinator's session. */
+  readonly runs: readonly CoordinatorRun[];
 }
 
-export interface WorkflowsHandle extends ReadHandle<Workflows> {
-  /** Starts a run of the workflow with the text its first step works on. Resolves to the new run's id, or null when it did not start. */
-  start(entry: WorkflowEntry, text: string): Promise<string | null>;
-}
-
-export function useWorkflows(project: string): WorkflowsHandle {
+export function useWorkflows(project: string): ReadHandle<Workflows> {
   const core = useCore();
-  const read = useFollowedRead<Workflows>(
+  return useFollowedRead<Workflows>(
     async () => {
       const definitions = await ask(core, workflowList, { project });
       if (!definitions.ok) return { ok: false };
-      const instances: WorkflowInstanceSummary[] = [];
-      let cursor: string | undefined;
-      for (let page = 0; page < PAGE_LIMIT; page += 1) {
-        const read = await ask(core, workflowInstanceList, {
-          project,
-          ...(cursor === undefined ? {} : { cursor }),
-        });
-        if (!read.ok) return { ok: false };
-        instances.push(...read.value.instances);
-        if (read.value.next_cursor === null) break;
-        cursor = read.value.next_cursor;
-      }
-      return ok({ definitions: definitions.value.workflows, instances });
+      const runs = await ask(core, coordinatorRuns, {
+        project: project as `prj_${string}`,
+      });
+      if (!runs.ok) return { ok: false };
+      return ok({
+        definitions: definitions.value.workflows,
+        runs: runs.value.runs,
+      });
     },
-    ["workflow_instances"],
+    ["coordinator_runs"],
     project,
   );
-  return {
-    ...read,
-    async start(entry, text) {
-      const started = await ask(core, workflowStart, {
-        workflow: entry.key,
-        text,
-      });
-      if (!started.ok) return null;
-      read.reload();
-      return started.value.instance.id;
-    },
-  };
 }
-
-export interface WorkflowRun extends ReadHandle<WorkflowDetail> {
-  stop(): Promise<boolean>;
-}
-
-export function useWorkflowRun(instance: string): WorkflowRun {
-  const core = useCore();
-  const read = useFollowedRead<WorkflowDetail>(
-    async () => {
-      const lines: WorkflowLine[] = [];
-      let cursor: string | undefined;
-      let last: Awaited<ReturnType<typeof readOnce>> | null = null;
-      for (let page = 0; page < PAGE_LIMIT; page += 1) {
-        const one = await readOnce(core, instance, cursor);
-        if (!one.ok) return { ok: false };
-        last = one;
-        lines.push(...one.value.lines);
-        if (one.value.next_cursor === null) break;
-        cursor = one.value.next_cursor;
-      }
-      return last?.ok === true
-        ? ok({
-            instance: last.value.instance,
-            last_reports: last.value.last_reports,
-            lines,
-            tasks: last.value.tasks,
-          })
-        : { ok: false };
-    },
-    [{ name: "workflow_instances", id: instance }],
-    instance,
-  );
-  return {
-    ...read,
-    async stop() {
-      const stopped = await ask(core, workflowStop, { instance });
-      read.reload();
-      return stopped.ok;
-    },
-  };
-}
-
-// A run's lines come 200 at a time, oldest first.
-const readOnce = (core: CoreSource, instance: string, cursor?: string) =>
-  ask(core, workflowInstanceRead, {
-    instance,
-    ...(cursor === undefined ? {} : { cursor }),
-  });
 
 // ---- files
 
@@ -269,7 +180,7 @@ export function useProjectFile(
 
 // ---- a project's jobs
 
-/** The jobs that belong to a project (made in it, asking its agents, starting its workflows), read-only. */
+/** The jobs that belong to a project (made in it, asking its agents), read-only. */
 export function useProjectJobs(
   project: string,
 ): ReadHandle<readonly JobView[]> {

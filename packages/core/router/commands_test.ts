@@ -35,7 +35,6 @@ function world() {
     spawned_by: null,
     opened_by_machine: null,
     virtual_parent: null,
-    editor: null,
     runs_on: null,
     held: false,
   });
@@ -52,7 +51,6 @@ function world() {
         membersOn: () => [],
         membersFrom: () => [],
         membersUnder: () => [],
-        setWorkflowOrigin: () => {},
         openMember: () =>
           err({ code: "forbidden", message: "not in this test" }),
         open: (_tx, _agent, _opener, spawnedBy) =>
@@ -167,7 +165,6 @@ test("resume pushes TEAM_SPAWNED_TOPIC after commit so the revived child reopens
     spawned_by: parent as TargetSession["spawned_by"],
     opened_by_machine: null,
     virtual_parent: null,
-    editor: null,
     runs_on: null,
     held: false,
   };
@@ -203,7 +200,6 @@ test("resume pushes TEAM_SPAWNED_TOPIC after commit so the revived child reopens
         membersOn: () => [],
         membersFrom: () => [],
         membersUnder: () => [],
-        setWorkflowOrigin: () => {},
         openMember: () =>
           err({ code: "forbidden", message: "not in this test" }),
         open: () => err({ code: "forbidden", message: "not in this test" }),

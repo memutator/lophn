@@ -47,7 +47,6 @@ export type HostPlacement =
       source: string | null;
       /** 탭의 주인 session. null은 사람의 탭이다. */
       owner: string | null;
-      desk?: { workflow: string; instance?: string };
       group?: string;
     }
   | {
@@ -58,7 +57,6 @@ export type HostPlacement =
       source: string | null;
       /** 탭의 주인 session. null은 사람의 탭이다. */
       owner: string | null;
-      desk?: { workflow: string; instance?: string };
       group?: string;
     };
 
@@ -618,8 +616,7 @@ export function WorkspaceViewsProvider(props: { children: ReactNode }) {
         "browser" in request.payload.target &&
         request.payload.from_terminal === undefined
       ) {
-        const { tab, target, relation, source, owner, desk, group } =
-          request.payload;
+        const { tab, target, relation, source, owner, group } = request.payload;
         views.hostPage(request.workspace, {
           kind: "browser",
           tab,
@@ -628,7 +625,6 @@ export function WorkspaceViewsProvider(props: { children: ReactNode }) {
           relation,
           source,
           owner: owner ?? null,
-          ...(desk === undefined ? {} : { desk }),
           ...(group === undefined ? {} : { group }),
         });
       } else if (
@@ -636,8 +632,7 @@ export function WorkspaceViewsProvider(props: { children: ReactNode }) {
         "artifact" in request.payload.target
       ) {
         if (artifact === null) return;
-        const { tab, target, relation, source, owner, desk, group } =
-          request.payload;
+        const { tab, target, relation, source, owner, group } = request.payload;
         views.hostArtifactPage(
           request.workspace,
           {
@@ -647,7 +642,6 @@ export function WorkspaceViewsProvider(props: { children: ReactNode }) {
             relation,
             source,
             owner: owner ?? null,
-            ...(desk === undefined ? {} : { desk }),
             ...(group === undefined ? {} : { group }),
           },
           (src) => artifact.open({ source: src }),

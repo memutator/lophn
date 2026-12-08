@@ -98,7 +98,7 @@ import {
   signRoster,
 } from "../../protocol/remote/mod.ts";
 import type { Tx } from "../../protocol/server/mod.ts";
-import { workflowEdit } from "../../protocol/workflows/routes.ts";
+import { workflowRename } from "../../protocol/workflows/routes.ts";
 import { createOwnedTables } from "../../protocol/objects/owned.ts";
 import { appViewHandlers, createAppViews } from "../apps/views/mod.ts";
 import { devicesSetting } from "../config/shell-settings.ts";
@@ -302,7 +302,7 @@ function setup(
     appDelete,
     projectApi.register,
     projectApi.edit,
-    workflowEdit,
+    workflowRename,
     changeShownModels,
     modelDefaultChange,
     workspaceModelChange,

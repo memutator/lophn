@@ -1,7 +1,7 @@
 id: flow-process-cpu-limit
 title: 'flow process에 CPU 한도가 없다'
 kind: bug
-status: kept
+status: fixed
 topic: workflow
 modules: [packages/core/main]
 now: |
@@ -13,5 +13,5 @@ fix: |
 
   추천: 앱의 CPU 한도를 정할 때 같이 정한다.
 closed: |
-  512 MiB V8 heap 상한은 이미 적용되어 있고, OS 수준 CPU 한도(`prlimit` 등)는 앱 process 한도 설계와 함께 다루기로 보류한다.
+  flow process가 없어졌다. workflow 엔진과 flow 실행기를 지워(change-log `remove-workflow-engine`) AI가 짠 `flow.ts`를 lophn이 띄우는 길이 없다. 앞서는 512 MiB V8 heap 상한만 두고 CPU 한도는 앱 process 한도와 같이 정하기로 남겨 두었다(kept).
 guard: 없음

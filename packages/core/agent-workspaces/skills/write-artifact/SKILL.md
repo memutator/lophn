@@ -1,6 +1,6 @@
 ---
 name: write-artifact
-description: "Write a static HTML artifact in a project or app artifacts folder: pick Brief, Inbox, Explorer, or workflow graph templates with lophn's kit, choose snapshot/refresh/scheduled freshness, and verify on screen with browser screenshot."
+description: "Write a static HTML artifact in a project or app artifacts folder: pick Brief, Inbox, or Explorer templates with lophn's kit, choose snapshot/refresh/scheduled freshness, and verify on screen with browser screenshot."
 ---
 
 # Artifact

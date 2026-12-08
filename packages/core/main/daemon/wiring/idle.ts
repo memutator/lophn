@@ -2,7 +2,6 @@ import { ok, type Result } from "../../../../base/mod.ts";
 import { jobActivity } from "../../../../protocol/jobs/mod.ts";
 import { runActivity } from "../../../../protocol/runs/mod.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
-import { workflowInstanceActivity } from "../../../../protocol/workflows/mod.ts";
 import { systemTimers } from "../../../runs/mod.ts";
 import { remoteEnabledSetting } from "../../../config/shell-settings.ts";
 import {
@@ -13,28 +12,20 @@ import {
 import type { WiringFactory } from "./context.ts";
 
 // idle-exit가 module마다의 일을 읽는 core 안 machine 자격이다. 기동 때 ledger에 기록한다.
-// module은 자기 표를 자기 activity read로만 답하고, 이 file이 셋을 합친다.
+// module은 자기 표를 자기 activity read로만 답하고, 이 file이 둘을 합친다.
 const IDLE_PRINCIPAL = "machine:idle";
 const IDLE_CONTEXT: AuthenticatedContext = {
   principal: IDLE_PRINCIPAL,
   actor: "machine",
   scope: {
-    operations: [
-      jobActivity.name,
-      runActivity.name,
-      workflowInstanceActivity.name,
-    ],
+    operations: [jobActivity.name, runActivity.name],
     targets: {},
   },
   conditions: {},
   credential_ref: IDLE_PRINCIPAL,
 };
 
-const ACTIVITY_READS = [
-  jobActivity,
-  runActivity,
-  workflowInstanceActivity,
-] as const;
+const ACTIVITY_READS = [jobActivity, runActivity] as const;
 
 const route = (r: { resource: string; method: string }) =>
   `${r.resource}/${r.method}`;

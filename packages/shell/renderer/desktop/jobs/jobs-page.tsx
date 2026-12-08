@@ -17,7 +17,6 @@ import type { JobsSource, JobView, SourceResult } from "./source.ts";
 interface JobsPageProps {
   source: JobsSource;
   onOpenSession: (session: string) => void;
-  onOpenProject: (project: string) => void;
 }
 
 /** 펼친 job의 기록. 그 job이 바뀌면(`jobs` 변경의 그 id) 다시 읽는다. */
@@ -38,11 +37,7 @@ function OpenHistory({
   return children(loaded.state === "ready" ? loaded.value : loaded.state);
 }
 
-export function JobsPage({
-  source,
-  onOpenSession,
-  onOpenProject,
-}: JobsPageProps) {
+export function JobsPage({ source, onOpenSession }: JobsPageProps) {
   // 이름은 project·앱·agent 목록에서 푼다.
   const { loaded, reload: load } = useFollowedRead(
     () => source.list(),
@@ -126,7 +121,6 @@ export function JobsPage({
               void write(source.takeOver!(job.id), t("jobs.error.take-over")),
           })}
       onOpenSession={onOpenSession}
-      onOpenProject={onOpenProject}
     />
   );
   return (

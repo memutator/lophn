@@ -9,7 +9,7 @@ import {
 } from "../../../../protocol/lophn-agent/mod.ts";
 import {
   WORKFLOW_DECLARATION_FILE,
-  WORKFLOW_FLOW_FILE,
+  WORKFLOW_DOC_FILE,
 } from "../../../../protocol/workflows/mod.ts";
 import { loadApp } from "../../../apps/registration/mod.ts";
 import type { AgentDirectory } from "../../../lophn-agent/agents/directory.ts";
@@ -64,31 +64,26 @@ export function createDependencyReader(deps: {
     const parsed = parseDeclaration({
       name: item.id,
       declaration: file.content,
-      flow: fileOf(item, WORKFLOW_FLOW_FILE) !== undefined,
-      artifacts: { static: false, instance: false },
+      doc: fileOf(item, WORKFLOW_DOC_FILE)?.content ?? null,
     });
     if (!parsed.ok) return [];
-    const directory = deps.agentDirectory(deps.sql);
-    const agents = directory.agents();
-    const found = new Map<string, ExportDependency>();
-    for (const raw of Object.values(parsed.declaration.participants ?? {})) {
-      const written = (raw as { agent?: unknown }).agent;
-      if (typeof written !== "string") continue;
-      const id =
-        agents.find((agent) => agent.id === written || agent.handle === written)
-          ?.id ?? written;
-      // lophn과 내장 coding agent는 받는 쪽에도 늘 있다.
-      if (
-        isLophn(id) ||
-        codingBuiltinOf(id) !== null ||
-        written === LOPHN_AGENT_HANDLE ||
-        CODING_BUILTINS.some((builtin) => builtin.harness === written)
-      ) {
-        continue;
-      }
-      found.set(id, { kind: "agent", id });
+    const written = parsed.coordinator;
+    const id =
+      deps
+        .agentDirectory(deps.sql)
+        .agents()
+        .find((agent) => agent.id === written || agent.handle === written)
+        ?.id ?? written;
+    // lophn과 내장 coding agent는 받는 쪽에도 늘 있다.
+    if (
+      isLophn(id) ||
+      codingBuiltinOf(id) !== null ||
+      written === LOPHN_AGENT_HANDLE ||
+      CODING_BUILTINS.some((builtin) => builtin.harness === written)
+    ) {
+      return [];
     }
-    return [...found.values()];
+    return [{ kind: "agent", id }];
   }
 
   return {

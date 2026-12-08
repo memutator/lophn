@@ -414,7 +414,7 @@ button.deskHead:hover {
   margin-inline-start: auto;
 }
 
-/* 탭 group·workflow step으로 묶인 session 줄 묶음. session 줄과 같은 열에 서고 누르면 펼치고 접는다. */
+/* 탭 group으로 묶인 session 줄 묶음. session 줄과 같은 열에 서고 누르면 펼치고 접는다. */
 .groupToggle {
   display: flex;
   gap: var(--space-3);

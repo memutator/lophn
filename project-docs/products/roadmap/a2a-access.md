@@ -1,7 +1,7 @@
 # a2a access: 사람이 쓰는 coding agent 탭을 팀원으로
 
 상태: 로드맵 초안. 2026-11-21 사람이 방향을 냈고 planner가 썼다. 정할 것은 모두 정했다(2026-11-21). 사람의 검수 전이다. `(agent)`로 적은 것은 planner가 근거를 적어 정한 것이라 검수에서 뒤집을 수 있다. 한 기계 안의 일이다. 기계를 건너는 것은 `a2a-multi-device.md`다.
-배경 문서: `project-docs/architecture/{agent-call,coding-agent,harness-gui,terminal-agent,approval,attention,workflow}.md`, `project-docs/products/AGENT.md`, `project-docs/products/roadmap/{agent-surface,agent-platform,tab-owner,agent-profile,a2a-multi-device}.md`.
+배경 문서: `project-docs/architecture/{agent-call,coding-agent,harness-gui,terminal-agent,approval,attention,coordinator}.md`, `project-docs/products/AGENT.md`, `project-docs/products/roadmap/{agent-surface,agent-platform,tab-owner,agent-profile,a2a-multi-device}.md`.
 조사: harness-lab `_report/cross-harness-orchestration/`(T3 Code, Paseo, Orca, Mixdog와 lophn 대조), `_report/codex-multi-agent-report.md`, `_report/antigravity-swarm-orchestration-report.md`.
 
 ## 사람의 말 (원문)

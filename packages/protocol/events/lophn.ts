@@ -36,20 +36,10 @@ export type LophnEventSpec = {
 const workspace = workspaceOutputSchema.nullable();
 const id = idSchema;
 const name = z.string().min(1);
-const startedBy = z.enum(["user", "job", "workflow", "agent"]);
 const route = { to: "reach", from: "route" } as const;
 const core = { to: "reach", from: "core" } as const;
 
 const session = id("ses");
-
-// workflow event의 공통 칸. workspace는 instance의 project다.
-const workflowBase = {
-  instance: id("wfi"),
-  workflow: name,
-  project: id("prj"),
-  started_by: startedBy,
-  workspace,
-};
 
 const sessionEvents = Object.fromEntries(
   SESSION_EVENTS.map((event) => [
@@ -308,9 +298,8 @@ export const LOPHN_EVENTS = {
     payload: z.strictObject({
       job: id("job"),
       job_run: id("jbr"),
-      action: z.enum(["agent_run", "tool_run", "workflow_start"]),
+      action: z.enum(["agent_run", "tool_run"]),
       session: session.nullable(),
-      instance: id("wfi").nullable(),
       workspace,
     }),
     ...core,
@@ -329,38 +318,6 @@ export const LOPHN_EVENTS = {
       job: id("job"),
       job_run: id("jbr"),
       workspace,
-    }),
-    ...core,
-  },
-  "workflow.started": {
-    payload: z.strictObject(workflowBase),
-    ...route,
-  },
-  "workflow.step_handed": {
-    payload: z.strictObject({
-      ...workflowBase,
-      step: name,
-      to: z.enum(["agent", "human"]),
-      session: session.nullable(),
-    }),
-    ...core,
-  },
-  "workflow.escalated": {
-    payload: z.strictObject({ ...workflowBase, step: name.nullable() }),
-    ...route,
-  },
-  "workflow.human_answered": {
-    payload: z.strictObject({ ...workflowBase, step: name.nullable() }),
-    ...core,
-  },
-  "workflow.reported": {
-    payload: z.strictObject({ ...workflowBase, step: name }),
-    ...route,
-  },
-  "workflow.ended": {
-    payload: z.strictObject({
-      ...workflowBase,
-      outcome: z.enum(["completed", "stopped"]),
     }),
     ...core,
   },

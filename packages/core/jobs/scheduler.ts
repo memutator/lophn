@@ -1,11 +1,7 @@
 import { ok, type Result } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/mod.ts";
 import type { JobTurn } from "../../protocol/jobs/mod.ts";
-import {
-  hasModeEscalated,
-  type JobScheduler,
-  type JobSchedulerDeps,
-} from "./ports.ts";
+import type { JobScheduler, JobSchedulerDeps } from "./ports.ts";
 
 const MAX_SLEEP_MS = 60_000;
 const RETRY_MS = 60_000;
@@ -68,23 +64,8 @@ export function createJobScheduler(deps: JobSchedulerDeps): JobScheduler {
       });
       return;
     }
-    for (const { job, job_run } of open.value) {
+    for (const { job_run } of open.value) {
       if (job_run.state !== "running") continue;
-      if (job.action.kind === "workflow_start") {
-        if (job_run.instance === null) continue;
-        const state = await starter.instanceState(
-          job_run.instance as Id<"wfi">,
-        );
-        if (!state.ok || state.value === "running") continue;
-        logUnlessGone(
-          "closing a job run",
-          await store.ended(
-            job_run.id as Id<"jbr">,
-            state.value === "ended" ? "done" : "cancelled",
-          ),
-        );
-        continue;
-      }
       // watch가 끝 기록을 못 적은 줄을 다시 닫는다. 켜는 첫 바퀴는 읽지 않는다: runs가 끊긴 run을
       // 이미 failed로 닫아 두어, 여기서 닫으면 startup claim의 interrupted와 놓친 차례 계산이 사라진다.
       if (!startupDone || job_run.run === null) continue;
@@ -108,31 +89,6 @@ export function createJobScheduler(deps: JobSchedulerDeps): JobScheduler {
   }
 
   async function launch({ job, job_run }: JobTurn): Promise<void> {
-    if (job.action.kind === "workflow_start") {
-      let escalated = job.approval_paused_reason === "mode_escalated";
-      if (!escalated && deps.workflowModesOf !== undefined) {
-        const currentModes = await deps.workflowModesOf(
-          job.action.project,
-          job.action.workflow,
-          job.action.workflow_id,
-        );
-        escalated = hasModeEscalated(
-          job.participant_modes ?? null,
-          currentModes,
-        );
-      }
-      if (escalated) {
-        logUnlessGone(
-          "pausing an escalated job run",
-          await store.ended(
-            job_run.id as Id<"jbr">,
-            "cancelled",
-            "mode_escalated",
-          ),
-        );
-        return;
-      }
-    }
     const found = await starter.start(job, job_run);
     if (!found.ok) {
       logUnlessGone(

@@ -48,7 +48,6 @@ import type { WiringFactory } from "./wiring/context.ts";
 import { diagnosticsWiring } from "./wiring/diagnostics.ts";
 import { domainsRetireWiring } from "./wiring/domains-retire.ts";
 import { eventsWiring } from "./wiring/events.ts";
-import { flowsWiring } from "./wiring/flows.ts";
 import { folderWiring } from "./wiring/folder.ts";
 import { globalFloatsTabsWiring } from "./wiring/global-floats-tabs.ts";
 import { handoffWiring } from "./wiring/handoff.ts";
@@ -182,10 +181,8 @@ export const TEAM_MODULES = [
 // - 읽는 쪽 wiring은 쓰는 쪽보다 뒤다: agent runtime은 extensions 뒤다. 순서가 틀리면 wiring 칸을 읽을 때 오류가 난다.
 // - supervision은 다른 start보다 앞이다(platform/io 위에서 다른 worker가 뜬다).
 // - runs는 router 뒤다. 켤 때 router가 돌던 turn을 닫은 뒤에 run을 맞춰야 그 turn의 끝을 본다.
-// - workflows는 runs와 같은 이유로 router 뒤다.
 // - turn-result는 router 뒤다. 켤 때 router가 돌던 turn을 닫은 뒤에 TurnEnded를 구독한다. harness도 같은 이유로 router 뒤다.
-// - flows는 workflows 뒤, jobs 앞이다. runs·workflows가 build에서 낸 service를 쓰고, job이 시작한 flow를 띄운다.
-// - jobs는 runs·workflows 뒤다. 켤 때 둘을 맞춘 뒤에 첫 claim이 돈다.
+// - jobs는 runs 뒤다. 켤 때 run을 맞춘 뒤에 첫 claim이 돈다.
 export const WIRINGS: readonly WiringFactory[] = [
   supervisionWiring,
   diagnosticsWiring,
@@ -264,7 +261,6 @@ export const WIRINGS: readonly WiringFactory[] = [
   mentionsWiring,
   acpWidgetsWiring,
   workflowsWiring,
-  flowsWiring,
   jobsWiring,
   // waits는 jobs 뒤다. event 전달과 다른 컴퓨터 명단, 터미널 route가 선 뒤에 걸린 기다림을 이어 건다.
   waitsWiring,

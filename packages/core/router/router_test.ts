@@ -27,7 +27,6 @@ import type { ToolContext } from "../lophn-agent/tools/tool-context.ts";
 import { carriesReason, executeToolCall } from "../lophn-agent/tools/work.ts";
 import { createA2aLists } from "../remote/a2a-lists.ts";
 import { type MailEntryDeps, mailHandler } from "../remote/mail-entry.ts";
-import { STATE_CHANGED_TOPIC } from "../storage/ledger/after-commit.ts";
 import { installRouterEnvironment } from "./environment.ts";
 import {
   AGENT_CALL_SETTLED_TOPIC,
@@ -67,7 +66,6 @@ function target(
     opened_by_machine: null,
     // 사람이 연 root다(사람이 보이지 않는 부모). 형제는 같은 부모의 root다.
     virtual_parent: spawned_by === null ? { kind: "person" } : null,
-    editor: null,
     runs_on: null,
     held: false,
   };
@@ -92,7 +90,6 @@ function setup(
   let opened = 0;
   const openedBy: (string | null)[] = [];
   const openedAt: AgentAtWorkspace[] = [];
-  const openedOptions: Array<Parameters<SessionDirectory["open"]>[4]> = [];
   const store: CallStore = {
     insert: (_tx, record) => {
       rows.set(record.call, record);
@@ -168,13 +165,11 @@ function setup(
     membersOn: () => [],
     membersFrom: () => [],
     membersUnder: () => [],
-    setWorkflowOrigin: () => {},
     openMember: () => err({ code: "forbidden", message: "not in this test" }),
-    open: (_tx, agent, _opener, spawnedBy, options) => {
+    open: (_tx, agent, _opener, spawnedBy) => {
       opened += 1;
       openedAt.push(agent);
       openedBy.push(spawnedBy);
-      openedOptions.push(options);
       return ok(sessions[RECEIVER]!);
     },
     app: (id) => ({ slug: id.replace("app_", ""), archived: false }),
@@ -213,7 +208,6 @@ function setup(
     opened: () => opened,
     openedBy,
     openedAt,
-    openedOptions,
   };
 }
 
@@ -550,18 +544,14 @@ test("an agent reaches its parent, children and siblings only; a result comes ba
   }
 });
 
-test("roots are siblings only under the same invisible parent: the person, or one workflow instance; app roots have none", () => {
+test("roots are siblings only under the same invisible parent, the person; app roots have none", () => {
   const root = (
     session: string,
     virtual: TargetSession["virtual_parent"],
   ): TargetSession => ({ ...target(session, true), virtual_parent: virtual });
-  const wf = (instance: string) => ({ kind: "workflow", instance }) as const;
   const world = setup({
     a: root("a", { kind: "person" }),
     b: root("b", { kind: "person" }),
-    w1: root("w1", wf("wfi_1")),
-    w2: root("w2", wf("wfi_1")),
-    w3: root("w3", wf("wfi_2")),
     app1: root("app1", null),
     app2: root("app2", null),
   });
@@ -573,26 +563,17 @@ test("roots are siblings only under the same invisible parent: the person, or on
       dedup: `${from}-${to}`,
     }).ok;
   assert.ok(reaches("a", "b"));
-  assert.ok(reaches("w1", "w2"));
-  assert.ok(!reaches("w1", "w3"));
-  assert.ok(!reaches("a", "w1"));
   assert.ok(!reaches("app1", "app2"));
   // 자기 자신에게는 보내지 못한다(형제 root여도).
   assert.ok(!reaches("a", "a"));
-  assert.ok(!reaches("w1", "w1"));
   assert.ok(!reaches("a", "app1"));
 });
 
-// 권한 경계다. resume은 자기가 연 죽은 자식만 다시 연다. 사람이 보관한 대화(부모, 형제, 사람 root, workflow root)는 agent가 되살리지 못한다.
+// 권한 경계다. resume은 자기가 연 죽은 자식만 다시 연다. 사람이 보관한 대화(부모, 형제, 사람 root)는 agent가 되살리지 못한다.
 test("resume reopens only your own dead children; a dead parent, sibling or root is forbidden and an alive or remote child is refused", () => {
   const dead = (session: string, spawnedBy: string | null) => ({
     ...target(session, false, lophn, spawnedBy),
     open: false,
-  });
-  const workflowRoot = (session: string, alive: boolean) => ({
-    ...target(session, alive, lophn, null),
-    open: alive,
-    virtual_parent: { kind: "workflow" as const, instance: "wfi_1" },
   });
   const world = setup({
     ...team(),
@@ -607,10 +588,8 @@ test("resume reopens only your own dead children; a dead parent, sibling or root
     ses_dp: dead("ses_dp", null),
     ses_kid: target("ses_kid", true, lophn, "ses_dp"),
     ses_dead_sib: dead("ses_dead_sib", "ses_dp"),
-    // 사람이 연 root끼리와 workflow root끼리.
+    // 사람이 연 root끼리.
     ses_dead_root: { ...dead("ses_dead_root", null) },
-    ses_w1: workflowRoot("ses_w1", true),
-    ses_w2: workflowRoot("ses_w2", false),
   });
   const resume = (to: string, dedup: string, from = SENDER) =>
     world.router.route(world.tx, {
@@ -633,11 +612,10 @@ test("resume reopens only your own dead children; a dead parent, sibling or root
   const again = resume(RECEIVER, "r2");
   assert.ok(!again.ok && again.error.code === "conflict");
   assert.match(again.error.message, /is alive; message it/);
-  // 죽은 부모, 죽은 형제, 사람이 연 다른 root, workflow의 다른 root는 닿아도 되살리지 못한다.
+  // 죽은 부모, 죽은 형제, 사람이 연 다른 root는 닿아도 되살리지 못한다.
   forbidden(resume("ses_dp", "r3", "ses_kid"));
   forbidden(resume("ses_dead_sib", "r4", "ses_kid"));
   forbidden(resume("ses_dead_root", "r5", "ses_x"));
-  forbidden(resume("ses_w2", "r6", "ses_w1"));
   assert.ok(world.delivered.every((one) => one.to === RECEIVER));
   // 닿지 못해도 forbidden이고 다시 열리지 않는다. 다른 컴퓨터의 자리와 없는 session은 따로 거절한다.
   const cousin = resume("ses_dead_cousin", "r7");
@@ -1492,44 +1470,4 @@ test("carriesReason keeps detailed reasons for cross-computer/a2a commands while
     "tool target is not available: no such computer",
   );
   assert.equal(await summaryOf("file_read"), "tool target is not available");
-});
-
-test("workflow step routing passes workflowOrigin on open and emits StateChanged for sessions", () => {
-  const { tx, router, announced, openedOptions } = setup({
-    [RECEIVER]: target(RECEIVER, true),
-  });
-  const origin = {
-    project: "prj_00000000000000000000000001" as Id<"prj">,
-    workflow: "feature-cleanroom",
-    instance: "wfi_00000000000000000000000001" as Id<"wfi">,
-    step: "design",
-  };
-  const routed = router.route(tx, {
-    from: { kind: "program" },
-    to: { agent: "lophn" },
-    reply: "result",
-    body: textBlocks("design step"),
-    refs: [],
-    reply_to: null,
-    dedup: null,
-    kind: "call",
-    delivery: "next_turn",
-    workflow: { instance: origin.instance, task: "design#1" },
-    workflowOrigin: origin,
-    open: "tab",
-    unattended: false,
-  });
-  assert.ok(routed.ok);
-  assert.deepStrictEqual(openedOptions[0]?.workflowOrigin, origin);
-  assert.ok(
-    announced.some(
-      (one) =>
-        one.topic === STATE_CHANGED_TOPIC &&
-        Array.isArray(one.data) &&
-        one.data.some(
-          (change: { name?: string; id?: string | null }) =>
-            change.name === "sessions" && change.id === RECEIVER,
-        ),
-    ),
-  );
 });

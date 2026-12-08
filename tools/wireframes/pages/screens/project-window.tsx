@@ -338,15 +338,6 @@ const SIDEBAR_WORKSPACES: readonly SidebarWorkspace[] = [
       {
         desk: { key: "weekly-review", label: "weekly-review" },
         items: [
-          {
-            kind: "workflow",
-            ref: "weekly-review",
-            title: "weekly-review",
-            agent: { kind: "workflow" },
-            dot: "waiting",
-            actions: false,
-            at: 0,
-          },
           codingLine(
             "terminal-codex",
             "openai",
@@ -634,7 +625,7 @@ const job = (
   ...fields,
 });
 
-/** phroner에 걸린 job 넷(project workspace의 lophn이 만든 것, 그 lophn을 부르는 것, 사람이 만든 agent를 부르는 것, workflow를 시작하는 것)과 Grocery의 job 하나. 마지막은 보이지 않아야 한다. */
+/** phroner에 걸린 job 넷(project workspace의 lophn이 만든 것, 그 lophn을 부르는 것, 사람이 만든 agent를 부르는 것, 밤마다 eval을 돌리는 것)과 Grocery의 job 하나. 마지막은 보이지 않아야 한다. */
 const JOBS: readonly JobView[] = [
   job(1, {
     title: "Weekly review",
@@ -642,9 +633,10 @@ const JOBS: readonly JobView[] = [
     every: "7d",
     at: "10:00",
     action: {
-      kind: "workflow_start",
-      project: PROJECT_ID,
-      workflow: "weekly-review",
+      kind: "agent_run",
+      agent: "lophn",
+      agent_workspace: { kind: "project", id: PROJECT_ID },
+      prompt: "Review this week's findings.",
     },
     next_due_at: at(4 * DAY),
     last_run: { state: "done", due_at: at(-3 * DAY), started_at: at(-3 * DAY) },
@@ -689,9 +681,10 @@ const JOBS: readonly JobView[] = [
     every: "1d",
     at: "02:00",
     action: {
-      kind: "workflow_start",
-      project: PROJECT_ID,
-      workflow: "eval-run",
+      kind: "agent_run",
+      agent: "lophn",
+      agent_workspace: { kind: "project", id: PROJECT_ID },
+      prompt: "Run the nightly eval.",
     },
     next_due_at: at(11 * HOUR),
     last_run: {

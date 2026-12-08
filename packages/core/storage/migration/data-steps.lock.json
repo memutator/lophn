@@ -64,5 +64,6 @@
   "remote.signing-key",
   "shell.viewer.roster",
   "shell.viewer.drop",
-  "agent-memory.files-to-entries"
+  "agent-memory.files-to-entries",
+  "workflows.drop-engine-settings"
 ]

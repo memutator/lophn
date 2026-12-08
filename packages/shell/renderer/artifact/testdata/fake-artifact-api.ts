@@ -30,18 +30,14 @@ export function fakeArtifactApi(
       const name =
         source.kind === "artifact"
           ? source.name
-          : source.kind === "file"
-            ? (source.path.split("/").at(-1) ?? source.path)
-            : source.workflow;
+          : (source.path.split("/").at(-1) ?? source.path);
       latest = {
         view_session: `fake-artifact-${++count}`,
         source,
         file:
           source.kind === "artifact"
             ? `/fake/artifacts/${source.name}/index.html`
-            : source.kind === "file"
-              ? source.path
-              : `/fake/workflows/${source.workflow}/artifacts/${source.view}/index.html`,
+            : source.path,
         src: "about:blank",
         title: options.title ?? name,
         loading: false,

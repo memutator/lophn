@@ -1,7 +1,7 @@
 # 앱 자리: 앱 화면 체계를 고치고, 앱이 shell 화면 자리(sidebar, 전역 float, tray)에 꽂힌다
 
 상태: 계획 `app-place`로 구현했다(2026-11-07, `project-docs/products/change-log/0.19/app-places-taskbar-sidebar-tray.yaml`). 흐름과 지키는 것은 `project-docs/architecture/workspace-layout.md`, `app-call.md`, `app-notice.md`다. 아래 "지금 코드"는 착수 전 기록이다. 남은 일 없음. 사람의 앱 Mahas·Masup은 `places`로 고쳐 다시 release해야 한다.
-배경 문서: `project-docs/architecture/plugin.md`, `project-docs/architecture/workspace-layout.md`, `project-docs/architecture/workflow.md`, `project-docs/architecture/acp.md`, `project-docs/architecture/app-notice.md`, `project-docs/products/roadmap/agent-platform.md`(정한 것 1), `project-docs/products/roadmap/workflow.md`(activity bar), `/home/pyosechang/projects/harness-lab/extension-systems-report.md`(Claude Code mod와 dsh plugin 비교).
+배경 문서: `project-docs/architecture/plugin.md`, `project-docs/architecture/workspace-layout.md`, `project-docs/architecture/coordinator.md`, `project-docs/architecture/acp.md`, `project-docs/architecture/app-notice.md`, `project-docs/products/roadmap/agent-platform.md`(정한 것 1), `project-docs/products/roadmap/coordinator.md`(activity bar), `/home/pyosechang/projects/harness-lab/extension-systems-report.md`(Claude Code mod와 dsh plugin 비교).
 
 ## 사람의 말 (원문, 2026-11-07)
 
@@ -121,7 +121,7 @@
 
 ### 2. 화면 자리(slot)를 등록으로 연다
 
-- 오른쪽 sidebar의 내장 panel(explorer, artifact, workflow, jobs, workspaces, logs)을 하드코딩 함수에서 등록으로 옮긴다. `roadmap/workflow.md`의 "sidebar를 activity bar로"를 같이 한다.
+- 오른쪽 sidebar의 내장 panel(explorer, artifact, workflow, jobs, workspaces, logs)을 하드코딩 함수에서 등록으로 옮긴다. 지운 workflow roadmap의 "sidebar를 activity bar로"를 같이 한다.
 - 앱의 `sidebar` 화면은 모든 workspace 종류(project, home, 앱)의 sidebar에 나온다. 화면이 지금 workspace를 보고 맞춘다. shell은 그 화면에 지금 workspace를 준다(project라면 폴더 경로). git worktree 앱은 그 경로로 `git worktree list`를 돌린다. 앱 process는 권한을 막지 않는다(`packages/sdk/cap-fs/guide.md`).
 - 설치된 앱의 sidebar와 tray 기여는 사람이 켜야 나온다. 지금 QuickLaunch에 app panel을 pin하는 것과 같은 자리다(`shell.quick_launch`).
 

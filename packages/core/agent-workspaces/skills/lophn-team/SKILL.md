@@ -9,7 +9,7 @@ The rules on top of the call base (`lophn-agent-protocol`): who is in your team 
 
 ## Who you can reach
 
-You can reach your parent, your children and your siblings (same parent). You cannot reach cousins or grandchildren: go through the common ancestor. Sessions the person opened are siblings of each other; sessions a workflow engine opened for one instance are siblings. `lophn session list` shows exactly who you can reach, with their state.
+You can reach your parent, your children and your siblings (same parent). You cannot reach cousins or grandchildren: go through the common ancestor. Sessions the person opened are siblings of each other. `lophn session list` shows exactly who you can reach, with their state.
 
 ## When to spawn
 

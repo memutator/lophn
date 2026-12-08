@@ -69,7 +69,6 @@ import { createSecretLink } from "./secret-link.ts";
 import { createTurnSourceLink } from "./turn-source-link.ts";
 import { startCommitMessagePump } from "./commit-message-pump.ts";
 import { createWakeSignal, type WakeSignal } from "./wake.ts";
-import { startWorkflowTitlePump } from "./workflow-title-pump.ts";
 
 export { redact };
 
@@ -153,7 +152,7 @@ async function startAgentRuntime(input: {
     // 사람이 요청한 Compact의 요약을 끝내는 일. 없으면 요약을 하지 않는다.
     compactor?: Compactor;
   } & { listMcpTools?: McpKit["listTools"] } & {
-    resolveModel?: Parameters<typeof startWorkflowTitlePump>[0]["resolveModel"];
+    resolveModel?: Parameters<typeof startCommitMessagePump>[0]["resolveModel"];
   }; // Grants 화면의 MCP tool 목록 읽기. 없으면 목록 요청에 답하지 않는다.
 }): Promise<Result<Runtime>> {
   const streams = input.streams ?? {
@@ -195,7 +194,6 @@ async function startAgentRuntime(input: {
     rewind_summary: createWakeSignal(),
     issuer: createWakeSignal(),
     mcp_tools: createWakeSignal(),
-    workflow_title: createWakeSignal(),
     commit_message: createWakeSignal(),
   };
   const child = startChild(
@@ -340,7 +338,6 @@ async function startAgentRuntime(input: {
         })
       : Promise.resolve();
   let toolsPumping: Promise<void> = Promise.resolve();
-  let workflowTitlePumping: Promise<void> = Promise.resolve();
   let commitMessagePumping: Promise<void> = Promise.resolve();
   if (input.driver !== undefined) {
     const { compactor, preparer, listMcpTools, resolveModel } = input.driver(
@@ -356,14 +353,6 @@ async function startAgentRuntime(input: {
       });
     }
     if (input.pump === true && resolveModel !== undefined) {
-      workflowTitlePumping = startWorkflowTitlePump({
-        call: calls!.machine,
-        resolveModel,
-        redact: calls!.redact,
-        signal: pumpStop.signal,
-        idleMs: REQUEST_SAFETY_IDLE_MS,
-        wait: wakes.workflow_title.wait,
-      });
       commitMessagePumping = startCommitMessagePump({
         call: calls!.machine,
         resolveModel,
@@ -450,7 +439,6 @@ async function startAgentRuntime(input: {
       await rewindSummaryPumping;
       await authPumping;
       await toolsPumping;
-      await workflowTitlePumping;
       await commitMessagePumping;
     },
   };

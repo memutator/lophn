@@ -39,7 +39,6 @@ function withAgyTheme(html: string): string {
   return html.slice(0, end) + style + html.slice(end);
 }
 
-const INSTANCE_PATH = "data/_instance.json";
 // 가상 kit file. 요청 path가 아니라 이 고정 이름 둘만 dist에서 읽는다.
 const KIT_PATHS: Record<string, { name: "kit.js" | "kit.css"; type: string }> =
   {
@@ -68,11 +67,9 @@ const CONTENT_TYPES: Record<string, string> = {
 
 export function createArtifactServer(deps: {
   rootOf(host: string): string | undefined;
-  scopeOf(host: string): string | undefined;
   /** 다른 컴퓨터의 artifact를 연 host면 그 대상. root 대신 그 컴퓨터가 file을 준다. */
   remoteOf(host: string): RemoteArtifact | undefined;
   readRemote(target: RemoteArtifact, path: string): Promise<Uint8Array | null>;
-  readInstance(instance: string): Promise<string | null>;
   kit(name: "kit.js" | "kit.css"): Promise<Uint8Array<ArrayBuffer> | null>;
   /** 품은 Tailwind file. 없으면 null이다. */
   tailwind(): Promise<Uint8Array<ArrayBuffer> | null>;
@@ -162,23 +159,6 @@ export function createArtifactServer(deps: {
       });
     }
     if (root === undefined) return notFound();
-
-    const scope =
-      key === INSTANCE_PATH ? deps.scopeOf(url.hostname) : undefined;
-    if (scope !== undefined) {
-      const raw = await deps.readInstance(scope);
-      const json =
-        raw !== null && Buffer.byteLength(raw, "utf8") <= deps.maxBytes
-          ? raw
-          : null;
-      return new Response(
-        head ? null : (json ?? JSON.stringify({ error: "unavailable" })),
-        {
-          status: json === null ? 503 : 200,
-          headers: headers("application/json; charset=utf-8", CSP),
-        },
-      );
-    }
 
     const agy = deps.agyFolder(root);
     const resolved = await resolveInsideRoot(root, path);

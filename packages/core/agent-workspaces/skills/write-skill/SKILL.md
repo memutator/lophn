@@ -83,4 +83,4 @@ Protection invariants:
 
 - When the same procedure repeats two or more times in a conversation, or the person repeats the same correction, offer in one line at the end to turn it into a skill.
 - Create the skill **only after the person agrees**. Never create or merge skills silently.
-- During unattended turns (`<lophn-run>`, a `<lophn-call>` with `instance` and `task` attributes), never ask and never create a skill; at most leave a one-line suggestion at the end of your result.
+- During unattended turns (`<lophn-run>`), never ask and never create a skill; at most leave a one-line suggestion at the end of your result.

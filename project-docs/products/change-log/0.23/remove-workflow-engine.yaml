@@ -1,5 +1,5 @@
 id: remove-workflow-engine
-version: 0.23.313
+version: 0.23.314
 platform_note: workflow-engine-removed
 title: workflow 엔진을 지우고 workflow는 coordinator agent의 지침과 run만 남긴다
 modules: [packages/protocol, packages/cli, packages/sdk, packages/core/workflows, packages/core/coordinator, packages/core/jobs, packages/core/main, packages/core/lophn-agent, packages/core/router, packages/core/apps, packages/core/agent-workspaces, packages/core/agent-sessions, packages/core/terminal-agents, packages/core/host-queue, packages/core/storage, packages/shell/renderer, packages/shell/main, packages/mobile, packages/design, tools]

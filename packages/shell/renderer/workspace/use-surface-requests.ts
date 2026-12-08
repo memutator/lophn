@@ -33,6 +33,7 @@ import {
 const HOST_KEY = "host:";
 
 // agent가 연 탭의 자리와 주인. source의 agent 탭이 이 창에 있으면 그 옆이고, 없으면 desk 끝이다(session 탭은 Main desk 끝).
+// `desk`가 주어지면 그 desk에 놓는다(coordinator run의 탭은 그 workflow의 desk). 창에 없는 desk면 보는 desk에 놓인다.
 function placementOf(
   host: () => TabHost,
   key: string | undefined,
@@ -41,6 +42,7 @@ function placementOf(
   target: AgentOpen["target"],
   owner: string | undefined,
   group?: string,
+  desk?: string,
 ): SessionTabOpen {
   const sourceTab =
     source === null
@@ -54,9 +56,10 @@ function placementOf(
     ...(owner === undefined ? {} : { owner }),
   });
   const targetDesk =
-    at.kind === "tab" && at.after === undefined && target === "session"
+    desk ??
+    (at.kind === "tab" && at.after === undefined && target === "session"
       ? MAIN_DESK
-      : undefined;
+      : undefined);
   return {
     ...(key === undefined ? {} : { key }),
     ...ownerField(owner),
@@ -234,7 +237,7 @@ export function useSurfaceRequests(args: Args): void {
         done();
         return;
       }
-      const { target, relation, source, from_terminal, owner, group } =
+      const { target, relation, source, from_terminal, owner, group, desk } =
         request.payload;
       if ("browser" in target && from_terminal !== undefined) {
         const terminal = host().props.terminal;
@@ -349,6 +352,7 @@ export function useSurfaceRequests(args: Args): void {
         Object.keys(target)[0] as AgentOpen["target"],
         owner,
         group,
+        desk,
       );
       if ("preview" in target) {
         // 이미 이 창에 열려 있는 탭이면 새로 열지 않고 주인과 기기와 화면만 바꾼다(core는 같은 앱의 preview를 다시 연 caller를

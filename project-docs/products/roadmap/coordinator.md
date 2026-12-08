@@ -95,7 +95,7 @@
 - **승인.** gate subject `workflow_run`, protocol의 `approvals.workflow_modes` key.
 - **update와 follow-up.** `flow_sdk` 결정·follow-up origin·notice 말(`update.status`의 `workflows`는 늘 비고 `flow_sdk` 결정은 `invalid_input`이다), 표 `flow_sdk_reviews`(새 행이 없다).
 - **job.** protocol과 화면(창, 폰)의 `approval_paused_reason: "mode_escalated"`. core는 이 값을 내지 않는다.
-- **shell.** workflow 정의 desk(정의마다 desk 하나), host queue 탭 요청의 `group` hint.
+- **shell.** host queue 탭 요청의 `group` hint. (workflow 정의 desk는 둔다: coordinator의 탭이 그 desk에 열린다, 2026-12-08.)
 - **이미 낸 platform 메모.** `durable-workflows-and-flow-2`, `workflow-tasks`는 없어진 명령을 말한다. 낸 메모는 고치지 않고 `workflow-engine-removed`가 "앞 메모는 더 맞지 않다"고 적는다.
 
 제품으로 열린 것(끝난 자식 보이기, job이 run을 시작하는 길, 폰의 시작 폼, agent가 정의의 `problem`을 읽는 명령)은 `architecture/coordinator.md`의 "열린 것"에 있다.

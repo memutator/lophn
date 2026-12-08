@@ -48,8 +48,9 @@ Hand each project that has workflows to that project's lophn:
    only the engine used.
 4. If a schedule used to start the workflow, tell the person it was removed and
    offer an `agent_run` job in its place (the person approves a new job).
-5. Ask the person to open the workflow in the Workflows tab and check that it
-   can be started.
+5. Run `lophn workflow list` and check that the workflow is `startable` (a
+   `problem` says what is wrong). Then tell the person it is ready to start
+   from the Workflows tab.
 
 A workflow the person no longer wants can stay as it is or be deleted from the
 Workflows tab.

@@ -35,6 +35,7 @@ import type { Command } from "./types.ts";
 import { UI_COMMANDS } from "./ui.ts";
 import { UPDATE_COMMANDS } from "./update.ts";
 import { WAIT_COMMANDS } from "./wait.ts";
+import { WORKFLOW_COMMANDS } from "./workflow.ts";
 import { WORKTREE_COMMANDS } from "./worktree.ts";
 
 export type {
@@ -81,6 +82,7 @@ export const COMMANDS: readonly Command[] = [
   ...TERMINAL_COMMANDS,
   ...UI_COMMANDS,
   ...UPDATE_COMMANDS,
+  ...WORKFLOW_COMMANDS,
   ...WORKTREE_COMMANDS,
 ];
 

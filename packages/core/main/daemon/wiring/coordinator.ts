@@ -133,13 +133,14 @@ export const coordinatorWiring: WiringFactory = () => ({
           );
           return opened.ok ? ok(undefined) : opened;
         },
-        showTab(agent: AgentAtWorkspace, session: Id<"ses">) {
+        showTab(agent: AgentAtWorkspace, session: Id<"ses">, workflow: string) {
           ctx.hostQueue.openTab({
             owner: "person",
             workspace: agent.workspace ?? { kind: "home" },
             target: { session },
             relation: null,
             source: null,
+            desk: workflow,
           });
         },
         async send(session, message, text) {

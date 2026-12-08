@@ -40,7 +40,8 @@ export type CoordinatorPorts = {
   agent(project: Id<"prj">, handle: string): Promise<Result<AgentAtWorkspace>>;
   open(agent: AgentAtWorkspace, session: Id<"ses">): Promise<Result<void>>;
   // 사람이 볼 탭을 요청한다. 늦거나 잃어도 run에는 영향이 없다.
-  showTab(agent: AgentAtWorkspace, session: Id<"ses">): void;
+  // workflow는 정의 id다: 창이 그 workflow의 desk에 탭을 놓는다.
+  showTab(agent: AgentAtWorkspace, session: Id<"ses">, workflow: string): void;
   // 사람 메시지로 넣는다(attended: 사람이 그 대화에서 coordinator와 말한다).
   send(
     session: Id<"ses">,
@@ -154,7 +155,7 @@ export function createCoordinatorService(
         }),
       );
       if (!sent.ok) return sent;
-      ports.showTab(agent.value, session);
+      ports.showTab(agent.value, session, file.id);
       return ok(recorded.value);
     },
   };

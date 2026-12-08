@@ -41,7 +41,7 @@ function setup(definition: Partial<CoordinatorDefinition>) {
         done.push("open");
         return ok(undefined);
       },
-      showTab: () => done.push("tab"),
+      showTab: (_agent, _session, workflow) => done.push(`tab:${workflow}`),
       send: async (_session, _message, text) => {
         done.push("send");
         sent = text;
@@ -68,7 +68,13 @@ test("a coordinator run opens one session with the playbook and inputs, and noth
     text: "",
   });
   assert.ok(started.ok, JSON.stringify(started));
-  assert.deepStrictEqual(good.done, ["open", "record", "send", "tab"]);
+  // 탭은 그 workflow의 desk(정의 id)로 요청한다.
+  assert.deepStrictEqual(good.done, [
+    "open",
+    "record",
+    "send",
+    "tab:wfl_01hzzzzzzzzzzzzzzzzzzzzzz1",
+  ]);
   assert.deepStrictEqual(started.value.inputs, { locale: "ko" });
   assert.match(good.sent(), /Translate every catalog\./);
   assert.match(good.sent(), /"locale": "ko"/);

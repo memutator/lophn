@@ -251,6 +251,8 @@ type OpenInput = {
   drivableTerminal?: true;
   // 같은 부모·step에서 병렬로 생긴 탭이 같은 묶음 key를 가지면 renderer가 한 묶음으로 둔다.
   group?: string;
+  // 놓을 desk의 key다(coordinator run의 탭은 그 workflow의 desk).
+  desk?: string;
 };
 
 type HandInput = {
@@ -625,6 +627,7 @@ export function createHostQueue(deps: {
             : { from_terminal: input.fromTerminal }),
           ...(input.owner === "person" ? {} : { owner: input.owner }),
           ...(input.group === undefined ? {} : { group: input.group }),
+          ...(input.desk === undefined ? {} : { desk: input.desk }),
         },
       };
       if (!wait) {

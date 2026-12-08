@@ -70,7 +70,8 @@ lophn이 step을 돌리던 workflow 엔진은 지웠다(2026-12-08). 지운 순�
 - **시작 폼과 전용 run 화면을 둔다(사람, 2026-12-08).** 버린 안: run을 따로 보지 않고 대화만 두기, workflow를 skill로만 두기.
 - **run은 session 하나이고 상태를 적지 않는다(agent).** 상태 칸을 두면 그것을 맞추는 정산(끝남, 재시작, 보관)이 다시 엔진이 된다.
 - **run 표를 sessions의 칸이 아니라 따로 둔다(agent).** session은 자기가 run인지 모른다. 엔진 때 session에 두던 소속 칸(`workflow_origin`)은 엔진과 같이 지웠다.
-- **workflow를 다루는 CLI 명령을 두지 않는다(agent).** 시작은 사람이 폼으로 하고, 정의는 file로 쓴다. agent가 정의의 `problem`을 읽을 명령이 없는 것은 "열린 것"에 둔다.
+- **CLI는 읽기 전용 `lophn workflow list` 하나만 둔다(사람, 2026-12-08).** 정의를 쓴 agent가 폴더가 읽혔는지와 `problem`을 스스로 확인한다. 시작은 사람이 폼으로 하고, 정의는 file로 쓴다.
+- **coordinator의 탭은 그 workflow의 desk에 연다(사람, 2026-12-08).** 시작한 페이지 옆에 대화가 서고, coordinator가 연 자식의 탭은 그 옆에 붙어 같은 desk에 모인다. 창에 그 desk가 없으면(다른 곳에서 시작) 보는 desk에 놓인다. 버린 안: workflow desk를 없애고 페이지를 보통 탭으로 열기.
 - **run 화면은 대화를 품지 않고 탭으로 연다(agent).** 대화 view를 다른 page에 끼우는 것은 지금 탭 전용 조립이라 따로 일이다. 줄에서 상태와 자식을 보고 대화는 탭에서 한다.
 
 ## 열린 것
@@ -78,6 +79,5 @@ lophn이 step을 돌리던 workflow 엔진은 지웠다(2026-12-08). 지운 순�
 - 끝난 자식(`spawn --wait`가 끝낸 것 포함)은 run 화면에 보이지 않는다. session store가 열린 session과 창이 본 끝만 갖고, 자식을 부모로 읽는 route가 없다.
 - job이 run을 시작하는 길이 없다(`agent_run`으로 같은 지침을 줄 수는 있다).
 - 폰에는 시작 폼이 없다. 폰은 정의와 run을 목록으로만 보인다(`coordinator_runs/start`는 기기에 열려 있다).
-- agent가 정의 목록과 `problem`을 읽는 명령이 없다. 쓴 뒤의 확인은 사람이 Workflows 탭에서 한다.
 - 진짜 창에서 시작 폼과 run 목록은 사람이 아직 보지 않았다.
 - 엔진의 말이 다른 module에 남아 있다(router의 workflow call, 앱 호출의 `flow` caller, 승인의 `workflow_run`, `flow_sdk` 등). 내는 곳은 없다. 목록은 `products/roadmap/coordinator.md`의 "남은 것".

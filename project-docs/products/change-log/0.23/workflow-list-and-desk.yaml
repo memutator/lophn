@@ -1,0 +1,26 @@
+id: workflow-list-and-desk
+version: 0.23.314
+platform_note: none
+title: agent가 workflow 정의 목록을 읽고, coordinator의 탭이 그 workflow의 desk에 열린다
+modules: [packages/cli, packages/protocol, packages/core/coordinator, packages/core/host-queue, packages/core/main, packages/core/agent-workspaces, packages/shell/renderer]
+change: |
+  전: workflow를 다루는 CLI 명령이 없어 정의를 쓴 agent가 폴더가 읽혔는지, 왜 시작할 수 없는지를 확인하지 못하고 사람에게 Workflows 탭을 열어 보게 했다. workflow를 시작하면 coordinator의 대화 탭이 Main desk에 열려 workflow desk에는 페이지만 남았다.
+  후:
+  - CLI `lophn workflow list [--project]`(읽기 전용, agent와 사람). 정의마다 key, coordinator, `startable`, `problem`을 준다. 지침 글(`doc`)은 싣지 않는다. route `workflows/list`를 그대로 쓴다.
+  - host queue의 `tab_open` 요청에 `desk`(desk key)가 생겼다. coordinator run을 시작하면 core가 그 workflow의 정의 id를 `desk`로 실어 보내고, 창은 그 desk에 탭을 놓는다. 창에 그 desk가 없으면 보는 desk에 놓는다. coordinator가 연 자식의 탭은 지금처럼 부모 탭 옆에 붙어 같은 desk에 모인다.
+  - 내장 skill `write-workflow`와 platform 메모 `workflow-engine-removed`가 쓴 뒤 `lophn workflow list`로 확인하라고 적는다.
+why: |
+  사람이 정했다(2026-12-08): 목록 명령을 만들고, workflow desk는 없애지 말고 coordinator를 그 desk에 연다.
+decisions:
+  - text: >-
+      CLI는 읽기 전용 목록 하나만 되살린다. 시작·이름 바꾸기·지우기는 사람이 화면에서 한다.
+    by: person
+  - text: >-
+      workflow 정의 desk를 두고 coordinator의 탭을 그 desk에 연다. 버린 안은 desk를 없애고 페이지를 보통 탭으로 열기다.
+    by: person
+  - text: >-
+      창에 그 workflow의 desk가 없을 때(폰이나 다른 창에서 시작) desk를 새로 만들지 않고 보는 desk에 놓는다. 페이지 없는 desk가 사람 모르게 생기지 않게 한다.
+    by: agent
+  - text: >-
+      platform 메모 `workflow-engine-removed`를 고쳤다. 0.23.314는 아직 밖으로 나가지 않아(push 전) 읽은 agent가 없다.
+    by: agent

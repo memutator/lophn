@@ -622,6 +622,7 @@ links:
   - {entry: "cli:tab.show", flow: host-tab-show}
   - {entry: "cli:tab.list", flow: host-tab-list}
   - {entry: "cli:tab.give", flow: host-tab-give}
+  - {entry: "cli:workflow.list", flow: workflow-list}
   - {entry: "cli:worktree.list", flow: worktrees-read}
   - {entry: "cli:worktree.get", flow: worktrees-read}
   - {entry: "cli:worktree.status", flow: worktrees-read}

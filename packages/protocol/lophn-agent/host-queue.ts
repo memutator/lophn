@@ -156,6 +156,8 @@ const tabOpenPayloadSchema = z.strictObject({
   owner: idSchema("ses").optional(),
   // 같은 부모에서 병렬로 생긴 탭이 같은 묶음 key를 가지면 renderer가 한 탭 묶음으로 둔다.
   group: z.string().min(1).optional(),
+  // 놓을 desk의 key다(workflow desk는 정의 id). 창에 그 desk가 없으면 renderer가 보는 desk에 놓는다.
+  desk: z.string().min(1).optional(),
 });
 
 // browser 호출의 act 하나다. ref는 snapshot마다 새로 나고, 낡은 ref는 shell이 `conflict`로 답한다.

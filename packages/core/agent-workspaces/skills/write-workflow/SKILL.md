@@ -30,9 +30,9 @@ One folder, `<Workflows folder>/<name>/`:
 your workspace information. Always write with that absolute path (relative
 paths land in the project repo, which is wrong). `<name>` is a lowercase slug.
 
-After writing, read both files back and check them against this skill: there is
-no command that lists workflows. A broken folder shows its problem on the
-workflow's page in the Workflows tab; ask the person to open it.
+After writing, run `lophn workflow list`: each workflow shows `startable`, and
+a broken folder shows its `problem` (reason and message). Fix it until it is
+startable.
 
 ## `workflow.yaml`
 

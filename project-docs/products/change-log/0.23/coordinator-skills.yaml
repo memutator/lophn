@@ -1,5 +1,5 @@
 id: coordinator-skills
-version: 0.23.312
+version: 0.23.313
 platform_note: none
 title: 내장 skill write-workflow가 coordinator workflow 쓰는 법을 가르친다
 modules: [packages/core/agent-workspaces]

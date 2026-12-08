@@ -1,5 +1,5 @@
 id: workflow-list-and-desk
-version: 0.23.314
+version: 0.23.315
 platform_note: none
 title: agent가 workflow 정의 목록을 읽고, coordinator의 탭이 그 workflow의 desk에 열린다
 modules: [packages/cli, packages/protocol, packages/core/coordinator, packages/core/host-queue, packages/core/main, packages/core/agent-workspaces, packages/shell/renderer]

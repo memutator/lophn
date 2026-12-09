@@ -399,6 +399,7 @@ export type TransfersDeps = {
 export function createTransfersService(deps: TransfersDeps) {
   const outgoingDir = join(deps.dataRoot, "transfers", "outgoing");
   const incomingDir = join(deps.dataRoot, "transfers", "incoming");
+  const clearedIncomingDir = join(incomingDir, "cleared");
   const inboxRoot = join(deps.dataRoot, "inbox");
   const encoder = new TextEncoder();
 
@@ -861,7 +862,14 @@ export function createTransfersService(deps: TransfersDeps) {
         rows.push(...(await listDirRecords(outgoingDir)));
       }
       if (direction === "all" || direction === "incoming") {
-        rows.push(...(await listDirRecords(incomingDir)));
+        const incoming = await listDirRecords(incomingDir);
+        const cleared = new Set(
+          await readdir(clearedIncomingDir).catch((error: unknown) => {
+            if (errorCode(error) === "ENOENT") return [];
+            throw error;
+          }),
+        );
+        rows.push(...incoming.filter((record) => !cleared.has(record.id)));
       }
       rows.sort((a, b) =>
         a.created_at === b.created_at
@@ -922,12 +930,16 @@ export function createTransfersService(deps: TransfersDeps) {
         }
       }
       if (inRec !== null) {
-        await rm(inPath, { force: true });
         if (input.delete_inbox_files === true) {
           // idSchema("trf")로 검증된 id 아래 `<dataRoot>/inbox/<trf>`만 지운다.
           const targetInbox = join(inboxRoot, id);
           await rm(targetInbox, { recursive: true, force: true });
         }
+        // 수신 기록은 ack를 잇고 같은 carry를 다시 받지 않기 위해 남긴다.
+        await mkdir(join(clearedIncomingDir, id), {
+          recursive: true,
+          mode: DIR_MODE,
+        });
       }
       return ok({ cleared: true });
     },

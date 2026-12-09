@@ -47,6 +47,7 @@
 1. **명단 서명 권한 분리.** 폰의 Ed25519 `signing_key`는 `app_sync/custody_push` 서명 검증에만 쓰며, 명단 신뢰(`trust`)는 오직 `kind === "computer"` 항목만 인정한다.
 2. **사람 확인 경계.** `remote.hub`, `permission_rules`·`locked_fields`가 포함된 staged 설정 적용, 기기별 제어 허락("Allow controlling this computer")은 agent가 임의로 켤 수 없고 사람의 명시적 확인이 필요하다.
 3. **경로·실행 격리.** agent의 `transfers/send`는 workspace 밖 경로와 symlink 탈출을 차단한다. 수신한 파일은 실행 비트 없는 `0644`로 inbox에만 두고 절대 자동 실행하거나 풀지 않는다.
+   Received 목록에서 항목을 지우면 숨김 상태를 저장한다. 수신 완료 기록은 남겨 같은 전송의 사본이 아직 있어도 ack만 잇고 파일이나 도착 알림을 다시 만들지 않는다.
 4. **기존 저장소 호환.** 전송·custody·staged 설정은 검증된 disk 파일로, 앱별 동기화 덮어쓰기는 `settings.json`으로 관리해 SQLite ledger schema step을 늘리지 않으며, 폰 SQLite native authorizer가 허용하는 기존 `lophn_sync_*` 표만 사용한다.
 5. **오류 투명성.** 교차 컴퓨터 앱 slug는 받는 쪽(또는 peer 기록) 기준으로 풀며, `spawn`, `session.list`, `agent.list`, `send` 등 교차 컴퓨터 명령의 실패 원인은 공통 문장으로 가리지 않고 오프라인·미발견 원인을 그대로 전한다.
 

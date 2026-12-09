@@ -218,6 +218,7 @@ export function BranchPicker(props: BranchPickerProps) {
             className={styles.branchButton}
             aria-label={t("source-control.label.branch-picker")}
             data-sc-branch-bar=""
+            data-sidebar-title-button=""
           >
             <Icon
               icon={sourceControlIcons.branch}

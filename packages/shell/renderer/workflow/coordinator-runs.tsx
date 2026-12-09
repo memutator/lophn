@@ -1,7 +1,7 @@
 // coordinator workflow의 시작 폼과 run 목록이다. run은 coordinator agent의 session 하나라 step·task 표가 없다: 줄마다 그 session의 상태와
 // 그 아래 일하는 자식 session을 보이고, 대화는 탭으로 연다. 상태와 자식은 session store에서 읽는다(run 행은 "어느 session이 run인가"만 안다).
 import { type ReactElement, useState } from "react";
-import { Textarea } from "@lophn/ui/input";
+import { Field, Textarea } from "@lophn/ui/input";
 import { Button } from "@lophn/ui/primitives";
 import { t } from "@lophn/i18n";
 
@@ -226,13 +226,14 @@ export function CoordinatorRuns({
           disabled={busy || !entry.startable}
           onChange={(key, value) => setValues({ ...values, [key]: value })}
         />
-        <Textarea
-          rows={2}
-          value={text}
-          placeholder={t("workflow.coordinator.note-placeholder")}
-          disabled={busy || !entry.startable}
-          onChange={(event) => setText(event.target.value)}
-        />
+        <Field label={t("workflow.coordinator.note-label")}>
+          <Textarea
+            rows={2}
+            value={text}
+            disabled={busy || !entry.startable}
+            onChange={(event) => setText(event.target.value)}
+          />
+        </Field>
         <p className={pageStyles.empty}>
           {t("workflow.coordinator.note", { agent: entry.coordinator ?? "" })}
         </p>

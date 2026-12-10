@@ -1,5 +1,5 @@
 id: received-transfer-stays-cleared
-version: 0.23.315
+version: 0.23.316
 title: 지운 받은 전송이 다시 나타나지 않는다
 modules: [packages/core/folder]
 change: |

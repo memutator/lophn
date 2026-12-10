@@ -1,5 +1,5 @@
 id: workflow-conversation-desk
-version: 0.23.315
+version: 0.23.316
 title: Workflow run 목록에서 연 대화를 workflow desk에 둔다
 modules: [packages/shell/renderer]
 change: |

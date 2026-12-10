@@ -1,5 +1,5 @@
 id: codex-gui-inherits-permissions
-version: 0.23.315
+version: 0.23.316
 title: Codex GUI가 로컬 Codex 권한을 적용한다
 modules: [packages/core/harness-gui]
 change: |

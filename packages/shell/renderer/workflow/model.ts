@@ -1,6 +1,7 @@
 // workflow 탭이 그리는 작은 값들: run 줄의 상태와 agent의 얼굴.
 import { formatRelativeTime, type MessageKey } from "@lophn/i18n";
 
+import type { HarnessRuntime } from "../../../protocol/lophn-agent/agent-values.ts";
 import type { AvatarLook } from "../parts/avatar/avatar.tsx";
 
 /** run 줄이 보이는 상태. run은 coordinator의 session 하나라 그 session의 상태다. */
@@ -22,3 +23,8 @@ export interface WorkflowFace {
   readonly avatar: AvatarLook;
 }
 export type FaceOf = (handleOrId: string) => WorkflowFace | undefined;
+
+export type OpenWorkflowSession = (
+  session: string,
+  codingTab?: { harness: HarnessRuntime; terminal?: string },
+) => void;

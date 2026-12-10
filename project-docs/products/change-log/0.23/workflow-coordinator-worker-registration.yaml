@@ -1,0 +1,11 @@
+id: workflow-coordinator-worker-registration
+version: 0.23.315
+title: Workflow Start에서 coordinator run을 기록한다
+modules: [packages/core/main, packages/core/coordinator, packages/design, packages/shell/renderer]
+platform_note: none
+change: |
+  ledger writer와 reader Worker가 coordinator 등록을 읽어 run을 기록하고 목록으로 돌려준다.
+  Start와 Coordinator 저장 오류는 화면의 i18n catalog 문구로 표시한다.
+  Coordinator 선택 목록과 선택값에 기존 agent 아바타를 함께 표시한다.
+why: |
+  Worker에 coordinator 등록이 빠져 Start가 빈 session만 열고 등록되지 않은 command 오류를 돌려줬다.

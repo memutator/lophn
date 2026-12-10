@@ -1,8 +1,12 @@
 import { randomBytes } from "node:crypto";
 import {
+  closeSync,
+  lstatSync,
+  openSync,
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -18,6 +22,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, posix, resolve, sep } from "node:path";
+import { isAlias, isMap, isScalar, parseDocument } from "yaml";
 import {
   err,
   errorCode,
@@ -514,8 +519,18 @@ function directoriesIn(path: string): string[] {
 function replaceFileSync(path: string, text: string): void {
   const mode = statSync(path).mode & 0o777;
   const temp = `${path}.tmp-${randomBytes(6).toString("hex")}`;
-  writeFileSync(temp, text, { mode });
-  renameSync(temp, path);
+  const fd = openSync(temp, "wx", mode);
+  try {
+    try {
+      writeFileSync(fd, text);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(temp, path);
+  } catch (e) {
+    rmSync(temp, { force: true });
+    throw e;
+  }
 }
 
 // 정의 id를 읽는 길이다. ledger 표만 읽는다. 폴더가 있는지는 보지 않는다.
@@ -629,7 +644,7 @@ export function createWorkflowDefinitions(
 // symlink 폴더는 isDirectory()가 거짓이라 data root 밖을 가리키는 폴더가 빠진다.
 export function createWorkflowFiles(
   dataRoot: string,
-  definitions: Pick<WorkflowDefinitions, "ensure" | "rename">,
+  definitions: WorkflowDefinitions,
 ): WorkflowFiles {
   async function verifyInsideWorkflowsRoot(
     project: string,
@@ -751,6 +766,98 @@ export function createWorkflowFiles(
         return renamed;
       }
       return ok(undefined);
+    },
+
+    async setCoordinator(project, workflow, coordinator) {
+      const place = definitions.where(workflow);
+      if (place?.project !== project) {
+        return err({ code: "not_found", message: "workflow not found" });
+      }
+      const dir = workflowFolder(dataRoot, project, place.name);
+      const verified = await verifyInsideWorkflowsRoot(project, dir);
+      if (!verified.ok) return verified;
+      if (definitions.where(workflow)?.name !== place.name) {
+        return err({
+          code: "conflict",
+          message: "workflow moved; refresh and retry",
+        });
+      }
+      const path = `${dir}/${WORKFLOW_DECLARATION_FILE}`;
+      try {
+        const info = lstatSync(path, { throwIfNoEntry: false });
+        if (info === undefined) {
+          return err({
+            code: "not_found",
+            message: "workflow.yaml is missing",
+          });
+        }
+        if (!info.isFile()) {
+          return err({
+            code: "forbidden",
+            message: "workflow.yaml is not a regular file",
+          });
+        }
+        const text = readFileSync(path, "utf8");
+        const doc = parseDocument(text, { schema: "core" });
+        if (
+          doc.errors.length > 0 ||
+          (doc.contents !== null && !isMap(doc.contents))
+        ) {
+          return err({
+            code: "conflict",
+            message: "workflow.yaml must be a YAML mapping",
+          });
+        }
+        const current = doc.get("coordinator", true);
+        if (isScalar(current) && current.value === coordinator) {
+          return ok(undefined);
+        }
+        if (current !== undefined && !isScalar(current) && !isAlias(current)) {
+          return err({
+            code: "conflict",
+            message: "workflow.yaml has an invalid coordinator value",
+          });
+        }
+        // 다른 칸이 anchor를 참조할 수 있으므로 값을 바꾸려면 file에서 먼저 alias를 푼다.
+        if (isScalar(current) && current.anchor !== undefined) {
+          return err({
+            code: "conflict",
+            message: "workflow.yaml uses an anchor on coordinator",
+          });
+        }
+        const range =
+          isScalar(current) &&
+          typeof current.value === "string" &&
+          current.tag === undefined
+            ? current.range
+            : undefined;
+        if (
+          range !== undefined &&
+          range !== null &&
+          !text.slice(range[0], range[1]).includes("\n")
+        ) {
+          // 한 줄 값은 그 범위만 바꿔 사람이 쓴 주석과 나머지 YAML을 보존한다.
+          replaceFileSync(
+            path,
+            text.slice(0, range[0]) +
+              JSON.stringify(coordinator) +
+              text.slice(range[1]),
+          );
+        } else {
+          doc.set("coordinator", doc.createNode(coordinator));
+          const next = doc.toString({ lineWidth: 0 });
+          replaceFileSync(
+            path,
+            text.includes("\r\n") ? next.replaceAll("\n", "\r\n") : next,
+          );
+        }
+        return ok(undefined);
+      } catch {
+        return err({
+          code: "unavailable",
+          message: "could not save workflow.yaml",
+        });
+      }
     },
 
     async remove(project, name) {

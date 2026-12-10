@@ -26,6 +26,7 @@ export type CodingOpenDeps = {
     harness: GuiHarness;
     harness_account: string | null;
     worktree_id?: string | null;
+    desk?: string;
     // plugin hook(`session.opening`)이 더한 env. 계정 env보다 아래다.
     env?: Readonly<Record<string, string>>;
   }): Promise<Result<string>>;
@@ -42,6 +43,7 @@ export type CodingOpenDeps = {
         harness: string | null;
         cli_session: string | null;
         harness_account: string | null;
+        desk?: string;
       }
     | undefined;
   // 그 harness의 지금 active 계정(null은 기본 로그인). 새 session의 탭이 쓴다.
@@ -103,6 +105,7 @@ export function createCodingOpen(deps: CodingOpenDeps) {
     session: string;
     cli_session: string;
     harness_account: string | null;
+    desk?: string;
   }> {
     const row = deps.session(input.resume.session);
     if (row === undefined || row.project !== input.project) {
@@ -149,6 +152,7 @@ export function createCodingOpen(deps: CodingOpenDeps) {
           session: input.resume.session,
           cli_session: cli,
           harness_account: row.harness_account,
+          ...(row.desk === undefined ? {} : { desk: row.desk }),
         })
       : held;
   }
@@ -252,7 +256,12 @@ export function createCodingOpen(deps: CodingOpenDeps) {
       member = created.value;
     }
     let resume:
-      | { session: string; cli_session: string; harness_account: string | null }
+      | {
+          session: string;
+          cli_session: string;
+          harness_account: string | null;
+          desk?: string;
+        }
       | undefined;
     if (input.resume !== undefined) {
       const found = resumable({ ...input, resume: input.resume });
@@ -277,6 +286,7 @@ export function createCodingOpen(deps: CodingOpenDeps) {
             ? resume.harness_account
             : deps.activeAccount(input.harness),
       worktree_id: input.worktree_id ?? null,
+      ...(resume?.desk === undefined ? {} : { desk: resume.desk }),
       ...(hooked?.output.env === undefined ? {} : { env: hooked.output.env }),
     });
     if (!opened.ok) return opened;
@@ -296,6 +306,7 @@ export function createCodingOpen(deps: CodingOpenDeps) {
       cli_session: string | null;
       worktree_id?: string | null;
       harness_account: string | null;
+      desk?: string;
       // plugin hook(`session.opening`)이 더한 env와 인자.
       env?: Readonly<Record<string, string>>;
       args?: readonly string[];
@@ -342,6 +353,7 @@ export function createCodingOpen(deps: CodingOpenDeps) {
         harness: input.harness,
         harness_account: input.harness_account,
         worktree_id: input.worktree_id ?? null,
+        ...(input.desk === undefined ? {} : { desk: input.desk }),
         ...(input.env === undefined ? {} : { env: input.env }),
       });
     },

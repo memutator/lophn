@@ -43,6 +43,7 @@ import {
   currentHarnessId,
 } from "../../../agent-sessions/mod.ts";
 import { appFolderPaths, appSourcePath } from "../../../apps/lookups.ts";
+import { loadRun as loadCoordinatorRun } from "../../../coordinator/store.ts";
 import { accountHarnessOf } from "../../../harness-accounts/store.ts";
 import { createHold } from "../../../host-queue/mod.ts";
 import { heldSessions } from "../../../lophn-agent/run-loop/hold.ts";
@@ -659,12 +660,17 @@ export const harnessWiring: WiringFactory = () => {
           ) {
             return null;
           }
+          const run = ledgerSnapshot(ctx.ledgerPath, ({ sql }) =>
+            loadCoordinatorRun(sql, session),
+          );
+          const desk = run.ok ? run.value?.workflow_id : undefined;
           return {
             project: row.workspace_id,
             harness: row.harness,
             agent: row.agent,
             cli_session: found.value.cli,
             team: row.spawned_by !== null,
+            ...(desk === undefined ? {} : { desk }),
             worktree_id: row.worktree_id,
             harness_account: row.harness_account,
           };

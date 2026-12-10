@@ -1,5 +1,6 @@
 import * as Radix from "@radix-ui/react-select";
 import { Check, ChevronDown } from "lucide-react";
+import type { ReactNode } from "react";
 import { useField } from "../field/field-context.ts";
 import { Icon } from "../../primitives/icon/icon.tsx";
 import {
@@ -16,6 +17,7 @@ import styles from "./select.module.css";
 export interface SelectOption {
   value: string;
   label: string;
+  leading?: ReactNode;
   disabled?: boolean;
 }
 
@@ -65,10 +67,22 @@ export function Select({
               <Radix.Item
                 key={option.value}
                 value={option.value}
+                textValue={option.label}
                 disabled={option.disabled}
                 className={styles.item}
               >
-                <Radix.ItemText>{option.label}</Radix.ItemText>
+                <Radix.ItemText>
+                  {option.leading === undefined ? (
+                    option.label
+                  ) : (
+                    <span className={styles.optionLabel}>
+                      <span aria-hidden="true" className={styles.leading}>
+                        {option.leading}
+                      </span>
+                      {option.label}
+                    </span>
+                  )}
+                </Radix.ItemText>
                 <Radix.ItemIndicator className={styles.indicator}>
                   <Icon icon={Check} pixels={iconPixels("base")} />
                 </Radix.ItemIndicator>

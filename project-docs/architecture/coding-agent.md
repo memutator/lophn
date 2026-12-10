@@ -58,6 +58,8 @@ harness ─ 전역 hook ─▶ lophn hook <harness> <event> ─▶ core hook soc
 - **`tab` 모드 (`in_tab = 1`)**: project 터미널의 GUI 탭 팀원([harness-gui.md](harness-gui.md) "팀원"). project에서 연 GUI 탭, 사람이 project UI에서 직접 연 custom harness agent 프로필 탭(`coding_sessions/open { agent }`), 그리고 `open: "tab"`으로 열린 project harness agent(내장 coding agent 기본, 또는 agent 정의가 `open: "tab"`으로 정한 custom harness agent)가 이 모드로 열린다. 그 탭은 해당 session의 agent 정의(`harness_config`·`permissions.deny`)로 CLI를 띄우며, 그 queue는 그 터미널 GUI 탭만 가져가고 TUI 열기는 거절한다. 사람이 직접 연 탭은 turn이 끝나도 자동으로 닫지 않는다.
 - **`background` 모드 (`in_tab = 0`)**: Home·앱 workspace의 harness agent, `open: "background"`인 harness agent(custom harness agent 기본, 또는 `open: "background"`로 정한 내장 coding agent), 창 없는 무인 job. 터미널 PTY 없이 core 안 상주 ACP adapter(`terminal: null`)로 실행되고, turn이 끝나고 queue가 비면 짧은 linger(15초) 뒤 handle을 닫는다.
 
+spawn·run은 background harness session으로 자동 탭을 열지 않는다. 사람이 Workflow Start를 누르면 project의 coding coordinator는 `tab` 모드로 열려 첫 입력을 받는다.
+
 ```
 Router ─ session.transport = harness ─▶ harness queue(core 메모리, run-loop queue와 따로)
  ├─ in_tab = 1 (tab 모드) ─▶ project GUI 탭(member) ─▶ 상주 adapter(terminal = AcpTerminal)

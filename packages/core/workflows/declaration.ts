@@ -50,7 +50,7 @@ type Problem = NonNullable<WorkflowEntry["problem"]>;
 
 export type ParsedDeclaration =
   | { ok: true; declaration: WorkflowDeclaration; coordinator: string }
-  | { ok: false; problem: Problem };
+  | { ok: false; problem: Problem; coordinator?: string };
 
 // workflow.yaml과 workflow.md를 읽어 시작할 수 있는 정의인지 본다. 목록과 시작(coordinator)이 같은 판정을 쓴다.
 // core schema는 `2020-01-01`이나 `yes`를 날짜·불리언으로 바꾸지 않고 글로 남긴다. 틀린 칸은 첫 하나만 싣는다.
@@ -116,6 +116,7 @@ export function parseDeclaration(file: DefinitionFile): ParsedDeclaration {
   if (file.doc === null || file.doc.trim() === "") {
     return {
       ok: false,
+      coordinator: shaped.data.coordinator,
       problem: {
         reason: "no_playbook",
         message:
@@ -148,7 +149,7 @@ export function entryOf(
   if (!parsed.ok) {
     return {
       ...common,
-      coordinator: null,
+      coordinator: parsed.coordinator ?? null,
       startable: false,
       problem: parsed.problem,
     };

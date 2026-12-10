@@ -86,6 +86,7 @@ import {
   isCodingBuiltin,
 } from "../../../../protocol/lophn-agent/workspaces.ts";
 import type { Output } from "../../../../protocol/server/mod.ts";
+import { loadRun as loadCoordinatorRun } from "../../../coordinator/store.ts";
 import {
   currentHarnessId,
   importSavedSessions,
@@ -915,6 +916,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
           harness,
           harness_account,
           worktree_id,
+          desk,
           env,
         }) {
           // 계정 폴더의 link·병합 설정이 맞은 뒤에 CLI가 뜬다. 탭의 shell과 GUI가 띄우는 CLI가 같은 계정을 쓴다.
@@ -944,6 +946,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
             target: { terminal: { terminal_ref: terminal } },
             relation: "aside",
             source: null,
+            ...(desk === undefined ? {} : { desk }),
           });
           return ok(terminal);
         },
@@ -1017,10 +1020,16 @@ export const terminalAgentsWiring: WiringFactory = () => {
             const row = loadSession(lookup, session);
             return row === undefined
               ? undefined
-              : { row, cli: currentHarnessId(lookup.sql, session) };
+              : {
+                  row,
+                  cli: currentHarnessId(lookup.sql, session),
+                  desk: row.in_tab
+                    ? loadCoordinatorRun(lookup.sql, session)?.workflow_id
+                    : undefined,
+                };
           });
           if (!found.ok || found.value === undefined) return undefined;
-          const { row, cli } = found.value;
+          const { row, cli, desk } = found.value;
           const where = workspaceOf(row);
           return {
             // workspace가 없는 session은 Home의 것이다.
@@ -1034,6 +1043,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
               row.harness === null ? null : harnessOfRuntime(row.harness),
             cli_session: cli,
             harness_account: row.harness_account,
+            ...(desk === undefined ? {} : { desk }),
           };
         },
         activeAccount: (harness) =>

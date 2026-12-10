@@ -1,4 +1,7 @@
-import type { CoordinatorRun } from "../../protocol/coordinator/mod.ts";
+import type {
+  CoordinatorRun,
+  ListedCoordinatorRun,
+} from "../../protocol/coordinator/mod.ts";
 import type { Sql } from "../../protocol/server/mod.ts";
 
 const COLUMNS = "session, project, workflow_id, workflow, inputs, started_at";
@@ -45,18 +48,28 @@ export function listRuns(
   sql: Pick<Sql, "all">,
   project: string,
   workflowId?: string,
-): CoordinatorRun[] {
-  const rows =
+): ListedCoordinatorRun[] {
+  const filter = workflowId === undefined ? "" : "AND r.workflow_id = ?";
+  const rows = sql.all(
+    `SELECT r.*, s.harness AS tab_harness, s.lifecycle AS tab_lifecycle
+       FROM coordinator_runs r LEFT JOIN sessions s ON s.id = r.session AND s.in_tab = 1
+      WHERE r.project = ? ${filter}
+      ORDER BY r.started_at DESC, r.session DESC LIMIT ?`,
     workflowId === undefined
-      ? sql.all(
-          `SELECT ${COLUMNS} FROM coordinator_runs WHERE project = ?
-           ORDER BY started_at DESC, session DESC LIMIT ?`,
-          [project, RUNS_LIST_MAX],
-        )
-      : sql.all(
-          `SELECT ${COLUMNS} FROM coordinator_runs WHERE project = ? AND workflow_id = ?
-           ORDER BY started_at DESC, session DESC LIMIT ?`,
-          [project, workflowId, RUNS_LIST_MAX],
-        );
-  return rows.map(runOf);
+      ? [project, RUNS_LIST_MAX]
+      : [project, workflowId, RUNS_LIST_MAX],
+  );
+  return rows.map((row) => ({
+    ...runOf(row),
+    ...(typeof row["tab_harness"] !== "string"
+      ? {}
+      : {
+          coding_tab: {
+            harness: row["tab_harness"] as NonNullable<
+              ListedCoordinatorRun["coding_tab"]
+            >["harness"],
+            open: row["tab_lifecycle"] === "open",
+          },
+        }),
+  }));
 }

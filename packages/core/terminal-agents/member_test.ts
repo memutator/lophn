@@ -82,6 +82,7 @@ function setup() {
       harness: "claude-code";
       cli_session: string | null;
       team: boolean;
+      desk?: string;
     }
   >([
     [
@@ -627,8 +628,14 @@ test("only one tab opens for a member even when two calls arrive at once", async
 });
 
 // 결정 B: core가 call을 받으려고 연 탭은 할 일이 끝나면 닫는다. 팀원과 사람이 손댄 탭은 두고, 사람이 연 탭은 닫지 않는다.
-test("a tab core opened for a call closes when its work is done, unless it is a team member or the person used it", async () => {
-  for (const variant of ["plain", "team", "touched", "person"] as const) {
+test("a tab core opened for a call closes when its work is done, except for teams, coordinators, and tabs the person used", async () => {
+  for (const variant of [
+    "plain",
+    "team",
+    "coordinator",
+    "touched",
+    "person",
+  ] as const) {
     const kit = setup();
     try {
       kit.rows.set(SESSION, {
@@ -636,6 +643,7 @@ test("a tab core opened for a call closes when its work is done, unless it is a 
         harness: "claude-code",
         cli_session: "cli-1",
         team: variant === "team",
+        ...(variant === "coordinator" ? { desk: "workflow-desk" } : {}),
       });
       if (variant === "person") await kit.open();
       if (variant === "touched") {
@@ -652,7 +660,22 @@ test("a tab core opened for a call closes when its work is done, unless it is a 
         await kit.publish(kit.ended("acp_9"));
       }
       await kit.queueCall(1);
-      if (variant === "plain" || variant === "team") await kit.open();
+      if (variant === "coordinator") {
+        assert.deepEqual(kit.opens, [
+          {
+            project: PROJECT,
+            harness: "claude",
+            cli_session: "cli-1",
+            desk: "workflow-desk",
+          },
+        ]);
+      }
+      if (
+        variant === "plain" ||
+        variant === "team" ||
+        variant === "coordinator"
+      )
+        await kit.open();
       await kit.publish(turnStarted("acp_c"));
       await kit.publish(kit.message(id("msg", 1), "acp_c", "user", "call"));
       await kit.publish(kit.message("msg_a", "acp_c", "agent", "done"));

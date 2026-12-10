@@ -92,6 +92,7 @@ export type TerminalAgentsDeps = {
     cli_session: string | null;
     worktree_id?: string | null;
     harness_account: string | null;
+    desk?: string;
     // plugin hook(`session.opening`)이 더한 env와 인자.
     env?: Readonly<Record<string, string>>;
     args?: readonly string[];

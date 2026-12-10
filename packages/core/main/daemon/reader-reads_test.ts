@@ -4,9 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
+import {
+  coordinatorRecord,
+  coordinatorRuns,
+} from "../../../protocol/coordinator/mod.ts";
 import { skillDocumentRead } from "../../../protocol/lophn-agent/skill-settings.ts";
 import type { ReadSnapshot } from "../../../protocol/server/mod.ts";
 import { appsSchemaSteps } from "../../apps/registration/schema.ts";
+import { COORDINATOR_RUNS_SCHEMA_STEP } from "../../coordinator/schema.ts";
 import { modelSchemaSteps } from "../../lophn-agent/models/schema.ts";
 import { turnSchemaSteps } from "../../lophn-agent/run-loop/schema.ts";
 import { conversationTestSteps } from "../../lophn-agent/session/test-steps.ts";
@@ -21,10 +26,12 @@ import { remoteSenderCallsSchemaSteps } from "../../router/remote-sender-schema.
 import { ROUTER_SCHEMA_STEPS } from "../../router/schema.ts";
 import {
   composeReaderReads,
+  openConnection,
   readerModulesOf,
 } from "../../storage/ledger/mod.ts";
 import { openReaderConnection } from "../../storage/ledger/reader-connection.ts";
 import { executeRead } from "../../storage/ledger/reads.ts";
+import { assembleWriter } from "../../storage/ledger/writer-assembly.ts";
 import { TEAM_MODULES } from "./assembly.ts";
 
 const PRJ = "prj_00000000000000000000000001";
@@ -33,6 +40,78 @@ const PARENT = ses(1);
 const CHILD = ses(2);
 const SIBLING = ses(3);
 const OUTSIDER = ses(4);
+
+test("ledger Worker의 팀 등록으로 coordinator run을 기록하고 읽는다", async () => {
+  const root = mkdtempSync(join(tmpdir(), "lophn-coordinator-registration-"));
+  const path = join(root, "lophn.db");
+  const opened = openConnection(path);
+  try {
+    assert.ok(opened.ok);
+    const connection = opened.value;
+    connection.exec(COORDINATOR_RUNS_SCHEMA_STEP.sql);
+    connection.exec(`
+      CREATE TABLE sessions (id TEXT PRIMARY KEY, harness TEXT, in_tab INTEGER, lifecycle TEXT);
+      INSERT INTO sessions VALUES ('${PARENT}', 'codex', 1, 'open');
+    `);
+    const writer = await assembleWriter(
+      { path, modules: TEAM_MODULES, clock: 0, seed: 1 },
+      connection,
+    );
+    const record = writer.commands.find(
+      (entry) => entry.route === coordinatorRecord,
+    );
+    assert.ok(record);
+    const input = {
+      session: PARENT,
+      project: PRJ,
+      workflow_id: "wfl_00000000000000000000000001",
+      workflow: "deploy",
+      inputs: {},
+    };
+    const started_at = "2026-12-10T00:00:00.000Z";
+    const recorded = record.handle(
+      { sql: connection.sql, now: () => started_at } as never,
+      { actor: "machine" } as never,
+      input,
+      {},
+    );
+    assert.ok(recorded.ok);
+
+    const reads = await composeReaderReads(TEAM_MODULES, new Map());
+    const read = reads.get(
+      `${coordinatorRuns.resource}.${coordinatorRuns.method}`,
+    );
+    assert.ok(read);
+    const listed = read.read.handle(
+      {
+        sql: connection.sql,
+        as_of_seq: "0",
+        port() {
+          throw new Error("unregistered read port");
+        },
+      },
+      { actor: "user" } as never,
+      { project: PRJ, workflow_id: input.workflow_id },
+    );
+    assert.deepEqual(listed, {
+      ok: true,
+      value: {
+        runs: [
+          {
+            ...input,
+            started_at,
+            coding_tab: { harness: "codex", open: true },
+          },
+        ],
+        as_of_seq: "0",
+        next_cursor: null,
+      },
+    });
+  } finally {
+    if (opened.ok) opened.value.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 // reader Worker가 조립하는 그대로 read를 만든다(core가 고르는 module, Worker의 조립). project의 팀원이 session list에서
 // 부모와 형제를 잃었던 것은 reader에 workspace 환경이 없어 project session이 모두 닫힌 것으로 읽혔기 때문이다.

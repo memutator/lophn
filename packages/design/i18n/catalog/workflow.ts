@@ -70,12 +70,22 @@ export const workflow = {
   "workflow.button.resume-latest": "Resume with updated code",
   "workflow.button.retry": "Retry",
   "workflow.coordinator.start": "Start",
+  "workflow.coordinator.label": "Coordinator",
+  "workflow.coordinator.save-unavailable":
+    "Couldn't save the coordinator. Try again.",
   "workflow.coordinator.open": "Open conversation",
   "workflow.coordinator.children": "{count} agents working",
   "workflow.coordinator.note":
     "Starting opens a conversation with {agent}. It coordinates the work and you can talk to it there.",
-  "workflow.coordinator.note-placeholder": "Anything to add (optional)",
-  "workflow.coordinator.failed": "Couldn't start: {reason}",
+  "workflow.coordinator.note-label": "Anything to add (optional)",
+  "workflow.coordinator.start-failed":
+    "Couldn't start the workflow. Try again.",
+  "workflow.coordinator.start-not-found":
+    "Couldn't start the workflow. Refresh it and check the selected coordinator.",
+  "workflow.coordinator.start-conflict":
+    "Couldn't start the workflow. Refresh it and check its definition.",
+  "workflow.coordinator.start-forbidden":
+    "You don't have permission to start this workflow.",
   "workflow.empty.instances":
     "No runs yet. Describe what the first one should work on and start it.",
   "workflow.empty.not-found": "This workflow isn't in the project anymore.",

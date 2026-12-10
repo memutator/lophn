@@ -14,6 +14,7 @@ import {
   workflowImport,
   workflowList,
   workflowRename,
+  workflowSetCoordinator,
 } from "../../../../protocol/workflows/mod.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
 import { workspaceDepsOf } from "../../../lophn-agent/workspaces/mod.ts";
@@ -196,6 +197,12 @@ export const workflowsWiring: WiringFactory = () => ({
             const scoped = await scopedProject(who, i.project);
             return scoped.ok ? service.rename(i, scoped.value) : scoped;
           }),
+        ],
+        [
+          route(workflowSetCoordinator),
+          handler((i: Parameters<typeof service.setCoordinator>[0]) =>
+            service.setCoordinator(i),
+          ),
         ],
         [
           route(workflowDelete),

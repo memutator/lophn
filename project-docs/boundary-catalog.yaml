@@ -76,7 +76,7 @@ elements:
 
       - id: workflows
         kind: subsystem
-        description: project의 workflow 정의(폴더)를 목록으로 읽고, 정의 id(`workflow_definitions`)를 쥐고, 이름 바꾸기·지우기·내보내기·들여오기를 한다. 정의를 돌리지 않는다. 시작과 run은 `coordinator`의 일이다.
+        description: project의 workflow 정의(폴더)를 목록으로 읽고, 정의 id(`workflow_definitions`)를 쥐고, coordinator 지정·이름 바꾸기·지우기·내보내기·들여오기를 한다. 시작과 run은 `coordinator`의 일이다.
 
       - id: jobs
         kind: subsystem

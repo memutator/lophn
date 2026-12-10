@@ -7,6 +7,7 @@ import type {
   workflowImport,
   workflowList,
   workflowRename,
+  workflowSetCoordinator,
 } from "../../protocol/workflows/mod.ts";
 import { entryOf } from "./declaration.ts";
 import type {
@@ -86,6 +87,24 @@ export function createWorkflowService(ports: {
       );
       if (!renamed.ok) return renamed;
       return ok({ project: project.value.id, from: input.from, to: input.to });
+    },
+
+    async setCoordinator(
+      input: z.output<typeof workflowSetCoordinator.input>,
+    ): Promise<Result<z.output<typeof workflowSetCoordinator.output>>> {
+      const project = await projects.resolve(input.project);
+      if (!project.ok) return project;
+      const callable = await agents.listCallable(project.value.id);
+      if (!callable.ok) return callable;
+      if (!callable.value.some((agent) => agent.name === input.coordinator)) {
+        return fail("not_found", "coordinator agent not found in the project");
+      }
+      const saved = await files.setCoordinator(
+        project.value.id,
+        input.workflow,
+        input.coordinator,
+      );
+      return saved.ok ? ok({ coordinator: input.coordinator }) : saved;
     },
 
     async remove(

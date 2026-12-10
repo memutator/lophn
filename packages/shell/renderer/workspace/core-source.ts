@@ -12,6 +12,7 @@ import {
   workflowDelete,
   workflowList,
   workflowRename,
+  workflowSetCoordinator,
 } from "../../../protocol/workflows/routes.ts";
 import type { FileReply, FilesApi } from "../../ipc/files.ts";
 import { commandCall } from "../command-call.ts";
@@ -318,6 +319,26 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
           ? {}
           : { callableAgents: list.callable_agents }),
       };
+    },
+
+    async setWorkflowCoordinator(body) {
+      const reply = await core.call({
+        kind: workflowSetCoordinator.kind,
+        resource: workflowSetCoordinator.resource,
+        method: workflowSetCoordinator.method,
+        body,
+      });
+      return reply.ok
+        ? {
+            ok: true,
+            value: reply.value as z.output<
+              typeof workflowSetCoordinator.output
+            >,
+          }
+        : {
+            ok: false,
+            message: reply.error?.message ?? reply.error?.code ?? "internal",
+          };
     },
 
     async renameWorkflow({ project: projectId, from, to }) {

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
+import { parse } from "yaml";
 import { projectsSchemaSteps } from "../../../projects/registry/schema.ts";
 import { WORKFLOW_DEFINITIONS_SCHEMA_STEP } from "../../../workflows/definitions.ts";
 import {
@@ -14,6 +15,51 @@ import {
 const id = (prefix: string, n: number) =>
   `${prefix}_01h${String(n).padStart(23, "0")}`;
 const PRJ_A = id("prj", 1);
+
+test("coordinator를 저장해도 workflow.yaml의 다른 내용은 보존한다", async () => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-coordinator-"));
+  try {
+    const workflow = id("wfl", 1);
+    const files = createWorkflowFiles(root, {
+      ensure: () => {
+        throw new Error("unexpected ensure");
+      },
+      rename: () => {
+        throw new Error("unexpected rename");
+      },
+      where: (ref) =>
+        ref === workflow ? { project: PRJ_A, name: "deploy" } : null,
+    });
+    const folder = join(root, "projects", PRJ_A, "workflows", "deploy");
+    await mkdir(folder, { recursive: true });
+    const path = join(folder, "workflow.yaml");
+    const original =
+      "# deploy\r\ncoordinator: claude # agent handle\r\ninputs: { target: {type: string} }\r\nextra: [a, b]\r\n";
+    await writeFile(path, original);
+    const save = () => files.setCoordinator(PRJ_A as never, workflow, "codex");
+    assert.ok((await save()).ok);
+    assert.equal(
+      await readFile(path, "utf8"),
+      original.replace("claude", '"codex"'),
+    );
+
+    await writeFile(path, "inputs: { target: {type: string} }\n");
+    assert.ok((await save()).ok);
+    assert.deepEqual(parse(await readFile(path, "utf8")), {
+      inputs: { target: { type: "string" } },
+      coordinator: "codex",
+    });
+
+    const shared = "coordinator: &lead claude\nother: *lead\n";
+    await writeFile(path, shared);
+    const rejected = await save();
+    assert.ok(!rejected.ok);
+    assert.equal(rejected.error.code, "conflict");
+    assert.equal(await readFile(path, "utf8"), shared);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 // 폴더를 복사하면 새 id, 이름을 바꾸면 같은 id, yaml을 다시 써도 같은 id다. 읽을 수 없는 정의도 폴더가 있으면 id를 받는다.
 test("workflow 목록은 처음 본 폴더마다 id를 한 번 주고 복사한 폴더는 새 id를, lophn이 이름을 바꾼 폴더는 같은 id를 가진다", async () => {

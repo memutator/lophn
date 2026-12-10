@@ -1,0 +1,8 @@
+id: workflow-start-note-field
+version: 0.23.315
+title: coordinator workflow의 시작 폼이 열린다
+modules: [packages/design, packages/shell/renderer]
+change: |
+  시작 폼의 메모 입력란을 Field로 감싸고 기존 placeholder 문구를 라벨로 표시한다.
+why: |
+  Textarea가 Field 없이 렌더링되면 예외가 나서 workflow 탭 본문이 오류 화면으로 바뀌었다.

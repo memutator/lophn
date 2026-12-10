@@ -400,7 +400,7 @@ export const routerWiring: WiringFactory = () => {
         queue: ctx.queue,
         publish: (event) => ctx.bus.publish(event),
       });
-      // agent가 연 session은 그 session의 workspace에 Agent 탭으로 연다. 같은 workspace면 연 session의 탭을 source로 두고 무엇인지
+      // agent가 연 lophn session은 그 session의 workspace에 Agent 탭으로 연다. 같은 workspace면 연 session의 탭을 source로 두고 무엇인지
       // (relation: peer·stage)만 말하며 자리는 renderer가 정한다. 다른 workspace면 source 없이
       // 그 workspace의 Main desk 끝에 열린다. host queue는 늦게 채워지므로 부를 때 읽는다.
       const openSessionTab = (data: {
@@ -413,8 +413,8 @@ export const routerWiring: WiringFactory = () => {
           session: loadSession(lookup, data.session),
         }));
         if (!rows.ok || !rows.value.opener || !rows.value.session) return;
-        // GUI 탭 팀원은 Agent 탭이 아니라 그 coding agent의 터미널 탭이 자리다. 그 탭은 입력이 들어올 때 GUI 연결이 연다.
-        if (rows.value.session.in_tab) return;
+        // foreground harness의 탭은 입력이 들어올 때 GUI 연결이 연다.
+        if (rows.value.session.harness !== null) return;
         const from = workspaceOf(rows.value.opener);
         const there = workspaceOf(rows.value.session);
         const same = from?.kind === there?.kind && from?.id === there?.id;

@@ -112,6 +112,18 @@
   cursor: not-allowed;
 }
 
+.optionLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--control-gap);
+  vertical-align: middle;
+}
+
+.leading {
+  display: inline-flex;
+  flex: none;
+}
+
 .indicator {
   display: inline-flex;
 }

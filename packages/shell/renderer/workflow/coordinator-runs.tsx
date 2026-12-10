@@ -1,31 +1,48 @@
 // coordinator workflow의 시작 폼과 run 목록이다. run은 coordinator agent의 session 하나라 step·task 표가 없다: 줄마다 그 session의 상태와
 // 그 아래 일하는 자식 session을 보이고, 대화는 탭으로 연다. 상태와 자식은 session store에서 읽는다(run 행은 "어느 session이 run인가"만 안다).
 import { type ReactElement, useState } from "react";
-import { Textarea } from "@lophn/ui/input";
+import { Field, Select, type SelectOption, Textarea } from "@lophn/ui/input";
 import { Button } from "@lophn/ui/primitives";
-import { t } from "@lophn/i18n";
+import { type MessageKey, t } from "@lophn/i18n";
 
 import {
-  type CoordinatorRun,
+  type CodingSession,
+  codingSessionsList,
+} from "../../../protocol/coding-agent/relay.ts";
+import type { Id } from "../../../protocol/base/ids.ts";
+import {
   coordinatorRuns,
   coordinatorStart,
+  type ListedCoordinatorRun,
 } from "../../../protocol/coordinator/mod.ts";
 import {
   resolveInputDefaults,
   validateWorkflowInputs,
 } from "../../../protocol/workflows/inputs.ts";
-import { readRoute, useFollowedRead } from "../desktop/connection/core-read.ts";
+import {
+  readRoute,
+  readsOf,
+  useCoreRead,
+  useFollowedRead,
+} from "../desktop/connection/core-read.ts";
 import {
   useEventClient,
   useSessions,
 } from "../desktop/connection/events/hooks.tsx";
 import type { SessionEntry } from "../desktop/connection/events/sessions-store.ts";
+import { Avatar } from "../parts/avatar/avatar.tsx";
 import type {
   CallableAgentOptionView,
   WorkflowEntryView,
+  WorkspaceSource,
 } from "../workspace/source.ts";
 import { InputsForm } from "./inputs-form.tsx";
-import { type FaceOf, type RunShown, whenOf } from "./model.ts";
+import {
+  type FaceOf,
+  type OpenWorkflowSession,
+  type RunShown,
+  whenOf,
+} from "./model.ts";
 import listStyles from "./coordinator-runs.module.css";
 import { StateMark } from "./state-mark.tsx";
 import pageStyles from "./workflow-page.module.css";
@@ -38,6 +55,20 @@ function shownOf(entry: SessionEntry | undefined): RunShown {
   if (entry.failed === true) return "blocked";
   // 쉬는 coordinator는 사람의 다음 말을 기다린다.
   return entry.state === "running" ? "running" : "human";
+}
+
+function startFailure(code?: string): MessageKey {
+  switch (code) {
+    case "not_found":
+      return "workflow.coordinator.start-not-found";
+    case "conflict":
+      return "workflow.coordinator.start-conflict";
+    case "unauthorized":
+    case "forbidden":
+      return "workflow.coordinator.start-forbidden";
+    default:
+      return "workflow.coordinator.start-failed";
+  }
 }
 
 /** run의 root 아래 열린 자손. spawn tree를 따라 내려간다. */
@@ -68,16 +99,30 @@ function descendantsOf(
 function RunRow({
   run,
   sessions,
+  coding,
   faceOf,
   onOpenSession,
 }: {
-  run: CoordinatorRun;
+  run: ListedCoordinatorRun;
   sessions: readonly SessionEntry[];
+  coding: CodingSession | undefined;
   faceOf: FaceOf | undefined;
-  onOpenSession: ((session: string) => void) | null;
+  onOpenSession: OpenWorkflowSession | null;
 }) {
   const [open, setOpen] = useState(false);
   const root = sessions.find((one) => one.session === run.session);
+  const shown: RunShown =
+    run.coding_tab === undefined
+      ? shownOf(root)
+      : !run.coding_tab.open
+        ? "ended"
+        : coding?.state === "running"
+          ? "running"
+          : "human";
+  const codingTab =
+    run.coding_tab?.open === true
+      ? { harness: run.coding_tab.harness, terminal: coding?.terminal }
+      : undefined;
   const children = descendantsOf(run.session, sessions);
   const summary = Object.entries(run.inputs)
     .filter(([, value]) => typeof value !== "object" || Array.isArray(value))
@@ -96,7 +141,7 @@ function RunRow({
             {summary === "" ? run.workflow : summary}
           </span>
           <span className={listStyles.meta}>
-            <StateMark shown={shownOf(root)} />
+            <StateMark shown={shown} />
             <span>
               {t("workflow.label.started-at", {
                 when: whenOf(run.started_at),
@@ -115,7 +160,10 @@ function RunRow({
       {open ? (
         <div className={listStyles.detail} data-coordinator-detail="">
           {onOpenSession === null ? null : (
-            <Button size="sm" onClick={() => onOpenSession(run.session)}>
+            <Button
+              size="sm"
+              onClick={() => onOpenSession(run.session, codingTab)}
+            >
               {t("workflow.coordinator.open")}
             </Button>
           )}
@@ -155,17 +203,24 @@ export function CoordinatorRuns({
   project,
   entry,
   callableAgents,
+  setWorkflowCoordinator,
+  onRefresh,
   faceOf,
   onOpenSession,
 }: {
   project: string;
   entry: WorkflowEntryView;
   callableAgents: readonly CallableAgentOptionView[];
+  setWorkflowCoordinator: WorkspaceSource["setWorkflowCoordinator"];
+  onRefresh: () => void;
   faceOf: FaceOf | undefined;
-  onOpenSession: ((session: string) => void) | null;
+  onOpenSession: OpenWorkflowSession | null;
 }): ReactElement {
   const client = useEventClient();
   const { sessions } = useSessions();
+  const { loaded: coding } = useCoreRead(codingSessionsList, {
+    project: project as Id<"prj">,
+  });
   const declarations = entry.inputs ?? {};
   const [values, setValues] = useState<Readonly<Record<string, unknown>>>(() =>
     resolveInputDefaults(declarations),
@@ -173,7 +228,13 @@ export function CoordinatorRuns({
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<MessageKey | null>(null);
+  const [saving, setSaving] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string>();
+  const [saved, setSaved] = useState<{
+    entry: WorkflowEntryView;
+    coordinator: string;
+  }>();
   const runs = useFollowedRead(
     async (core) => {
       if (entry.id === null) return { ok: true as const, value: [] };
@@ -183,10 +244,71 @@ export function CoordinatorRuns({
       } as never);
       return read.ok ? { ok: true as const, value: read.value.runs } : read;
     },
-    ["coordinator_runs"],
+    readsOf(coordinatorRuns, { project, workflow_id: entry.id }),
     `${project}\0${entry.id ?? entry.name}`,
   );
   const shown = resolveInputDefaults(declarations, values);
+  const coordinator =
+    saved?.entry === entry ? saved.coordinator : entry.coordinator;
+  const coordinatorOptions: SelectOption[] = callableAgents.map((agent) => {
+    const face = faceOf?.(agent.name);
+    return {
+      value: agent.name,
+      label:
+        agent.label === undefined || agent.label === agent.name
+          ? agent.name
+          : `${agent.label} (${agent.name})`,
+      leading:
+        face === undefined ? undefined : (
+          <Avatar look={face.avatar} size="sm" />
+        ),
+    };
+  });
+  if (
+    coordinator !== null &&
+    !coordinatorOptions.some((option) => option.value === coordinator)
+  ) {
+    coordinatorOptions.unshift({
+      value: coordinator,
+      label: coordinator,
+      disabled: true,
+    });
+  }
+  const reason = entry.problem?.reason;
+  const canSetCoordinator =
+    setWorkflowCoordinator !== undefined &&
+    (entry.startable ||
+      reason === "no_coordinator" ||
+      reason === "no_playbook");
+
+  const saveCoordinator = async (next: string) => {
+    if (
+      entry.id === null ||
+      setWorkflowCoordinator === undefined ||
+      next === coordinator
+    )
+      return;
+    setSaving(next);
+    setSaveError(undefined);
+    try {
+      const reply = await setWorkflowCoordinator({
+        project,
+        workflow: entry.id,
+        coordinator: next,
+      });
+      if (reply.ok) {
+        setSaved({ entry, coordinator: reply.value.coordinator });
+        setFailure(null);
+        onRefresh();
+      } else {
+        setSaveError(t("workflow.coordinator.save-unavailable"));
+      }
+    } catch {
+      setSaveError(t("workflow.coordinator.save-unavailable"));
+    } finally {
+      setSaving(null);
+    }
+  };
 
   const start = async () => {
     const checked = validateWorkflowInputs(declarations, shown, {
@@ -199,25 +321,41 @@ export function CoordinatorRuns({
     setErrors({});
     setBusy(true);
     setFailure(null);
-    const reply = await client.core.call({
-      kind: coordinatorStart.kind,
-      resource: coordinatorStart.resource,
-      method: coordinatorStart.method,
-      body: { workflow: entry.key, inputs: checked.value, text },
-    });
-    setBusy(false);
-    if (!reply.ok) {
-      setFailure(reply.error?.message ?? reply.error?.code ?? "internal");
-      return;
+    try {
+      const reply = await client.core.call({
+        kind: coordinatorStart.kind,
+        resource: coordinatorStart.resource,
+        method: coordinatorStart.method,
+        body: { workflow: entry.key, inputs: checked.value, text },
+      });
+      if (!reply.ok) {
+        setFailure(startFailure(reply.error?.code));
+        return;
+      }
+      setText("");
+      runs.reload();
+    } catch {
+      setFailure(startFailure());
+    } finally {
+      setBusy(false);
     }
-    setText("");
-    runs.reload();
   };
 
   const listed = runs.loaded.state === "ready" ? runs.loaded.value : [];
   return (
     <>
       <section className={pageStyles.section} data-coordinator-start="">
+        {canSetCoordinator ? (
+          <Field label={t("workflow.coordinator.label")} error={saveError}>
+            <Select
+              value={saving ?? coordinator ?? ""}
+              options={coordinatorOptions}
+              placeholder={t("workflow.placeholder.input-select-agent")}
+              disabled={busy || saving !== null || callableAgents.length === 0}
+              onValueChange={(next) => void saveCoordinator(next)}
+            />
+          </Field>
+        ) : null}
         <InputsForm
           declarations={declarations}
           values={shown}
@@ -226,24 +364,27 @@ export function CoordinatorRuns({
           disabled={busy || !entry.startable}
           onChange={(key, value) => setValues({ ...values, [key]: value })}
         />
-        <Textarea
-          rows={2}
-          value={text}
-          placeholder={t("workflow.coordinator.note-placeholder")}
-          disabled={busy || !entry.startable}
-          onChange={(event) => setText(event.target.value)}
-        />
-        <p className={pageStyles.empty}>
-          {t("workflow.coordinator.note", { agent: entry.coordinator ?? "" })}
-        </p>
+        <Field label={t("workflow.coordinator.note-label")}>
+          <Textarea
+            rows={2}
+            value={text}
+            disabled={busy || !entry.startable}
+            onChange={(event) => setText(event.target.value)}
+          />
+        </Field>
+        {coordinator === null ? null : (
+          <p className={pageStyles.empty}>
+            {t("workflow.coordinator.note", { agent: coordinator })}
+          </p>
+        )}
         {failure === null ? null : (
           <p className={pageStyles.empty} data-coordinator-failure="">
-            {t("workflow.coordinator.failed", { reason: failure })}
+            {t(failure)}
           </p>
         )}
         <Button
           variant="primary"
-          disabled={busy || !entry.startable}
+          disabled={busy || saving !== null || !entry.startable}
           onClick={() => void start()}
         >
           {t("workflow.coordinator.start")}
@@ -259,6 +400,13 @@ export function CoordinatorRuns({
                 key={run.session}
                 run={run}
                 sessions={sessions}
+                coding={
+                  coding.state === "ready"
+                    ? coding.value.sessions.find(
+                        (one) => one.session === run.session,
+                      )
+                    : undefined
+                }
                 faceOf={faceOf}
                 onOpenSession={onOpenSession}
               />

@@ -6,6 +6,7 @@ import { withReadCommon } from "../base/envelope.ts";
 import { idSchema } from "../base/ids.ts";
 import { defineCommand, defineMemory, defineRead } from "../base/route.ts";
 import { atSchema } from "../base/values.ts";
+import { harnessRuntimeSchema } from "../lophn-agent/agent-values.ts";
 import { workflowInputValuesSchema } from "../workflows/inputs.ts";
 import { workflowKeySchema, workflowNameSchema } from "../workflows/values.ts";
 
@@ -20,6 +21,13 @@ export const coordinatorRunSchema = z.object({
   started_at: atSchema,
 });
 export type CoordinatorRun = z.infer<typeof coordinatorRunSchema>;
+
+const listedCoordinatorRunSchema = coordinatorRunSchema.extend({
+  coding_tab: z
+    .object({ harness: harnessRuntimeSchema, open: z.boolean() })
+    .optional(),
+});
+export type ListedCoordinatorRun = z.infer<typeof listedCoordinatorRunSchema>;
 
 // 정의와 입력으로 coordinator의 session을 열고 첫 메시지(지침, 입력 값, 정의 폴더)를 사람 메시지로 넣는다. session은 그 project에 탭으로 열린다.
 // 정의가 coordinator workflow가 아니거나 시작할 수 없으면 conflict, 입력이 틀리면 invalid_input이다.
@@ -66,10 +74,12 @@ export const coordinatorRuns = defineRead({
     project: idSchema("prj"),
     workflow_id: idSchema("wfl").optional(),
   }),
-  output: withReadCommon(z.object({ runs: z.array(coordinatorRunSchema) })),
+  output: withReadCommon(
+    z.object({ runs: z.array(listedCoordinatorRunSchema) }),
+  ),
   actors: ["user"],
   errors: ["invalid_input", "unauthorized", "forbidden", "unavailable"],
-  reads: ["coordinator_runs"],
+  reads: ["coordinator_runs", "sessions"],
 });
 
 export const ROUTES = [

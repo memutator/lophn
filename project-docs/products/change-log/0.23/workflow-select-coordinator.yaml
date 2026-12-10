@@ -1,0 +1,9 @@
+id: workflow-select-coordinator
+version: 0.23.315
+title: Workflows 화면에서 coordinator를 고른다
+modules: [packages/core/workflows, packages/protocol, packages/shell/main, packages/shell/renderer]
+platform_note: none
+change: |
+  시작 폼의 Coordinator에서 project가 부를 수 있는 agent를 고르면 workflow.yaml에 저장된다. 이후 run은 그 agent의 대화에서 시작한다.
+why: |
+  화면에서 번역 agent를 고르듯 workflow를 조율하는 agent도 같은 곳에서 지정할 수 있게 한다.

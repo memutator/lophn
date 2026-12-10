@@ -333,6 +333,7 @@ import {
   workflowExport,
   workflowImport,
   workflowList,
+  workflowSetCoordinator,
 } from "../workflows/routes.ts";
 import { CARRY_ROUTES } from "./carry.ts";
 import { devicesSetPush, remoteRelayStatus, rosterLeave } from "./routes.ts";
@@ -682,6 +683,7 @@ export const REMOTE_PERSON_ROUTES = [
   projectIdentityApi.match,
   projectAdd,
   projectBrowse,
+  workflowSetCoordinator,
   // project 등록 폴더 안 file 쓰기·만들기·이름 바꾸기·복사·지우기(허락받은 기기만. 읽기는 REMOTE_ALLOWED_ROUTES)
   projectFilesWrite,
   projectFilesWriteBytes,

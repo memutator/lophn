@@ -3,6 +3,7 @@ import { cleanUpModeSchema, followUpItemSchema } from "../base/follow-ups.ts";
 import { idSchema } from "../base/ids.ts";
 import { defineMemory } from "../base/route.ts";
 import { workflowInputsSchema } from "./inputs.ts";
+import { workflowDeclarationSchema } from "./declaration.ts";
 import { workflowNameSchema } from "./values.ts";
 
 export const WORKFLOW_DOC_MAX_BYTES = 32 * 1024;
@@ -92,6 +93,21 @@ export const workflowRename = defineMemory({
   errors: [...readErrors, "conflict"],
 });
 
+export const workflowSetCoordinator = defineMemory({
+  resource: "workflows",
+  method: "set_coordinator",
+  name: "SetWorkflowCoordinator",
+  changes: ["projects"],
+  input: z.strictObject({
+    project: idSchema("prj"),
+    workflow: idSchema("wfl"),
+    coordinator: workflowDeclarationSchema.shape.coordinator.unwrap(),
+  }),
+  output: z.object({ coordinator: z.string() }),
+  actors: ["user"],
+  errors: [...readErrors, "conflict"],
+});
+
 export const workflowDelete = defineMemory({
   resource: "workflows",
   method: "delete",
@@ -168,6 +184,7 @@ export const workflowImport = defineMemory({
 export const WORKFLOW_ROUTES = [
   workflowList,
   workflowRename,
+  workflowSetCoordinator,
   workflowDelete,
   workflowExport,
   workflowImport,

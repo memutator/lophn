@@ -156,6 +156,7 @@ export type HarnessMembers = {
     agent: string;
     cli_session: string | null;
     team: boolean;
+    desk?: string;
     worktree_id?: string | null;
     // 그 session이 고정한 Claude Code·Codex 계정(null은 기본 로그인). 탭은 이 계정으로 뜬다.
     harness_account: string | null;
@@ -263,9 +264,9 @@ type Member = {
   delivering: boolean;
   // 끝난 ledger turn을 닫는 중이다. 닫기 전에 다음 입력의 turn을 열지 않는다.
   finishing: number;
-  // core가 call을 받으려고 연 터미널이다. 할 일이 끝나면 닫는다(팀원·사람이 손댄 탭은 둔다).
+  // core가 call을 받으려고 연 터미널이다. 할 일이 끝나면 닫는다(팀원·coordinator·사람이 손댄 탭은 둔다).
   opened: boolean;
-  team: boolean;
+  keepOpen: boolean;
   // 사람이 이 탭에서 turn을 열었거나 터미널에 글을 쳤다.
   touched: boolean;
 };
@@ -302,6 +303,7 @@ export function createGuiMembers(deps: {
     cli_session: string | null;
     worktree_id?: string | null;
     harness_account: string | null;
+    desk?: string;
     // plugin hook(`session.opening`)이 더한 env와 인자.
     env?: Readonly<Record<string, string>>;
     args?: readonly string[];
@@ -426,6 +428,7 @@ export function createGuiMembers(deps: {
       cli_session: info.cli_session,
       ...(info.worktree_id == null ? {} : { worktree_id: info.worktree_id }),
       harness_account: info.harness_account,
+      ...(info.desk === undefined ? {} : { desk: info.desk }),
       ...(hooked?.output.env === undefined ? {} : { env: hooked.output.env }),
       ...(hooked?.output.args === undefined
         ? {}
@@ -534,7 +537,7 @@ export function createGuiMembers(deps: {
     if (other !== undefined && other !== member) return;
     member.session = session;
     const described = deps.members()?.describe(session);
-    member.team = described?.team === true;
+    member.keepOpen = described?.team === true || described?.desk !== undefined;
     deps.onChanged?.();
   }
 
@@ -792,7 +795,7 @@ export function createGuiMembers(deps: {
       members === null ||
       member.session === null ||
       !member.opened ||
-      member.team ||
+      member.keepOpen ||
       member.touched ||
       member.ready !== null ||
       member.injected !== null ||
@@ -881,7 +884,7 @@ export function createGuiMembers(deps: {
           delivering: false,
           finishing: 0,
           opened: coreOpened.has(handle.terminal),
-          team: false,
+          keepOpen: false,
           touched: false,
         };
         bindMember(member, deps.records.recordOf(handle.terminal));

@@ -1,6 +1,7 @@
-// workflow 탭 kind. project의 workflow 정의 하나가 탭 하나다(key `workflow:<정의 id>`). run은 coordinator의 session이라 보통 agent 탭으로 열린다.
+// workflow 탭 kind. project의 workflow 정의 하나가 탭 하나다(key `workflow:<정의 id>`).
 import { useMemo } from "react";
 
+import { harnessOfRuntime } from "../../../../protocol/coding-agent/harness-adapter.ts";
 import { useFollowedRead } from "../../desktop/connection/core-read.ts";
 import { runToastAction } from "../../desktop/connection/toasts/toast-actions.ts";
 import { commonIcons } from "../../icons/mod.ts";
@@ -12,6 +13,7 @@ import { PaddedTab } from "../padded-tab.tsx";
 import { openFile } from "./document-editor.tsx";
 import type { TabHost } from "./host.ts";
 import type { TabKindDef } from "./kind.ts";
+import { openTerminal } from "./terminal.tsx";
 
 /** 탭 값 하나. `workflow`는 정의 id다(이름은 바뀌므로 key가 아니다). 제목은 `title`로 넘기는 지금 이름이고 창이 목록을 읽을 때 따라 바꾼다. */
 export function workflowTab(workflow: string, title?: string): TabItem {
@@ -133,7 +135,34 @@ function WorkflowTabBody({
       source={host.props.source}
       faceOf={faceOf}
       onOpenFile={(path) => openFile(host, path, { from: tab.key })}
-      onOpenSession={(session) => {
+      onOpenSession={(session, codingTab) => {
+        const terminal = host.props.terminal;
+        if (codingTab !== undefined) {
+          if (terminal === undefined) return;
+          const selectTerminal = (ref: string) => {
+            if (terminal.store.reveal(ref)) return;
+            openTerminal(host, {
+              terminal: ref,
+              docked: true,
+              open: { options: { desk: workflow } },
+            });
+          };
+          if (codingTab.terminal !== undefined) {
+            selectTerminal(codingTab.terminal);
+            return;
+          }
+          void terminal.core
+            ?.openCoding?.({
+              project,
+              harness: harnessOfRuntime(codingTab.harness),
+              resume: { session },
+              key: `open-${crypto.randomUUID()}`,
+            })
+            .then((opened) => {
+              if (opened.ok) selectTerminal(opened.value.terminal);
+            });
+          return;
+        }
         if (
           agentView?.openSession(session, {
             options: { after: tab.key, beside: true },

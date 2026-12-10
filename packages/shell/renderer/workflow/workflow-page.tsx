@@ -30,7 +30,7 @@ import type {
   WorkspaceSource,
 } from "../workspace/source.ts";
 import { CoordinatorRuns } from "./coordinator-runs.tsx";
-import type { FaceOf } from "./model.ts";
+import type { FaceOf, OpenWorkflowSession } from "./model.ts";
 import styles from "./workflow-page.module.css";
 
 function joinWorkflowFile(folder: string, file: string): string {
@@ -46,7 +46,7 @@ export interface WorkflowPageProps {
   workflow: string;
   source: WorkspaceSource;
   /** run의 coordinator session이나 그 자식 session의 대화를 연다. null이면 단추를 그리지 않는다. */
-  onOpenSession: ((session: string) => void) | null;
+  onOpenSession: OpenWorkflowSession | null;
   /** workflow.md·workflow.yaml을 편집기로 연다. 없으면 단추를 그리지 않는다. */
   onOpenFile?: ((path: string) => void) | null;
   /** agent의 얼굴. 없으면 session id만 보인다. */
@@ -75,7 +75,7 @@ export function WorkflowPage(props: WorkflowPageProps): ReactElement {
           }
         : { ok: false as const };
     },
-    ["projects"],
+    ["projects", "agents"],
     `${project}\0${workflow}`,
   );
   const { loaded } = definitions;
@@ -136,6 +136,8 @@ export function WorkflowPage(props: WorkflowPageProps): ReactElement {
           project={project}
           entry={entry}
           callableAgents={callableAgents}
+          setWorkflowCoordinator={source.setWorkflowCoordinator}
+          onRefresh={definitions.reload}
           faceOf={props.faceOf}
           onOpenSession={props.onOpenSession}
         />

@@ -51,7 +51,7 @@ export type FileOpResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly code: FileFailure };
 
-/** workflow `agent` 입력 칸의 선택지. ListWorkflows가 이 project에서 부를 수 있는 agent를 함께 돌려준다. */
+/** coordinator와 workflow `agent` 입력 칸의 선택지. */
 export interface CallableAgentOptionView {
   readonly name: string;
   readonly label?: string;
@@ -147,6 +147,11 @@ export interface WorkspaceSource {
   readonly searchSource?: FileSearchSource;
   /** workflow 정의 목록. 틀린 선언도 이유와 함께 담긴다. 읽기 실패를 빈 목록으로 돌려주지 않는다. */
   workflows(project: string): Promise<WorkflowListResult>;
+  setWorkflowCoordinator?(input: {
+    readonly project: string;
+    readonly workflow: string;
+    readonly coordinator: string;
+  }): Promise<ReadResult<{ readonly coordinator: string }>>;
   /** workflow 폴더와 관련 job·layout 이름을 바꾼다. */
   renameWorkflow?(input: {
     readonly project: string;

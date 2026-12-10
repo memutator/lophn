@@ -5,14 +5,14 @@ flows:
     title: "workflow를 사람이 시작해 coordinator agent의 session을 연다"
     actor: person
     entries: [route:coordinator_runs/start]
-    uses: [route:coordinator_runs/record, route:sessions/open]
+    uses: [route:coordinator_runs/record, route:sessions/open, route:harness/open_member]
     boundary: [core-api, coordinator]
     code: [packages/core/coordinator/service.ts, packages/core/coordinator/ledger.ts, packages/core/main/daemon/wiring/coordinator.ts]
     steps:
       - "`<project>/<name>`으로 project와 정의 폴더를 풀고 workflow.yaml과 workflow.md를 읽는다"
       - "선언의 inputs로 입력을 검사하고 coordinator handle을 그 project의 agent로 푼다"
-      - "그 agent의 session을 project에 열고 run 행(session, 정의 id와 이름, 입력)을 적는다"
-      - "지침, 입력 값(JSON), 정의 폴더 경로, 사람이 덧붙인 말을 사람 메시지로 넣고(attended) 그 session의 탭을 요청한다"
+      - "lophn agent는 일반 session으로 열고 harness agent는 foreground coding session으로 연다. 첫 입력을 보내기 전에 run 행을 적는다"
+      - "지침, 입력 값, 정의 폴더 경로와 시작 메모를 사람 메시지로 넣는다. foreground coding session은 queue가 GUI 탭을 열고, lophn session은 Agent 탭을 요청한다. 두 탭 모두 workflow desk에 놓인다"
     outcomes:
       - id: started
         observe: [ledger:coordinator_runs, ledger:sessions, event:StateChanged, response]
@@ -30,7 +30,7 @@ flows:
         observe: [response]
       - id: unavailable
         code: unavailable
-        when: "workflows 폴더나 ledger를 못 읽음"
+        when: "workflows 폴더나 ledger를 못 읽었거나 coding 탭을 열 core port가 준비되지 않음"
         observe: [response]
     crosses_process: false
     declared_only: [forbidden]
@@ -66,7 +66,7 @@ flows:
     boundary: [core-api, coordinator]
     code: [packages/core/coordinator/ledger.ts, packages/core/coordinator/store.ts, packages/shell/renderer/workflow/coordinator-runs.tsx]
     steps:
-      - "project(와 정의 id)의 run 행을 시작 시각의 역순으로 200개까지 읽는다. 상태와 자식은 화면이 session store에서 읽는다"
+      - "project(와 정의 id)의 run 행을 시작 시각의 역순으로 200개까지 읽는다. foreground coding run에는 session의 harness와 열림 여부를 싣고 화면은 coding session의 상태와 탭을 찾는다. 자식은 session store에서 읽는다"
     outcomes:
       - id: listed
         observe: [response, screen:workflow-home]
@@ -120,8 +120,8 @@ flows:
       - "agent 주소(또는 이어 쓸 session)의 이름을 다 푼다. 못 풀면 session도 run도 남기지 않는다"
       - "입력 글(prompt, input JSON, 출력 schema 안내)의 크기와 schema를 검사한다. 넘거나 못 읽으면 invalid_input"
       - "CreateRun으로 run 행(running)을 만들고, 새 session이면 연다. 이어 쓰기면 session은 열지 않는다"
-      - "새 session이면 열린 직후 그 workspace의 Agent 탭을 host queue에 요청한다(주인 person, source 없음, relation 없음. renderer가 Main desk 끝에 붙인다). 이어 쓰기는 요청하지 않는다. job의 agent_run도 같다"
       - "입력을 unattended 사람 메시지로 넣는다. 열기나 넣기가 실패하면 run을 start_failed로 닫는다"
+      - "새 lophn session에 입력을 넣었으면 그 workspace의 Agent 탭을 요청한다. background harness session과 이어 쓰는 session에는 자동 탭이 없다. job의 agent_run도 같다"
       - "끝은 run-agent-end가 본다. 응답은 running인 run 기록이다"
     outcomes:
       - id: running
@@ -1060,6 +1060,39 @@ flows:
         observe: [response]
     crosses_process: false
     docs: [architecture/job.md, architecture/platform.md]
+
+  - id: workflow-set-coordinator
+    title: workflow를 조율할 agent를 지정한다
+    actor: person
+    entries: [route:workflows/set_coordinator]
+    boundary: [workflows, core-api]
+    code: [packages/shell/renderer/workflow/coordinator-runs.tsx, packages/core/workflows/service.ts, packages/core/main/daemon/wiring/workflows-files.ts, packages/core/main/daemon/wiring/workflows.ts]
+    steps:
+      - 사람이 시작 폼의 Coordinator에서 project가 부를 수 있는 agent를 고른다
+      - core가 project와 workflow 정의 id를 풀고 선택한 handle이 project의 agent 목록에 있는지 확인한다
+      - workflow.yaml의 coordinator를 저장하고 StateChanged(projects)를 낸다
+    outcomes:
+      - id: saved
+        observe: [disk:workflow-yaml, event:StateChanged, response]
+      - id: not-found
+        code: not_found
+        when: project, agent, workflow 정의나 workflow.yaml을 찾지 못했다
+        observe: [response]
+      - id: forbidden
+        code: forbidden
+        when: 사용자 자격이 없거나 workflow 폴더가 symlink 또는 workflows 폴더 밖이거나 workflow.yaml이 일반 file이 아니다
+        observe: [response]
+      - id: conflict
+        code: conflict
+        when: workflow 폴더가 옮겨졌거나 workflow.yaml이 YAML mapping이 아니거나 coordinator 값이 scalar나 alias가 아니거나 anchor를 쓴다
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: project나 agent를 조회하거나 workflow.yaml을 읽고 저장하는 데 실패했다
+        observe: [response]
+    crosses_process: false
+    risk: [data-loss, sandbox]
+    docs: [architecture/coordinator.md]
 
   - id: workflow-rename
     title: project 안의 workflow 정의 폴더 이름을 바꾼다

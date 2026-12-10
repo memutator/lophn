@@ -33,6 +33,7 @@ import {
   workspaceDepsOf,
 } from "../../../lophn-agent/workspaces/mod.ts";
 import { messageRemoveQueued } from "../../../lophn-agent/session/mod.ts";
+import { loadSession } from "../../../lophn-agent/session/model.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
 import {
   createRunService,
@@ -178,8 +179,12 @@ export const runsWiring: WiringFactory = () => {
           });
           return opened.ok ? ok(undefined) : opened;
         },
-        // run이 연 session의 탭이다. session을 연 agent가 없어 주인은 사람(person)이고 source 없이 그 workspace의 Main desk 끝에 열린다.
+        // run이 연 lophn session의 탭은 source 없이 그 workspace의 Main desk 끝에 열린다.
         showTab(agent: AgentAtWorkspace, session: Id<"ses">) {
+          const row = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
+            loadSession(lookup, session),
+          );
+          if (!row.ok || row.value?.harness !== null) return;
           ctx.hostQueue.openTab({
             owner: "person",
             workspace: agent.workspace ?? { kind: "home" },

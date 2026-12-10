@@ -16,6 +16,7 @@ import type {
   Input,
 } from "../../../../protocol/server/mod.ts";
 import { createCoordinatorService } from "../../../coordinator/service.ts";
+import { launchOfAgent } from "../../../lophn-agent/agents/directory.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
 import {
   createSessionDirectory,
@@ -122,6 +123,33 @@ export const coordinatorWiring: WiringFactory = () => ({
           return Promise.resolve(found.ok ? found.value : found);
         },
         async open(agent: AgentAtWorkspace, session: Id<"ses">) {
+          const harness = ledgerSnapshot(ctx.ledgerPath, ({ sql }) => {
+            const definition = workspaceDepsOf(sql).agents.agent(agent.agent);
+            return definition === null
+              ? undefined
+              : launchOfAgent(definition)?.harness;
+          });
+          if (!harness.ok) return harness;
+          if (
+            harness.value !== undefined &&
+            agent.workspace?.kind === "project"
+          ) {
+            const members = ctx.peek.harnessMembers;
+            if (members?.openForAgent === undefined) {
+              return err({
+                code: "unavailable",
+                message: "coding agent tabs are not ready",
+              });
+            }
+            const opened = await members.openForAgent({
+              harness: harness.value,
+              project: agent.workspace.id,
+              agent: agent.agent,
+              worktree_id: null,
+              session,
+            });
+            return opened.ok ? ok(undefined) : opened;
+          }
           const opened = await command(
             COORDINATOR_CONTEXT,
             workspaceSessionOpen,
@@ -134,6 +162,7 @@ export const coordinatorWiring: WiringFactory = () => ({
           return opened.ok ? ok(undefined) : opened;
         },
         showTab(agent: AgentAtWorkspace, session: Id<"ses">, workflow: string) {
+          if (ctx.peek.harnessMembers?.isMember(session)) return;
           ctx.hostQueue.openTab({
             owner: "person",
             workspace: agent.workspace ?? { kind: "home" },

@@ -40,6 +40,11 @@ export type WorkflowDefinitions = {
 export type WorkflowFiles = {
   list(project: Id<"prj">): Promise<Result<DefinitionFile[]>>;
   rename(project: Id<"prj">, from: string, to: string): Promise<Result<void>>;
+  setCoordinator(
+    project: Id<"prj">,
+    workflow: string,
+    coordinator: string,
+  ): Promise<Result<void>>;
   remove(project: Id<"prj">, name: string): Promise<Result<void>>;
   exportBundle(
     project: Id<"prj">,
@@ -59,7 +64,7 @@ export type WorkflowProjects = {
 };
 
 export type WorkflowAgents = {
-  // 시작 폼의 agent 입력 칸에 보일, 그 project에서 부를 수 있는 agent.
+  // coordinator와 시작 폼의 agent 입력 칸에 보일, 그 project에서 부를 수 있는 agent.
   listCallable(project: Id<"prj">): Promise<Result<CallableAgentOption[]>>;
 };
 

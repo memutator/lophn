@@ -1,0 +1,54 @@
+{
+  "id": "codex-gpt-mascot",
+  "name": "Codex · 지피짱",
+  "description": "GPT 팬아트로 Codex 데스크톱 대화의 배경과 답변 프로필을 꾸밉니다.",
+  "contract": "4.7.0",
+  "ui": "ui.tsx",
+  "contributes": [
+    {
+      "kind": "component",
+      "id": "background",
+      "slot": "conversation.background",
+      "key": "harness:codex",
+      "export": "MascotBackground"
+    },
+    {
+      "kind": "component",
+      "id": "profile",
+      "slot": "conversation.agent_profile",
+      "key": "harness:codex",
+      "export": "MascotProfile",
+      "profile_placement": { "setting": "profile-placement" }
+    },
+    {
+      "kind": "setting",
+      "id": "background-opacity",
+      "title": "배경 그림 선명도 (%)",
+      "description": "0이면 배경만 숨기고 답변 프로필은 그대로 둡니다.",
+      "type": "number",
+      "min": 0,
+      "max": 42,
+      "default": 18
+    },
+    {
+      "kind": "setting",
+      "id": "profile-size",
+      "title": "답변 프로필 크기 (px)",
+      "type": "number",
+      "min": 24,
+      "max": 64,
+      "default": 40
+    },
+    {
+      "kind": "setting",
+      "id": "profile-placement",
+      "title": "답변 프로필 배치",
+      "type": "choice",
+      "default": "header",
+      "choices": [
+        { "value": "header", "title": "답변 헤더" },
+        { "value": "left", "title": "답변 왼쪽" }
+      ]
+    }
+  ]
+}

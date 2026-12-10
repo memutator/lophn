@@ -1,0 +1,33 @@
+PLEASE
+
+PLEASE는 "제발 한 번 봐주세요" 하는 장난입니다.
+관심 가져주시는 것만으로도 감사합니다.
+
+AI랑 재미로 만들었습니다. 직접 해보셔도 좋고, 뜯어보고 바꿔보셔도 좋습니다.
+제가 권리를 가진 코드·대본·게임 데이터·그림·영상은 누구나 어떤 용도로든
+조건 없이 사용하고, 복사하고, 고치고, 공유하고, 재배포하고, 판매하셔도 됩니다.
+따로 허락을 받거나, 돈을 내거나, 출처를 적을 의무는 없습니다.
+
+다른 분들이 만든 음악·효과음·폰트 등은 그분들의 이용 조건을 따라 주세요.
+출처와 조건은 THIRD_PARTY_NOTICES.md와 거기에 연결된 문서에 적었습니다.
+실존 인물의 이름·초상, 회사의 로고·상표도 제가 사용을 허락할 수 있는 것이 아닙니다.
+이 프로젝트는 비공식 팬 게임이며, 등장하는 인물·회사·제품과 관계나 후원이 없습니다.
+
+잘 돌아가면 좋겠지만 완벽하게 작동한다고 보장하지는 못합니다.
+사용하면서 생기는 문제에 책임을 지지는 못합니다.
+
+PLEASE is a little joke: "please take a look."
+Your interest alone means a lot. Thank you.
+
+We made this with AI for fun. The parts we own in this project—code, scripts,
+game data, illustrations, and videos—are free for anyone to use, copy, modify,
+share, redistribute, and sell, for any purpose and without conditions.
+You do not need to ask first, pay, or credit us.
+
+Other people's music, sound effects, fonts, and other works keep their own terms.
+See THIRD_PARTY_NOTICES.md and the documents it links to. Names, likenesses,
+logos, and trademarks belong to their owners. This is an unofficial fan game
+with no affiliation, endorsement, or sponsorship.
+
+We cannot promise that everything works, or take responsibility for problems
+caused by using it.

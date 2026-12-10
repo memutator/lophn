@@ -41,7 +41,7 @@ plugin은 lophn 자체를 사람이 자기에게 맞게 넓히는 단위다. lop
 - 선언은 JSON이다. shell과 설정 화면은 믿기 전에도 code를 돌리지 않고 선언만 읽어 무엇이 꽂히는지 안다.
 - 기여는 모두 `contributes` 한 목록에 `kind`로 둔다: `sidebar_panel`, `tab_kind`, `command`, `file_viewer`, `sidebar_view`, `value`, `component`, `subscription`, `hook`, `harness`, `attachment_source`, `setting`(앱은 `tray`가 더 있다). 실패 한 줄이 기여 id 하나로 가리킨다. 탭 kind·command·harness·첨부 source의 id는 `plugin.<plugin>.<기여 id>`라 내장 id와 겹치지 않는다.
 - 선언 검사는 schema, id 겹침, 주인에 맞지 않는 종류, `backend`나 `ui` 없이 오는 기여(값·구독·hook·첨부 source·adapter를 가진 harness는 backend, component·sidebar 보기·ui command는 ui), 빈 file match, slot 꼴에 맞지 않는 칸을 모두 모아 낸다. 폴더 안 경로는 상대 경로이고 `..`가 없다.
-- 계약 판은 하나(`PLUGIN_CONTRACT_VERSION`, 지금 4.6.0)다. plugin은 자기가 쓴 판을 `contract`에 적는다. MAJOR가 3 이상이고 지금 판보다 높지 않을 때(4.0.0의 harness `terminal.skills` 변경 외에는 하위 호환) 싣고, 깨진 선언은 schema 검사에서 거른다. 안 맞으면 그 plugin은 `invalid`이고 `contract`/`contract_version` 또는 `declaration_invalid` 실패다.
+- 계약 판은 하나(`PLUGIN_CONTRACT_VERSION`, 지금 4.7.0)다. plugin은 자기가 쓴 판을 `contract`에 적는다. MAJOR가 3 이상이고 지금 판보다 높지 않을 때(4.0.0의 harness `terminal.skills` 변경 외에는 하위 호환) 싣고, 깨진 선언은 schema 검사에서 거른다. 안 맞으면 그 plugin은 `invalid`이고 `contract`/`contract_version` 또는 `declaration_invalid` 실패다.
 
 ### 믿음과 켜고 끄기
 
@@ -102,7 +102,7 @@ lophn agent의 대화와 harness GUI는 한 화면을 쓰고, 그 화면은 slot
 
 - `conversation.background`: 현재 agent(`agent:<id>`), harness(`harness:<id>`), 기본(`*` 또는 생략) 순으로 등록을 골라 대화 화면 뒤쪽의 비대화형 배경 층을 그린다. 아직 session이 없는 새 대화에서도 `session: null`과 현재 `harness`·`agent`를 넘겨 바로 선다.
 - `conversation.gutter_card`: 사람이 머리의 카드 메뉴에서 하나를 고른다. 대화 칼럼 옆에 카드를 넣을 공간이 있으면 오른쪽 여백에 두고, 좁으면 그 메뉴의 popover에서 연다. 카드 때문에 대화 칼럼 폭이 바뀌지 않는다.
-- `conversation.agent_profile`: 현재 agent, harness, 기본 key 순으로 등록을 골라 답변 위 프로필 줄을 그린다. 등록이 없거나 실패하면 기본 아바타와 이름을 그린다.
+- `conversation.agent_profile`: 현재 agent, harness, 기본 key 순으로 등록을 고른다. 기본 `header`에서는 plugin이 답변 위 아바타와 이름을 그린다. `left`에서는 plugin에 `part: "avatar"`를 넘기고 Lophn이 이름과 본문 왼쪽의 아바타 자리를 잡는다. 넓은 pane에서는 읽기 칼럼 밖 여백을 쓰고, 좁은 pane에서는 아바타를 이름 옆에 둔다. plugin은 `profile_placement`에 두 값 중 하나나 자기 choice 설정의 ID를 선언한다. 설정을 바꾸면 열린 대화에도 바로 반영된다. 등록이 없거나 실패하면 기본 아바타와 이름을 그린다.
 - `conversation.mention_chip`: 첨부 source ID를 key로 composer와 transcript의 칩 안쪽을 그린다. 내용 열기와 제거는 공용 칩이 처리한다.
 
 ### backend process

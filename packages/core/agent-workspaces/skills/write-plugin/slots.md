@@ -51,7 +51,7 @@ lophn plugin slots
 | `conversation.tool_row` | keyed | `{ item, session, next, settings }`; `key` is the tool's name (`*` for all) |
 | `conversation.surface_row` | keyed | `{ item, session, next, settings }`; `key` is `ui_surface` or `harness_widget` |
 | `conversation.background` | keyed | `{ session, harness, agent: { id, name }, workspace, machine, settings }`; keys `agent:<id>`, `harness:<id>` or `*` (optional); draws a non-interactive background layer behind the conversation (also on a new conversation where `session` is null) |
-| `conversation.agent_profile` | keyed | `{ agent: { id, name }, session, settings }`; keys `agent:<id>`, `harness:<id>` or `*`; replaces the avatar and name above an assistant reply |
+| `conversation.agent_profile` | keyed | `{ agent: { id, name }, session, settings, part? }`; keys `agent:<id>`, `harness:<id>` or `*`; renders the reply profile in the header or its avatar to the left of the reply |
 | `conversation.gutter_card` | list | `{ session, settings }`; use `title` on the contribution to label the card picker |
 | `conversation.mention_chip` | keyed | `{ item, surface, next, settings }`; key is the attachment source ID, and surface is `composer` or `transcript` |
 | `conversation.header_button` | list | `{ session, settings }` |
@@ -62,6 +62,8 @@ lophn plugin slots
 - `session` is `{ id, kind: "lophn" | "coding", harness, workspace: {kind, id} | null, machine }`; `machine` is null for this computer.
 - `item` is the message or tool row as the screen holds it; read its fields from `lophn plugin slots`.
 - A `component` redraws on this computer's window only (not on the phone).
+
+For `conversation.agent_profile`, omit `profile_placement` or use `"header"` to draw the avatar and name above each reply. Use `"left"` to put the avatar alongside the reply. Use `{ "setting": "profile-placement" }` to read a choice setting declared by the same plugin with `header` and `left` values. When `part === "avatar"`, render just the avatar. Lophn draws the name and moves the avatar back beside it in narrow panes.
 
 ## Attachment chips and sidebar drag
 

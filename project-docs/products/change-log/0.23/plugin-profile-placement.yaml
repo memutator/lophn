@@ -1,0 +1,13 @@
+id: plugin-profile-placement
+version: 0.23.315
+title: 채팅 plugin이 답변 프로필 배치를 고른다
+modules: [packages/protocol/plugins, packages/shell/renderer]
+platform_note: none
+change: |
+  plugin 계약 4.7.0에서 `conversation.agent_profile`에 답변 헤더와 답변 왼쪽 배치를 연다.
+  plugin이 배치를 지정하거나 사람에게 plugin 설정에서 고르게 할 수 있다. 좁은 pane에서는 아바타를 이름 옆에 둔다.
+why: |
+  채팅 본문의 폭을 지키면서 넓은 pane에서 캐릭터 아바타가 잘 보이게 한다.
+decisions:
+  - text: 답변 헤더와 답변 왼쪽 배치를 지원한다.
+    by: person

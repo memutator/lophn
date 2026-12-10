@@ -9,7 +9,12 @@ import { iconPixels, systemClipboard } from "@lophn/ui/shared";
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
 import { conversationIcons, editorIcons } from "../../icons/mod.ts";
 import { Avatar } from "../../parts/avatar/avatar.tsx";
-import { itemKey, SlotItem, useSlot } from "../../plugins/slot.tsx";
+import {
+  itemKey,
+  SlotItem,
+  usePluginSettings,
+  useSlot,
+} from "../../plugins/slot.tsx";
 
 import { duration, startSecondTick } from "../activity/elapsed.ts";
 import type { AgentFace } from "../agent-tab-source.ts";
@@ -116,30 +121,47 @@ function AgentProfile({
 }): ReactElement {
   const session = useSlotSession();
   const profiles = useSlot("conversation.agent_profile");
-  if (session !== null) {
-    const profile = pickAgentOrHarnessRegistration(profiles, {
-      agent: agent.agent,
-      harness: session.harness,
-    });
-    if (profile !== undefined) {
-      return (
-        <div className={styles.agentProfile}>
+  const profile =
+    session === null
+      ? undefined
+      : pickAgentOrHarnessRegistration(profiles, {
+          agent: agent.agent,
+          harness: session.harness,
+        });
+  const settings = usePluginSettings(
+    profile?.owner.kind === "plugin" ? profile.owner.plugin : "",
+  );
+  const placement = profile?.profilePlacement;
+  const left =
+    (typeof placement === "object"
+      ? settings[placement.setting]
+      : placement) === "left";
+  return (
+    <div
+      className={styles.agentHead}
+      data-profile-placement={left ? "left" : undefined}
+    >
+      {profile === undefined ? (
+        <Avatar look={agent.avatar} size="md" />
+      ) : (
+        <div className={left ? styles.agentAvatar : styles.agentProfile}>
           <SlotItem
             key={itemKey(profile)}
             registration={profile}
-            props={{ session, agent: { id: agent.agent, name: agent.name } }}
+            props={{
+              session,
+              agent: { id: agent.agent, name: agent.name },
+              ...(left ? { part: "avatar" } : {}),
+            }}
           />
         </div>
-      );
-    }
-  }
-  return (
-    <>
-      <Avatar look={agent.avatar} size="md" />
-      <span className={styles.agentName} data-agent-name="">
-        {agent.name}
-      </span>
-    </>
+      )}
+      {profile === undefined || left ? (
+        <span className={styles.agentName} data-agent-name="">
+          {agent.name}
+        </span>
+      ) : null}
+    </div>
   );
 }
 
@@ -167,9 +189,7 @@ export function AgentTurn({
   const forkLabel = t("conversation.button.fork-here");
   return (
     <div className={styles.agentTurn} data-agent-turn="" data-side="start">
-      <div className={styles.agentHead}>
-        <AgentProfile agent={agent} />
-      </div>
+      <AgentProfile agent={agent} />
       <div className={styles.agentBody}>{children}</div>
       {actionTime === undefined &&
       copyText === undefined &&

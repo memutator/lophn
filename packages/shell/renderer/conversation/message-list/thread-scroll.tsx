@@ -521,7 +521,7 @@ export function ThreadScroll({
   });
 
   return (
-    <div className={styles.frame}>
+    <div className={`${styles.frame} ${turns.threadContainer}`}>
       {/* 같은 글이 두 번 와도 다시 읽도록 id가 바뀔 때 자식 node를 바꾼다. */}
       <VisuallyHidden>
         {announcement === null ? null : (

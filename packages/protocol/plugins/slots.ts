@@ -11,7 +11,7 @@ import {
 } from "../apps/declaration/types.ts";
 import { jsonObjectSchema } from "../base/json-values.ts";
 import { mentionSchema } from "../lophn-agent/content-block.ts";
-import type { PluginId } from "./ids.ts";
+import { contributionIdSchema, type PluginId } from "./ids.ts";
 import { pluginSettingValuesSchema } from "./settings.ts";
 import { pluginValueSchema } from "./values.ts";
 
@@ -42,6 +42,7 @@ export type SlotRegistration = {
   when?: { role?: ("user" | "agent")[] };
   // tray의 가로 위치. 선언하지 않은 앱은 오른쪽이다.
   position?: TrayPosition;
+  profilePlacement?: ProfilePlacement;
   // component 또는 값 자리 spec.
   render: unknown;
   // 이 등록 안에 둔 자식 slot.
@@ -50,6 +51,13 @@ export type SlotRegistration = {
 
 export const trayPositionSchema = z.enum(TRAY_POSITIONS);
 export type TrayPosition = z.infer<typeof trayPositionSchema>;
+
+export const profilePlacementChoiceSchema = z.enum(["header", "left"]);
+export const profilePlacementSchema = z.union([
+  profilePlacementChoiceSchema,
+  z.strictObject({ setting: contributionIdSchema }),
+]);
+type ProfilePlacement = z.infer<typeof profilePlacementSchema>;
 
 const workspaceKindSchema = z.enum(["project", "home", "app"]);
 
@@ -353,6 +361,7 @@ export const SLOTS = {
     owners: ["machine"],
     props: sessionProps.extend({
       agent: z.strictObject({ id: z.string(), name: z.string() }),
+      part: z.literal("avatar").optional(),
     }),
   },
   "conversation.gutter_card": {

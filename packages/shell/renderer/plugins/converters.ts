@@ -62,6 +62,9 @@ export const CONVERTERS: { [K in Contribution["kind"]]?: Converter<K> } = {
       priority: contribution.priority,
       ...(contribution.key === undefined ? {} : { key: contribution.key }),
       ...(contribution.when === undefined ? {} : { when: contribution.when }),
+      ...(contribution.profile_placement === undefined
+        ? {}
+        : { profilePlacement: contribution.profile_placement }),
       render: {
         plugin: ctx.plugin,
         name: ctx.name,

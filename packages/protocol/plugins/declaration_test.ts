@@ -161,3 +161,40 @@ test("contractCompatible accepts 3.x and current MAJOR up to current version", (
   assert.equal(contractCompatible("0.9.0", "4.5.0"), false);
   assert.equal(contractCompatible("one", "4.5.0"), false);
 });
+
+test("profile placement binds to a choice setting on the agent profile", () => {
+  const profile = {
+    kind: "component",
+    id: "profile",
+    slot: "conversation.agent_profile",
+    export: "Profile",
+    profile_placement: { setting: "placement" },
+  };
+  const setting = {
+    kind: "setting",
+    id: "placement",
+    title: "Placement",
+    type: "choice",
+    default: "header",
+    choices: [
+      { value: "header", title: "Header" },
+      { value: "left", title: "Left" },
+    ],
+  };
+  const ui = { ui: "ui.tsx" };
+  assert.deepEqual(checkDeclaration(machine(ui, [profile, setting])), []);
+  assert.deepEqual(
+    checkDeclaration(machine(ui, [{ ...profile, profile_placement: "left" }])),
+    [],
+  );
+  for (const contributes of [
+    [profile],
+    [{ ...profile, slot: "conversation.background" }, setting],
+    [{ ...profile, profile_placement: "right" }],
+  ]) {
+    assert.equal(
+      checkDeclaration(machine(ui, contributes))[0]?.path,
+      "contributes.0.profile_placement",
+    );
+  }
+});

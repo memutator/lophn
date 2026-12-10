@@ -24,6 +24,8 @@ import { pluginSettingValueSchema } from "./settings.ts";
 import {
   conversationSlotSchema,
   pluginIconSchema,
+  profilePlacementChoiceSchema,
+  profilePlacementSchema,
   SLOTS,
   trayPositionSchema,
 } from "./slots.ts";
@@ -48,7 +50,7 @@ export {
 // 실패 한 줄이 기여 id 하나로 가리킨다.
 
 // 계약 판은 하나다. plugin이 적는 판도, 옮기는 메모의 줄(`migrate-sdk`의 `plugin-<x.y.z>.md`)도 이 하나다.
-export const PLUGIN_CONTRACT_VERSION = "4.6.0";
+export const PLUGIN_CONTRACT_VERSION = "4.7.0";
 
 const SEMVER = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 
@@ -297,6 +299,7 @@ export const contributionSchema = z.discriminatedUnion("kind", [
     export: exportNameSchema,
     // keyed slot.
     key: z.string().min(1).optional(),
+    profile_placement: profilePlacementSchema.optional(),
     // chain slot.
     when: z
       .strictObject({ role: z.array(z.enum(["user", "agent"])).optional() })
@@ -523,6 +526,35 @@ export function checkDeclaration(decl: unknown): DeclarationIssue[] {
           path: `${at}.when`,
           message: `${contribution.slot} is not a chain slot`,
         });
+      }
+      const placement = contribution.profile_placement;
+      if (placement === undefined) return;
+      const path = `${at}.profile_placement`;
+      if (contribution.slot !== "conversation.agent_profile") {
+        issues.push({
+          path,
+          message: "profile_placement needs conversation.agent_profile",
+        });
+      } else if (typeof placement === "object") {
+        const setting = contributes.find(
+          (candidate) => candidate.id === placement.setting,
+        );
+        if (
+          setting?.kind !== "setting" ||
+          setting.type !== "choice" ||
+          setting.choices === undefined ||
+          !setting.choices.some(({ value }) => value === setting.default) ||
+          !setting.choices.every(
+            ({ value }) =>
+              profilePlacementChoiceSchema.safeParse(value).success,
+          )
+        ) {
+          issues.push({
+            path,
+            message:
+              "profile placement needs a choice setting using header or left",
+          });
+        }
       }
     }
   });

@@ -1,15 +1,16 @@
 // workflow 탭 kind. project의 workflow 정의 하나가 탭 하나다(key `workflow:<정의 id>`).
-import { useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 
 import { harnessOfRuntime } from "../../../../protocol/coding-agent/harness-adapter.ts";
 import { useFollowedRead } from "../../desktop/connection/core-read.ts";
 import { runToastAction } from "../../desktop/connection/toasts/toast-actions.ts";
 import { commonIcons } from "../../icons/mod.ts";
-import type { FaceOf } from "../../workflow/model.ts";
+import type { FaceOf, OpenWorkflowSession } from "../../workflow/model.ts";
 import { WorkflowPage } from "../../workflow/workflow-page.tsx";
 import { codingFaceOf } from "../agents/coding-face.ts";
 import type { TabItem } from "../model.ts";
 import { PaddedTab } from "../padded-tab.tsx";
+import { findTerminalTabByRef } from "../sidebar/panel-sessions.ts";
 import { openFile } from "./document-editor.tsx";
 import type { TabHost } from "./host.ts";
 import type { TabKindDef } from "./kind.ts";
@@ -127,56 +128,83 @@ function WorkflowTabBody({
   workflow: string;
 }) {
   const faceOf = useFaces(host, project);
-  const agentView = host.agentView;
+  const hostRef = useRef(host);
+  hostRef.current = host;
+  const tabKey = tab.key;
+  const openWorkflowFile = useCallback(
+    (path: string) => openFile(hostRef.current, path, { from: tabKey }),
+    [tabKey],
+  );
+  const openWorkflowSession = useCallback<OpenWorkflowSession>(
+    (session, codingTab) => {
+      const current = hostRef.current;
+      const options = { desk: workflow, moveExisting: true, after: tabKey };
+      if (codingTab !== undefined) {
+        const terminal = current.props.terminal;
+        if (terminal === undefined) return;
+        const selectTerminal = (ref: string) => {
+          const latest = hostRef.current;
+          const existing = findTerminalTabByRef(
+            latest.windowTabs(),
+            ref,
+            (key) => terminal.store.refOf(key),
+          );
+          if (existing !== undefined) {
+            latest.openTab(existing, options);
+            return;
+          }
+          openTerminal(latest, {
+            terminal: ref,
+            docked: true,
+            open: { options },
+          });
+        };
+        const ref =
+          terminal.store
+            .codingSessions()
+            .find((entry) => entry.session === session)?.terminal ??
+          codingTab.terminal;
+        if (ref !== undefined) {
+          selectTerminal(ref);
+          return;
+        }
+        void terminal.core
+          ?.openCoding?.({
+            project,
+            harness: harnessOfRuntime(codingTab.harness),
+            resume: { session },
+            key: `open-${crypto.randomUUID()}`,
+          })
+          .then((opened) => {
+            if (opened.ok) selectTerminal(opened.value.terminal);
+          });
+        return;
+      }
+      if (
+        current.agentView?.openSession(session, {
+          includeOtherWorkspaces: true,
+          options: { ...options, beside: true },
+        })
+      ) {
+        return;
+      }
+      // 이 창이 아직 모르는 session은 toast [Open]과 같은 길로 찾는다.
+      runToastAction({
+        kind: "session",
+        session,
+        ...(current.machine === null ? {} : { machine: current.machine }),
+      });
+    },
+    [project, tabKey, workflow],
+  );
   return (
     <WorkflowPage
       project={project}
       workflow={workflow}
       source={host.props.source}
       faceOf={faceOf}
-      onOpenFile={(path) => openFile(host, path, { from: tab.key })}
-      onOpenSession={(session, codingTab) => {
-        const terminal = host.props.terminal;
-        if (codingTab !== undefined) {
-          if (terminal === undefined) return;
-          const selectTerminal = (ref: string) => {
-            if (terminal.store.reveal(ref)) return;
-            openTerminal(host, {
-              terminal: ref,
-              docked: true,
-              open: { options: { desk: workflow } },
-            });
-          };
-          if (codingTab.terminal !== undefined) {
-            selectTerminal(codingTab.terminal);
-            return;
-          }
-          void terminal.core
-            ?.openCoding?.({
-              project,
-              harness: harnessOfRuntime(codingTab.harness),
-              resume: { session },
-              key: `open-${crypto.randomUUID()}`,
-            })
-            .then((opened) => {
-              if (opened.ok) selectTerminal(opened.value.terminal);
-            });
-          return;
-        }
-        if (
-          agentView?.openSession(session, {
-            options: { after: tab.key, beside: true },
-          })
-        ) {
-          return;
-        }
-        // 이 창이 열지 못하는 session(다른 workspace의 자식)은 toast [Open]과 같은 길로 그 workspace에서 연다.
-        runToastAction({
-          kind: "session",
-          session,
-          ...(host.machine === null ? {} : { machine: host.machine }),
-        });
-      }}
+      onOpenFile={openWorkflowFile}
+      onOpenSession={openWorkflowSession}
     />
   );
 }

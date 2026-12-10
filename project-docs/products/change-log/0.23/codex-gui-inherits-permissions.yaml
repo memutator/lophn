@@ -1,0 +1,9 @@
+id: codex-gui-inherits-permissions
+version: 0.23.315
+title: Codex GUI가 로컬 Codex 권한을 적용한다
+modules: [packages/core/harness-gui]
+change: |
+  일반 Codex GUI의 기본 승인 정책과 sandbox를 app-server가 정한다. 로컬에서 Full access를 골랐다면 GUI에도 적용된다.
+  명시한 실행 권한 flag는 session에 적용된다. Background 실행은 승인 없이 돌고 기본 sandbox 제한을 유지한다.
+why: |
+  Codex 설정에서 Full access를 골라도 lophn GUI가 정책을 덮어 써 같은 폴더의 CLI와 GUI에서 동작이 달랐다.

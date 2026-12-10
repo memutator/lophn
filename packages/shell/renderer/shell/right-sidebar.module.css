@@ -15,8 +15,8 @@
   padding-inline-start: var(--space-3);
 }
 
-/* Files의 루트 선택 단추가 안쪽 여백을 맡으면 배경도 제목 칸 안에 들어온다. */
-.head:has(.titleSlot > [data-root-head]) {
+/* 제목 단추가 안쪽 여백을 맡으면 hover 배경이 제목 칸 안에 들어온다. */
+.head:has(.titleSlot [data-sidebar-title-button]) {
   padding-inline-start: var(--space-0);
 }
 

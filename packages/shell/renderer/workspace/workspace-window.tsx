@@ -1301,14 +1301,25 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       else update(open);
       return;
     }
+    const requested =
+      options?.desk !== undefined && Object.hasOwn(all.desks, options.desk)
+        ? options.desk
+        : undefined;
+    if (
+      options?.moveExisting === true &&
+      requested !== undefined &&
+      found?.where === "tab" &&
+      found.desk !== requested
+    ) {
+      commit(setActiveDesk(placeTabInDesk(all, tab, requested), requested));
+      return;
+    }
     // 사는 desk가 있는 탭(workflow)은 그 desk로 건너가서 연다(없는 desk는 만든다). 이미 어느 desk에 열려 있으면 그 desk가 먼저다.
     const home = tabKindOf(tab.kind)?.homeDesk?.(tab);
     const target =
       found?.desk ??
       home ??
-      (options?.desk !== undefined && Object.hasOwn(all.desks, options.desk)
-        ? options.desk
-        : undefined) ??
+      requested ??
       (options?.after === undefined
         ? undefined
         : findTab(all, options.after)?.desk) ??

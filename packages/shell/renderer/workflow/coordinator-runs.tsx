@@ -1,15 +1,15 @@
 // coordinator workflow의 시작 폼과 run 목록이다. run은 coordinator agent의 session 하나라 step·task 표가 없다: 줄마다 그 session의 상태와
 // 그 아래 일하는 자식 session을 보이고, 대화는 탭으로 연다. 상태와 자식은 session store에서 읽는다(run 행은 "어느 session이 run인가"만 안다).
-import { type ReactElement, useState } from "react";
+
+import { type MessageKey, t } from "@lophn/i18n";
 import { Field, Select, type SelectOption, Textarea } from "@lophn/ui/input";
 import { Button } from "@lophn/ui/primitives";
-import { type MessageKey, t } from "@lophn/i18n";
-
+import { type ReactElement, useMemo, useState } from "react";
+import type { Id } from "../../../protocol/base/ids.ts";
 import {
   type CodingSession,
   codingSessionsList,
 } from "../../../protocol/coding-agent/relay.ts";
-import type { Id } from "../../../protocol/base/ids.ts";
 import {
   coordinatorRuns,
   coordinatorStart,
@@ -36,6 +36,7 @@ import type {
   WorkflowEntryView,
   WorkspaceSource,
 } from "../workspace/source.ts";
+import listStyles from "./coordinator-runs.module.css";
 import { InputsForm } from "./inputs-form.tsx";
 import {
   type FaceOf,
@@ -43,7 +44,6 @@ import {
   type RunShown,
   whenOf,
 } from "./model.ts";
-import listStyles from "./coordinator-runs.module.css";
 import { StateMark } from "./state-mark.tsx";
 import pageStyles from "./workflow-page.module.css";
 
@@ -71,46 +71,47 @@ function startFailure(code?: string): MessageKey {
   }
 }
 
-/** run의 root 아래 열린 자손. spawn tree를 따라 내려간다. */
+interface RunMember {
+  readonly entry: SessionEntry;
+  readonly index: number;
+}
+
+/** run의 root 아래 열린 자손을 session store 순서로 보인다. */
 function descendantsOf(
   root: string,
-  sessions: readonly SessionEntry[],
+  members: ReadonlyMap<string, readonly RunMember[]>,
 ): SessionEntry[] {
-  const found: SessionEntry[] = [];
+  const found: RunMember[] = [];
   const seen = new Set([root]);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const one of sessions) {
-      if (
-        one.spawnedBy !== null &&
-        seen.has(one.spawnedBy) &&
-        !seen.has(one.session)
-      ) {
-        seen.add(one.session);
-        found.push(one);
-        grew = true;
-      }
+  const pending = [root];
+  for (const parent of pending) {
+    for (const member of members.get(parent) ?? []) {
+      const { entry } = member;
+      if (seen.has(entry.session)) continue;
+      seen.add(entry.session);
+      pending.push(entry.session);
+      if (!entry.archived && entry.ended === null) found.push(member);
     }
   }
-  return found.filter((one) => !one.archived && one.ended === null);
+  return found.sort((a, b) => a.index - b.index).map(({ entry }) => entry);
 }
 
 function RunRow({
   run,
-  sessions,
+  root,
+  members,
   coding,
   faceOf,
   onOpenSession,
 }: {
   run: ListedCoordinatorRun;
-  sessions: readonly SessionEntry[];
+  root: SessionEntry | undefined;
+  members: ReadonlyMap<string, readonly RunMember[]>;
   coding: CodingSession | undefined;
   faceOf: FaceOf | undefined;
   onOpenSession: OpenWorkflowSession | null;
 }) {
   const [open, setOpen] = useState(false);
-  const root = sessions.find((one) => one.session === run.session);
   const shown: RunShown =
     run.coding_tab === undefined
       ? shownOf(root)
@@ -123,7 +124,10 @@ function RunRow({
     run.coding_tab?.open === true
       ? { harness: run.coding_tab.harness, terminal: coding?.terminal }
       : undefined;
-  const children = descendantsOf(run.session, sessions);
+  const children = useMemo(
+    () => descendantsOf(run.session, members),
+    [run.session, members],
+  );
   const summary = Object.entries(run.inputs)
     .filter(([, value]) => typeof value !== "object" || Array.isArray(value))
     .map(([key, value]) => `${key}: ${String(value)}`)
@@ -221,6 +225,30 @@ export function CoordinatorRuns({
   const { loaded: coding } = useCoreRead(codingSessionsList, {
     project: project as Id<"prj">,
   });
+  const { byId, members } = useMemo(() => {
+    const byId = new Map<string, SessionEntry>();
+    const members = new Map<string, RunMember[]>();
+    for (const [index, entry] of sessions.entries()) {
+      byId.set(entry.session, entry);
+      if (entry.spawnedBy === null) continue;
+      const member = { entry, index };
+      const siblings = members.get(entry.spawnedBy);
+      if (siblings === undefined) members.set(entry.spawnedBy, [member]);
+      else siblings.push(member);
+    }
+    return { byId, members };
+  }, [sessions]);
+  const codingById = useMemo(
+    () =>
+      new Map(
+        coding.state === "ready"
+          ? coding.value.sessions.map(
+              (entry) => [entry.session, entry] as const,
+            )
+          : [],
+      ),
+    [coding],
+  );
   const declarations = entry.inputs ?? {};
   const [values, setValues] = useState<Readonly<Record<string, unknown>>>(() =>
     resolveInputDefaults(declarations),
@@ -399,14 +427,9 @@ export function CoordinatorRuns({
               <RunRow
                 key={run.session}
                 run={run}
-                sessions={sessions}
-                coding={
-                  coding.state === "ready"
-                    ? coding.value.sessions.find(
-                        (one) => one.session === run.session,
-                      )
-                    : undefined
-                }
+                root={byId.get(run.session)}
+                members={members}
+                coding={codingById.get(run.session)}
                 faceOf={faceOf}
                 onOpenSession={onOpenSession}
               />

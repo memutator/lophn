@@ -1319,8 +1319,8 @@ files:
       - harness-gui-approval:allowed-always
       - harness-gui-approval:allowed-once
       - harness-gui-question:submitted
-      - harness-gui-start-policy:replaced
-      - harness-gui-start-policy:kept
+      - harness-gui-start-policy:explicit
+      - harness-gui-start-policy:inherited
       - harness-gui-user-message:shown-as-human
       - harness-gui-bang-shell:ran
       - harness-gui-subagent-lane:lane-opened

@@ -71,7 +71,7 @@ import type {
 import { createCustodyService } from "./custody.ts";
 import { publishManifest } from "./export/manifest.ts";
 import { createSettingsExportService } from "./settings-export.ts";
-import { createTransfersService } from "./transfers.ts";
+import { createTransfersService, type TransfersDeps } from "./transfers.ts";
 import type { SyncLog } from "../apps/sync/log.ts";
 import {
   SYNC_LOG_DESTINATION_STEPS,
@@ -2844,7 +2844,8 @@ test("transfers/place는 실행 비트를 뺀 0644로 project 폴더에 놓고 �
       join(targetComputers, "machines", ME),
     );
 
-    const receiver = createTransfersService({
+    const arrivals: string[] = [];
+    const receiverDeps: TransfersDeps = {
       dataRoot: targetRoot,
       computersRoot: targetComputers,
       me: () => ({ id: OTHER, name: "Laptop" }),
@@ -2864,9 +2865,9 @@ test("transfers/place는 실행 비트를 뺀 0644로 project 폴더에 놓고 �
       newTransferId: () => ids.newId("trf") as Id<"trf">,
       carryKick: () => {},
       log: () => {},
-      arrived: () => {},
-    });
-
+      arrived: (record) => arrivals.push(record.id),
+    };
+    const receiver = createTransfersService(receiverDeps);
     assert.equal(await receiver.processIncoming(), 1);
 
     // agent 자격은 place를 호출할 수 없다.
@@ -2937,6 +2938,20 @@ test("transfers/place는 실행 비트를 뺀 0644로 project 폴더에 놓고 �
       overwrite: true,
     });
     assert.ok(overwritten.ok);
+
+    // 같은 carry를 재시작 뒤 다시 읽어도 지운 전송이나 파일 복사본, 새 알림을 만들지 않는다.
+    assert.deepEqual(
+      await receiver.clear(userAuth, { transfer: sent.value.transfer }),
+      ok({ cleared: true }),
+    );
+    const restarted = createTransfersService(receiverDeps);
+    assert.equal(await restarted.processIncoming(), 0);
+    assert.deepEqual(await restarted.list(userAuth, {}), ok({ transfers: [] }));
+    assert.deepEqual(
+      readdirSync(join(targetRoot, "inbox", sent.value.transfer)),
+      ["deploy.sh"],
+    );
+    assert.deepEqual(arrivals, [sent.value.transfer]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

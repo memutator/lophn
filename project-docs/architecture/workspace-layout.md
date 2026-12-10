@@ -173,6 +173,7 @@ DetachedItem { tab, bounds }
 - source가 이 desk의 탭 줄에 있는 터미널(shell, coding agent)이고 새 탭이면, 터미널을 가리지 않도록 그 옆 칸에 연다. 터미널이 group에 없으면 [터미널 | 새 탭] row group(0.5)을 만들고, 이미 group에 있으면 터미널 다음 leaf(끝이면 처음)의 칸 stack 끝에 새 탭이 쌓여 보인다(전에 보이던 탭은 그 칸에 숨고 group은 자라지 않는다).
 - 그 밖의 탭(lophn agent 대화의 파일 link, 검색 결과) 안에서 연 새 탭은 source 바로 뒤다(group의 leaf 뒤면 group 뒤로 비킨다). source가 float·detached이거나 없으면 desk 끝, 보이지 않는 desk면 source 바로 뒤(그 desk로 건너간다)다. 대화 코드 블록의 실행은 float 새 터미널이다.
 - 이미 열린 탭은 이 정책을 거치지 않고 있는 자리에서 보인다.
+- workflow의 run 목록에서 대화를 열 때는 같은 창의 다른 desk에 붙어 있는 대화 탭을 workflow desk로 옮겨 고른다. 뗀 창이면 그 창을 앞으로 가져온다.
 
 ### agent가 연 탭
 

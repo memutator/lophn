@@ -40,7 +40,7 @@ lophn이 step을 돌리던 workflow 엔진은 지웠다(2026-12-08). 지운 순�
 - **옛 정의.** 엔진을 위해 쓴 폴더(`steps`, `participants`, flow code)는 자동으로 옮기지 않는다. `coordinator`가 없으므로 `no_coordinator`로 보이고, 사람이 project의 lophn에게 지침으로 다시 쓰게 한다(내장 skill `write-workflow`, platform 메모 `workflow-engine-removed`).
 - **첫 메시지.** 고정 한 문단(너는 이 workflow의 coordinator다, 지침대로 하고 `lophn spawn`으로 맡기고, 계속 실패하면 되풀이하지 말고 멈춰 말하라), 지침 본문, 입력 값(JSON), 정의 폴더의 경로, 사람이 덧붙인 말이다. 사람 메시지로 들어가 turn이 attended다.
 - **run.** `coordinator_runs` 한 행: root session, project, 정의 id와 그때의 이름, 입력 값, 시작 시각. 한 번 적으면 바뀌지 않는다.
-- **화면.** Workflows 탭이 입력 폼과 run 목록을 보인다. lophn coordinator는 Agent 탭에 열리고, coding coordinator는 첫 입력을 받을 때 foreground Coding GUI 탭에 열린다. 두 탭 모두 workflow desk에 놓인다. Coding GUI 탭은 turn이 쉬어도 열린 채라 사람이 대화를 이어 간다. run 목록은 lophn session store와 coding session 상태를 읽고, [Open conversation]으로 대화 탭을 다시 연다. 자식은 `spawned_by`를 따라 찾는다.
+- **화면.** Workflows 탭이 입력 폼과 run 목록을 보인다. lophn coordinator는 Agent 탭에 열리고, coding coordinator는 첫 입력을 받을 때 foreground Coding GUI 탭에 열린다. 두 탭 모두 workflow desk에 놓인다. Coding GUI 탭은 turn이 쉬어도 열린 채라 사람이 대화를 이어 간다. run 목록은 lophn session store와 coding session 상태를 읽고, 자식은 `spawned_by`를 따라 찾는다. 사람이 run 목록에서 coordinator나 자식의 대화를 열면 workflow desk에 놓인다. 같은 기계의 다른 workspace에서 도는 자식도 실행 workspace를 유지한 채 이 desk에서 본다.
 - **Coordinator 선택.** 사람이 시작 폼에서 project가 부를 수 있는 agent를 고르면 그 handle을 `workflow.yaml`의 `coordinator`에 저장한다. 다음 run은 새 handle을 쓰고 이미 시작한 run은 원래 session에서 이어진다. 다른 컴퓨터의 화면에서는 받는 컴퓨터의 터미널 입력 허락을 확인한다.
 - **결정적 반복.** 정의 폴더에 스크립트를 두고 coordinator가 돌린다. 스크립트는 `lophn spawn --wait`로 agent를 부른다(`architecture/agent-call.md` 29b). coordinator가 harness agent일 때만 스크립트에 agent 자격이 있다.
 

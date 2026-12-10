@@ -11,7 +11,7 @@ import {
 import { Button, Icon, IconButton } from "@lophn/ui/primitives";
 import { Markdown } from "@lophn/ui/reading";
 import { iconPixels } from "@lophn/ui/shared";
-import type { ReactElement } from "react";
+import { memo, type ReactElement } from "react";
 
 import {
   WORKFLOW_DECLARATION_FILE,
@@ -53,7 +53,9 @@ export interface WorkflowPageProps {
   faceOf?: FaceOf;
 }
 
-export function WorkflowPage(props: WorkflowPageProps): ReactElement {
+export const WorkflowPage = memo(function WorkflowPage(
+  props: WorkflowPageProps,
+): ReactElement {
   const { project, workflow, source } = props;
   // workflow 폴더를 파일로 고치면 core가 바뀜을 알리지 않는다. 그때는 [Refresh]로 다시 읽는다.
   const definitions = useFollowedRead<{
@@ -149,7 +151,7 @@ export function WorkflowPage(props: WorkflowPageProps): ReactElement {
       )}
     </div>
   );
-}
+});
 
 function Head({
   entry,

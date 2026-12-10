@@ -161,6 +161,7 @@ function RootPicker({
           className={styles.rootHead}
           aria-label={t("project-workspace.label.root-folder")}
           data-root-head=""
+          data-sidebar-title-button=""
         >
           <Icon icon={ChevronDown} pixels={iconPixels("small")} />
           <span className={styles.rootTitle}>{root.name}</span>

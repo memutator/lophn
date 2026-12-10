@@ -62,10 +62,13 @@ export interface AgentViewSlice {
   openSettings(target: "skills" | "mcp" | "rules"): void;
   /** provider 끊김 줄의 행동이 Settings › Providers로 간다. */
   openConnections(): void;
-  /** 그 session의 agent 탭을 연다. 이 project의 agent가 아니면 열지 않고 false다. `open.options`는 탭을 놓을 자리다(`openTab`의 옵션). */
+  /** 그 session의 agent 탭을 연다. 기본으로 이 workspace의 session만 열고, 열 수 없으면 false다. */
   openSession(
     session: string,
-    open?: { readonly options?: Parameters<TabHost["openTab"]>[1] },
+    open?: {
+      readonly includeOtherWorkspaces?: boolean;
+      readonly options?: Parameters<TabHost["openTab"]>[1];
+    },
   ): boolean;
   /** 이 project workspace에서 열려 있는 lophn session. 없으면 null. */
   workspaceLophnSession(): string | null;
@@ -135,6 +138,8 @@ export interface TabHost {
       readonly relation?: OpenRelation;
       /** 붙일 desk. 있는 desk면 `after`보다 먼저 따른다. */
       readonly desk?: string;
+      /** 고를 때 다른 desk의 일반 탭을 지정한 desk로 옮겨 온다. */
+      readonly moveExisting?: boolean;
       /** 같은 부모에서 병렬로 생긴 탭의 묶음 key. 2번째 탭부터 1-leaf bundle로 자동 묶는다. */
       readonly group?: string;
     },

@@ -1,0 +1,9 @@
+id: workflow-conversation-desk
+version: 0.23.315
+title: Workflow run 목록에서 연 대화를 workflow desk에 둔다
+modules: [packages/shell/renderer]
+change: |
+  Workflow run 목록에서 연 대화는 그 workflow의 desk에 놓인다. 같은 창의 Main이나 다른 desk에 이미 붙어 있던 대화 탭은 옮겨 고른다. 같은 기계의 다른 workspace에서 도는 background session도 실행 workspace를 유지한 채 workflow desk에서 연다.
+  Run 목록은 session id와 부모별 자식 목록을 한 번 만들어 공유하고, 탭 배치만 바뀔 때 기존 workflow 화면을 다시 그리지 않는다.
+why: |
+  대화를 이미 열어 두었거나 자식이 다른 workspace에 있으면 workflow run 목록에서 눌러도 workflow desk를 벗어났다. run마다 전체 session 목록을 훑는 계산도 대화를 여는 동안 반복됐다.

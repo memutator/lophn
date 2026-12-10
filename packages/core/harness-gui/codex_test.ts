@@ -165,9 +165,13 @@ async function boot(
   });
 
   const rec = recording("startup");
-  if (options.config !== undefined) {
-    const config = rec.find((one) => one.data.result?.config !== undefined);
-    (config?.data.result as { config: unknown }).config = options.config;
+  const configRead = rec.findIndex((one) => one.data.method === "config/read");
+  if (options.tab === true && options.sideChat !== "btw") {
+    rec.splice(configRead, 2);
+  } else if (options.config !== undefined) {
+    const configResponse = rec[configRead + 1]?.data.result;
+    assert.ok(configResponse);
+    configResponse.config = options.config;
   }
   const hasSpeed =
     options.resume === undefined &&
@@ -421,44 +425,41 @@ for (const row of scopes) {
   });
 }
 
-const policies = [
-  {
-    name: "never + danger-full-access",
-    config: { approval_policy: "never", sandbox_mode: "danger-full-access" },
-    sent: { approvalPolicy: "on-request", sandbox: "workspace-write" },
-  },
-  {
-    name: "사람이 read-only를 골랐다",
-    config: { approval_policy: "on-request", sandbox_mode: "read-only" },
-    sent: {},
-  },
-  {
-    name: "untrusted",
-    config: { approval_policy: "untrusted", sandbox_mode: "workspace-write" },
-    sent: {},
-  },
-] as const;
+test("Codex GUI는 기본 sandbox와 승인 정책을 app-server 설정에 맡긴다", async () => {
+  const { t } = await boot({ tab: true });
+  const opened = t.written.find((one) => one.method === "thread/start");
+  assert.ok(opened?.params);
+  assert.equal(opened.params.approvalPolicy, undefined);
+  assert.equal(opened.params.sandbox, undefined);
+});
 
-for (const row of policies) {
-  test(`권한은 사람 설정이 never·danger-full-access일 때만 바꾼다 (${row.name})`, async () => {
-    const { t } = await boot({ config: row.config, tab: true });
-    const opened = t.written.find((one) => one.method === "thread/start");
-    const params = opened?.params ?? {};
-    const sent: { approvalPolicy?: string; sandbox?: string } = row.sent;
-    assert.equal(params.approvalPolicy, sent.approvalPolicy);
-    assert.equal(params.sandbox, sent.sandbox);
-  });
-}
-
-// 사람이 없는 실행은 묻지 않는다. sandbox는 사람 설정 그대로라 sandbox 밖 일은 묻는 대신 실패한다.
-test("background 실행은 사람 설정과 상관없이 묻지 않고 sandbox는 사람 설정을 따른다", async () => {
+test("Codex GUI에서 명시한 권한 flag가 app-server 기본값보다 우선한다", async () => {
   const { t } = await boot({
-    config: { approval_policy: "untrusted", sandbox_mode: "read-only" },
+    tab: true,
+    args: ["--ask-for-approval", "on-request", "--sandbox", "read-only"],
   });
   const opened = t.written.find((one) => one.method === "thread/start");
-  assert.equal(opened?.params?.approvalPolicy, "never");
-  // sandbox를 싣지 않아 app-server가 사람 설정(read-only)을 쓴다.
-  assert.equal(opened?.params?.sandbox, undefined);
+  assert.ok(opened?.params);
+  assert.equal(opened.params.approvalPolicy, "on-request");
+  assert.equal(opened.params.sandbox, "read-only");
+});
+
+test("background 실행은 로컬 Full access에서도 workspace 안에서 묻지 않고 돈다", async () => {
+  const { t } = await boot();
+  const opened = t.written.find((one) => one.method === "thread/start");
+  assert.ok(opened?.params);
+  assert.equal(opened.params.approvalPolicy, "never");
+  assert.equal(opened.params.sandbox, "workspace-write");
+});
+
+test("background 실행은 read-only sandbox를 그대로 쓰고 묻지 않는다", async () => {
+  const { t } = await boot({
+    config: { approval_policy: "on-request", sandbox_mode: "read-only" },
+  });
+  const opened = t.written.find((one) => one.method === "thread/start");
+  assert.ok(opened?.params);
+  assert.equal(opened.params.approvalPolicy, "never");
+  assert.equal(opened.params.sandbox, undefined);
 });
 
 test("질문은 question_asked가 되고 답은 질문 id로 app-server에 간다", async () => {

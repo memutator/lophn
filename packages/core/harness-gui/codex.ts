@@ -1,6 +1,5 @@
 // Codex adapter. 탭 전용 `codex app-server`에 GUI와 `codex resume --remote`가 인증된 loopback WebSocket으로 붙는다.
 // 모델 목록과 탭 없는 실행은 stdio를 쓴다. app-server 이벤트를 ACP 갱신으로, 창의 ACP 입력을 JSON-RPC로 옮긴다.
-// 설정과 login은 사람의 것을 쓴다. 사람 설정이 never·danger-full-access일 때만 on-request·workspace-write로 바꾼다.
 // 대화 하나의 도는 상태는 `Lane`이다: root가 탭의 thread이고 subagent thread는 자식 lane이라 그 갱신은 `child_update`로 싸서 낸다.
 // 흐름과 이유는 architecture/harness-gui.md의 Codex adapter 절이다.
 
@@ -1373,7 +1372,6 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
       if (member !== undefined) {
         serverArgs.push("-c", "sandbox_workspace_write.network_access=true");
       }
-      const hasExplicitPolicy = Object.keys(explicitPolicy).length > 0;
       let closed = false;
       let dead: { code: string; message: string } | null = null;
       let stderrTail = "";
@@ -3353,14 +3351,13 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
             }).catch(() => {});
       }
 
-      // 사람의 실제 설정이 never이거나 danger-full-access일 때만 느슨하지 않은 값으로 바꾼다.
-      // read-only나 untrusted를 고른 사람을 느슨하게 하지 않으려고 그 밖에는 아무것도 넘기지 않는다.
-      async function readPolicy(): Promise<Json> {
+      // 사람이 자리를 비운 실행에 로컬 Full access가 자동으로 이어지면 workspace 밖까지 쓸 수 있다.
+      async function readBackgroundSandbox(): Promise<Json> {
         const loaded = await request("config/read", { cwd });
         const config = loaded.config ?? {};
         return config.approval_policy === "never" ||
           config.sandbox_mode === "danger-full-access"
-          ? { approvalPolicy: "on-request", sandbox: "workspace-write" }
+          ? { sandbox: "workspace-write" }
           : {};
       }
 
@@ -3418,18 +3415,21 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
           },
         });
         write({ method: "initialized" });
+        const carriedMode = sideChat === "side" ? carry?.mode : undefined;
         policy = questionOnly
           ? { approvalPolicy: "never", sandbox: "read-only" }
-          : hasExplicitPolicy
+          : carriedMode === undefined
             ? explicitPolicy
-            : await readPolicy();
-        if (sideChat === "side" && carry?.mode !== undefined) {
-          policy = Object.hasOwn(MODES, carry.mode)
-            ? MODES[carry.mode as keyof typeof MODES]
-            : await readPolicy();
+            : Object.hasOwn(MODES, carriedMode)
+              ? MODES[carriedMode as keyof typeof MODES]
+              : {};
+        if (terminal === null) {
+          if (Object.keys(policy).length === 0) {
+            policy = await readBackgroundSandbox();
+          }
+          // 사람이 없는 실행은 승인 요청에 답할 곳이 없다.
+          policy = { ...policy, approvalPolicy: "never" };
         }
-        // 사람이 없는 실행은 물을 곳이 없다. 묻지 않게 하고 sandbox는 그대로 둬 sandbox 밖 일은 묻는 대신 실패한다.
-        if (terminal === null) policy = { ...policy, approvalPolicy: "never" };
         // 우선순위는 args > carry > launch > 기본값이다. 이어 연 session(resume)에는 launch를 덮지 않고 args·carry만 실는다.
         const resumeModel = explicitModel ?? carry?.model;
         const resumeEffort = explicitEffort ? undefined : carry?.effort;

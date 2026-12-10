@@ -15,6 +15,7 @@ import {
   useKnownSessions,
   useMachineSidebar,
 } from "../shell/use-left-sidebar.ts";
+import { fileExistsIn } from "../terminal/path-links.ts";
 import type { TerminalStore } from "../terminal/store.ts";
 import type { MachineProjects } from "./agent/machine-copies.ts";
 import { useSidebarAgents } from "./agents/sidebar-agents.ts";
@@ -30,7 +31,6 @@ import {
   sessionAgentTarget,
 } from "./sidebar/panel-sessions.ts";
 import type { WorkspaceSource } from "./source.ts";
-import { fileExistsIn } from "../terminal/path-links.ts";
 
 interface TabHostSlicesInput {
   /** 이 창의 workspace. */
@@ -144,21 +144,24 @@ export function useTabHostSlices(input: TabHostSlicesInput) {
             const entry = sessionStates.find(
               (item) => item.session === session,
             );
-            const target =
-              entry === undefined
-                ? undefined
-                : sessionAgentTarget(
-                    entry,
-                    sidebarAgents.profiles,
-                    workspace,
-                    sessionTitles.known.get(session)?.title,
-                  );
-            if (target === undefined || entry === undefined) return false;
+            if (entry === undefined) return false;
+            const sessionWorkspace = open?.includeOtherWorkspaces
+              ? (entry.workspace ?? { kind: "home" })
+              : workspace;
+            const target = sessionAgentTarget(
+              entry,
+              sidebarAgents.profiles,
+              sessionWorkspace,
+              sessionTitles.known.get(session)?.title,
+            );
+            if (target === undefined) return false;
             return openAgent(hostRef.current(), {
               agent: target.assignment,
               name: target.name,
               session,
-              ...open,
+              workspace:
+                sessionWorkspace.kind === "home" ? "home" : sessionWorkspace.id,
+              options: open?.options,
             });
           },
           workspaceLophnSession: () =>

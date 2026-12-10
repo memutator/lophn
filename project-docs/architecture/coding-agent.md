@@ -20,7 +20,7 @@ lophn과 사람이 쓰는 coding agent(Claude Code, Codex, OpenCode, omp, Antigr
   - harness의 tool 실행을 lophn Gate나 rewind에 넣지 않는다. harness의 일이다.
   - 화면이나 title을 읽어 상태를 짐작하지 않는다. hook만 쓴다.
   - 사용자 앱과 사람이 쓴 글을 공격자로 보지 않는다. CLI 출력을 data fence로 감싸지 않는다.
-  - harness에게 전부 허락(`bypassPermissions`, `danger-full-access`)을 주지 않는다.
+  - GUI의 기본 권한은 harness 설정이 정한다. 터미널 없는 실행은 승인에 답할 사람이 없어 harness별로 권한을 정한다([harness-gui.md](harness-gui.md)).
   - TUI에서 바뀐 CLI session id(`/clear` 등)를 따라가지 않는다.
 
 ## 모델

@@ -2147,6 +2147,7 @@ flows:
       - "그 desk가 보이면 sidebar Workflows 줄이 강조된다"
       - "탭 본문(WorkflowPage)은 workflows/list로 그 정의를 읽어 이름, 시작하지 못하는 이유(problem), 입력 폼과 run 목록, 지침(workflow.md)을 보인다. [Open playbook]과 workflow.yaml 단추는 그 file을 편집기로 열고 [Refresh]는 목록을 다시 읽는다. workflow.yaml을 읽지 못해 id가 없는 폴더는 폼과 run 목록이 없다"
       - "입력 폼(InputsForm)의 [Start]는 coordinator_runs/start를 부른다(coordinator-run-start). run 목록은 coordinator_runs/list의 줄마다 session store에서 읽은 coordinator session의 상태를 보이고, 줄을 펴면 [Open conversation]과 그 아래 열린 자식 session(spawned_by)이 서서 그 대화를 탭으로 연다(coordinator-run-list)"
+      - "run 목록에서 대화를 열면 workflow desk에 두고, 같은 창의 다른 desk에 붙어 있던 탭도 workflow desk로 옮겨 고른다. 다른 workspace에서 도는 자식도 같은 기계에 있으면 workflow desk에서 연다"
       - "시작 폼의 Coordinator에서 project가 부를 수 있는 agent를 고르면 workflow.yaml에 저장하고 다음 run부터 그 agent가 시작된다"
     uses: [ipc:shell:workspace-layout-save, route:workflows/list, route:workflows/set_coordinator, route:coordinator_runs/start, route:coordinator_runs/list]
     outcomes:

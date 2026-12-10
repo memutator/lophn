@@ -19,6 +19,22 @@ import { mobileKit } from "./mobile-kit.ts";
 import { mobileLocal } from "./mobile-local.ts";
 import { mobileNotifications } from "./mobile-notifications.ts";
 import { mobileOps } from "./mobile-ops.ts";
+import { mobilePage } from "./mobile-page.ts";
+import { mobilePlaces } from "./mobile-places.ts";
+import { mobileSession } from "./mobile-session.ts";
+import { mobileTerminal } from "./mobile-terminal.ts";
+import { mobileWidgets } from "./mobile-widgets.ts";
+import { project } from "./project.ts";
+import { remoteDesk } from "./remote-desk.ts";
+import { settingsSync } from "./settings-sync.ts";
+import { shell } from "./shell.ts";
+import { sourceControl } from "./source-control.ts";
+import { takeIn } from "./take-in.ts";
+import { workflow } from "./workflow.ts";
+import { workspaceSettings } from "./workspace-settings.ts";
+import { workspace } from "./workspace.ts";
+import { worktreeOpen } from "./worktree-open.ts";
+import { worktree } from "./worktree.ts";
 
 export const catalog: Readonly<Record<string, string>> = {
   ...agents,
@@ -41,4 +57,20 @@ export const catalog: Readonly<Record<string, string>> = {
   ...mobileLocal,
   ...mobileNotifications,
   ...mobileOps,
+  ...mobilePage,
+  ...mobilePlaces,
+  ...mobileSession,
+  ...mobileTerminal,
+  ...mobileWidgets,
+  ...project,
+  ...remoteDesk,
+  ...settingsSync,
+  ...shell,
+  ...sourceControl,
+  ...takeIn,
+  ...workflow,
+  ...workspaceSettings,
+  ...workspace,
+  ...worktreeOpen,
+  ...worktree,
 };

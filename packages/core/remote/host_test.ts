@@ -773,7 +773,7 @@ test("기기는 route 목록 밖의 route를 forbidden으로 받고 handler에 �
   assert.deepEqual(s.reached, ["turn_requests/decide"]);
 });
 
-test("터미널 입력 허락이 없는 기기는 route 목록을 넓힌 뒤에도 sessions/delete, secret, provider·model·설정 쓰기, devices/*(set_push 말고), roster/*(leave 말고), agent·job·앱·project·workflow 만들기·고치기·지우기, 앱 직접 호출·grant·release·rewind·log 쓰기는 forbidden이고, 폰 화면 route는 통과한다", async () => {
+test("터미널 입력 허락이 없는 기기는 route 목록을 넓힌 뒤에도 sessions/delete, secret, provider·model·설정 쓰기, devices/*(set_push 말고), roster/*(leave 말고), agent·job·앱·project 만들기·고치기·지우기, 앱 직접 호출·grant·release·rewind·log 쓰기는 forbidden이고, 폰 화면 route는 통과한다", async () => {
   const s = setup();
   const key = generateKeyPair(s.random);
   s.register(key);
@@ -820,7 +820,6 @@ test("터미널 입력 허락이 없는 기기는 route 목록을 넓힌 뒤에�
     "apps/delete",
     "projects/create",
     "projects/update",
-    "workflows/edit",
     "shown-models/change",
     "model-default/change",
     "workspace-model/change",

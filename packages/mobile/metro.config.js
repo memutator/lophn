@@ -53,8 +53,8 @@ function resolve(context, name, platform) {
   const bare = !name.startsWith(".") && !path.isAbsolute(name);
   // This app lives inside packages/ too; its own files and node_modules resolve normally.
   const fromPackages =
-    context.originModulePath.startsWith(`${packages}/`) &&
-    !context.originModulePath.startsWith(`${__dirname}/`);
+    context.originModulePath.startsWith(`${packages}${path.sep}`) &&
+    !context.originModulePath.startsWith(`${__dirname}${path.sep}`);
   return context.resolveRequest(
     bare && fromPackages
       ? { ...context, originModulePath: path.join(__dirname, "index.ts") }

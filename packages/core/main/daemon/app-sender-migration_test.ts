@@ -156,35 +156,23 @@ test("jobs를 다시 짜도 주기 job과 job run은 그대로다", async () => 
     db.exec(`insert into job_runs (id, job, due_at, missed_count, state, created_at)
       values ('jbr_1', 'job_1', 'd', 2, 'skipped', 'c')`);
     const before = { ...db.prepare("select * from jobs").get() };
+    delete before["approved_modes_json"];
     const run = { ...db.prepare("select * from job_runs").get() };
     db.close();
 
     assert.ok((await applyMigrations(path, steps, { clock })).ok);
     const next = new DatabaseSync(path);
     const after = { ...next.prepare("select * from jobs").get() };
-    assert.deepStrictEqual(
-      {
-        ...after,
-        trigger: null,
-        fired_count: 0,
-        skipped_count: 0,
-        last_fired_at: null,
-        last_skipped_at: null,
-        last_skip_reason: null,
-      },
-      {
-        ...before,
-        trigger: null,
-        fired_count: 0,
-        skipped_count: 0,
-        last_fired_at: null,
-        last_skipped_at: null,
-        last_skip_reason: null,
-        machine: null,
-        approved_modes_json: null,
-      },
-    );
-    assert.deepStrictEqual(after["trigger"], null);
+    assert.deepStrictEqual(after, {
+      ...before,
+      trigger: null,
+      fired_count: 0,
+      skipped_count: 0,
+      last_fired_at: null,
+      last_skipped_at: null,
+      last_skip_reason: null,
+      machine: null,
+    });
     assert.deepStrictEqual(
       { ...next.prepare("select * from job_runs").get(), event: null },
       { ...run, event: null },

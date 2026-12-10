@@ -1251,6 +1251,7 @@ test("첫 turn 전의 mode는 설정 file 셋을 뒤가 이기게 읽은 값이�
   const mode = (value: string) =>
     JSON.stringify({ permissions: { defaultMode: value } });
   const t = await setup({
+    terminal: TAB,
     files: {
       "/home/me/.claude/settings.json": mode("plan"),
       "/work/test/.claude/settings.json": mode("auto"),

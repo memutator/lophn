@@ -343,4 +343,779 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "settings.notice.coding-sign-in-code":
     "Inicia sesión en {product} en la página que se abrió y luego pega abajo el código que te muestra.",
   "settings.status.coding-sign-in-starting": "Iniciando el inicio de sesión…",
+  "settings.title.coding-add-account": "Agregar cuenta de {name}",
+  "settings.title.coding-rename-account": "Renombrar cuenta",
+  "settings.notice.this-computer-only":
+    "El resto de la configuración pertenece a esta computadora.",
+  "settings.label.accent": "Acento",
+  "settings.label.accent-custom": "Elegir un color",
+  "settings.label.accent-theme": "Del tema",
+  "settings.label.accent-blue": "Azul",
+  "settings.label.accent-green": "Verde",
+  "settings.label.accent-orange": "Naranja",
+  "settings.label.accent-purple": "Morado",
+  "settings.label.add-entry": "Agregar una entrada",
+  "settings.label.appearance-target": "tu configuración de apariencia",
+  "settings.label.dark-theme": "Tema oscuro",
+  "settings.label.computer-name": "Nombre",
+  "settings.label.keep-awake": "Mantener esta computadora activa",
+  "settings.label.keep-awake-on": "Mantener {name} activa",
+  "settings.label.keep-running":
+    "Mantener lophn en ejecución en esta computadora",
+  "settings.label.keep-running-on": "Mantener lophn en ejecución en {name}",
+  "settings.label.device-linux": "Linux",
+  "settings.label.device-kind-computer": "Computadora",
+  "settings.label.device-kind-phone": "Teléfono",
+  "settings.label.device-macos": "macOS",
+  "settings.label.device-windows": "Windows",
+  "settings.label.light-theme": "Tema claro",
+  "settings.label.login-actions": "Acciones para {name}",
+  "settings.label.mode": "Modo",
+  "settings.label.mode-dark": "Oscuro",
+  "settings.label.mode-light": "Claro",
+  "settings.label.mode-system": "Sistema",
+  "settings.label.open-themes-folder": "Abrir carpeta",
+  "settings.label.remote-computer-terminal-input":
+    "Permitir controlar esta computadora",
+  "settings.label.remote-device-name": "Nombre",
+  "settings.label.remote-disputed": "En disputa",
+  "settings.label.remote-enabled":
+    "Permitir conexiones de teléfonos y computadoras",
+  "settings.label.remote-hub": "Actuar como hub",
+  "settings.label.remote-hub-on": "Actuar como hub en {name}",
+  "settings.label.remote-hub-badge": "Hub",
+  "settings.label.remote-port": "Puerto",
+  "settings.label.remote-relay": "URL de relay de respaldo",
+  "settings.label.terminal-osc52":
+    "Permitir que los programas de terminal copien al portapapeles (OSC 52)",
+  "settings.label.profile-actions": "Acciones para {name}",
+  "settings.label.promise-now": "Ahora mismo",
+  "settings.label.promise-awake": "Se entrega cuando esté activo",
+  "settings.label.promise-held-at":
+    "Se entrega cuando esté activo · Retenido en @{hub}",
+  "settings.label.promise-via-hub": "Se entrega cuando esté activo · Vía hub",
+  "settings.label.remote-expires": "Expira en {time}",
+  "settings.label.remote-expires-later": "Expira {time}",
+  "settings.label.remote-invite-long":
+    "El nuevo dispositivo no puede estar encendido al mismo tiempo que esta computadora",
+  "settings.label.remote-invite-terminal-input":
+    "Permitir controlar esta computadora",
+  "settings.label.remote-invite-terminal-input-computer":
+    "Permitir controlar esta computadora",
+  "settings.label.remote-invite-text": "Invitación",
+  "settings.label.remote-last-connected": "Última conexión {time}",
+  "settings.label.remote-never-connected": "Nunca conectado",
+  "settings.label.remote-pending": "En espera",
+  "settings.label.remote-primary": "Principal",
+  "settings.label.remote-qr": "Código de invitación",
+  "settings.label.remote-relay-connected":
+    "Accesible desde cualquier lugar a través del relay",
+  "settings.label.remote-relay-unreachable":
+    "No se puede conectar con el relay",
+  "settings.label.remote-join-terminal-input":
+    "Permitir controlar esta computadora",
+  "settings.label.remote-terminal-input": "Permitir controlar esta computadora",
+  "settings.label.remote-this-computer": "Esta computadora",
+  "settings.label.remote-view-only": "Solo ver",
+  "settings.label.tab-remote": "Mis computadoras",
+  "settings.status.remote-hub-listening":
+    "Relay del hub escuchando en /v1/* (puerto {port})",
+  "settings.status.remote-hub-enabled": "Modo hub habilitado (puerto {port})",
+  "settings.placeholder.remote-relay": "wss://lophn-relay.fly.dev",
+  "settings.label.theme-file": "{name} (archivo)",
+  "settings.label.theme-not-found": "{name} (no encontrado)",
+  "settings.label.themes-folder": "Carpeta de temas",
+  "settings.note.computer-name-follows":
+    "Sigue el nombre de esta computadora ({hostname})",
+  "settings.note.computer-name-next-connect":
+    "Tus otros dispositivos ven el nuevo nombre.",
+  "settings.note.keep-awake":
+    "Evita que la computadora entre en suspensión por sí sola mientras lophn está en ejecución. Cerrar la tapa o elegir Suspender igual la pondrá en suspensión.",
+  "settings.note.keep-running":
+    "lophn se inicia cuando inicias sesión y sigue ejecutándose después de cerrar su ventana, para que las tareas programadas se ejecuten y tu teléfono pueda conectarse. Detener lophn lo detiene hasta que vuelvas a iniciar sesión o abras lophn.",
+  "settings.note.login-off-launchd":
+    "Cámbialo en Configuración del Sistema › General › Ítems de inicio de sesión.",
+  "settings.note.login-off-systemd": "Cámbialo con systemctl --user.",
+  "settings.note.login-off-windows":
+    "Cámbialo en Configuración › Aplicaciones › Inicio.",
+  "settings.notice.keep-running-moved":
+    "lophn ahora sigue ejecutándose en esta computadora después de cerrar su ventana y se inicia cuando inicias sesión. Puedes desactivar esto en Configuración › Mis computadoras.",
+  "settings.plugins.title": "Plugins",
+  "settings.plugins.installed-lead":
+    "Las aplicaciones instaladas pueden agregar paneles, elementos de la bandeja, comandos, visores de archivos y valores. Revisa la carpeta de un plugin del equipo antes de confiar en él.",
+  "settings.plugins.lead":
+    "Los plugins en tu directorio raíz de datos cambian cómo se ve y funciona lophn. Activa uno solo después de confiar en lo que hay en su carpeta.",
+  "settings.plugins.section-installed": "Plugins instalados",
+  "settings.plugins.section-apps": "Plugins de aplicaciones",
+  "settings.plugins.empty-installed":
+    "Todavía no hay plugins instalados. Coloca una carpeta en {path} y aparecerá aquí.",
+  "settings.plugins.apps-lead":
+    "Provistos por tus aplicaciones activas. Activa o desactiva sus paneles de la barra lateral y elementos de la bandeja abajo, o gestiónalos desde cada aplicación.",
+  "settings.plugins.contrib-sidebar-panel": "Barra lateral: {title}",
+  "settings.plugins.contrib-tray": "Bandeja: {title}",
+  "settings.plugins.contrib-command": "Comando: {title}",
+  "settings.plugins.contrib-file-viewer": "Visor de archivos: {title}",
+  "settings.plugins.contrib-value": "Valor: {title}",
+  "settings.plugins.contrib-tab-kind": "Pestaña: {title}",
+  "settings.plugins.contrib-sidebar-view": "Vista de barra lateral: {title}",
+  "settings.plugins.contrib-component": "Espacio: {title}",
+  "settings.plugins.contrib-subscription": "Evento: {title}",
+  "settings.plugins.contrib-hook": "Hook: {title}",
+  "settings.plugins.contrib-harness": "Harness: {title}",
+  "settings.plugins.contrib-attachment-source": "Adjuntos: {title}",
+  "settings.plugins.contrib-more": "+{count, number} más",
+  "settings.plugins.empty":
+    "Todavía no hay plugins. Coloca una carpeta en {path} y aparecerá aquí.",
+  "settings.plugins.refresh": "Actualizar",
+  "settings.plugins.target": "tus plugins",
+  "settings.plugins.state-on": "Activado",
+  "settings.plugins.state-fallback": "Falló, usando el integrado",
+  "settings.plugins.state-off": "Desactivado",
+  "settings.plugins.state-untrusted":
+    "No es de confianza, por lo que no se ejecuta",
+  "settings.plugins.state-changed": "Cambió desde que confiaste en él",
+  "settings.plugins.state-invalid": "No se puede ejecutar",
+  "settings.plugins.trust": "Confiar",
+  "settings.plugins.untrust": "Dejar de confiar",
+  "settings.plugins.delete": "Eliminar",
+  "settings.plugins.delete-title": "¿Eliminar {name}?",
+  "settings.plugins.delete-body":
+    "Esto elimina la carpeta del plugin, la configuración guardada y el registro de confianza de esta computadora.",
+  "settings.plugins.actions": "Acciones del plugin",
+  "settings.plugins.enabled": "Activar {name}",
+  "settings.plugins.show-settings": "Mostrar configuración de {name}",
+  "settings.plugins.out-of-range": "Ingresa un número de {min} a {max}.",
+  "settings.plugins.rejected": "Ese valor no corresponde a esta configuración.",
+  "settings.plugins.min-only": "al menos {min}",
+  "settings.plugins.max-only": "como máximo {max}",
+  "settings.plugins.action-failed": "Eso no funcionó. Inténtalo de nuevo.",
+  "settings.plugins.changed-title": "{name} cambió",
+  "settings.plugins.changed-body":
+    "Sus archivos cambiaron mientras los veías. Revísalo de nuevo antes de confiar en él.",
+  "settings.reason.development-build":
+    "No disponible en una compilación de desarrollo",
+  "settings.reason.no-inhibitor":
+    "Este sistema no ofrece a lophn una forma de mantenerlo activo.",
+  "settings.reason.no-service-manager":
+    "Esta computadora no tiene una sesión de usuario de systemd, por lo que lophn no puede iniciarse al iniciar sesión.",
+  "settings.reason.os-failed": "El sistema rechazó el cambio.",
+  "settings.reason.unverified-path":
+    "lophn está instalado en una ruta que no se puede registrar de forma segura.",
+  "settings.status.starts-at-login": "Se inicia cuando inicias sesión",
+  "settings.warning.login-not-registered":
+    "lophn no pudo configurarse para iniciarse al iniciar sesión.",
+  "settings.warning.login-off-in-system":
+    "Desactivado en la configuración de inicio de tu sistema.",
+  "settings.warning.login-still-registered":
+    "lophn sigue configurado para iniciarse al iniciar sesión.",
+  "settings.note.remote-enabled":
+    "Mientras esté activado, lophn escucha a tus teléfonos y computadoras en todas las interfaces de red, se conecta a tus otras computadoras y sigue ejecutándose cuando está inactivo.",
+  "settings.note.remote-hub":
+    "Integra un relay /v1/* en el puerto remoto de la computadora y retiene archivos, correo, cambios del teléfono y configuración preparada para computadoras sin conexión.",
+  "settings.note.remote-port":
+    "Puerto para conexiones directas y el relay de hub integrado (1024–65535).",
+  "settings.note.remote-relay":
+    "Relay de respaldo usado cuando las conexiones directas o de relay de hub no están disponibles. Déjalo en blanco para desactivar.",
+  "settings.note.terminal-osc52":
+    "Permite que los programas que se ejecutan dentro de terminales escriban en el portapapeles de esta computadora. La lectura del portapapeles sigue bloqueada.",
+  "settings.note.remote-add":
+    "Invita a un teléfono o a otra computadora. Se unirá a todas las computadoras en tus dispositivos. Para agregar esta computadora a los dispositivos de otra, únete con una invitación creada allí.",
+  "settings.note.remote-invite-computer":
+    "En la otra computadora, abre Configuración › Mis computadoras, presiona “Unirse con una invitación” y pega el texto. O ejecuta lophn remote join allí. La invitación funciona una sola vez, hasta que expire.",
+  "settings.note.remote-invite-long":
+    "La invitación dura 7 días en lugar de 30 minutos. Úsala para el otro sistema de una computadora con arranque dual, o para una computadora de casa y una del trabajo.",
+  "settings.note.remote-disputed":
+    "Dos computadoras se quitaron entre sí y esta computadora no puede saber en cuál confiar, así que ambas quedaron fuera. Quita aquí la que no sea de confianza y la otra volverá.",
+  "settings.note.remote-invite-phone":
+    "Escanea este código con la aplicación de lophn para teléfono, o ingrésalo allí con “Mostrar como texto”. La invitación funciona una sola vez, hasta que expire.",
+  "settings.note.remote-invite-terminal-input":
+    "Activado de forma predeterminada: el nuevo dispositivo puede controlar esta computadora (terminales, configuración, archivos y páginas del navegador). Las otras computadoras en tus dispositivos deciden por sí mismas. Cambiar esto genera una nueva invitación. Puedes cambiarlo más adelante para cada dispositivo.",
+  "settings.note.remote-invite-terminal-input-computer":
+    "Activado de forma predeterminada: la nueva computadora puede controlar esta computadora (terminales, configuración, archivos y páginas del navegador). Las computadoras emparejadas siempre pueden llamar a comandos públicos de aplicaciones sin importar esta configuración. Las otras computadoras en tus dispositivos deciden por sí mismas. Cambiar esto genera una nueva invitación. Puedes cambiarlo más adelante para cada dispositivo.",
+  "settings.note.remote-join-terminal-input":
+    "Activado de forma predeterminada: la computadora que invita puede controlar esta computadora (terminales, configuración, archivos y páginas del navegador). Las computadoras emparejadas siempre pueden llamar a comandos públicos de aplicaciones sin importar esta configuración. La computadora que invita decide por separado si esta computadora obtiene el mismo acceso allí.",
+  "settings.note.remote-join":
+    "En la otra computadora, abre Configuración › Mis computadoras, presiona “Invitar a una computadora” y luego “Mostrar como texto”. Copia el texto y pégalo aquí.",
+  "settings.note.remote-join-start":
+    "Agrega esta computadora a los dispositivos de otra computadora con una invitación creada allí.",
+  "settings.note.remote-pending":
+    "La computadora que la invitó estaba apagada. Finalizará cuando se conecte un dispositivo que conozca esa computadora, como tu teléfono.",
+  "settings.note.remote-no-grant":
+    "Esta computadora aún no le ha otorgado control a esa computadora, por lo que ve esta computadora en modo de solo ver. Activa “Permitir controlar esta computadora” para otorgar acceso completo.",
+  "settings.note.remote-remove":
+    "{name} se desconecta de todas las computadoras de tus dispositivos y no puede volver a unirse con su clave actual. Para agregarlo de nuevo, invítalo otra vez: se unirá como un nuevo dispositivo.",
+  "settings.note.remote-remove-logins":
+    "Los inicios de sesión guardados que ya están en {name} permanecen allí. Si ya no confías en él, cambia esas contraseñas en sus sitios.",
+  "settings.note.remote-device-terminal-input":
+    "Cuando “Permitir controlar esta computadora” está activado para un dispositivo, cualquier persona que tenga ese dispositivo puede controlar esta computadora (terminales, configuración, archivos y páginas del navegador). En el caso de una computadora, también le permite instalar nuevas versiones de la aplicación sin preguntar. Las computadoras emparejadas siempre pueden llamar a comandos públicos de aplicaciones sin importar esta configuración. Cada computadora mantiene su propia elección en Configuración › Mis computadoras.",
+  "settings.notice.computer-cloned":
+    "Este lophn se copió de otra computadora, por lo que ahora es una nueva computadora. Invítala de nuevo desde una computadora en tus dispositivos.",
+  "settings.notice.remote-devices-empty":
+    "Todavía no hay dispositivos. Invita uno abajo.",
+  "settings.notice.remote-device-joined": "{name} se unió a tus dispositivos.",
+  "settings.notice.remote-join-done":
+    "Esta computadora se unió a los dispositivos de la otra computadora.",
+  "settings.notice.remote-join-pending":
+    "Esta computadora se unió, pero aún no se ha podido contactar con la computadora que invitó. Finalizará cuando un dispositivo que conozca esa computadora, como tu teléfono, se conecte a esta.",
+  "settings.notice.remote-expired": "Esta invitación expiró. Crea una nueva.",
+  "settings.notice.remote-off":
+    "Activa las conexiones para ver tus dispositivos y agregar uno.",
+  "settings.notice.remote-this-removed":
+    "Otra computadora quitó esta computadora de tus dispositivos {time}. Esta computadora ahora inicia su propia lista. Para volver a unirte, usa una nueva invitación desde una computadora en tus dispositivos.",
+  "settings.notice.remote-starting": "Iniciando conexiones…",
+  "settings.reason.theme-bad_id":
+    "el nombre del archivo solo puede usar letras minúsculas, dígitos y -.",
+  "settings.reason.theme-bad_shape":
+    "necesita un objeto con name, mode, extends, colors y shape.",
+  "settings.reason.theme-extends_cycle":
+    "su cadena de extends forma un ciclo consigo misma.",
+  "settings.reason.theme-id_taken": "un tema integrado ya usa este nombre.",
+  "settings.reason.theme-no_mode":
+    'necesita "mode": "light" o "dark", o un extends.',
+  "settings.reason.theme-not_json": "no es un JSON válido.",
+  "settings.reason.theme-too_large": "es mayor de 256 KB.",
+  "settings.reason.theme-unknown_extends": "el tema que extiende no existe.",
+  "settings.label.available": "Disponible",
+  "settings.label.available-no": "No disponible",
+  "settings.label.available-yes": "Disponible",
+  "settings.label.chat-detail": "Detalle de la transcripción",
+  "settings.label.chat-detail-compact": "Compacto",
+  "settings.label.chat-detail-everything": "Todo",
+  "settings.label.chat-detail-messages": "Mensajes",
+  "settings.label.chat-running-send": "Al enviar mientras trabaja",
+  "settings.label.chat-running-send-queue": "Encolar para el siguiente turno",
+  "settings.label.chat-running-send-steer": "Dirigir de inmediato",
+  "settings.label.checked-at": "Comprobado",
+  "settings.label.chosen-default": "Definido por ti · Predeterminado: {value}",
+  "settings.label.code-font": "Fuente de código",
+  "settings.label.code-font-jetbrains": "JetBrains Mono (integrada)",
+  "settings.label.code-font-system": "Monoespaciada del sistema",
+  "settings.label.coding-account-default": "Predeterminada del sistema",
+  "settings.label.coding-accounts": "Cuentas",
+  "settings.label.coding-accounts-target":
+    "tus cuentas de agentes de programación",
+  "settings.label.coding-check-failed": "No se pudo comprobar",
+  "settings.label.coding-col-command": "Comando",
+  "settings.label.coding-col-executable": "Ejecutable",
+  "settings.label.coding-col-favorite": "Favorito",
+  "settings.label.coding-col-hooks": "Hooks",
+  "settings.label.coding-col-product": "Producto",
+  "settings.label.coding-col-turn-end": "Señal de fin de turno",
+  "settings.label.coding-found": "Encontrado",
+  "settings.label.coding-hooks-failed": "No se pudo leer o escribir",
+  "settings.label.coding-hooks-installed": "Instalados",
+  "settings.label.coding-hooks-missing": "No instalados",
+  "settings.label.coding-not-checked": "Sin comprobar",
+  "settings.label.coding-not-found": "No encontrado",
+  "settings.label.coding-sign-in-code": "Código de inicio de sesión",
+  "settings.label.coding-signal-no": "Sin señal",
+  "settings.label.coding-signal-yes": "Con señal",
+  "settings.label.coding-deployed-skills":
+    "Skills para agentes de programación",
+  "settings.label.coding-app-gone": "Aplicación eliminada",
+  "settings.label.coding-account-all": "Todas las cuentas",
+  "settings.label.coding-skill-account-default":
+    "Solo mi propio inicio de sesión",
+  "settings.label.coding-scope-project": "Proyecto {project}",
+  "settings.label.coding-scope-project-pick": "Un proyecto",
+  "settings.label.coding-scope-user": "En todas partes (usuario)",
+  "settings.label.coding-skill-active": "Copiado",
+  "settings.label.coding-skill-harnesses": "Agentes de programación",
+  "settings.label.coding-skill-pick": "Skill",
+  "settings.label.coding-skill-scope": "Dónde",
+  "settings.label.coding-skill-state": "Estado",
+  "settings.label.coding-skill-waiting": "Espera al hook",
+  "settings.button.coding-skill-deploy": "Desplegar",
+  "settings.button.coding-skill-undeploy": "Quitar",
+  "settings.empty.coding-deployed-skills":
+    "Todavía no hay ningún skill desplegado en un agente de programación.",
+  "settings.empty.coding-skill-harness-search":
+    "Ningún agente de programación coincide con tu búsqueda.",
+  "settings.empty.coding-skill-no-favorites":
+    "Marca con estrella un agente de programación arriba para desplegarle skills.",
+  "settings.empty.coding-skill-search":
+    "Ningún skill coincide con tu búsqueda.",
+  "settings.label.coding-skill-group-lophn": "Integrados de lophn",
+  "settings.label.coding-skill-harnesses-count":
+    "{count, plural, one {# seleccionado} other {# seleccionados}}",
+  "settings.placeholder.coding-skill-harnesses":
+    "Elige agentes de programación",
+  "settings.placeholder.coding-skill-pick": "Elige un skill",
+  "settings.placeholder.coding-skill-project": "Elige un proyecto",
+  "settings.label.extension-not-installed": "No instalada",
+  "settings.label.extension-off": "Desactivada",
+  "settings.label.extension-on": "Activada",
+  "settings.label.extension-problem": "Problema",
+  "settings.label.extension-target": "tus extensiones",
+  "settings.label.coding-target": "tus agentes de programación",
+  "settings.label.coding-version": "Versión {version}",
+  "settings.label.coding-version-unknown": "Versión desconocida",
+  "settings.label.component": "Componente",
+  "settings.label.component-agent-runtime": "Runtime de agentes",
+  "settings.label.component-app-runtime": "Runtime de aplicaciones",
+  "settings.label.component-core": "Servicio principal",
+  "settings.label.component-ledger": "Ledger",
+  "settings.label.component-sandbox": "Sandbox",
+  "settings.label.default": "Predeterminado",
+  "settings.label.density": "Densidad",
+  "settings.label.density-comfortable": "Cómoda",
+  "settings.label.density-compact": "Compacta",
+  "settings.label.linux-glass": "Transparencia de ventana",
+  "settings.label.font": "Fuente",
+  "settings.label.font-not-installed": "No instalada",
+  "settings.label.font-weight": "Grosor de {name}",
+  "settings.label.font-pretendard": "Pretendard (integrada)",
+  "settings.label.font-system": "IU del sistema",
+  "settings.label.general-target": "tu configuración",
+  "settings.label.group-agents": "Agentes",
+  "settings.label.group-general": "General",
+  "settings.label.group-system": "Sistema",
+  "settings.label.key-conflicts":
+    "{n, plural, one {# tecla se usa en más de un atajo.} other {# teclas se usan en más de un atajo.}}",
+  "settings.label.key-capture": "Presiona las nuevas teclas para {name}",
+  "settings.label.key-agent-background":
+    "Enviar la herramienta en ejecución a segundo plano",
+  "settings.label.key-agent-clear-input": "Limpiar la entrada",
+  "settings.label.key-agent-cycle-mode": "Cambiar el modo",
+  "settings.label.key-agent-find": "Buscar en la conversación",
+  "settings.label.key-agent-history-next": "Entrada siguiente",
+  "settings.label.key-agent-history-previous": "Entrada anterior",
+  "settings.label.key-agent-history-search":
+    "Buscar en el historial de entradas",
+  "settings.label.key-agent-interrupt": "Detener el agente",
+  "settings.label.key-agent-jump-next": "Mensaje siguiente",
+  "settings.label.key-agent-jump-previous": "Mensaje anterior",
+  "settings.label.key-agent-model-picker": "Elegir el modelo",
+  "settings.label.key-agent-newline": "Nueva línea en el mensaje",
+  "settings.label.key-agent-queue": "Encolar el mensaje",
+  "settings.label.key-agent-rewind": "Rebobinar la conversación",
+  "settings.label.key-agent-scroll-bottom": "Desplazar al último mensaje",
+  "settings.label.key-agent-scroll-page-down":
+    "Desplazar la conversación hacia abajo",
+  "settings.label.key-agent-scroll-page-up":
+    "Desplazar la conversación hacia arriba",
+  "settings.label.key-agent-scroll-top":
+    "Desplazar al inicio de la conversación",
+  "settings.label.key-agent-send": "Enviar el mensaje",
+  "settings.label.key-agent-send-now": "Dirigir o encolar el mensaje",
+  "settings.label.key-agent-steer-queued": "Dirigir el primer mensaje en cola",
+  "settings.label.key-agent-toggle-details":
+    "Mostrar u ocultar detalles de herramientas",
+  "settings.label.key-browser-bookmark": "Guardar esta página en marcadores",
+  "settings.label.key-context": "Funciona en {context}.",
+  "settings.label.key-keymap-item": "{name}: {keys}",
+  "settings.label.key-home-open": "Ir a Inicio",
+  "settings.label.key-missing-command": "{id} (no disponible)",
+  "settings.label.key-palette-open": "Abrir la paleta de comandos",
+  "settings.label.key-terminal-copy": "Copiar la selección",
+  "settings.label.key-terminal-paste": "Pegar en la terminal",
+  "settings.label.key-desk-close": "Cerrar el escritorio",
+  "settings.label.key-desk-new": "Nuevo escritorio",
+  "settings.label.key-desk-next": "Escritorio siguiente",
+  "settings.label.key-desk-nth": "Ir a un escritorio por número",
+  "settings.label.key-desk-prev": "Escritorio anterior",
+  "settings.label.key-desk-rename": "Renombrar el escritorio",
+  "settings.label.key-explorer-focus": "Enfocar el explorador de archivos",
+  "settings.label.key-files-quick-open": "Abrir un archivo",
+  "settings.label.key-float-dock": "Acoplar el panel flotante",
+  "settings.label.key-float-minimize": "Contraer los paneles flotantes",
+  "settings.label.key-inbox-open": "Abrir Bandeja de entrada",
+  "settings.label.key-jobs-open": "Abrir Tareas",
+  "settings.label.key-agents-save": "Guardar el agente",
+  "settings.label.key-agents-back": "Atrás en Agentes",
+  "settings.label.key-agents-forward": "Adelante en Agentes",
+  "settings.label.key-nav-back": "Ir atrás",
+  "settings.label.key-nav-forward": "Ir adelante",
+  "settings.label.key-new-agent": "Nueva sesión",
+  "settings.label.key-new-browser": "Nueva pestaña de navegador",
+  "settings.label.key-new-document": "Abrir un documento",
+  "settings.label.key-new-terminal": "Nueva terminal",
+  "settings.label.key-missing-app": "{name} (app no encontrada)",
+  "settings.label.key-none": "Sin definir",
+  "settings.label.key-numbered": "{modifier}+número",
+  "settings.label.key-numbered-mixed": "Cambiado para algunos números",
+  "settings.label.key-pane-close-group": "Cerrar la división",
+  "settings.label.key-pane-close-others": "Cerrar las demás pestañas del panel",
+  "settings.label.key-pane-focus": "Enfocar un panel de la división",
+  "settings.label.key-pane-focus-down": "Enfocar el panel de abajo",
+  "settings.label.key-pane-focus-left": "Enfocar el panel de la izquierda",
+  "settings.label.key-pane-focus-right": "Enfocar el panel de la derecha",
+  "settings.label.key-pane-focus-up": "Enfocar el panel de arriba",
+  "settings.label.key-pane-remove": "Quitar la pestaña de la división",
+  "settings.label.key-pane-split":
+    "Dividir a la derecha con la siguiente pestaña",
+  "settings.label.key-pane-split-down":
+    "Dividir abajo con la siguiente pestaña",
+  "settings.label.key-pane-stack-next": "Mostrar la siguiente pestaña apilada",
+  "settings.label.key-pane-stack-prev": "Mostrar la pestaña apilada anterior",
+  "settings.label.key-pane-swap-down": "Intercambiar con el panel de abajo",
+  "settings.label.key-pane-swap-left":
+    "Intercambiar con el panel de la izquierda",
+  "settings.label.key-pane-swap-right":
+    "Intercambiar con el panel de la derecha",
+  "settings.label.key-pane-swap-up": "Intercambiar con el panel de arriba",
+  "settings.label.key-pane-unsplit": "Deshacer división",
+  "settings.label.key-pane-unstack": "Sacar la pestaña del panel",
+  "settings.label.key-search": "Buscar atajos",
+  "settings.label.key-search-by-key": "Presiona un atajo",
+  "settings.label.key-search-open": "Buscar en archivos",
+  "settings.label.key-settings-open": "Abrir Configuración",
+  "settings.label.key-sidebar-toggle": "Mostrar u ocultar la barra lateral",
+  "settings.label.key-sidebar-toggle-right":
+    "Mostrar u ocultar la barra lateral derecha",
+  "settings.label.key-tab-close": "Cerrar la pestaña",
+  "settings.label.key-tab-close-all": "Cerrar todas las pestañas",
+  "settings.label.key-tab-close-others": "Cerrar las demás pestañas",
+  "settings.label.key-tab-close-right": "Cerrar pestañas a la derecha",
+  "settings.label.key-tab-close-saved": "Cerrar pestañas guardadas",
+  "settings.label.key-tab-copy-path": "Copiar la ruta del archivo",
+  "settings.label.key-tab-copy-relative-path": "Copiar la ruta relativa",
+  "settings.label.key-tab-detach": "Separar la pestaña",
+  "settings.label.key-tab-float": "Hacer flotante la pestaña",
+  "settings.label.key-tab-keep-open": "Mantener abierta la pestaña",
+  "settings.label.key-tab-move-left": "Mover la pestaña a la izquierda",
+  "settings.label.key-tab-move-right": "Mover la pestaña a la derecha",
+  "settings.label.key-tab-next": "Pestaña siguiente",
+  "settings.label.key-tab-nth": "Ir a una pestaña por número",
+  "settings.label.key-tab-prev": "Pestaña anterior",
+  "settings.label.key-tab-rename": "Renombrar la pestaña",
+  "settings.label.key-tab-reopen": "Volver a abrir la pestaña cerrada",
+  "settings.label.key-tab-reveal": "Mostrar en el explorador",
+  "settings.label.key-terminal-focus": "Abrir o enfocar la terminal",
+  "settings.label.sidebar-panel-show":
+    "Mostrar {name} en la barra lateral derecha",
+  "settings.label.tray-left": "Izquierda",
+  "settings.label.tray-right": "Derecha",
+  "settings.label.tray-position": "Lado de la bandeja para {name}",
+  "settings.label.tray-show": "Mostrar {name} en la bandeja",
+  "settings.label.shell-action-allow": "Permitir",
+  "settings.label.shell-action-ask": "Preguntar",
+  "settings.label.shell-action-deny": "Denegar",
+  "settings.label.shell-rule-action": "Acción",
+  "settings.label.shell-rule-pattern": "Patrón",
+  "settings.label.shell-rules-ask-first": "Preguntar primero ({count, number})",
+  "settings.label.shell-rules-blocked": "Siempre bloqueadas ({count, number})",
+  "settings.label.shell-rules-target": "tus reglas de permisos",
+  "settings.label.reading-font": "Fuente de lectura",
+  "settings.label.reading-font-serif": "Serif",
+  "settings.label.reading-font-ui": "Igual que la interfaz",
+  "settings.label.reading-width": "Ancho de lectura",
+  "settings.label.reason": "Motivo",
+  "settings.label.size-default": "Predeterminado",
+  "settings.label.size-large": "Grande",
+  "settings.label.size-small": "Pequeño",
+  "settings.label.tab-agents": "Agentes",
+  "settings.label.tab-appearance": "Apariencia",
+  "settings.label.tab-coding": "Agentes de programación",
+  "settings.label.diagnostics-trace": "Traza",
+  "settings.label.tab-diagnostics": "Diagnóstico",
+  "settings.label.tab-extension-packages": "Extensiones",
+  "settings.label.tab-extensions": "Herramientas y skills",
+  "settings.label.tab-general": "General",
+  "settings.label.tab-keyboard": "Teclado",
+  "settings.label.tab-plugins": "Plugins",
+  "settings.label.tab-providers": "Proveedores",
+  "settings.label.tab-shell-rules": "Reglas de permisos",
+  "settings.label.taskbar": "Barra de tareas",
+  "settings.label.text-size": "Tamaño del texto",
+  "settings.label.value-custom": "Personalizado",
+  "settings.label.value-items":
+    "{count, plural, one {# elemento} other {# elementos}}",
+  "settings.label.value-no-default": "Ninguno",
+  "settings.label.value-not-set": "Sin definir",
+  "settings.label.value-off": "Desactivado",
+  "settings.label.value-on": "Activado",
+  "settings.label.way-local": "En esta computadora",
+  "settings.label.way-sign-in": "Iniciar sesión con una cuenta",
+  "settings.label.weight-100": "Fina",
+  "settings.label.weight-200": "Extraligera",
+  "settings.label.weight-300": "Ligera",
+  "settings.label.weight-400": "Normal",
+  "settings.label.weight-500": "Media",
+  "settings.label.weight-600": "Seminegrita",
+  "settings.label.weight-700": "Negrita",
+  "settings.label.weight-800": "Extranegrita",
+  "settings.label.weight-900": "Negra",
+  "settings.label.width-narrow": "Estrecho",
+  "settings.label.width-standard": "Estándar",
+  "settings.label.width-wide": "Ancho",
+  "settings.note.agents-chat-help":
+    "Valores predeterminados para las vistas de conversación de agentes en esta computadora.",
+  "settings.note.chat-detail-help":
+    "Cuánto detalle de los pasos muestran las conversaciones de forma predeterminada. Mensajes oculta las filas de herramientas, Compacto contrae los grupos de herramientas y Todo los expande.",
+  "settings.note.chat-running-send-help":
+    "Qué hace presionar Enter mientras un agente está trabajando. Usa el atajo para hacer la otra acción.",
+  "settings.note.allowed-max": "Permitido: hasta {max, number}.",
+  "settings.note.allowed-min": "Permitido: al menos {min, number}.",
+  "settings.note.allowed-range": "Permitido: de {min, number} a {max, number}.",
+  "settings.note.coding-account-default":
+    "Tu propio inicio de sesión en esta computadora. lophn no lo cambia.",
+  "settings.note.coding-accounts":
+    "Cuentas para las sesiones de Claude Code y Codex que inicia lophn. Las nuevas sesiones usan la cuenta activa. Tu propia terminal no se ve afectada.",
+  "settings.note.coding-detect-note":
+    "Estos son los resultados de la última comprobación. lophn solo vuelve a comprobar cuando se lo pides.",
+  "settings.note.coding-favorites":
+    "Los favoritos aparecen bajo Nueva sesión y cuando pasas el cursor sobre Terminal en la barra lateral izquierda. Comando es lo que ejecuta la terminal; déjalo vacío para usar el predeterminado.",
+  "settings.note.coding-hooks":
+    "Los hooks permiten que lophn muestre cuándo un agente de programación que inicias en una terminal está trabajando o esperándote. Instalarlos añade líneas al propio archivo de configuración del producto, y desinstalarlos quita solo esas líneas.",
+  "settings.note.coding-deployed-skills":
+    "Elige un skill y los agentes de programación que deben recibirlo. lophn lo copia en la carpeta de skills de cada uno una vez que su hook está instalado: para todo lo que haces (usuario) o solo en las carpetas de un proyecto. Quitar una fila elimina las copias que escribió lophn y nada tuyo.",
+  "settings.note.key-agent-background":
+    "Mantiene la herramienta en ejecución sin esperar a que termine.",
+  "settings.note.key-agent-clear-input": "Borra lo que escribiste.",
+  "settings.note.key-agent-cycle-mode": "Alterna entre los modos del agente.",
+  "settings.note.key-agent-find": "Busca en el texto de esta conversación.",
+  "settings.note.key-agent-history": "Recupera entradas que enviaste antes.",
+  "settings.note.key-agent-history-search":
+    "Busca entre las entradas que enviaste antes.",
+  "settings.note.key-agent-interrupt": "Detiene el turno en ejecución.",
+  "settings.note.key-agent-jump": "Va a ese mensaje en la conversación.",
+  "settings.note.key-agent-model-picker": "Abre el selector de modelos.",
+  "settings.note.key-agent-newline": "Añade una nueva línea sin enviar.",
+  "settings.note.key-agent-queue":
+    "Guarda lo que escribiste para enviarlo después del turno en ejecución.",
+  "settings.note.key-agent-rewind":
+    "Lleva la conversación de vuelta a un punto anterior.",
+  "settings.note.key-agent-scroll":
+    "Desplaza la conversación mientras el cursor permanece en la entrada.",
+  "settings.note.key-agent-send": "Envía al agente lo que escribiste.",
+  "settings.note.key-agent-send-now":
+    "Mientras trabaja, hace lo contrario que Enter: dirige de inmediato cuando Enter encola, o encola cuando Enter dirige.",
+  "settings.note.key-agent-steer-queued":
+    "Envía el primer mensaje en cola al turno en ejecución de inmediato sin cambiar tu borrador.",
+  "settings.note.key-agent-toggle-details":
+    "Expande o contrae los detalles de las herramientas en la conversación.",
+  "settings.note.key-app-panel":
+    "Abre el panel de esa app, esté o no fijado en la barra lateral.",
+  "settings.note.key-browser-bookmark":
+    "Añade la página abierta a los marcadores.",
+  "settings.note.key-contributed": "De {source}.",
+  "settings.note.key-home-open": "Va al espacio de trabajo Inicio.",
+  "settings.note.key-missing-command":
+    "Este comando no está disponible ahora. Quita el atajo o déjalo para cuando vuelva la extensión o la app.",
+  "settings.note.key-palette-open":
+    "Abre la búsqueda y los comandos desde cualquier lugar de la ventana.",
+  "settings.note.key-terminal-copy":
+    "Copia el texto seleccionado en la terminal. Si no hay nada seleccionado, la tecla tampoco se envía al shell.",
+  "settings.note.key-terminal-paste": "Pega el portapapeles en la terminal.",
+  "settings.note.key-conflict-reserved":
+    "lophn o tu sistema operativo usan esta tecla primero.",
+  "settings.note.key-conflict-with": "También usado por {names}.",
+  "settings.note.key-capture":
+    "Presiona las nuevas teclas. Para dos teclas seguidas, presiona la segunda antes de 1.5 segundos. Presiona Esc para cancelar. Presiona Backspace para quitar el atajo.",
+  "settings.note.key-capture-numbered":
+    "Presiona las teclas modificadoras junto con cualquier número. Presiona Esc para cancelar. Presiona Backspace para quitar el atajo.",
+  "settings.note.key-desk-close":
+    "Cierra el escritorio en el que estás después de preguntar. El escritorio principal no se puede cerrar.",
+  "settings.note.key-desk-new": "Abre un nuevo escritorio.",
+  "settings.note.key-desk-next":
+    "Va al siguiente escritorio de la lista. Después del último escritorio vuelve al primero.",
+  "settings.note.key-desk-nth":
+    "Va al escritorio del 1 al 9 de la lista de escritorios según su posición.",
+  "settings.note.key-desk-prev":
+    "Va al escritorio anterior de la lista. Antes del primer escritorio va al último.",
+  "settings.note.key-desk-rename": "Renombra el escritorio en el que estás.",
+  "settings.note.key-explorer-focus":
+    "Abre la barra lateral y se mueve a la lista de archivos y carpetas.",
+  "settings.note.key-files-quick-open":
+    "Abre la búsqueda y los comandos, donde puedes escribir el nombre de un archivo.",
+  "settings.note.key-float-dock":
+    "Devuelve el panel flotante superior al escritorio como una tarjeta.",
+  "settings.note.key-float-minimize":
+    "Contrae todos los paneles flotantes que no están fijados.",
+  "settings.note.key-inbox-open": "Abre la Bandeja de entrada.",
+  "settings.note.key-jobs-open": "Abre Tareas.",
+  "settings.note.key-nav-back": "Vuelve adonde estabas antes en esta ventana.",
+  "settings.note.key-agents-save":
+    "Guarda el agente que estás editando en la pestaña Agentes.",
+  "settings.note.key-agents-back":
+    "Vuelve al agente anterior o a la lista en la pestaña Agentes.",
+  "settings.note.key-agents-forward":
+    "Avanza de nuevo después de volver atrás en la pestaña Agentes.",
+  "settings.note.key-nav-forward": "Avanza de nuevo después de volver atrás.",
+  "settings.note.key-new-agent": "Abre una nueva sesión de lophn.",
+  "settings.note.key-new-browser": "Abre una nueva pestaña de navegador.",
+  "settings.note.key-new-document":
+    "Abre un selector de archivos y abre el archivo que elijas.",
+  "settings.note.key-new-terminal": "Abre una nueva pestaña de terminal.",
+  "settings.note.key-pane-close-group":
+    "Cierra todas las pestañas de la división actual.",
+  "settings.note.key-pane-close-others":
+    "Cierra las demás pestañas apiladas en el panel actual.",
+  "settings.note.key-pane-focus":
+    "Se mueve del primer al cuarto panel de la división, de izquierda a derecha y de arriba hacia abajo.",
+  "settings.note.key-pane-focus-direction":
+    "Se mueve al panel vecino de la división en esa dirección. Se detiene en el borde. También funciona dentro del editor y de la terminal.",
+  "settings.note.key-pane-remove":
+    "Saca la pestaña actual de su división y deja el resto tal como está.",
+  "settings.note.key-pane-split":
+    "Une la pestaña actual con la siguiente pestaña en una división a su derecha.",
+  "settings.note.key-pane-split-down":
+    "Une la pestaña actual con la siguiente pestaña en una división debajo de ella.",
+  "settings.note.key-pane-stack-next":
+    "Avanza por las pestañas apiladas en el panel actual.",
+  "settings.note.key-pane-stack-prev":
+    "Retrocede por las pestañas apiladas en el panel actual.",
+  "settings.note.key-pane-swap-down":
+    "Intercambia la pestaña actual con la pestaña del panel de abajo.",
+  "settings.note.key-pane-swap-left":
+    "Intercambia la pestaña actual con la pestaña del panel de la izquierda.",
+  "settings.note.key-pane-swap-right":
+    "Intercambia la pestaña actual con la pestaña del panel de la derecha.",
+  "settings.note.key-pane-swap-up":
+    "Intercambia la pestaña actual con la pestaña del panel de arriba.",
+  "settings.note.key-pane-unsplit":
+    "Separa la división de la pestaña actual en pestañas independientes.",
+  "settings.note.key-pane-unstack":
+    "Saca la pestaña actual de las pestañas apiladas en su panel.",
+  "settings.note.key-missing-app":
+    "Esta app o pantalla ya no está. Quita el atajo.",
+  "settings.note.key-taken": "{key} ya lo usa {name}.",
+  "settings.note.key-search-by-key":
+    "Presiona teclas para encontrar qué las usa. Backspace borra.",
+  "settings.note.key-search-open":
+    "Abre la búsqueda de la barra lateral para buscar texto en los archivos de este proyecto.",
+  "settings.note.key-settings-open": "Abre Configuración.",
+  "settings.note.key-sidebar-toggle":
+    "Contrae la barra lateral a sus iconos o la vuelve a abrir.",
+  "settings.note.key-sidebar-toggle-right":
+    "Contrae la barra lateral derecha a sus iconos o la vuelve a abrir.",
+  "settings.note.key-tab-close": "Cierra la pestaña que estás viendo.",
+  "settings.note.key-tab-close-all":
+    "Cierra todas las pestañas de la barra de pestañas.",
+  "settings.note.key-tab-close-others":
+    "Cierra todas las pestañas excepto la que estás viendo.",
+  "settings.note.key-tab-close-right":
+    "Cierra las pestañas que están después de la actual en la barra de pestañas.",
+  "settings.note.key-tab-close-saved":
+    "Cierra las pestañas que no tienen cambios sin guardar.",
+  "settings.note.key-tab-copy-path":
+    "Copia la ruta completa del archivo de la pestaña actual.",
+  "settings.note.key-tab-copy-relative-path":
+    "Copia la ruta del archivo de la pestaña actual relativa a la carpeta del proyecto.",
+  "settings.note.key-tab-detach":
+    "Mueve la pestaña actual a su propia ventana.",
+  "settings.note.key-tab-float": "Mueve la pestaña actual a un panel flotante.",
+  "settings.note.key-tab-keep-open":
+    "Convierte una pestaña de vista previa en una pestaña normal que permanece abierta.",
+  "settings.note.key-tab-move-left":
+    "Mueve la pestaña actual un lugar a la izquierda en la barra de pestañas.",
+  "settings.note.key-tab-move-right":
+    "Mueve la pestaña actual un lugar a la derecha en la barra de pestañas.",
+  "settings.note.key-tab-next":
+    "Va a la siguiente pestaña en la barra de pestañas.",
+  "settings.note.key-tab-nth":
+    "Va a la pestaña 1 a 9 en la barra de pestañas según su posición. 0 va a la última pestaña.",
+  "settings.note.key-tab-prev":
+    "Va a la pestaña anterior en la barra de pestañas.",
+  "settings.note.key-tab-rename":
+    "Cambia el nombre de la pestaña que estás viendo.",
+  "settings.note.key-tab-reopen":
+    "Abre la pestaña que cerraste más recientemente, donde estaba.",
+  "settings.note.key-tab-reveal":
+    "Muestra el archivo de la pestaña actual en el explorador de archivos.",
+  "settings.note.key-terminal-focus":
+    "Va a una pestaña de terminal en este proyecto, o abre una si no hay ninguna.",
+  "settings.note.not-set":
+    "Esa función no se iniciará. Todo lo demás sigue funcionando.",
+  "settings.note.no-sidebar-panels":
+    "Ninguna app instalada tiene un panel en la barra lateral.",
+  "settings.note.no-tray":
+    "Ninguna app instalada tiene una pantalla de bandeja.",
+  "settings.note.shell-rules-built-in":
+    "Las reglas que agregues no pueden desbloquear nada que esté siempre bloqueado.",
+  "settings.note.shell-rules-project":
+    "Se aplica solo a este proyecto, después de las reglas globales.",
+  "settings.note.shell-rules-global":
+    "Se aplica a todos los proyectos. Una nueva regla va al final de la lista.",
+  "settings.shell-density.help":
+    "Cuánto espacio dejan las listas y tablas entre filas.",
+  "settings.shell-density.name": "Densidad",
+  "settings.shell-reading_width.help":
+    "El ancho con el que se muestran los documentos al leerlos.",
+  "settings.shell-reading_width.name": "Ancho de lectura",
+  "settings.shell-text_size.help": "El tamaño del texto en todo lophn.",
+  "settings.shell-text_size.name": "Tamaño del texto",
+  "settings.shell-mode.help":
+    "Claro, oscuro o seguir la configuración del sistema.",
+  "settings.shell-mode.name": "Modo",
+  "settings.note.extension-remove":
+    "Esto elimina los archivos que {name} escribió en esta computadora. Los archivos que pusiste en su carpeta se conservan.",
+  "settings.title.extension-remove": "¿Quitar {name}?",
+  "settings.title.not-set": "{name} no está configurado",
+  "settings.title.remote-remove": "¿Quitar {name}?",
+  "settings.title.screen": "Configuración",
+  "settings.approvals-default_mode.name": "Modo de permisos predeterminado",
+  "settings.approvals-default_mode.help":
+    "Modo de permisos para nuevas conversaciones cuando un agente no establece el suyo.",
+  "settings.lophn-agent-model-catalog_auto_update.name":
+    "Actualizar catálogo de modelos automáticamente",
+  "settings.lophn-agent-model-catalog_auto_update.help":
+    "Actualiza automáticamente los nombres, precios y límites de los modelos. Si está desactivado, lophn usa el catálogo integrado. Se aplica en el próximo inicio.",
+  "settings.lophn-agent-run-stall_ms.name":
+    "Tiempo de espera de turno detenido (ms)",
+  "settings.lophn-agent-run-stall_ms.help":
+    "Cuánto tiempo en milisegundos puede pasar un turno de agente sin avanzar antes de detenerse. Se aplica a partir del próximo turno.",
+  "settings.lophn-agent-team.name": "Límites del equipo de agentes",
+  "settings.lophn-agent-team.help":
+    "Límites máximos de tamaño y profundidad del equipo cuando un agente crea subagentes.",
+  "settings.shell-language.name": "Idioma",
+  "settings.shell-language.help":
+    "Idioma de visualización para la interfaz de escritorio.",
+  "settings.heading.general-shell": "Interfaz",
+  "settings.heading.agents-team": "Límites del equipo",
+  "settings.label.language-en": "Inglés",
+  "settings.label.team-max-members": "Máx. de miembros",
+  "settings.note.team-max-members-help":
+    "Número máximo de sesiones de subagentes en un equipo.",
+  "settings.label.team-max-depth": "Profundidad máx.",
+  "settings.note.team-max-depth-help":
+    "Profundidad máxima de anidación cuando los subagentes crean otros subagentes.",
+  "settings.label.mode-read_only": "Solo lectura",
+  "settings.label.mode-ask": "Preguntar todo",
+  "settings.label.mode-workspace": "Autoeditar espacio de trabajo",
+  "settings.label.mode-full": "Totalmente automático",
+  "settings.label.rule-category": "Categoría",
+  "settings.label.rule-category-shell": "Shell",
+  "settings.label.rule-category-file": "Archivo",
+  "settings.label.rule-category-app_tool": "Herramienta de app",
+  "settings.label.rule-category-mcp_tool": "Herramienta MCP",
+  "settings.label.rule-category-local_tool": "Herramienta local",
+  "settings.label.rule-broad-warning": "Patrón amplio",
+  "settings.note.rule-broad-warning":
+    "Coincide con un prefijo amplio o riesgoso. Se mantiene tal como se guardó; revísalo o limítalo.",
+  "waiting.button.allow-session": "Permitir en esta sesión",
+  "waiting.title.file-read": "Leer un archivo",
+  "waiting.notice.file-read":
+    "Este archivo está fuera del espacio de trabajo o marcado como confidencial.",
+  "waiting.title.file-write": "Modificar un archivo",
+  "waiting.notice.file-write":
+    "Este archivo está fuera del espacio de trabajo o marcado como confidencial.",
+  "waiting.title.local-tool": "Ejecutar herramienta local {name}",
+  "waiting.notice.local-tool":
+    "Los scripts locales solo se ejecutan después de que confíes en su contenido exacto.",
+  "waiting.notice.local-tool-changed":
+    "Este script local cambió desde la última vez que confiaste en él.",
+  "waiting.label.fact-path": "Ruta",
+  "waiting.label.fact-folder": "Carpeta",
+  "waiting.label.fact-sha256": "SHA-256",
+  "waiting.label.fact-reason": "Motivo",
+  "waiting.label.outside-rewind": "Fuera de rebobinado",
+  "waiting.notice.job-mode-escalated":
+    "En pausa: se elevó un modo de flujo de trabajo recordado a Totalmente automático. Vuelve a aprobar para reanudar esta tarea.",
+  "jobs.label.paused-mode-escalated":
+    "En pausa · requiere nueva aprobación (modo elevado a Totalmente automático)",
+  "jobs.label.paused-mode-escalated-badge": "Requiere nueva aprobación",
+  "workflow.dialog.export-checklist-agents": "Agentes adicionales",
+  "workflow.dialog.export-checklist-skills": "Habilidades adicionales",
+  "workflow.dialog.export-checklist-commands": "Comandos del proyecto",
+  "workflow.dialog.export-auto-included": "Incluido con el flujo de trabajo",
+  "workflow.dialog.export-checklist-empty": "Ninguno en este proyecto",
+  "workspaces-panel.heading.computer-offline": "{name} (sin conexión)",
+  "workspaces-panel.label.kind-project": "Proyecto",
+  "workspaces-panel.label.kind-app": "App",
+  "project-settings.notice.remote-computer":
+    "Editando la configuración del proyecto en {computer}. Los selectores de carpetas del sistema y los íconos personalizados permanecen en esa computadora.",
+  "project-settings.notice.remote-forbidden":
+    "El permiso de control está desactivado para esta computadora, por lo que la configuración del proyecto es de solo lectura.",
 };

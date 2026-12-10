@@ -32,6 +32,9 @@ import { sourceControl } from "./source-control.ts";
 import { takeIn } from "./take-in.ts";
 import { workflow } from "./workflow.ts";
 import { workspaceSettings } from "./workspace-settings.ts";
+import { workspace } from "./workspace.ts";
+import { worktreeOpen } from "./worktree-open.ts";
+import { worktree } from "./worktree.ts";
 
 export const catalog: Readonly<Record<string, string>> = {
   ...agents,
@@ -67,4 +70,7 @@ export const catalog: Readonly<Record<string, string>> = {
   ...takeIn,
   ...workflow,
   ...workspaceSettings,
+  ...workspace,
+  ...worktreeOpen,
+  ...worktree,
 };

@@ -158,6 +158,7 @@ test("jobs를 다시 짜도 주기 job과 job run은 그대로다", async () => 
     const before = { ...db.prepare("select * from jobs").get() };
     delete before["approved_modes_json"];
     const run = { ...db.prepare("select * from job_runs").get() };
+    delete run["instance"];
     db.close();
 
     assert.ok((await applyMigrations(path, steps, { clock })).ok);
@@ -174,7 +175,7 @@ test("jobs를 다시 짜도 주기 job과 job run은 그대로다", async () => 
       machine: null,
     });
     assert.deepStrictEqual(
-      { ...next.prepare("select * from job_runs").get(), event: null },
+      { ...next.prepare("select * from job_runs").get() },
       { ...run, event: null },
     );
     const insert = (every: string | null, trigger: string | null) =>

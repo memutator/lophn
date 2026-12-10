@@ -2,8 +2,6 @@
 // 끝내고, 자식의 질문에 답한다. route의 actor가 agent뿐이라 binary(사람)에서는 forbidden이다. 보낸 turn의 unattended 표시는 core가
 // agent credential의 turn mode에서 찍으므로 여기서 다루지 않는다.
 // effect가 read인 것은 run-loop가 실패한 read를 같은 tool call로 다시 부를 때 key가 같아서 session과 call이 하나만 생기기 때문이다.
-import { readFile, realpath, stat } from "node:fs/promises";
-import { resolve } from "node:path";
 import { z } from "zod";
 import { err, type LophnError, ok, type Result } from "../../base/mod.ts";
 import { idSchema } from "../../protocol/base/ids.ts";
@@ -29,6 +27,7 @@ import {
   WORKSPACE_KINDS,
   workspaceNameSchema,
 } from "../../protocol/lophn-agent/workspaces.ts";
+import { readImageFile } from "./image-file.ts";
 import { uploadAttachments } from "./send.ts";
 import {
   type CommandContext,
@@ -47,34 +46,14 @@ function fail(code: LophnError["code"], message: string): Result<never> {
   return err({ code, message });
 }
 
-// lophn tool로 부르면 그 session이 읽을 수 있는 file만 싣는다(file tool과 같은 검사). binary는 process cwd 기준이고 막지 않는다.
 async function imageBlock(
   path: string,
   ctx: CommandContext,
 ): Promise<Result<ContentBlock>> {
-  let real: string;
-  if (ctx.resolveRead !== undefined) {
-    const allowed = await ctx.resolveRead(path);
-    if (!allowed.ok) return allowed;
-    real = allowed.value;
-  } else {
-    try {
-      real = await realpath(resolve(ctx.cwd ?? ".", path));
-    } catch {
-      return fail("not_found", `image not found: ${path}`);
-    }
-  }
-  const info = await stat(real).catch(() => null);
-  if (info === null) return fail("not_found", `image not found: ${path}`);
-  if (!info.isFile()) return fail("invalid_input", `not a file: ${path}`);
-  if (info.size > MESSAGE_IMAGE_CALL_MAX_BYTES) {
-    return fail(
-      "invalid_input",
-      `image is larger than ${MESSAGE_IMAGE_CALL_MAX_BYTES} bytes: ${path}`,
-    );
-  }
+  const bytes = await readImageFile(path, ctx, MESSAGE_IMAGE_CALL_MAX_BYTES);
+  if (!bytes.ok) return bytes;
   const prepared = await ctx.core.read(messageImagePrepare, {
-    data_base64: (await readFile(real)).toString("base64"),
+    data_base64: bytes.value.toString("base64"),
   });
   return prepared.ok
     ? ok({

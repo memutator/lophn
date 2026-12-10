@@ -28,8 +28,23 @@ export function registerImageRefs(
   blocks: readonly ContentBlock[],
   skip: ReadonlySet<string> = new Set(),
 ): Result<void> {
-  for (const hash of imageBlobsOf(blocks)) {
-    if (skip.has(hash)) continue;
+  return registerPreparedImageRefs(
+    tx,
+    message,
+    seq,
+    principal,
+    imageBlobsOf(blocks).filter((hash) => !skip.has(hash)),
+  );
+}
+
+export function registerPreparedImageRefs(
+  tx: Tx,
+  message: string,
+  seq: string,
+  principal: string,
+  hashes: readonly string[],
+): Result<void> {
+  for (const hash of new Set(hashes)) {
     const registered = tx.registerBlobRef({
       owner_kind: MESSAGE_BODY_OWNER_KIND,
       owner_key: message,

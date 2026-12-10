@@ -33,10 +33,11 @@ agent ─ lophn ui show|update (CLI. lophn agent는 lophn tool로) ─▶ route 
 **surface와 판(revision).** surface는 session 안에서 `surface_id`(영문·숫자·`_`·`-` 64자까지)로 구별한다. 판은 1부터 오르고 판마다 혼자 그려진다: 저장하는 것은 증분이 아니라 그 판의 surface 전체를 담은 `createSurface` 메시지 하나다. `show`는 새 surface의 1판이고 첫 메시지가 `createSurface`, 뒤는 같은 `surfaceId`의 `updateComponents`·`updateDataModel`이다. `update`는 마지막 판에 부품(`id`로 바꾸거나 더함)과 값(`path`의 JSON Pointer, `null`이면 그 key를 지움, `path`가 없으면 data model 전체)을 접어 다음 판을 만든다. 화면은 마지막 판만 펴고 옛 판은 접힌 한 줄이며 누르면 잠긴 채로 펴진다. 입력칸 값은 판마다 처음부터 다시 시작한다.
 
 **catalog.** 어느 부품과 함수를 허락하나를 말하는 목록이다. 부품마다 속성 schema, 가리키는 자식 id, agent에게 줄 영어 설명이 한 곳에 있다. surface가 `catalogId`로 고른다. 지금은 둘이다.
-- kit catalog(`lophn:kit:1`): A2UI 기본 부품 18개(Row, Column, List, Card, Tabs, Modal, Divider, Text, Image, Icon, Video, AudioPlayer, Button, TextField, CheckBox, ChoicePicker, Slider, DateTimeInput)의 이름과 속성을 그대로 받고, lophn kit에 있는 부품 다섯(Table, BarChart, LineChart, StatusMark, Diff)을 더한다. 함수는 A2UI 기본 열네 개(required, regex, length, numeric, email, formatString, formatNumber, formatCurrency, formatDate, pluralize, openUrl, and, or, not)다.
+- kit catalog(`lophn:kit:1`): A2UI 기본 부품 18개(Row, Column, List, Card, Tabs, Modal, Divider, Text, Image, Icon, Video, AudioPlayer, Button, TextField, CheckBox, ChoicePicker, Slider, DateTimeInput)의 이름과 속성을 그대로 받고, lophn kit에 있는 부품 열 개(Table, BarChart, LineChart, StatusMark, Diff, Grid, Figure, Heading, Metric, Disclosure)를 더한다. 함수는 A2UI 기본 열네 개(required, regex, length, numeric, email, formatString, formatNumber, formatCurrency, formatDate, pluralize, openUrl, and, or, not)다.
 - A2UI 기본 catalog: 기본 부품 18개만 허락하는 이름이다. A2UI skill로 쓴 surface의 `catalogId`를 받는다.
 - 앱 catalog(`lophn:app:<app>`)는 앱이 공개한 `components`를 낸다. 앱 workspace session은 자기 앱 catalog를 받고, 다른 session은 자기 tool scope에서 command를 부를 수 있는 앱 catalog를 받는다. `lophn ui show|update`가 이 범위를 검사한다. harness 답 글의 `<a2ui>` 블록은 kit 부품을 쓴다.
 - 앱 부품의 속성은 선언의 `props` schema를 지나는 literal 값이다. desktop은 부품을 앱의 현재 release에 묶인 격리 webview로 연다. 부품이 낸 action은 surface의 action으로 간다. 부품이 없거나 폰에서 앱 부품을 만나면 해당 자리에 안내를 보인다.
+- desktop 대화에서 검사를 통과한 kit·앱 부품은 `conversation.surface_component` keyed slot을 거친다. key는 `<catalog id>/<component name>`이다. 기계 plugin은 그리는 부분만 바꾸며, 부품의 catalog schema와 앱 접근 범위는 그대로 적용한다. `next`는 다음 등록을 그리고 마지막에는 원래 kit renderer나 앱 webview를 쓴다. 등록이 그리다 실패하면 registry가 다음 등록으로 넘어간다. 폰은 kit과 앱 부품 안내를 그린다.
 - 저장된 `app_card`는 대화를 읽을 때 앱 부품 하나짜리 surface가 된다. 그 판은 잠겨 있고 부품 이름은 옛 화면 key다.
 - catalog를 좁히는 것은 값이다. renderer는 "어느 부품을 허락하나"를 인자로 받아 그리므로 대화 밖 자리(계획 `plugin`의 값만 내는 자리)가 같은 renderer를 좁힌 catalog로 쓴다.
 
@@ -54,13 +55,14 @@ agent ─ lophn ui show|update (CLI. lophn agent는 lophn tool로) ─▶ route 
 **화면.**
 - desktop 대화는 surface 줄로 그린다. renderer(해석 결과를 kit 부품으로 그리는 층)는 대화 component 밖에 있고 surface와 허락 catalog를 받는다. 부품 하나가 던지면 그 자리만 한 줄 글이 되고 대화는 깨지지 않는다. catalog에 없거나 속성이 안 맞는 부품, 그릴 수 없는 surface도 한 줄 글이다. 사람은 이 줄에서 고르고 고치고 누른다.
 - 폰 대화도 surface 줄을 그린다. 폰 kit(`@lophn/ui-native`)에 없던 부품(탭, slider, 날짜·시각 입력, 그림, 표, chart)을 더했다. 같은 surface JSON을 폰 kit 부품으로 따로 그린다(desktop 화면을 띄우지 않는다. 폰은 webview 없이 React Native로 그린다).
-- Image는 message 이미지 blob(`lophn-image:<sha256>`)만 그린다. 읽을 수 없으면 한 줄 글이다. Video와 AudioPlayer는 첫 판에 재생하지 않고 한 줄 글이다. harness GUI 대화는 message blob이 없어 그림 부품이 늘 한 줄 글이다.
+- `Grid`는 놓인 폭에 맞춰 열을 줄이고 `Figure`는 그 자식 아래 caption을 배치한다. `Disclosure`를 열고 닫아도 turn을 보내지 않고 안의 입력 상태를 유지한다.
+- Image는 대화에 첨부된 PNG·JPEG·GIF·WebP를 그린다. 사람 메시지의 이미지 hash는 model에 이미지와 같이 알려 주므로 같은 대화에서 `lophn-image:<sha256>`로 다시 배치할 수 있다. `lophn ui show|update --image name=path`는 local file을 첨부하고 JSON의 `lophn-image:@name`을 그 참조로 바꾼다. ledger는 기존 image 준비를 사용해 surface 판의 메시지와 같은 transaction에 영구 참조를 붙인다. coding tab은 자기 탭의 관리 폴더에 있는 ACP 이미지로 읽는다. coding agent의 image upload는 자기 session에 묶인 탭에만 쓴다. 읽을 수 없으면 한 줄 글이다. Video와 AudioPlayer는 한 줄로 보인다.
 
 ## 지키는 것
 
 1. **core가 모든 surface를 검사한다.** `show`와 `update`는 사람 화면에 가기 전에 아래 검사를 모두 지나야 한다. 못 지나면 `invalid_input`이고 아무것도 쓰지 않는다. 오류는 문제 칸의 path(`messages[0].createSurface.components[2].text` 같은 것)를 적은 issue 목록(20개까지)을 싣어 agent가 고쳐 다시 보낸다. 화면(desktop, 폰)은 검사를 믿고 다시 하지 않는다. harness GUI의 `<a2ui>` 블록도 같은 검사다.
-2. **검사하는 것.** (a) 메시지가 A2UI v1.0 모양(첫 메시지는 `createSurface`, 같은 `surfaceId`)이고 `deleteSurface`, `callRendererFunction`, `agentFunctionResponse`가 없다. (b) 부품이 그 catalog에 있고 속성이 그 부품의 schema에 맞는다. (c) 함수 호출이 catalog의 함수이고 인자 이름과 필수 인자가 맞다. (d) `root`가 있고 모든 자식 id가 있는 부품을 가리키며 순환과 부모 둘이 없다. (e) Image·Video·AudioPlayer의 주소가 `lophn-image:<sha256>`이고 그 그림이 이 session에서 읽힌다(바깥 URL은 거절한다. harness GUI 탭은 읽히는지는 보지 않는다). (f) `openUrl`의 주소가 http·https다. (g) 정규 JSON으로 65,536 bytes 이하다.
-3. **surface는 코드도 바깥 network도 낳지 않는다.** 부품은 선언된 JSON이고 kit이 그린다. 바깥 그림은 주소가 `lophn-image:` 밖이면 검사가 거절하고, 해석기는 검사를 지나온 주소라도 `openUrl`이 http·https가 아니면 action을 만들지 않는다. 화면이 부르는 함수는 catalog의 열네 개뿐이고 turn 없이 부르는 것은 `openUrl` 하나다.
+2. **검사하는 것.** (a) 메시지가 A2UI v1.0 모양(첫 메시지는 `createSurface`, 같은 `surfaceId`)이고 `deleteSurface`, `callRendererFunction`, `agentFunctionResponse`가 없다. (b) 부품이 그 catalog에 있고 속성이 그 부품의 schema에 맞는다. (c) 함수 호출이 catalog의 함수이고 인자 이름과 필수 인자가 맞다. (d) `root`가 있고 모든 자식 id가 있는 부품을 가리키며 순환과 부모 둘이 없다. (e) Image·Video·AudioPlayer의 주소는 대화에서 읽을 수 있는 message blob 또는 GUI 탭의 관리 이미지다. 새 ledger 참조는 쓰는 principal의 image 준비 증거가 있어야 하고, 새 GUI 참조는 그 탭에서 읽을 수 있어야 한다. (f) `openUrl`의 주소가 http·https다. (g) 정규 JSON으로 65,536 bytes 이하다.
+3. **surface는 코드도 바깥 network도 낳지 않는다.** 부품은 선언된 JSON이고 kit이 그린다. 그림은 호스트가 대화 안의 참조를 풀어 읽고, 해석기는 검사를 지나온 주소라도 `openUrl`이 http·https가 아니면 action을 만들지 않는다. 화면이 부르는 함수는 catalog의 열네 개뿐이고 turn 없이 부르는 것은 `openUrl` 하나다.
 4. **action은 사람 메시지이고 agent에게는 data다.** 단추는 ACP `send`의 `ui_action`으로만 agent에게 간다. 묶인 값(`context`)은 저장 전에 redaction을 거쳐 사람 메시지 본문의 `ui_action` part에 남고, model에게 `<lophn-ui-action>` tag의 본문으로 가며, ACP 항목에는 실리지 않는다(항목에는 `surface`, `revision`, `component`, `action`만). tag는 core가 붙인다.
 5. **낡은 판, 답한 판, 숨긴 판은 action을 거절한다.** 없는 surface는 `not_found`. 마지막 판이 아니거나, 이미 다른 메시지가 답했거나, rewind가 그 surface의 어느 판이든 숨겼으면 `conflict`이고 아무것도 쓰지 않는다. 같은 메시지의 재전송은 거절하지 않는다(멱등). 검사와 "답했다" 표시와 메시지 쓰기는 한 transaction이다.
 6. **판 번호와 갱신은 core 한 곳에서 지킨다.** 새 `surface_id`가 이미 있으면 `conflict`, 없는 surface의 `update`는 `not_found`, 도는 turn이 없으면 `conflict`다. 검사한 본문과 저장하는 본문의 bytes가 같아야 하므로 준비한 뒤 마지막 판이 바뀌었으면 `conflict`다. rewind가 숨긴 surface는 그 id로 더 올리지 못한다(agent는 새 `surface_id`로 보인다).
@@ -78,7 +80,7 @@ agent ─ lophn ui show|update (CLI. lophn agent는 lophn tool로) ─▶ route 
 ## 경계와 계약
 
 - boundary: `ui-surface`(공개 계약). 정의는 protocol, 쓰는 쪽은 core의 `agent-surfaces`, harness-gui(`harness-host-core`), shell renderer, mobile.
-- route `ShowSurface {session, messages[]}`(`{surface_id, revision: 1, message}`)와 `UpdateSurface {session, surface_id, components?, data?}`(`{surface_id, revision, message}`). `message`는 harness GUI 탭이면 null이다. actor는 agent와 user. 오류는 `invalid_input`(issue path), `not_found`, `conflict`, `forbidden`, `unauthorized`, `unavailable`.
+- route `ShowSurface {session, messages[], images?}`(`{surface_id, revision: 1, message}`)와 `UpdateSurface {session, surface_id, components?, data?, images?}`(`{surface_id, revision, message}`). `message`는 harness GUI 탭이면 null이다. actor는 agent와 user. 오류는 `invalid_input`(issue path), `not_found`, `conflict`, `forbidden`, `unauthorized`, `unavailable`.
 - CLI `lophn ui show` / `lophn ui update <surface_id>`(입력 `--input`·`--input-file`). lophn agent는 별도 tool 없이 `lophn` tool로 `["ui","show","--input","<json>"]`를 부른다. 어느 대화에 올릴지는 CLI가 정한다: lophn agent는 부른 session, 터미널 탭의 harness는 그 탭의 GUI session, background 실행은 그 실행의 session이다. 맨 터미널은 `invalid_input`이다.
 - message part `ui_surface {surface_id, revision, messages}`(agent·machine의 답, 쓰는 길은 두 route뿐이라 입력 schema에 없다)와 `ui_action {surface_id, revision, component, action, context}`(사람 메시지, 사람 입력 block에는 없다).
 - ACP: message 항목의 `surfaces[]`(surface_id, revision, messages)와 `ui_action`(표시만), 입력 `send.ui_action`과 `post_surface`(`acp.md`). 화면의 마지막 판·답한 판 셈(desktop과 폰이 같은 함수)이 protocol에 있다.
@@ -95,7 +97,7 @@ agent ─ lophn ui show|update (CLI. lophn agent는 lophn tool로) ─▶ route 
 - **action은 사람 메시지다.** 이유: 입력칸은 화면 안에 두고 단추를 누를 때만 값이 agent로 가면 대화 기록이 곧 사람이 한 일의 기록이 되고 rewind·fork·queue 같은 사람 메시지의 규칙을 그대로 쓴다. 한 줄은 CLI·검색·surface를 모르는 화면도 읽는다. 값은 지시가 아니라 data tag에 싣는다. 버린 안: action을 따로 route로 agent에게 넣기(대화 기록과 승인 경로가 새로 필요하다). (agent)
 - **한 판에 한 번만 답한다.** 이유: 같은 판의 단추를 두 번 누르면 turn이 두 번 돈다. 마지막 판이 아닌 판의 단추는 사람이 이미 지나온 질문이다. 새 질문은 새 surface로 보인다. 되돌림은 rewind다. (agent)
 - **`callAgentFunction`·`callRendererFunction`은 첫 판에 두지 않는다.** 이유: turn을 거치지 않는 길은 승인과 기록 경로가 새로 필요하다. kit 단추에 "아무 앱 command를 이 인자로 부른다"를 묶는 함수는 catalog에 두지 않는다: 화면을 짠 것이 agent라 command와 인자를 agent가 고른 호출이 승인 없이 돌게 된다. 화면 쪽 함수는 `openUrl` 하나다. (사람이 단추는 부품이 정하게, agent가 정리, 2026-11-29)
-- **코드도 바깥 network도 없다.** 이유: A2UI의 안전은 선언된 JSON을 client가 자기 부품으로 그리는 데서 온다. 바깥 그림 주소 하나가 대화 내용을 밖으로 보내는 길이 되므로 그림은 message blob만 받는다. `openUrl`은 사람이 누를 때 browser로 열 뿐이고 http·https만 연다. (agent)
+- **코드도 바깥 network도 없다.** 이유: A2UI의 안전은 선언된 JSON을 client가 자기 부품으로 그리는 데서 온다. 바깥 그림 주소 하나가 대화 내용을 밖으로 보내는 길이 되므로 그림은 session의 message blob과 coding tab의 관리 폴더에서 읽는다. `openUrl`은 사람이 누를 때 browser로 열 뿐이고 http·https만 연다. (agent)
 - **surface는 판마다 전체를 저장한다.** 이유: 판 하나가 혼자 그려져야 접은 기록, fork, 폰의 부분 읽기, rewind가 단순하다. 크기 상한(64 KiB, 본문 240 KiB 안)은 정규 JSON 하나에 대한 것이라 상한을 재기도 쉽다. 치르는 것: update를 작게 보내도 저장은 판 전체다. (agent)
 - **harness GUI는 `guiSurfaces` port와 handle로 같은 surface를 낸다.** 이유: harness 대화는 ledger 밖이라 core가 검사한 뒤 handle에 넘기는 길(`post_surface`)이 있어야 desktop 탭과 폰이 같은 화면을 읽는다. 판 번호와 "답했나"는 adapter의 책에 두고 다섯 adapter가 한 규칙을 쓴다. 버린 안: harness마다 따로 보이게 하기(검사와 잠금이 다섯 벌이 된다). 한계: CLI 판이 바뀌어 tag가 달라지면 되살린 답이 어긋날 수 있다. (agent)
 - **`<a2ui>` 블록은 검사를 지나야 surface가 된다.** 이유: A2UI skill을 쓰는 harness가 답 글에 블록을 써도 같은 규칙으로 막아야 한다. 못 지나면 글로 남겨 사람이 원본을 본다. 다섯 harness 가운데 스스로 A2UI를 내는 것은 확인하지 못했다. (agent)
@@ -108,3 +110,9 @@ agent ─ lophn ui show|update (CLI. lophn agent는 lophn tool로) ─▶ route 
 - surface 답 turn을 ACP `retry`로 다시 보내면 묶인 값(`<lophn-ui-action>` tag)이 빠지고 한 줄만 간다. harness GUI도 같다(이슈 `acp-retry-drops-surface-answer`).
 - 쳐 둔 입력값은 줄이 가상화로 화면 밖에 나가면 잃는다(지키는 것 13).
 - chart의 "그릴 수 없는 data" 상태는 다시 시도 단추가 없다(다시 불러올 것이 없다. 불러오지 못했을 때만 호스트가 준다).
+
+## 공개 제품에서 확인한 동작
+
+- Antigravity App의 `/generative_ui`는 작은 위젯은 대화에 넣고 넓은 화면은 side panel의 HTML artifact로 연다. 반복해서 쓰는 앱 화면은 MCP Apps로 등록한다. [Generative UI](https://antigravity.google/docs/commands/generative-ui/), [Extending Antigravity](https://antigravity.google/docs/learn/extending-antigravity/)
+- ChatGPT Intelligent UI는 text·visual·interaction을 같은 답에서 조합한다. 네이티브 컴포넌트 라이브러리와 compiler로 화면을 점진적으로 표시한다. [GPT-6 and Intelligent UI](https://openai.com/index/gpt-6-for-everyone/)
+- 공개 A2UI catalog는 같은 surface에서 호스트가 제공한 catalog를 섞을 수 있다. lophn은 이 규칙으로 kit과 앱 부품을 조합하고, 대화에 올린 완성 판을 점진적으로 교체한다. [A2UI catalogs](https://a2ui.org/concepts/catalogs/)

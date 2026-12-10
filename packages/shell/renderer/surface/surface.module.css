@@ -212,3 +212,46 @@
   flex-wrap: wrap;
   gap: var(--space-4);
 }
+
+.grid {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.grid > * {
+  min-width: 0;
+}
+
+.figure,
+.heading,
+.metric,
+.metric dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.figure,
+.metric {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.heading,
+.metricValue {
+  font-size: var(--type-title-size);
+  line-height: var(--type-title-line);
+  font-weight: var(--font-weight-semibold);
+}
+
+.metricValue {
+  font-variant-numeric: tabular-nums;
+}
+
+.disclosure > summary {
+  cursor: pointer;
+  font-weight: var(--font-weight-semibold);
+}
+
+.disclosure > div {
+  margin-top: var(--space-3);
+}

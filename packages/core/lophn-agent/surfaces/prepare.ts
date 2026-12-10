@@ -3,6 +3,7 @@ import {
   type Catalog,
   KIT_CATALOG,
   KIT_CATALOG_ID,
+  surfaceImageSources,
 } from "../../../protocol/a2ui/mod.ts";
 import { parseActor } from "../../../protocol/base/mod.ts";
 import {
@@ -139,6 +140,12 @@ export async function prepareSurface(
     ) {
       return reject("forbidden", "this conversation takes no surface from you");
     }
+    if (input.images !== undefined) {
+      return reject(
+        "invalid_input",
+        "coding tabs use their own image attachments",
+      );
+    }
     const record = deps.gui.recordOf(terminal);
     const apps = record === null ? ok([]) : await deps.appCatalogs(record);
     if (!apps.ok) return apps;
@@ -147,8 +154,20 @@ export async function prepareSurface(
       latest === null ? null : baseOf(latest.revision, latest.messages);
     const safe = redacted(base, catalogs);
     if (!safe.ok) return safe;
-    // 그 탭의 그림은 메시지 blob이 아니라 `images`를 넘기지 않는다(화면이 한 줄로 그린다).
-    const next = nextSurface(safe.value, base, catalogs);
+    const terminalImages = new Set<string>();
+    for (const source of surfaceImageSources(safe.value)) {
+      if (!source.startsWith("file://")) continue;
+      if (
+        !(await deps.gui.hasImage(terminal, source.slice("file://".length)))
+      ) {
+        return reject(
+          "invalid_input",
+          "image is not attached to this coding tab",
+        );
+      }
+      terminalImages.add(source);
+    }
+    const next = nextSurface(safe.value, base, catalogs, { terminalImages });
     if (!next.ok) return next;
     const posted = await deps.gui.post(terminal, next.value);
     if (!posted.ok) return posted;
@@ -181,9 +200,9 @@ export async function prepareSurface(
       last === null ? null : baseOf(last.revision, parseStored(last.messages));
     const safe = redacted(base, catalogs);
     if (!safe.ok) return safe;
-    const next = nextSurface(safe.value, base, catalogs, (hash) =>
-      imageReferenced(sql, session, hash),
-    );
+    const next = nextSurface(safe.value, base, catalogs, {
+      images: (hash) => imageReferenced(sql, session, hash),
+    });
     return next.ok ? ok({ input: safe.value, next: next.value }) : next;
   });
   if (!read.ok) return read;

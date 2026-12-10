@@ -551,6 +551,45 @@ export function imageBlobOf(url: string): string | null {
   return IMAGE_URL.exec(url)?.[1] ?? null;
 }
 
+const TERMINAL_IMAGE_PREFIX = "lophn-terminal-image:";
+
+export function terminalImageUrl(path: string): string {
+  return TERMINAL_IMAGE_PREFIX + encodeURIComponent(path);
+}
+
+/** Resolve to a source request instead of a browser URL. A coding tab serves its own managed images. */
+export function imageSourceOf(url: string): string | null {
+  const blob = imageBlobOf(url);
+  if (blob !== null) return blob;
+  if (!url.startsWith(TERMINAL_IMAGE_PREFIX) || url.length > 4096) return null;
+  try {
+    const path = decodeURIComponent(url.slice(TERMINAL_IMAGE_PREFIX.length));
+    if (
+      !/^(?:[A-Za-z]:[\\/]|[\\/])/.test(path) ||
+      !/\.(png|jpe?g|gif|webp)$/i.test(path)
+    ) {
+      return null;
+    }
+    return `file://${path}`;
+  } catch {
+    return null;
+  }
+}
+
+export function surfaceImageSources(value: unknown): string[] {
+  const sources = new Set<string>();
+  const visit = (one: unknown): void => {
+    if (typeof one === "string") {
+      const source = imageSourceOf(one);
+      if (source !== null) sources.add(source);
+    } else if (one !== null && typeof one === "object") {
+      Object.values(one).forEach(visit);
+    }
+  };
+  visit(value);
+  return [...sources];
+}
+
 // ---- action, check ----
 
 export type ResolvedAction =

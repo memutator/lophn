@@ -12,9 +12,11 @@ import {
 import {
   foldSurface,
   imageBlobOf,
+  imageSourceOf,
   isHttpUrl,
   normalizeSurface,
   type SurfaceState,
+  surfaceImageSources,
 } from "./interpret.ts";
 import {
   A2UI_MESSAGE_SCHEMAS,
@@ -38,6 +40,7 @@ export type CheckOptions = {
   base?: SurfaceState;
   /** 그 hash의 그림이 이 session에서 읽히는가. 없으면 그림이 읽히는지 보지 않는다. */
   images?: (sha256: string) => boolean;
+  terminalImages?: ReadonlySet<string>;
 };
 
 const UNSUPPORTED = new Set<A2uiMessageKey>([
@@ -204,10 +207,12 @@ function checkComponent(
     const url = component[prop];
     if (typeof url !== "string") continue;
     const blob = imageBlobOf(url);
+    const source = imageSourceOf(url);
+    if (source !== null && options.terminalImages?.has(source)) continue;
     if (blob === null) {
       issues.push({
         path: pathOf(path, prop),
-        message: `only "lophn-image:<sha256>" sources are drawn, not "${url}"`,
+        message: `only attached image sources are drawn (lophn-image:<sha256>), not "${url}"`,
       });
     } else if (options.images !== undefined && !options.images(blob)) {
       issues.push({
@@ -389,9 +394,19 @@ export function checkSurface(
       checkComponent(component, path, state, options, issues);
   }
   checkTree(state, options, where, issues);
-  const bytes = new TextEncoder().encode(
-    canonicalize(normalizeSurface(state)),
-  ).length;
+  const normalized = normalizeSurface(state);
+  if (
+    options.terminalImages === undefined &&
+    surfaceImageSources(normalized).some((source) =>
+      source.startsWith("file://"),
+    )
+  ) {
+    issues.push({
+      path: "messages",
+      message: "coding tab images are only available in their coding tab",
+    });
+  }
+  const bytes = new TextEncoder().encode(canonicalize(normalized)).length;
   if (bytes > UI_SURFACE_MAX_BYTES) {
     issues.push({
       path: "messages",

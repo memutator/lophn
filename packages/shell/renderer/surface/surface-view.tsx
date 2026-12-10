@@ -11,6 +11,7 @@ import {
 import {
   appOfCatalog,
   type Catalog,
+  findCatalog,
   foldSurface,
   propsOf,
   resolveValue,
@@ -34,6 +35,16 @@ import styles from "./surface.module.css";
 
 export type { SurfaceAction };
 
+export type SurfaceComponentProps = {
+  catalog: string;
+  component: string;
+  id: string;
+  props: JsonObject;
+  locked: boolean;
+  children: ReactNode;
+  onAction(action: string, context: JsonObject, label: string): void;
+};
+
 export type SurfaceViewProps = {
   surface: AcpSurface;
   /** 그릴 수 있는 부품. 대화 밖 자리는 `narrowCatalog`로 좁혀 넘긴다. */
@@ -49,6 +60,10 @@ export type SurfaceViewProps = {
   imageUrl(sha256: string): string | null;
   onAction(action: SurfaceAction): void;
   onOpenUrl(url: string): void;
+  renderComponent?(
+    props: SurfaceComponentProps,
+    fallback: ReactNode,
+  ): ReactNode;
   renderApp?(ref: {
     app: Id<"app">;
     id: string;
@@ -79,7 +94,10 @@ class Guard extends Component<
   }
 }
 
-type NodeContext = Pick<SurfaceViewProps, "catalog" | "renderApp"> & {
+type NodeContext = Pick<
+  SurfaceViewProps,
+  "catalog" | "renderApp" | "renderComponent"
+> & {
   scope: Scope;
   catalogId: string;
 };
@@ -87,25 +105,55 @@ type NodeContext = Pick<SurfaceViewProps, "catalog" | "renderApp"> & {
 function NodeView({ node, ctx }: { node: SurfaceNode; ctx: NodeContext }) {
   const { component } = node;
   const name = component.component;
-  const app = appOfCatalog(component["@catalogId"] ?? ctx.catalogId);
+  const catalogId = component["@catalogId"] ?? ctx.catalogId;
+  const props = propsOf(component) as JsonObject;
+  const render = (fallback: ReactNode) =>
+    ctx.renderComponent === undefined
+      ? fallback
+      : ctx.renderComponent(
+          {
+            catalog: catalogId,
+            component: name,
+            id: component.id,
+            props,
+            locked: ctx.scope.locked,
+            children: node.children.map(ctx.scope.render),
+            onAction: (action, context, label) => {
+              if (ctx.scope.locked) return;
+              ctx.scope.onAction({
+                surface: ctx.scope.surface,
+                revision: ctx.scope.revision,
+                component: component.id,
+                action,
+                context,
+                label,
+              });
+            },
+          },
+          fallback,
+        );
+  const app = appOfCatalog(catalogId);
   if (app !== undefined) {
-    return (
+    return render(
       ctx.renderApp?.({
         app,
         id: component.id,
         component: name,
-        props: propsOf(component) as JsonObject,
+        props,
       }) ?? (
         <Note>{t("conversation.label.surface-app-component", { name })}</Note>
-      )
+      ),
     );
   }
-  const entry = Object.hasOwn(ctx.catalog.components, name)
-    ? ctx.catalog.components[name]
-    : undefined;
-  const props =
-    entry?.kind === "kit" ? entry.props.safeParse(propsOf(component)) : null;
-  if (entry?.kind !== "kit" || props === null || !props.success) {
+  const catalog = findCatalog(catalogId, [ctx.catalog]);
+  const entry =
+    catalog !== undefined &&
+    Object.hasOwn(ctx.catalog.components, name) &&
+    Object.hasOwn(catalog.components, name)
+      ? catalog.components[name]
+      : undefined;
+  const parsed = entry?.kind === "kit" ? entry.props.safeParse(props) : null;
+  if (entry?.kind !== "kit" || parsed === null || !parsed.success) {
     return (
       <Note>
         {t("conversation.label.surface-component-unavailable", { name })}
@@ -117,7 +165,7 @@ function NodeView({ node, ctx }: { node: SurfaceNode; ctx: NodeContext }) {
     node: SurfaceNode;
     scope: Scope;
   }>;
-  return <Draw props={props.data} node={node} scope={ctx.scope} />;
+  return render(<Draw props={parsed.data} node={node} scope={ctx.scope} />);
 }
 
 function SurfaceBody(props: SurfaceViewProps) {
@@ -171,6 +219,9 @@ function SurfaceBody(props: SurfaceViewProps) {
     scope,
     catalogId: state.value.catalogId,
     ...(props.renderApp === undefined ? {} : { renderApp: props.renderApp }),
+    ...(props.renderComponent === undefined
+      ? {}
+      : { renderComponent: props.renderComponent }),
   };
   return scope.render(tree.value);
 }

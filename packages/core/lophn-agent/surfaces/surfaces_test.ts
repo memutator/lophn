@@ -12,6 +12,8 @@ import {
   surfaceStates,
 } from "../../../protocol/acp/mod.ts";
 import {
+  MESSAGE_IMAGE_FIELD,
+  MESSAGE_IMAGE_PURPOSE,
   sendMessage,
   showSurface,
   updateSurface,
@@ -104,17 +106,23 @@ function ledger() {
       });
     },
   };
+  const registrations: BlobRefRegistration[] = [];
   let ids = 0;
   const tx = {
     sql,
     now: () => "2026-10-17T00:00:00.000Z",
     newId: (prefix: string) =>
       `${prefix}_${String((ids += 1)).padStart(26, "0")}`,
-    registerBlobRef: (reference: BlobRefRegistration) =>
-      reference.source.kind === "prepared" &&
-      prepared.has(reference.source.blob.hash)
-        ? ok({} as never)
-        : err({ code: "invalid_input" as const, message: "not prepared" }),
+    registerBlobRef(reference: BlobRefRegistration) {
+      if (
+        reference.source.kind !== "prepared" ||
+        !prepared.has(reference.source.blob.hash)
+      ) {
+        return err({ code: "invalid_input", message: "not prepared" });
+      }
+      registrations.push(reference);
+      return ok({} as never);
+    },
   } as unknown as Tx;
 
   // writer처럼 실패하면 그 command가 쓴 것을 모두 되돌린다.
@@ -129,6 +137,7 @@ function ledger() {
     latest: () => undefined,
     recordOf: () => null,
     allowed: () => false,
+    hasImage: async () => false,
     post: () =>
       Promise.resolve({
         ok: false as const,
@@ -233,6 +242,7 @@ function ledger() {
     db,
     sql,
     prepared,
+    registrations,
     deps,
     prepare,
     tx,
@@ -269,6 +279,50 @@ const update = (surface: string, note: string) => ({
 function code(result: { ok: boolean; error?: { code: string } }) {
   return result.ok ? "ok" : result.error!.code;
 }
+
+test("a surface image requires a prepared blob and is owned by the surface message", async () => {
+  const t = ledger();
+  const db = t.db;
+  try {
+    const hash = "a".repeat(64);
+    const payload = {
+      session: S,
+      images: [hash],
+      messages: [
+        {
+          version: "1.0",
+          createSurface: {
+            surfaceId: "photos",
+            components: [
+              { id: "root", component: "Image", url: "lophn-image:" + hash },
+            ],
+          },
+        },
+      ],
+    };
+    assert.equal(
+      code(await t.post(AGENT, showSurface, payload)),
+      "invalid_input",
+    );
+    assert.equal(t.count("messages"), 0);
+    assert.equal(t.count("ui_surfaces"), 0);
+
+    t.prepared.set(hash, "test image bytes");
+    const result = await t.post(AGENT, showSurface, payload);
+    assert.ok(result.ok);
+    const reference = t.registrations.find(
+      (ref) => ref.field === MESSAGE_IMAGE_FIELD,
+    );
+    assert.equal(reference?.owner_key, result.value.message);
+    assert.equal(reference?.source.kind, "prepared");
+    assert.equal(reference.source.blob.hash, hash);
+    assert.equal(reference.source.blob.purpose, MESSAGE_IMAGE_PURPOSE);
+    assert.equal(reference.source.blob.principal, AGENT.principal);
+    assert.equal(t.count("ui_surfaces"), 1);
+  } finally {
+    db.close();
+  }
+});
 
 test("사람 action은 마지막 판의 첫 답만 받고, 없는 surface는 not_found, 옛 판·이미 답한 판·rewind가 숨긴 surface는 conflict이며 아무것도 쓰지 않는다", async () => {
   const t = ledger();

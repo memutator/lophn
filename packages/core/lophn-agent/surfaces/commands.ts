@@ -19,7 +19,10 @@ import type {
 import { loadActiveDeclaration } from "../../apps/releases/store.ts";
 import { reject, sessionNotFound } from "../session/guards.ts";
 import { bodyBlob, insertAgentMessage } from "../session/message-commands.ts";
-import { imageReferenced } from "../session/message-images.ts";
+import {
+  imageReferenced,
+  registerPreparedImageRefs,
+} from "../session/message-images.ts";
 import { loadSession } from "../session/model.ts";
 import {
   baseOf,
@@ -97,9 +100,9 @@ function post(
     const declared = active.value?.declaration.components;
     if (declared?.length) catalogs.push(appCatalog(app, declared));
   }
-  const next = nextSurface(input, base, catalogs, (hash) =>
-    imageReferenced(tx.sql, session, hash),
-  );
+  const next = nextSurface(input, base, catalogs, {
+    images: (hash) => imageReferenced(tx.sql, session, hash),
+  });
   if (!next.ok) return next;
 
   const message = tx.newId("msg");
@@ -124,6 +127,14 @@ function post(
       "the surface changed while it was being prepared",
     );
   }
+  const attached = registerPreparedImageRefs(
+    tx,
+    message,
+    written.value,
+    ctx.principal,
+    input.images ?? [],
+  );
+  if (!attached.ok) return attached;
   insertRevision(tx.sql, {
     session,
     surface_id: next.value.surface_id,

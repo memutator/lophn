@@ -3,7 +3,11 @@ import { test } from "node:test";
 import { canonicalize } from "../../base/mod.ts";
 import { appCatalog, KIT_CATALOG } from "./catalog.ts";
 import { checkSurface, UI_SURFACE_MAX_BYTES } from "./check.ts";
-import { foldSurface, normalizeSurface } from "./interpret.ts";
+import {
+  foldSurface,
+  normalizeSurface,
+  terminalImageUrl,
+} from "./interpret.ts";
 import type { A2uiMessage } from "./wire.ts";
 import { BASIC_CATALOG_ID } from "./wire.ts";
 
@@ -356,4 +360,33 @@ test("앱 부품은 선언한 literal props만 받는다", () => {
       rejected(create([root, component]), options).includes(`${AT}[1].${path}`),
     );
   }
+});
+
+test("only the coding tab with an attached file may use its image source", () => {
+  const path = "/tmp/this-tab/photo.png";
+  const url = terminalImageUrl(path);
+  const messages = [
+    {
+      version: "1.0",
+      createSurface: {
+        surfaceId: "photos",
+        components: [{ id: "root", component: "Image", url }],
+      },
+    },
+  ];
+  assert.equal(checkSurface(messages, { catalogs: [] }).ok, false);
+  assert.equal(
+    checkSurface(messages, {
+      catalogs: [],
+      terminalImages: new Set(["file:///tmp/other-tab/photo.png"]),
+    }).ok,
+    false,
+  );
+  assert.equal(
+    checkSurface(messages, {
+      catalogs: [],
+      terminalImages: new Set([`file://${path}`]),
+    }).ok,
+    true,
+  );
 });

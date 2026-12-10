@@ -478,13 +478,14 @@ flows:
     title: "coding agent나 lophn agent가 CLI로 대화에 surface를 올리거나 새 판으로 고친다"
     actor: coding-agent
     entries: [cli:ui.show, cli:ui.update]
-    uses: [route:ui_surfaces/show, route:ui_surfaces/update]
+    uses: [route:ui_surfaces/show, route:ui_surfaces/update, route:acp/image_upload]
     boundary: [coding-agent-cli, coding-agent-cli-interface]
     code:
       - packages/cli/commands/ui.ts
     steps:
       - "대화를 고른다: lophn tool이 부르면 그 tool call의 session, binary면 env LOPHN_TERMINAL(trm_...)이 있을 때 그 탭의 GUI 화면(terminal 주소), LOPHN_SESSION_ID가 ses_...일 때 그 session이다"
       - "고르지 못하면(env 없음, lophn 밖 터미널) route를 부르지 않고 invalid_input으로 lophn 대화에서만 된다고 알린다"
+      - "첨부 이름을 JSON의 이미지 참조와 대조하고, 읽을 수 있는 file을 ledger image 준비 또는 GUI 탭의 image upload로 보낸다"
       - "ui_surfaces/show나 update route를 그 session으로 부르고 surface_id와 revision을 돌려준다"
     outcomes:
       - id: sent
@@ -494,6 +495,9 @@ flows:
         code: invalid_input
         observe: ["response"]
         when: "대화를 고르지 못했다(lophn 대화 밖). route를 부르지 않는다"
+      - id: image-failed
+        observe: [response]
+        when: "첨부 이름이 맞지 않거나 file을 읽거나 올리지 못했다. surface는 올리지 않는다"
       - id: route-failed
         observe: ["response"]
         when: "route가 실패했다(그 code 그대로. surface 검사 거절은 invalid_input과 issues, GUI 탭에 handle이 없으면 not_found)"

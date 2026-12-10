@@ -12,7 +12,11 @@ const OTHER_TAB = "trm_01h455vb4pex5v6nkc6gd5f003";
 
 test("guiSurfaces.allowed는 사람과 그 탭의 팀원 session에만 true이고 다른 agent는 false다", () => {
   const agents: GuiSurfaceAgents = {
-    coding: { snapshot: () => undefined, send: () => ok({}) },
+    coding: {
+      snapshot: () => undefined,
+      send: () => ok({}),
+      readImage: async () => ok({}),
+    },
     recordOf: (terminal) => (terminal === TAB ? MEMBER : null),
   };
   const gui = createGuiSurfaces(() => agents, manualClock(0));

@@ -87,10 +87,14 @@ function SurfaceBody(props: Body) {
       </Fragment>
     );
     // An app's component is drawn on the computer only, so here it is always one line.
-    if (findCatalog(component["@catalogId"] ?? state.catalogId, [catalog]) === undefined) {
+    const chosen = findCatalog(component["@catalogId"] ?? state.catalogId, [catalog]);
+    if (chosen === undefined) {
       return line(t("mobile.kit.label.app-component"));
     }
-    const entry = catalog.components[component.component];
+    const name = component.component;
+    const entry = Object.hasOwn(catalog.components, name) && Object.hasOwn(chosen.components, name)
+      ? chosen.components[name]
+      : undefined;
     if (entry === undefined || entry.kind !== "kit") {
       return line(
         t("mobile.kit.label.unknown-component", { name: component.component }),

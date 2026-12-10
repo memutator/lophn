@@ -1,0 +1,20 @@
+id: a2ui-catalog-slots-images
+version: 0.23.315
+platform_note: none
+title: "A2UI에 사진 첨부와 반응형 배치, 컴포넌트 plugin slot을 더한다"
+modules:
+  - packages/cli
+  - packages/core/lophn-agent/surfaces
+  - packages/protocol/a2ui
+  - packages/protocol/plugins
+  - packages/shell/renderer/surface
+  - packages/mobile/src/surface
+change: |
+  - desktop과 폰에서 Grid, Figure, Heading, Metric, Disclosure를 그린다.
+  - ui show와 ui update는 --image name=path로 local 이미지를 붙인다. ledger 메시지의 기존 이미지는 대화에서 다시 배치할 수 있다.
+  - plugin 계약 4.7.0의 conversation.surface_component slot은 desktop에서 kit이나 앱 부품 한 개의 renderer를 catalog와 이름으로 고른다.
+why: |
+  여러 사진과 지표, 보조 설명을 한 surface에 배치하고 사용자의 앱 부품을 대화에서 바꿔 그릴 수 있게 한다.
+decisions:
+  - text: "공개 Antigravity, A2UI, ChatGPT 문서에서 확인한 UX를 lophn의 catalog와 slot으로 구현한다."
+    by: agent

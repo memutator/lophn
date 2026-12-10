@@ -50,10 +50,15 @@ export const KIT_COMPONENT_NAMES = [
   "LineChart",
   "StatusMark",
   "Diff",
+  "Grid",
+  "Figure",
+  "Heading",
+  "Metric",
+  "Disclosure",
 ] as const;
 export type KitComponentName = (typeof KIT_COMPONENT_NAMES)[number];
 
-// A2UI 기본 catalog의 부품 18개. 뒤 다섯(Table…Diff)은 kit에만 있다.
+// A2UI 기본 catalog의 부품 18개. 뒤에 오는 부품은 kit에만 있다.
 export const BASIC_COMPONENT_NAMES = KIT_COMPONENT_NAMES.slice(0, 18);
 
 export const FUNCTION_NAMES = [
@@ -388,6 +393,24 @@ const statusMarkProps = z.strictObject({
   tone: z.enum(["good", "warning", "serious", "critical", "neutral"]),
   label: dynamicStringSchema,
 });
+const gridProps = z.strictObject({
+  children: childListSchema,
+  columns: z.number().int().min(1).max(4).optional(),
+});
+const figureProps = z.strictObject({
+  child: childSchema,
+  caption: dynamicStringSchema.optional(),
+});
+const headingProps = z.strictObject({ text: dynamicStringSchema });
+const metricProps = z.strictObject({
+  label: dynamicStringSchema,
+  value: z.union([dynamicStringSchema, dynamicNumberSchema]),
+  detail: dynamicStringSchema.optional(),
+});
+const disclosureProps = z.strictObject({
+  label: dynamicStringSchema,
+  child: childSchema,
+});
 const diffProps = z.strictObject({
   before: dynamicStringSchema,
   after: dynamicStringSchema,
@@ -418,6 +441,11 @@ const PROPS = {
   LineChart: lineChartProps,
   StatusMark: statusMarkProps,
   Diff: diffProps,
+  Grid: gridProps,
+  Figure: figureProps,
+  Heading: headingProps,
+  Metric: metricProps,
+  Disclosure: disclosureProps,
 } as const satisfies Record<KitComponentName, z.ZodType>;
 
 /** web·폰 mapping이 부품마다 받는 속성 type. */
@@ -471,6 +499,11 @@ const CHILDREN: Record<KitComponentName, ChildSlots> = {
   LineChart: none,
   StatusMark: none,
   Diff: none,
+  Grid: (props) => listRefs((props as KitProps<"Grid">).children, "children"),
+  Figure: (props) => one((props as KitProps<"Figure">).child, "child"),
+  Heading: none,
+  Metric: none,
+  Disclosure: (props) => one((props as KitProps<"Disclosure">).child, "child"),
 };
 
 // ---- agent에게 주는 설명 ----
@@ -516,9 +549,8 @@ const DOCS: Record<KitComponentName, { description: string; attrs: string }> = {
     attrs: "text, variant? (caption|body)",
   },
   Image: {
-    description:
-      "Show one image that was attached to a message of this session.",
-    attrs: 'url ("lophn-image:<sha256>"), description?, fit?, variant?',
+    description: "Show an image attached to this conversation.",
+    attrs: "url, description?, fit?, variant?",
   },
   Icon: {
     description: "One line icon next to text; use a Button for an action.",
@@ -585,6 +617,28 @@ const DOCS: Record<KitComponentName, { description: string; attrs: string }> = {
   StatusMark: {
     description: "One status shown with color, icon and text.",
     attrs: "tone (good|warning|serious|critical|neutral), label",
+  },
+  Grid: {
+    description:
+      "Place photos, cards or metrics side by side and wrap them as the available width shrinks.",
+    attrs: "children (ids or template), columns? (1–4, default 2)",
+  },
+  Figure: {
+    description: "Place a caption under a photo, chart or other visual.",
+    attrs: "child (id), caption?",
+  },
+  Heading: {
+    description: "Name a section of a longer surface.",
+    attrs: "text",
+  },
+  Metric: {
+    description: "Display one key value with its label and optional context.",
+    attrs: "label, value (text or number), detail?",
+  },
+  Disclosure: {
+    description:
+      "Let the reader reveal optional detail in place, without sending a turn.",
+    attrs: "label, child (id)",
   },
   Diff: {
     description:
@@ -705,9 +759,10 @@ const INSTRUCTIONS_HEAD = `A surface is a flat list of components that refer to 
 Send {"version": "1.0", "createSurface": {"surfaceId": "...", "catalogId": "<catalog id>", "components": [...], "dataModel": {...}}}. Each component is {"id", "component": "<Name>", ...props}.
 Rules:
 - A prop value is a literal, a binding {"@path": "/json/pointer"} to the surface data model, or a call {"@call": "<function>", "args": {...}}. In a list template a path without a leading "/" is relative to the item. A literal object key that starts with "@" is written "@@".
+- Use Heading, Grid and Figure to compose a visual answer. Keep the takeaway in the conversation and use the surface for comparisons, photos or interaction.
 - Inputs only change the surface's own data model. A Button whose action is {"event": {"name", "context": {...}}} sends the name and the bound context to you as the user's next message; the answered surface is then locked.
 - A surface is at most 65536 bytes of canonical JSON. A component has one parent.
-- Image, Video and AudioPlayer take only "lophn-image:<sha256>" sources, the images attached to messages of this session. No other URL is drawn.
+- Use an attached image URL. For a local image pass --image name=path to lophn ui show or update and put "lophn-image:@name" in the Image url. An existing ledger message image uses "lophn-image:<sha256>". Remote URLs are unavailable.
 - openUrl opens http and https URLs only.
 - TextField has no "obscured" variant. Never ask for secrets in a surface.
 - DateTimeInput values are YYYY-MM-DD (date), HH:mm (time) or YYYY-MM-DDTHH:mm (both), with no time zone.`;

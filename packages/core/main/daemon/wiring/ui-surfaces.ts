@@ -37,6 +37,7 @@ const SURFACE_COMMANDS: readonly string[] = [
 /** `ctx.terminalAgents`에서 쓰는 쪽만이다. */
 export type GuiSurfaceAgents = {
   coding: {
+    readImage(terminal: string, path: string): Promise<Result<unknown>>;
     snapshot(terminal: string): Result<AcpState> | undefined;
     send(input: AcpSendInput): Result<unknown>;
   };
@@ -68,6 +69,9 @@ export function createGuiSurfaces(
     allowed(terminal, caller) {
       if (caller.kind === "user") return true;
       return agents()?.recordOf(terminal) === caller.id;
+    },
+    async hasImage(terminal, path) {
+      return (await agents()?.coding.readImage(terminal, path))?.ok === true;
     },
     recordOf: (terminal) => agents()?.recordOf(terminal) ?? null,
     async post(terminal, surface) {

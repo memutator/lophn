@@ -31,7 +31,7 @@ import {
   actionLine,
   type DynamicValue,
   dateTimeFormOf,
-  imageBlobOf,
+  imageSourceOf,
   type KitComponentName,
   type KitProps,
   resolveAction,
@@ -289,8 +289,8 @@ function ImageView({
   scope: Scope;
 }) {
   const description = str(scope, node, props.description);
-  const sha = imageBlobOf(str(scope, node, props.url));
-  const src = sha === null ? null : scope.imageUrl(sha);
+  const source = imageSourceOf(str(scope, node, props.url));
+  const src = source === null ? null : scope.imageUrl(source);
   // core가 쓸 때 바깥 주소를 이미 거절한다. 그래도 그리지 않는 쪽이 규칙이다(agent-chat 지키는 것 16).
   if (src === null) {
     return (
@@ -899,6 +899,44 @@ export const KIT_COMPONENTS: { [N in KitComponentName]: Entry<N> } = {
   LineChart: LineChartView,
   StatusMark: ({ props, node, scope }) => (
     <StatusMark tone={props.tone} label={str(scope, node, props.label)} />
+  ),
+  Grid: ({ props, node, scope }) => (
+    <div
+      className={styles.grid}
+      style={{
+        gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, max(calc(var(--space-12) * 2.5), calc((100% + var(--space-4)) / ${props.columns ?? 2} - var(--space-4)))), 1fr))`,
+      }}
+    >
+      {node.children.map(scope.render)}
+    </div>
+  ),
+  Figure: ({ props, node, scope }) => (
+    <figure className={styles.figure}>
+      {node.children.map(scope.render)}
+      {props.caption === undefined ? null : (
+        <figcaption className={styles.caption}>
+          {str(scope, node, props.caption)}
+        </figcaption>
+      )}
+    </figure>
+  ),
+  Heading: ({ props, node, scope }) => (
+    <h3 className={styles.heading}>{str(scope, node, props.text)}</h3>
+  ),
+  Metric: ({ props, node, scope }) => (
+    <dl className={styles.metric}>
+      <dt className={styles.caption}>{str(scope, node, props.label)}</dt>
+      <dd className={styles.metricValue}>{str(scope, node, props.value)}</dd>
+      {props.detail === undefined ? null : (
+        <dd className={styles.caption}>{str(scope, node, props.detail)}</dd>
+      )}
+    </dl>
+  ),
+  Disclosure: ({ props, node, scope }) => (
+    <details className={styles.disclosure}>
+      <summary>{str(scope, node, props.label)}</summary>
+      <div>{node.children.map(scope.render)}</div>
+    </details>
   ),
   Diff: ({ props, node, scope }) => (
     <DiffView

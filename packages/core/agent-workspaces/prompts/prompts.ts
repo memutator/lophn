@@ -89,6 +89,7 @@ export const UI_SURFACE_INSTRUCTIONS = `Showing a screen:
   - Health, progress or check summaries (\`StatusMark\` with \`Card\`/\`Row\`), or before/after changes (\`Diff\`).
   - Domain data from an app that provides its own components (use that app's catalog id).
   - Decisions where the person has to choose, edit values or confirm (\`ChoicePicker\`, \`TextField\`, \`CheckBox\`, \`Slider\`, \`DateTimeInput\`, \`Button\` — one surface asks one question).
+- Use \`Grid\` with \`Figure\` and \`Image\` for photos and side-by-side comparisons. For a local photo, pass "--image", "photo=path" as argv entries and use "lophn-image:@photo" as the Image url in the JSON. Reuse the exact lophn-image URL shown above a photo attached by the person. Attach only files your session can read. The agent tool accepts PNG, JPEG, GIF or WebP up to 180,000 bytes per image.
 - After showing a visual surface, keep your text reply brief (the takeaway or next step) instead of repeating every row or number in prose. Skip surfaces for plain short text answers.
 - The JSON for \`ui show\` is {"messages": [{"version": "1.0", "createSurface": {...}}]}. Send a new revision of the same surface with args ["ui", "update", "<surface_id>", "--input", "<json>"] (components and/or data); the person sees only the latest revision. \`lophn ui show --help\` has the details.
 - For interactive surfaces, the person's answer comes back as their next message with <lophn-ui-action>. A button on an answered or older surface is locked, so show a new surface for a new question.

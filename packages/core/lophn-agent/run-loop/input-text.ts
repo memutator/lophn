@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { isAttachmentSource } from "../../../protocol/lophn-agent/content-block.ts";
 import {
   type CallFrom,
   type CallRef,
@@ -9,7 +10,6 @@ import {
   type ReceivedMessage,
   textBlocks,
 } from "../../../protocol/lophn-agent/mod.ts";
-import { isAttachmentSource } from "../../../protocol/lophn-agent/content-block.ts";
 import type { RoutedInput } from "../../router/ports.ts";
 import {
   attachmentInput,
@@ -414,15 +414,19 @@ export async function loadParts(
   parts: readonly InputPart[],
   read: ImageReader,
 ): Promise<HistoryPart[]> {
-  return await Promise.all(
-    parts.map(async (part): Promise<HistoryPart> => {
-      if (part.kind === "text") return part;
-      const loaded = await read(part.blob);
-      return loaded === null
-        ? { kind: "text", text: IMAGE_UNAVAILABLE }
-        : { kind: "image", ...loaded };
+  const loaded = await Promise.all(
+    parts.map(async (part): Promise<HistoryPart[]> => {
+      if (part.kind === "text") return [part];
+      const image = await read(part.blob);
+      return image === null
+        ? [{ kind: "text", text: IMAGE_UNAVAILABLE }]
+        : [
+            { kind: "text", text: `Attached image: lophn-image:${part.blob}` },
+            { kind: "image", ...image },
+          ];
     }),
   );
+  return loaded.flat();
 }
 
 // 요약 재료처럼 글로만 적는 곳에 쓴다. 이미지는 고정 글이다.

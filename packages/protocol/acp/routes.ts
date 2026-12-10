@@ -127,7 +127,7 @@ export const acpToolBodyRead = defineRead({
   errors: [...codingErrors],
 });
 
-// 사람이 붙인 이미지를 그 coding session 탭의 임시 폴더에 쓰고 그 file의 절대 경로를 받는다. 메시지에는 그 경로의 `file://`
+// 사람이나 그 탭에 묶인 agent가 붙인 이미지를 coding session의 임시 폴더에 쓰고 절대 경로를 받는다. 메시지에는 그 경로의 `file://`
 // resource_link를 싣는다(desktop GUI의 붙이기와 같은 자리와 이름 규칙). bytes가 선언한 형식의 그림이 아니면 invalid_input이다.
 export const acpImageUpload = defineUpload({
   resource: "acp",
@@ -139,7 +139,7 @@ export const acpImageUpload = defineUpload({
     bytes: z.number().int().min(1).max(MESSAGE_IMAGE_MAX_BYTES),
   }),
   output: z.strictObject({ path: z.string().min(1) }),
-  actors: ["user"],
+  actors: ["user", "agent"],
   errors: [...codingErrors],
   max_bytes: MESSAGE_IMAGE_MAX_BYTES,
 });

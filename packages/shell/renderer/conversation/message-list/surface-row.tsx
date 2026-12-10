@@ -7,16 +7,22 @@ import { iconPixels } from "@lophn/ui/shared";
 import {
   createContext,
   type ReactElement,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
   useMemo,
   useState,
 } from "react";
-import { KIT_CATALOG } from "../../../../protocol/a2ui/mod.ts";
+import {
+  KIT_CATALOG,
+  surfaceImageSources,
+} from "../../../../protocol/a2ui/mod.ts";
 import { commonIcons } from "../../icons/mod.ts";
+import { Slot } from "../../plugins/slot.tsx";
 import {
   type SurfaceAction,
+  type SurfaceComponentProps,
   SurfaceView,
 } from "../../surface/surface-view.tsx";
 import type { BodyPart, ThreadView } from "../agent-tab-source.ts";
@@ -43,7 +49,6 @@ export const SurfaceRowsProvider = Rows.Provider;
 export const useSurfaceRows = (): SurfaceRows | null => useContext(Rows);
 
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const IMAGE_URL = /lophn-image:([0-9a-f]{64})/g;
 
 type SurfacePart = Extract<BodyPart, { kind: "ui_surface" }>;
 
@@ -52,32 +57,47 @@ function useImageUrls(
   messages: SurfacePart["surface"]["messages"],
   read: SurfaceRows["imageUrl"] | undefined,
 ): (sha256: string) => string | null {
-  const [urls, setUrls] = useState<ReadonlyMap<string, string>>(new Map());
-  const hashes = useMemo(
-    () => [
-      ...new Set(
-        [...JSON.stringify(messages).matchAll(IMAGE_URL)].map(
-          (match) => match[1]!,
-        ),
-      ),
-    ],
-    [messages],
-  );
+  const [loaded, setLoaded] = useState<{
+    read: SurfaceRows["imageUrl"];
+    urls: ReadonlyMap<string, string>;
+  }>();
+  const sources = useMemo(() => surfaceImageSources(messages), [messages]);
   useEffect(() => {
     if (read === undefined) return;
     let live = true;
-    for (const sha of hashes) {
-      void read(sha).then((url) => {
+    for (const source of sources) {
+      void read(source).then((url) => {
         if (live && url !== null) {
-          setUrls((known) => new Map(known).set(sha, url));
+          setLoaded((known) => ({
+            read,
+            urls: new Map(known?.read === read ? known.urls : []).set(
+              source,
+              url,
+            ),
+          }));
         }
       });
     }
     return () => {
       live = false;
     };
-  }, [read, hashes]);
-  return useCallback((sha) => urls.get(sha) ?? null, [urls]);
+  }, [read, sources]);
+  return useCallback(
+    (source) =>
+      (loaded?.read === read ? loaded?.urls.get(source) : undefined) ?? null,
+    [read, loaded],
+  );
+}
+
+function renderComponent(props: SurfaceComponentProps, fallback: ReactNode) {
+  return (
+    <Slot
+      name="conversation.surface_component"
+      slotKey={`${props.catalog}/${props.component}`}
+      props={props}
+      fallback={fallback}
+    />
+  );
 }
 
 export function SurfaceRow({ part }: { part: SurfacePart }): ReactElement {
@@ -108,6 +128,7 @@ export function SurfaceRow({ part }: { part: SurfacePart }): ReactElement {
       imageUrl={imageUrl}
       onAction={rows?.act ?? nothing}
       onOpenUrl={rows?.openUrl ?? nothing}
+      renderComponent={renderComponent}
       {...(AppComponent && {
         renderApp: (ref) => (
           <AppComponent

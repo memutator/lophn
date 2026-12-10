@@ -157,22 +157,31 @@ function rowOf(
  * The address of each message image a surface draws. A hash not read yet is null and its read starts; when it is read the
  * screen draws again with the address.
  */
-function useSurfaceImages(source: AgentTabSource, session: string): (sha256: string) => string | null {
-  const [urls, setUrls] = useState<ReadonlyMap<string, string>>(new Map());
-  const asked = useRef(new Set<string>());
+function useSurfaceImages(source: AgentTabSource, session: string): (image: string) => string | null {
+  const asked = useMemo(() => new Set<string>(), [source, session]);
+  const [cache, setCache] = useState<{
+    asked: Set<string>;
+    urls: ReadonlyMap<string, string>;
+  }>();
+  useEffect(() => () => asked.clear(), [asked]);
   return useCallback(
-    (sha256) => {
-      const known = urls.get(sha256);
+    (image) => {
+      const known = cache?.asked === asked ? cache.urls.get(image) : undefined;
       if (known !== undefined) return known;
-      if (!asked.current.has(sha256)) {
-        asked.current.add(sha256);
-        void source.imageUrl(session, sha256).then((url) => {
-          if (url !== null) setUrls((current) => new Map(current).set(sha256, url));
+      if (!asked.has(image)) {
+        asked.add(image);
+        void source.imageUrl(session, image).then((url) => {
+          if (url !== null && asked.has(image)) {
+            setCache((current) => ({
+              asked,
+              urls: new Map(current?.asked === asked ? current.urls : []).set(image, url),
+            }));
+          }
         });
       }
       return null;
     },
-    [urls, source, session],
+    [cache, asked, source, session],
   );
 }
 

@@ -72,7 +72,7 @@ plugin은 lophn 자체를 사람이 자기에게 맞게 넓히는 단위다. lop
 - **slot의 꼴 다섯**: `single`(앞선 하나가 선다), `list`(모두 줄 선다), `keyed`(key로 고른다: tool 이름, 확장자, 탭 kind), `chain`(조건으로 고르고 `next`로 다음 등록을 그린다), `wrap`(바깥부터 감싼다). 서는 순서는 priority가 높은 것, 같으면 내장, 그다음 plugin id, 그다음 선언 순이다.
 - **더하는 자리와 바꾸는 자리**: slot마다 자리가 정해져 있다.
   - 더함(`add`): 오른쪽 sidebar panel(`shell.sidebar_panel`), 탭 kind(`shell.tab_kind`), 창 command(`shell.command`, 창 전체와 session 줄 menu), file을 여는 화면(`shell.file_viewer`), 왼쪽 sidebar 보기(`shell.sidebar_view`), session 줄 배지(`shell.session_badge`), 대화 첨부 source(`conversation.attachment_source`, 기계 plugin만), 작업 표시줄 tray(`shell.tray`, 앱과 기계 plugin). 이 자리의 plugin 등록은 priority를 0으로 내려 내장 위에 서지 못하고, 내장이 가진 key로 온 등록은 받지 않는다. 내장 것(panel 일곱, 탭 kind들, 표의 command, 내장 `file`·`cli` source)은 그대로 서고 plugin 것이 옆에 선다.
-  - 바꿈(`change`): 대화 화면의 부분뿐이다. 메시지 줄(`conversation.message`, chain), 메시지 본문(`conversation.message_body`, wrap), tool 줄(`conversation.tool_row`, tool 이름으로 keyed), surface 줄(`conversation.surface_row`, `ui_surface`·`harness_widget`로 keyed), 머리 단추, 입력창 위 dock card, composer pill, 상태 줄(셋 다 list). 이 자리의 plugin은 내장 앞에 서거나 내장을 가릴 수 있다. 대화 화면은 탭 안의 내용이고 shell의 틀이 아니다.
+  - 바꿈(`change`): 대화 화면의 부분뿐이다. 메시지 줄(`conversation.message`, chain), 메시지 본문(`conversation.message_body`, wrap), tool 줄(`conversation.tool_row`, tool 이름으로 keyed), surface 줄(`conversation.surface_row`, `ui_surface`·`harness_widget`로 keyed), surface 부품(`conversation.surface_component`, catalog id와 component 이름으로 keyed), 머리 단추, 입력창 위 dock card, composer pill, 상태 줄(셋 다 list). 이 자리의 plugin은 내장 앞에 서거나 내장을 가릴 수 있다. 대화 화면은 탭 안의 내용이고 shell의 틀이 아니다.
   - shell 자체는 slot이 아니다. 열지 않는다.
 - **사람이 고르는 자리**: file 화면은 같은 key에 여럿이 서고 탭에서 사람이 고른다. 고른 것은 확장자마다 기억하고 내장 viewer는 늘 선택지에 남는다. 왼쪽 sidebar 보기는 sidebar 머리의 dropdown으로 고르고, 고른 보기는 sidebar 열림과 같은 길(창이 같이 쓰고 다시 띄워도 남는다)로 기억한다. 고른 것이 사라지면 내장으로 돌아간다. plugin 보기는 묶는 기준·거르는 조건·순서만 돌려주고 줄은 lophn이 그린다(동기 순수 함수).
 - **component는 정해진 것만 받는다**: slot마다 받는 값(그 줄의 ACP 항목, 그 session의 `SlotSession`, 설정 값)을 schema로 정하고 shell 내부 store를 주지 않는다. 대화 줄이 받는 것은 화면용으로 줄인 줄이 아니라 ACP 항목 그대로다. 메시지 chain의 `when.role`은 항목의 `actor`와 맞추고 다른 쪽이 보낸 메시지(`received`)는 role을 거르지 않는 등록에만 선다.
@@ -185,6 +185,8 @@ plugin을 쓰는 것은 Home의 lophn agent다. Home만 `<data root>/plugins/`�
 ### 계약이 바뀔 때
 
 plugin에 연 계약(선언의 꼴, slot이 받는 값, backend 메시지, hook 입출력, `harness.*` 메시지)은 lophn이 바꿀 수 있다. 바꾸는 변경은 판(`PLUGIN_CONTRACT_VERSION`)을 올리고 옮기는 메모(`migrate-sdk`의 `plugin-<x.y.z>.md`, 앱 SDK 메모와 같은 사슬)를 같이 낸다. 계약 schema의 hash를 판과 같이 잠가 두고 check(sdk notes)가 판을 올리지 않은 계약 바뀜과 빠진 메모를 막는다. 판이 안 맞는 plugin은 싣기 전에 걸러 `contract`/`contract_version`으로 남고, lophn 판이 오른 뒤의 `contract` 실패에는 "계약 판이 달라졌다"가 붙는다. 옮기기 전에도 화면 plugin은 내장으로 돌아가 창이 서고, plugin harness는 터미널에서 그대로 쓴다. 옮기는 것은 사람이 시킨 그 사람의 agent이고 lophn이 판이 올랐다고 session을 열지 않는다.
+
+desktop의 A2UI 부품 slot은 agent의 선언을 검사한 뒤에 부품 단위로 그린다. 기계 plugin은 catalog를 늘리거나 앱 접근 범위를 바꾸지 않고 같은 props로 다른 renderer를 제공한다. `next`로 원래 부품을 그릴 수 있고, 잠금이 풀린 판에서 사람이 눌렀을 때 `onAction`으로 대화에 답한다. 자세한 계약은 [ui-surface](ui-surface.md)에 있다.
 
 ## 지키는 것
 

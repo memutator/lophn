@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { defineFile, defineMemory, defineUpload } from "../base/route.ts";
 import { idSchema } from "../base/ids.ts";
+import { defineFile, defineMemory, defineUpload } from "../base/route.ts";
 import { sha256Schema } from "../base/values.ts";
 
 // 메시지에 싣는 이미지다. 바이트는 먼저 올려 blob이 되고(`UploadMessageImage`, agent는 `PrepareMessageImage`),
@@ -15,6 +15,35 @@ export const MESSAGE_IMAGE_TYPES = {
   "image/gif": "gif",
   "image/webp": "webp",
 } as const;
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const JPEG = [0xff, 0xd8, 0xff];
+const GIF87 = [0x47, 0x49, 0x46, 0x38, 0x37, 0x61];
+const GIF89 = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61];
+const RIFF = [0x52, 0x49, 0x46, 0x46];
+const WEBP = [0x57, 0x45, 0x42, 0x50];
+
+function matchesAt(bytes: Uint8Array, at: number, magic: number[]): boolean {
+  return (
+    bytes.length >= at + magic.length &&
+    magic.every((value, index) => bytes[at + index] === value)
+  );
+}
+
+// 내용의 첫 byte로 형식을 정한다. svg 같은 그 밖의 형식은 null이다.
+export function messageImageTypeOf(
+  bytes: Uint8Array,
+): keyof typeof MESSAGE_IMAGE_TYPES | null {
+  if (matchesAt(bytes, 0, PNG)) return "image/png";
+  if (matchesAt(bytes, 0, JPEG)) return "image/jpeg";
+  if (matchesAt(bytes, 0, GIF87) || matchesAt(bytes, 0, GIF89)) {
+    return "image/gif";
+  }
+  if (matchesAt(bytes, 0, RIFF) && matchesAt(bytes, 8, WEBP)) {
+    return "image/webp";
+  }
+  return null;
+}
+
 export const messageImageTypeSchema = z.enum(
   Object.keys(MESSAGE_IMAGE_TYPES) as [
     keyof typeof MESSAGE_IMAGE_TYPES,

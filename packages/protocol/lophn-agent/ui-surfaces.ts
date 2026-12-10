@@ -5,8 +5,9 @@ import {
   surfaceIdSchema,
 } from "../a2ui/wire.ts";
 import { idSchema } from "../base/ids.ts";
-import { defineCommand } from "../base/route.ts";
 import { jsonValueSchema } from "../base/json-values.ts";
+import { defineCommand } from "../base/route.ts";
+import { sha256Schema } from "../base/values.ts";
 import { terminalRefSchema } from "../coding-agent/terminals.ts";
 import { surfaceRevisionSchema } from "./message-content.ts";
 
@@ -14,6 +15,9 @@ import { surfaceRevisionSchema } from "./message-content.ts";
 // core가 `checkSurface`로 검사하고 판마다 surface 전체를 `ui_surface` part로 저장한다. agent는 `recordMessage`로 이 part를 쓰지 못한다.
 // actor `user`는 사람 터미널 탭의 harness GUI 안 CLI다. 탭(`terminal`)의 GUI 화면에만 올릴 수 있고 lophn ledger session은 `forbidden`이다.
 // 대화는 `session`(기록)이나 `terminal`(탭의 GUI 화면)으로 부른다. 둘 중 하나만 준다.
+export const SURFACE_MAX_IMAGES = 12;
+const images = z.array(sha256Schema).max(SURFACE_MAX_IMAGES).optional();
+
 const addressOf = {
   session: idSchema("ses").optional(),
   terminal: terminalRefSchema.optional(),
@@ -37,6 +41,7 @@ export const showSurface = defineCommand({
   input: z
     .strictObject({
       ...addressOf,
+      images,
       messages: z.array(a2uiMessageSchema).min(1),
     })
     .refine(oneAddress, { message: "needs session or terminal" }),
@@ -62,6 +67,7 @@ export const updateSurface = defineCommand({
   input: z
     .strictObject({
       ...addressOf,
+      images,
       surface_id: surfaceIdSchema,
       components: z.array(a2uiComponentSchema).min(1).optional(),
       data: z

@@ -7,12 +7,14 @@ import {
   appCatalogId,
   appOfCatalog,
   type Catalog,
+  type CheckOptions,
   checkSurface,
   childRefsOf,
   foldSurface,
   KIT_CATALOG_ID,
   normalizeSurface,
   type SurfaceState,
+  surfaceImageSources,
 } from "../../../protocol/a2ui/mod.ts";
 import {
   type AcpSurface,
@@ -133,13 +135,13 @@ export function baseOf(
 
 /**
  * 요청을 마지막 판에 접고 검사해 다음 판을 만든다. ledger 준비 단계, writer command, GUI 길이 같은 함수를 써서
- * 같은 값에서 같은 판이 나온다. `images`는 ledger 길만 넘긴다.
+ * 같은 값에서 같은 판이 나온다.
  */
 export function nextSurface(
   input: SurfaceInput,
   base: SurfaceBase | null,
   catalogs: readonly Catalog[],
-  images?: (sha256: string) => boolean,
+  media: Pick<CheckOptions, "images" | "terminalImages"> = {},
 ): Result<{
   surface_id: string;
   revision: number;
@@ -200,14 +202,32 @@ export function nextSurface(
     {
       catalogs,
       ...(base === null ? {} : { base: base.state }),
-      ...(images === undefined ? {} : { images }),
+      ...media,
+      ...(input.images === undefined
+        ? {}
+        : {
+            images: (hash: string) =>
+              input.images?.includes(hash) === true ||
+              media.images?.(hash) === true,
+          }),
     },
   );
   if (!checked.ok) return checked;
+  const messages = normalizeSurface(checked.value);
+  const hashes = input.images ?? [];
+  const sources = hashes.length === 0 ? [] : surfaceImageSources(messages);
+  for (const hash of hashes) {
+    if (!sources.includes(hash)) {
+      return err({
+        code: "invalid_input",
+        message: `the surface does not reference attached image ${hash}`,
+      });
+    }
+  }
   return ok({
     surface_id: checked.value.surfaceId,
     revision: (base?.revision ?? 0) + 1,
-    messages: normalizeSurface(checked.value),
+    messages,
   });
 }
 

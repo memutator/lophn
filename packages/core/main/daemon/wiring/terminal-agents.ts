@@ -33,6 +33,7 @@ import {
   acpToolBodyRead,
 } from "../../../../protocol/acp/routes.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
+import { parseActor } from "../../../../protocol/base/mod.ts";
 import {
   codingAgentsBuiltinSkills,
   codingAgentsHookStatus,
@@ -1152,12 +1153,23 @@ export const terminalAgentsWiring: WiringFactory = () => {
         uploads: [
           [
             key(acpImageUpload),
-            async (_who, input, body) => {
+            async (who, input, body) => {
               const { terminal, bytes } = acpImageUpload.input.parse(input) as {
                 terminal?: string;
                 bytes: number;
               };
               if (terminal === undefined) return notInTerminal();
+              const actor = parseActor(who.actor);
+              if (
+                actor?.kind !== "user" &&
+                (actor?.kind !== "agent" ||
+                  ctx.peek.guiSurfaces?.allowed(terminal, actor) !== true)
+              ) {
+                return err({
+                  code: "forbidden",
+                  message: "this coding tab takes no image from you",
+                });
+              }
               let data: Uint8Array;
               try {
                 data = new Uint8Array(

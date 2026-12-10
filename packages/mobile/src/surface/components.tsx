@@ -15,12 +15,13 @@ import {
   Text,
   useTheme,
 } from "@lophn/ui-native";
+import { ChevronDown, ChevronRight } from "lucide-react-native";
 import { Fragment, type ReactNode, useState } from "react";
 import { Pressable, ScrollView, View, type ViewStyle } from "react-native";
 import { Path, Svg } from "react-native-svg";
 import {
   actionLine,
-  imageBlobOf,
+  imageSourceOf,
   type KitComponentName,
   type KitProps,
   resolveAction,
@@ -473,6 +474,64 @@ function DiffNode({
   );
 }
 
+function GridNode({
+  node,
+  props,
+  ctx,
+}: {
+  node: SurfaceNode;
+  props: KitProps<"Grid">;
+  ctx: DrawContext;
+}) {
+  const [width, setWidth] = useState(0);
+  const columns = Math.min(
+    props.columns ?? 2,
+    node.children.length || 1,
+    Math.max(1, Math.floor((width + GAP) / (160 + GAP))),
+  );
+  const cellWidth = columns === 1 ? "100%" : (width - GAP * (columns - 1)) / columns;
+  return (
+    <View
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}
+    >
+      {node.children.map((child) => (
+        <View key={child.key} style={{ width: cellWidth }}>
+          {ctx.draw(child)}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function DisclosureNode({
+  node,
+  props,
+  ctx,
+}: {
+  node: SurfaceNode;
+  props: KitProps<"Disclosure">;
+  ctx: DrawContext;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ gap: GAP }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((current) => !current)}
+        style={{ flexDirection: "row", alignItems: "center", gap: GAP, minHeight: 44 }}
+      >
+        <Icon icon={open ? ChevronDown : ChevronRight} size={16} tone="muted" />
+        <Text grow weight="semibold">{textOf(props.label, node, ctx)}</Text>
+      </Pressable>
+      <View style={{ display: open ? "flex" : "none" }}>
+        {node.children.map(ctx.draw)}
+      </View>
+    </View>
+  );
+}
+
 type Draw<N extends KitComponentName> = (
   node: SurfaceNode,
   props: KitProps<N>,
@@ -512,11 +571,11 @@ export const COMPONENTS: { [N in KitComponentName]: Draw<N> } = {
     );
   },
   Image: (node, props, ctx) => {
-    // Only an image attached to a message of this session is drawn (a `lophn-image:` address). Anything else is the description.
-    const sha = imageBlobOf(textOf(props.url, node, ctx));
+    // The conversation resolves its own image references.
+    const source = imageSourceOf(textOf(props.url, node, ctx));
     return (
       <Image
-        uri={sha === null ? null : ctx.imageUrl(sha)}
+        uri={source === null ? null : ctx.imageUrl(source)}
         description={
           props.description === undefined
             ? undefined
@@ -565,6 +624,34 @@ export const COMPONENTS: { [N in KitComponentName]: Draw<N> } = {
   StatusMark: (node, props, ctx) => (
     <StatusMark tone={props.tone} label={textOf(props.label, node, ctx)} />
   ),
+  Grid: (node, props, ctx) => <GridNode node={node} props={props} ctx={ctx} />,
+  Figure: (node, props, ctx) => (
+    <View style={{ gap: GAP }}>
+      {node.children.map(ctx.draw)}
+      {props.caption === undefined ? null : (
+        <Text variant="caption" tone="secondary" selectable>
+          {textOf(props.caption, node, ctx)}
+        </Text>
+      )}
+    </View>
+  ),
+  Heading: (node, props, ctx) => (
+    <View accessibilityRole="header">
+      <Text variant="title" weight="semibold" selectable>
+        {textOf(props.text, node, ctx)}
+      </Text>
+    </View>
+  ),
+  Metric: (node, props, ctx) => (
+    <View>
+      <Text variant="caption" tone="secondary">{textOf(props.label, node, ctx)}</Text>
+      <Text variant="title" weight="semibold" selectable>{textOf(props.value, node, ctx)}</Text>
+      {props.detail === undefined ? null : (
+        <Text variant="caption" tone="secondary">{textOf(props.detail, node, ctx)}</Text>
+      )}
+    </View>
+  ),
+  Disclosure: (node, props, ctx) => <DisclosureNode node={node} props={props} ctx={ctx} />,
   Diff: (node, props, ctx) => <DiffNode node={node} props={props} ctx={ctx} />,
 };
 

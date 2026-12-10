@@ -15,4 +15,5 @@ export type GuiSurfaces = {
   post(terminal: string, surface: AcpSurface): Promise<Result<void>>;
   /** 탭이 쥔 기록. 없으면 null이다. */
   recordOf(terminal: string): string | null;
+  hasImage(terminal: string, path: string): Promise<boolean>;
 };

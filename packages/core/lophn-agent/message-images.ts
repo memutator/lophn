@@ -7,6 +7,7 @@ import {
   messageImagePath,
   messageImagePrepare,
   messageImageRead,
+  messageImageTypeOf,
   messageImageUpload,
 } from "../../protocol/lophn-agent/mod.ts";
 import type { AuthenticatedContext } from "../../protocol/server/mod.ts";
@@ -36,33 +37,6 @@ export type MessageImageDeps = {
 };
 
 type Body = { bytes: ReadableStream<Uint8Array>; length: number | undefined };
-
-const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-const JPEG = [0xff, 0xd8, 0xff];
-const GIF87 = [0x47, 0x49, 0x46, 0x38, 0x37, 0x61];
-const GIF89 = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61];
-const RIFF = [0x52, 0x49, 0x46, 0x46];
-const WEBP = [0x57, 0x45, 0x42, 0x50];
-
-function matchesAt(bytes: Uint8Array, at: number, magic: number[]): boolean {
-  return (
-    bytes.length >= at + magic.length &&
-    magic.every((value, index) => bytes[at + index] === value)
-  );
-}
-
-// 내용의 첫 byte로 형식을 정한다. svg 같은 그 밖의 형식은 null이다.
-function sniff(bytes: Uint8Array): ImageType | null {
-  if (matchesAt(bytes, 0, PNG)) return "image/png";
-  if (matchesAt(bytes, 0, JPEG)) return "image/jpeg";
-  if (matchesAt(bytes, 0, GIF87) || matchesAt(bytes, 0, GIF89)) {
-    return "image/gif";
-  }
-  if (matchesAt(bytes, 0, RIFF) && matchesAt(bytes, 8, WEBP)) {
-    return "image/webp";
-  }
-  return null;
-}
 
 const invalid = (message: string): Result<never> =>
   err({ code: "invalid_input", message });
@@ -105,7 +79,7 @@ async function locateBlob(
     });
   }
   if (bytes === null) return notFound();
-  const type = sniff(bytes);
+  const type = messageImageTypeOf(bytes);
   return type === null
     ? invalid("the blob is not an image")
     : ok({ path, type });
@@ -164,7 +138,7 @@ export function messageImageUploadHandler(deps: MessageImageDeps) {
     }
     if (
       bytes.length !== input.data.bytes ||
-      sniff(bytes) !== input.data.content_type
+      messageImageTypeOf(bytes) !== input.data.content_type
     ) {
       return invalid("image bytes do not match the declared type and length");
     }
@@ -182,7 +156,7 @@ export function messageImagePrepareHandler(deps: MessageImageDeps) {
     const input = messageImagePrepare.input.safeParse(rawInput);
     if (!input.success) return invalid("image input is not valid");
     const bytes = new Uint8Array(Buffer.from(input.data.data_base64, "base64"));
-    const mimeType = sniff(bytes);
+    const mimeType = messageImageTypeOf(bytes);
     if (mimeType === null || bytes.length > MESSAGE_IMAGE_CALL_MAX_BYTES) {
       return invalid("image must be png, jpeg, gif or webp within the limit");
     }
@@ -221,7 +195,7 @@ export function messageImageFileHandler(deps: MessageImageDeps) {
     }
     if (bytes === null) return notFound();
     return ok({
-      contentType: sniff(bytes) ?? found.value.type,
+      contentType: messageImageTypeOf(bytes) ?? found.value.type,
       length: bytes.length,
       body: streamOf(bytes),
     });

@@ -5,6 +5,7 @@ import {
   type IntlShape,
 } from "@formatjs/intl";
 import { en, type MessageKey } from "./en.ts";
+import { LOCALES } from "./locales/mod.ts";
 
 export type { MessageKey } from "./en.ts";
 
@@ -16,6 +17,7 @@ export type Translate = (key: MessageKey, values?: MessageValues) => string;
 // locale(언어 부분)마다 catalog. 없는 locale과 없는 key는 en 문장으로 보인다.
 const CATALOGS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   en,
+  ...LOCALES,
 };
 
 const cache = createIntlCache();

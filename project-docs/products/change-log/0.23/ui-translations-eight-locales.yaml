@@ -1,0 +1,9 @@
+id: ui-translations-eight-locales
+version: 0.23.315
+title: 데스크톱과 Android UI의 8개 언어 번역
+modules: [packages/design, packages/mobile]
+change: |
+  한국어, 일본어, 중국어 간체, 중국어 번체, 스페인어, 프랑스어, 독일어, 브라질 포르투갈어 UI catalog와 Android 위젯 고르기 문구를 추가했다.
+  Android 앱의 guest bundle 빌드는 빌드하는 OS에 맞는 Hermes compiler를 사용한다.
+why: |
+  사용자가 선택한 언어로 데스크톱과 모바일 UI를 볼 수 있게 하고 Windows에서도 Android APK를 빌드할 수 있게 한다.

@@ -14,7 +14,13 @@ npx tsc --noEmit
 LOPHN_GUEST_BASE=1 CI=1 npx expo export:embed --platform android --dev false --minify true \
   --entry-file guest/base.ts --bundle-output "$work/base.js" --assets-dest "$work/assets" --reset-cache
 hermes=$(node --print "require('node:path').dirname(require.resolve('hermes-compiler/package.json', { paths: [require.resolve('react-native/package.json')] }))")
-"$hermes/hermesc/linux64-bin/hermesc" -emit-binary -O -w -out "$out/base.hbc" "$work/base.js"
+case "$(node --print process.platform)" in
+  linux) compiler=linux64-bin/hermesc ;;
+  darwin) compiler=osx-bin/hermesc ;;
+  win32) compiler=win64-bin/hermesc.exe ;;
+  *) echo "No Hermes compiler for this build host" >&2; exit 1 ;;
+esac
+"$hermes/hermesc/$compiler" -emit-binary -O -w -out "$out/base.hbc" "$work/base.js"
 node -e "const b=require('node:fs').readFileSync(process.argv[1]);console.log(JSON.stringify({sha256:require('node:crypto').createHash('sha256').update(b).digest('hex'),size:b.length}))" "$out/base.hbc" > "$out/base.json"
 if [ "${EXPO_PUBLIC_LOPHN_GUEST_LAB:-}" = "1" ]; then
   node guest/build-fixtures.ts "$out/fixtures" "$work/fixtures"

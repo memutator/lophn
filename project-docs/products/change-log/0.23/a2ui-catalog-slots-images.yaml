@@ -1,5 +1,5 @@
 id: a2ui-catalog-slots-images
-version: 0.23.315
+version: 0.23.317
 platform_note: none
 title: "A2UI에 사진 첨부와 반응형 배치, 컴포넌트 plugin slot을 더한다"
 modules:

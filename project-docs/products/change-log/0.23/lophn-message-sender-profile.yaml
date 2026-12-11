@@ -1,5 +1,5 @@
 id: lophn-message-sender-profile
-version: 0.23.320
+version: 0.23.322
 title: agent call·reply 위에 보낸 profile과 session 이름을 표시한다
 modules:
   - packages/core/agent-workspaces

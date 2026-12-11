@@ -1,5 +1,5 @@
 id: composer-plugin-contract
-version: 0.23.317
+version: 0.23.318
 platform_note: none
 title: 데스크톱 composer와 프롬프트 입력칸을 plugin에서 바꾼다
 modules: [packages/protocol, packages/core/agent-workspaces, packages/shell/renderer]

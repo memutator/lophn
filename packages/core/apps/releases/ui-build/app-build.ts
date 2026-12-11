@@ -11,6 +11,7 @@ import { join } from "node:path";
 import process from "node:process";
 import * as esbuild from "esbuild";
 import { SCREEN_FOLDER } from "../../../../protocol/apps/declaration/scope.ts";
+import { screenSourceKind } from "./build.ts";
 import { buildPhoneScreen, describeBuildFailure } from "./phone/build.ts";
 import { stagingGuard } from "./staging-guard.ts";
 
@@ -67,19 +68,11 @@ try {
   for (const { key, files } of screens.sort((a, b) =>
     a.key < b.key ? -1 : 1,
   )) {
-    const desktop = files.includes("main.tsx");
-    const phone = files.includes("phone.tsx");
-    if (desktop === phone) {
-      throw new Error(
-        desktop
-          ? `src/screens/${key} has both main.tsx and phone.tsx. A screen is either a desktop screen (main.tsx) or a phone screen (phone.tsx); give the phone screen its own key.`
-          : `src/screens/${key} has neither main.tsx (desktop screen) nor phone.tsx (phone screen).`,
-      );
-    }
+    const kind = screenSourceKind(key, files);
     const out = join(base, "dist/screens", key);
     await rm(out, { recursive: true, force: true });
     await mkdir(out, { recursive: true });
-    if (desktop) await buildDesktopScreen(base, key, out);
+    if (kind === "desktop") await buildDesktopScreen(base, key, out);
     else await buildPhoneScreen(base, key, out);
   }
 } catch (thrown) {

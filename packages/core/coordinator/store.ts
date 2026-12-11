@@ -4,31 +4,59 @@ import type {
 } from "../../protocol/coordinator/mod.ts";
 import type { Sql } from "../../protocol/server/mod.ts";
 
-const COLUMNS = "session, project, workflow_id, workflow, inputs, started_at";
+const COLUMNS =
+  "session, project, workflow_id, workflow, inputs, agent_runtimes, started_at";
 
 function runOf(row: Record<string, unknown>): CoordinatorRun {
+  const runtimes = JSON.parse(String(row["agent_runtimes"])) as NonNullable<
+    CoordinatorRun["agent_runtimes"]
+  >;
   return {
     session: String(row["session"]) as CoordinatorRun["session"],
     project: String(row["project"]) as CoordinatorRun["project"],
     workflow_id: String(row["workflow_id"]) as CoordinatorRun["workflow_id"],
     workflow: String(row["workflow"]),
     inputs: JSON.parse(String(row["inputs"])) as CoordinatorRun["inputs"],
+    ...(Object.keys(runtimes).length === 0 ? {} : { agent_runtimes: runtimes }),
     started_at: String(row["started_at"]),
   };
 }
 
 export function insertRun(sql: Pick<Sql, "run">, run: CoordinatorRun): void {
   sql.run(
-    `INSERT INTO coordinator_runs (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO coordinator_runs (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [
       run.session,
       run.project,
       run.workflow_id,
       run.workflow,
       JSON.stringify(run.inputs),
+      JSON.stringify(run.agent_runtimes ?? {}),
       run.started_at,
     ],
   );
+}
+
+export function runHarnessChoice(
+  sql: Pick<Sql, "get">,
+  parent: string,
+  project: string,
+  agent: string,
+): string | undefined {
+  const row = sql.get(
+    `WITH RECURSIVE ancestors(id) AS (
+       SELECT ? UNION ALL
+       SELECT s.spawned_by FROM ancestors JOIN sessions s ON s.id = ancestors.id
+        WHERE s.spawned_by IS NOT NULL
+     )
+     SELECT choice.value AS runtime FROM ancestors
+       JOIN coordinator_runs r ON r.session = ancestors.id
+       JOIN json_each(r.agent_runtimes) choice ON choice.key = ?
+      WHERE r.project = ? LIMIT 1`,
+    [parent, agent, project],
+  );
+  const runtime = row?.["runtime"];
+  return typeof runtime === "string" ? runtime : undefined;
 }
 
 export function loadRun(

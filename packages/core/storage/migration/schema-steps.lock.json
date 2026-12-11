@@ -622,5 +622,9 @@
   {
     "id": "lophn-agent.sessions.workflow-origin.drop",
     "sha256": "849ccf2b90c926179afa169046c07928c4e121690eb91ef96ce2d89d8b113bbf"
+  },
+  {
+    "id": "coordinator.agent-runtimes",
+    "sha256": "498bab5731edd9d5c30c2a094dbfac1d6436dea06b1d29225c6033fdcdb83d88"
   }
 ]

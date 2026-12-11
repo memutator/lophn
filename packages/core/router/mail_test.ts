@@ -84,6 +84,7 @@ function allSteps(): SchemaStep[] {
 
 let root = "";
 let ledger = "";
+const machineDatabases: DatabaseSync[] = [];
 before(async () => {
   root = await mkdtemp(join(tmpdir(), "mail-"));
   ledger = join(root, "base.db");
@@ -93,6 +94,9 @@ before(async () => {
   assert.ok(migrated.ok, JSON.stringify(migrated));
 });
 after(async () => {
+  for (const db of machineDatabases) {
+    if (db.isOpen) db.close();
+  }
   await rm(root, { recursive: true });
 });
 
@@ -139,6 +143,7 @@ async function machine(self: string) {
   const path = join(root, `${index}.db`);
   await copyFile(ledger, path);
   const db = new DatabaseSync(path);
+  machineDatabases.push(db);
   const sql: Sql = {
     run: (query, params) => db.prepare(query).run(...params),
     get: (query, params) => db.prepare(query).get(...params) as never,
@@ -252,7 +257,7 @@ async function machine(self: string) {
         self: machine === self,
       })),
     self: () => self as Id<"mch">,
-    granted: () => false,
+    granted: () => true,
     sql,
     received: () => undefined,
     stepReport: () => Promise.resolve(ok(null)),

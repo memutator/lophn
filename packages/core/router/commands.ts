@@ -487,6 +487,9 @@ const spawnCommand: CommandDefinition<typeof a2aSpawn> = {
       ...(input.harness_account === undefined
         ? {}
         : { harnessAccount: input.harness_account }),
+      ...(input.harness_choice === undefined
+        ? {}
+        : { harnessChoice: input.harness_choice }),
     });
     if (!routed.ok) return routed;
     const { call, session, fail_reason } = routed.value;

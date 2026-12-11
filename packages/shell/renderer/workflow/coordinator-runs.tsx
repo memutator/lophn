@@ -15,9 +15,12 @@ import {
   coordinatorStart,
   type ListedCoordinatorRun,
 } from "../../../protocol/coordinator/mod.ts";
+import { DEFAULT_HARNESS_CHOICE } from "../../../protocol/lophn-agent/agent-values.ts";
 import {
   resolveInputDefaults,
   validateWorkflowInputs,
+  visibleWorkflowInputKeys,
+  workflowAgentHandles,
 } from "../../../protocol/workflows/inputs.ts";
 import {
   readRoute,
@@ -31,6 +34,11 @@ import {
 } from "../desktop/connection/events/hooks.tsx";
 import type { SessionEntry } from "../desktop/connection/events/sessions-store.ts";
 import { Avatar } from "../parts/avatar/avatar.tsx";
+import { HarnessIcon } from "../parts/harnesses/harness-icon.tsx";
+import { harnessOfRuntime } from "../parts/harnesses/harnesses.ts";
+import { useHarnesses } from "../parts/harnesses/use-harnesses.tsx";
+import { runtimeLabel } from "../workspace/agents/agent-glance.tsx";
+import { formatHarnessModel } from "../workspace/agents/model-picker-data.ts";
 import type {
   CallableAgentOptionView,
   WorkflowEntryView,
@@ -46,6 +54,8 @@ import {
 } from "./model.ts";
 import { StateMark } from "./state-mark.tsx";
 import pageStyles from "./workflow-page.module.css";
+
+const COORDINATOR_CHOOSES = ":coordinator";
 
 /** 끝난 session은 store에서 빠질 수 있다(창이 뜨기 전에 보관된 것). 없으면 끝난 것으로 본다. */
 function shownOf(entry: SessionEntry | undefined): RunShown {
@@ -221,6 +231,7 @@ export function CoordinatorRuns({
   onOpenSession: OpenWorkflowSession | null;
 }): ReactElement {
   const client = useEventClient();
+  const harnesses = useHarnesses();
   const { sessions } = useSessions();
   const { loaded: coding } = useCoreRead(codingSessionsList, {
     project: project as Id<"prj">,
@@ -253,6 +264,9 @@ export function CoordinatorRuns({
   const [values, setValues] = useState<Readonly<Record<string, unknown>>>(() =>
     resolveInputDefaults(declarations),
   );
+  const [runtimeChoices, setRuntimeChoices] = useState<
+    ReadonlyMap<string, string>
+  >(() => new Map());
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -276,6 +290,54 @@ export function CoordinatorRuns({
     `${project}\0${entry.id ?? entry.name}`,
   );
   const shown = resolveInputDefaults(declarations, values);
+  const visible = visibleWorkflowInputKeys(declarations, shown);
+  const participants = workflowAgentHandles(
+    entry.agents,
+    declarations,
+    Object.fromEntries([...visible].map((key) => [key, shown[key]])),
+  );
+  const runtimeFields = callableAgents.flatMap((agent) => {
+    const launches = agent.harness_launches ?? [];
+    if (launches.length < 2 || !participants.has(agent.name)) return [];
+    const chosen = runtimeChoices.get(agent.name);
+    const options = launches.map(
+      (launch): SelectOption => ({
+        value: launch.key,
+        label: [
+          launch.key === DEFAULT_HARNESS_CHOICE
+            ? t("agents.label.primary-harness-choice")
+            : launch.key,
+          runtimeLabel(launch.harness, harnesses),
+          formatHarnessModel(launch.config),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        leading: (
+          <HarnessIcon
+            harness={harnessOfRuntime(harnesses, launch.harness)}
+            list={harnesses}
+          />
+        ),
+      }),
+    );
+    return [
+      {
+        agent,
+        options: [
+          {
+            value: COORDINATOR_CHOOSES,
+            label: t("workflow.coordinator.choose-runtime"),
+          },
+          ...options,
+        ],
+        value:
+          chosen !== undefined &&
+          launches.some((launch) => launch.key === chosen)
+            ? chosen
+            : COORDINATOR_CHOOSES,
+      },
+    ];
+  });
   const coordinator =
     saved?.entry === entry ? saved.coordinator : entry.coordinator;
   const coordinatorOptions: SelectOption[] = callableAgents.map((agent) => {
@@ -350,11 +412,21 @@ export function CoordinatorRuns({
     setBusy(true);
     setFailure(null);
     try {
+      const overrides = runtimeFields.flatMap(({ agent, value }) =>
+        value === COORDINATOR_CHOOSES ? [] : [[agent.name, value] as const],
+      );
       const reply = await client.core.call({
         kind: coordinatorStart.kind,
         resource: coordinatorStart.resource,
         method: coordinatorStart.method,
-        body: { workflow: entry.key, inputs: checked.value, text },
+        body: {
+          workflow: entry.key,
+          inputs: checked.value,
+          ...(overrides.length === 0
+            ? {}
+            : { agent_runtimes: Object.fromEntries(overrides) }),
+          text,
+        },
       });
       if (!reply.ok) {
         setFailure(startFailure(reply.error?.code));
@@ -392,6 +464,23 @@ export function CoordinatorRuns({
           disabled={busy || !entry.startable}
           onChange={(key, value) => setValues({ ...values, [key]: value })}
         />
+        {runtimeFields.map(({ agent, options, value }) => (
+          <Field
+            key={agent.name}
+            label={`${agent.label ?? agent.name} · ${t("agents.label.runtime")}`}
+          >
+            <Select
+              value={value}
+              options={options}
+              disabled={busy || !entry.startable}
+              onValueChange={(next) =>
+                setRuntimeChoices((current) =>
+                  new Map(current).set(agent.name, next),
+                )
+              }
+            />
+          </Field>
+        ))}
         <Field label={t("workflow.coordinator.note-label")}>
           <Textarea
             rows={2}

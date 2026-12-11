@@ -130,6 +130,8 @@ export const codingSessionsOpen = defineMemory({
     harness: z.string().min(1).max(64),
     // custom harness agent 프로필로 열 때 지정한다(project workspace만, resume과 함께 쓰지 않는다).
     agent: idSchema("agt").optional(),
+    // 새 coding session 탭이 쓸 계정(id·이름·이메일, `default`는 사람의 기본 로그인). 없으면 그 harness의 active다. agent·resume과 함께 쓰지 않는다.
+    harness_account: z.string().trim().min(1).max(200).optional(),
     resume: z.strictObject({ session: idSchema("ses") }).optional(),
     side: z
       .strictObject({

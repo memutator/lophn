@@ -71,6 +71,7 @@ export const workflow = {
   "workflow.button.retry": "Retry",
   "workflow.coordinator.start": "Start",
   "workflow.coordinator.label": "Coordinator",
+  "workflow.coordinator.choose-runtime": "Let coordinator choose",
   "workflow.coordinator.save-unavailable":
     "Couldn't save the coordinator. Try again.",
   "workflow.coordinator.open": "Open conversation",

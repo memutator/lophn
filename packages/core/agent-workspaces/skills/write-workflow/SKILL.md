@@ -38,6 +38,7 @@ startable.
 
 ```yaml
 coordinator: claude
+agents: [reviewer]
 inputs:
   target_project:
     type: project
@@ -58,6 +59,13 @@ inputs:
 - `coordinator`: handle of the agent that coordinates (`lophn agent list`).
   Pick a coding agent (Claude Code, Codex) when the playbook uses scripts that
   call agents: only its shell can run `lophn spawn` from a script.
+- `agents`: optional list of handles the playbook uses directly. The Start
+  form offers a runtime choice for each listed agent and each agent selected
+  in an `agent` input that has multiple runtimes. A runtime picked by the
+  person takes precedence for local `lophn spawn` calls from the workflow
+  team in the workflow project. Otherwise the coordinator reads
+  `lophn agent card <agent>` and can pass a registered key to
+  `lophn spawn <agent> --harness-choice <key> --body <text>`.
 - `inputs`: optional map from key (1-63 chars) to a form field
   `{ type, label?, description?, required?, default?, placeholder?, when?, options?, min?, max?, kind? }`.
   - `type`: `string`, `text`, `number` (`min?`, `max?`), `boolean`, `select`

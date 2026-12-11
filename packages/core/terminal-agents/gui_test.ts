@@ -1590,6 +1590,65 @@ test("unified terminal-agent state uses native Codex and ACP titles without wait
           JSON.stringify(e.payload).includes("terminal_saved_sessions"),
       ),
     );
+    sessionHandle.close();
+
+    // Codex GUI session with no explicit name still persists its prompt title from state DB,
+    // and renaming it from the sidebar forwards `rename` to the open GUI handle.
+    const forwarded: unknown[] = [];
+    const codexHandle = acp.open({
+      terminal: {
+        id: terminalRef,
+        cwd: "/work",
+        harness: "codex",
+        env: {},
+        state: () => "shell",
+        sessionId: () => null,
+        type: () => {},
+        onForegroundExit: () => () => {},
+        writeImage: async () => null,
+      },
+      harness: "codex",
+      title: "Codex",
+      handoff: "restart",
+    });
+    codexHandle.onInput((msg) => forwarded.push(msg));
+    agents.opened(openedHandle!);
+    codexHandle.commit!([
+      {
+        type: "session_changed",
+        session: {
+          capabilities: { rename: true } as never,
+          cli_session: unnamedId,
+          title: null,
+          models: [],
+          model: null,
+          commands: [],
+          modes: [],
+          mode: null,
+          usage: null,
+        } as never,
+      },
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const persisted = (await store.list(prj)).find(
+      (one) => one.external_session === unnamedId,
+    );
+    assert.equal(persisted?.title, "Find why the build stopped");
+    const syncedRename = await agents.renameSaved({
+      project: prj,
+      harness: "codex",
+      external_session: unnamedId,
+      name: "Build failure investigation",
+    });
+    assert.ok(syncedRename.ok);
+    assert.ok(
+      forwarded.some(
+        (msg) =>
+          (msg as { type?: string; title?: string }).type === "rename" &&
+          (msg as { title?: string }).title === "Build failure investigation",
+      ),
+    );
+    codexHandle.close();
     agents.stop();
   } finally {
     await rm(root, { recursive: true, force: true });

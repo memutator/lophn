@@ -1487,21 +1487,33 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       readonly assignment: string;
       readonly name: string;
       readonly runtime?: AgentRuntime;
+      readonly account?: {
+        readonly harness: "claude-code" | "codex";
+        readonly ref: string;
+      };
     },
     at: { readonly worktree?: string; readonly prompt?: string } = {},
   ): boolean => {
+    const codingProject =
+      projectId ??
+      (isHome && codingBuiltinOf(target.assignment) !== null
+        ? HOME_TERMINAL_PROJECT
+        : null);
     if (
       isHarnessRuntime(target.runtime) &&
-      projectId !== null &&
+      codingProject !== null &&
       terminal?.core?.openCoding !== undefined
     ) {
       const harness = harnessOfRuntime(harnesses, target.runtime);
       void terminal.core
         .openCoding(
           codingOpenInput({
-            project: projectId,
+            project: codingProject,
             harness,
             agent: target.assignment,
+            ...(target.account === undefined
+              ? {}
+              : { harnessAccount: target.account.ref }),
             ...(at.worktree === undefined ? {} : { worktree: at.worktree }),
             key: `open-${crypto.randomUUID()}`,
           }),
@@ -1545,6 +1557,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
           assignment: choice.id,
           name: choice.name,
           ...(choice.runtime === undefined ? {} : { runtime: choice.runtime }),
+          ...(choice.account === undefined ? {} : { account: choice.account }),
         },
         at,
       );

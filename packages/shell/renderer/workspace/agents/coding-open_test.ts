@@ -24,9 +24,27 @@ test("+ 목록의 내장 coding agent와 직접 만든 harness agent의 열기 �
     project,
     harness: "claude",
     agent: custom,
+    harnessAccount: "hac_ignored",
     worktree: "wkt_0abcdefghjkmnpqrstvwxyz012",
     key: "k",
   });
   assert.equal(codingSessionsOpen.input.safeParse(input).success, true);
   assert.equal(input.agent, custom);
+  assert.equal("harness_account" in input, false);
+
+  const codexWithAccount = codingOpenInput({
+    project,
+    harness: "codex",
+    agent: "coding_codex",
+    harnessAccount: "hac_0abcdefghjkmnpqrstvwxyz012",
+    key: "k2",
+  });
+  assert.equal(
+    codingSessionsOpen.input.safeParse(codexWithAccount).success,
+    true,
+  );
+  assert.equal(
+    codexWithAccount.harness_account,
+    "hac_0abcdefghjkmnpqrstvwxyz012",
+  );
 });

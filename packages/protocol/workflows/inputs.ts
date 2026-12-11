@@ -91,6 +91,21 @@ export type WorkflowInputsDeclaration = z.infer<typeof workflowInputsSchema>;
 export const workflowInputValuesSchema = z.record(z.string(), z.unknown());
 export type WorkflowInputValues = z.infer<typeof workflowInputValuesSchema>;
 
+export function workflowAgentHandles(
+  agents: readonly string[] = [],
+  declarations: WorkflowInputsDeclaration,
+  values: Readonly<Record<string, unknown>>,
+): Set<string> {
+  const handles = new Set(agents);
+  for (const [key, field] of Object.entries(declarations)) {
+    const value = values[key];
+    if (field.type === "agent" && typeof value === "string" && value !== "") {
+      handles.add(value);
+    }
+  }
+  return handles;
+}
+
 export type ValidateWorkflowInputsOptions = {
   callableAgents?: ReadonlySet<string>;
 };
@@ -233,14 +248,11 @@ function validateFieldValue(
   }
 }
 
-export function validateWorkflowInputs(
+export function visibleWorkflowInputKeys(
   declarations: WorkflowInputsDeclaration,
-  rawValues: Readonly<Record<string, unknown>> = {},
-  opts: ValidateWorkflowInputsOptions = {},
-): ValidateWorkflowInputsResult {
+  resolved: Readonly<Record<string, unknown>>,
+): Set<string> {
   const entries = Object.entries(declarations);
-  const resolved = resolveInputDefaults(declarations, rawValues);
-
   // 숨겨진 필드의 값은 후속 when 조건에도 보이지 않게 고정점까지 수렴한다(cycle 방어 상한 포함).
   let visible = new Set(entries.map(([key]) => key));
   for (let pass = 0; pass <= entries.length; pass += 1) {
@@ -258,15 +270,24 @@ export function validateWorkflowInputs(
       next.size === visible.size &&
       [...next].every((key) => visible.has(key))
     ) {
-      visible = next;
-      break;
+      return next;
     }
     visible = next;
   }
+  return visible;
+}
+
+export function validateWorkflowInputs(
+  declarations: WorkflowInputsDeclaration,
+  rawValues: Readonly<Record<string, unknown>> = {},
+  opts: ValidateWorkflowInputsOptions = {},
+): ValidateWorkflowInputsResult {
+  const resolved = resolveInputDefaults(declarations, rawValues);
+  const visible = visibleWorkflowInputKeys(declarations, resolved);
 
   const normalized: Record<string, unknown> = {};
   const errors: Record<string, string> = {};
-  for (const [key, field] of entries) {
+  for (const [key, field] of Object.entries(declarations)) {
     if (!visible.has(key)) continue;
     const value = resolved[key];
     const problem = validateFieldValue(field, value, {

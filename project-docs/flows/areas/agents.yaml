@@ -194,6 +194,39 @@ flows:
     risk: [permission]
     docs: [architecture/agent-definition.md]
 
+  - id: agent-contacts-callable
+    title: Agent가 자기 workspace에서 사람이 등록한 연락처를 읽는다
+    actor: agent
+    entries: [route:agent_contacts/callable]
+    boundary: [agents, core-api]
+    code: [packages/core/main/daemon/wiring/contacts.ts, packages/core/lophn-agent/tools/bundles/skill.ts, packages/cli/commands/agent.ts]
+    steps:
+      - lophn-agent-protocol skill의 contacts.md를 읽거나 옵션 없이 lophn agent list를 부른다
+      - 인증된 session에서 workspace를 정하고 현재의 handle과 workspace 주소, 표시 이름과 메모를 읽는다
+      - 보관하거나 삭제한 agent와 workspace는 결과에서 뺀다
+    outcomes:
+      - id: ok
+        observe: [response]
+      - id: forbidden
+        code: forbidden
+        when: agent session 자격이 없다
+        observe: [response]
+      - id: not-found
+        code: not_found
+        when: 이 컴퓨터에 부른 session이 없다
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: ledger를 열지 못했다
+        observe: [response]
+      - id: internal
+        code: internal
+        when: 저장된 정의를 읽지 못했다
+        observe: [response]
+    crosses_process: false
+    risk: [permission]
+    docs: [architecture/agent-definition.md]
+
   - id: agent-contacts-change
     title: 사람이 연락처를 만들고 고치고 없애거나 다른 workspace의 agent를 가져온다
     actor: person
@@ -204,7 +237,7 @@ flows:
     steps:
       - 활성 workspace에서 연락처를 만들거나 표시 이름·메모를 고치거나 지운다
       - 다른 workspace로부터 고른 agent id를 한 번에 등록한다. 이미 등록한 연락처는 유지하고 새 대상이 모두 유효할 때만 쓴다
-      - 설정 store가 갱신을 알리면 contacts writer가 발생한 변경을 생성 파일에 반영한다
+      - 다음 연락처 조회부터 갱신된 값을 읽는다
     outcomes:
       - id: saved
         observe: [response, event:StateChanged, "screen:agents-contact-import"]
@@ -380,6 +413,7 @@ flows:
       - agent가 lophn spawn으로 agent handle, workspace 이름(빼면 자기 workspace), --as(peer나 stage, 없으면 peer), --worktree(new, inherit, 명시 id)와 본문, dedup(tool call ID)을 보낸다. 답 방식은 고르지 않는다. 본문 앞에는 고정 글(TEAM_MEMBER_PREAMBLE)이 붙는다
       - 자격이 session에 묶였고 turn 표시가 있는지 본다(아니면 forbidden). --worktree new면 쓰기 앞 처리기가 받는 project의 새 worktree를 만들어 id로 바꾼다. project가 아니면 invalid_input이다
       - 같은 보낸 session과 dedup의 call이 있으면 그 session과 call을 돌려준다
+      - workflow 팀이 그 workflow의 project에 참여 agent를 열면 사람이 run에 지정한 runtime key가 우선한다. 이 값이 없으면 --harness-choice의 key를 적용하고 이 옵션도 없으면 agent의 기본을 쓴다
       - 팀 상한(root 아래 열린 자손 max_members 기본 8, 새 자식의 깊이 max_depth 기본 2)을 본 뒤 새 session을 spawned_by가 부모인 것으로 열고, 받는 곳 풀기와 받는 agent 명함의 입력 modality 검사를 거친다. agent 사이의 call 정책은 보지 않는다
       - 거절되면 tx가 되돌아가 session도 call 행도 남지 않는다. 열렸으면 첫 입력을 call(reply result, 결과가 부모에게 저절로 돌아온다)로 accepted로 남기고 받는 session의 queue에 넣는다
       - 같은 workspace의 자식 탭은 commit 뒤 main thread가 --as의 relation으로 연다(topic router.team-spawned)
@@ -412,6 +446,10 @@ flows:
       - id: card-refused
         code: invalid_input
         when: 받는 agent 명함의 입력 modality에 없는 block을 보냈다
+        observe: [response]
+      - id: harness-choice-not-found
+        code: invalid_input
+        when: --harness-choice나 workflow run에서 고른 runtime key가 지금 agent 정의에 없다
         observe: [response]
       - id: worktree-refused
         code: invalid_input
@@ -688,7 +726,7 @@ flows:
     steps:
       - 보낸 session이 다른 컴퓨터에 닿아도 되는지 본다(remoteReach, 자격에 session이 없으면 forbidden). 다른 컴퓨터의 mail로 열린 session은 컴퓨터 이름을 풀기 전에 forbidden이고, 다른 컴퓨터가 연 자식은 자기를 연 컴퓨터로도 자식을 열지 못한다. 할당은 보지 않는다(명단의 컴퓨터는 mail을 받는다)
       - 명단의 컴퓨터를 이름, 기계 id, 기기 id로 푼다. 이 컴퓨터이거나 기계 id가 이 기계면 invalid_input, 없으면 not_found, 같은 이름이 여럿이면 invalid_input이다. workspace를 빼면 이 컴퓨터의 spawn처럼 부른 session의 workspace를 기계를 건너는 이름(project는 공유 id pri_, 앱은 app_, home)으로 싣는다
-      - 글만(--attach 파일은 업로드해 싣는다), redaction을 거쳐 본문 앞에 고정 글(TEAM_MEMBER_PREAMBLE)을 붙인 뒤 64 KiB 안인지 본다
+      - CLI에서 --on과 --harness-choice를 함께 주면 요청을 보내기 전에 거절한다. 글만(--attach 파일은 업로드해 싣는다), redaction을 거쳐 본문 앞에 고정 글(TEAM_MEMBER_PREAMBLE)을 붙인 뒤 64 KiB 안인지 본다
       - calls/mail-send를 spawn으로 불러 이 컴퓨터의 팀 상한과 깊이로 자식의 자리를 열고 call 행과 outbox mail을 한 tx에 쓴다. 그 컴퓨터가 꺼져 있어도 바로 돌아온다
       - 받는 컴퓨터는 mail의 spawn id로 session을 열고 보낸 session을 부모(spawned_by)로 적는다. 그 id의 session이 이미 있으면 열지 않고 실패 mail이다. 그 컴퓨터에서의 실패는 늦게 call의 실패로 온다. 그 컴퓨터의 창에서는 탭이 저절로 열리지 않고, 사람이 그 session을 열면 첫 메시지의 보낸 쪽 chip이 "Team member · from <agent> on <연 컴퓨터>"다
       - 열린 자리에는 이 컴퓨터의 message가 session ID로 닿는다(Router가 그 컴퓨터로 가는 call mail로 낸다). 이 컴퓨터가 spawn --on이 아닌 길로 다른 컴퓨터에 말을 보내는 route는 없다
@@ -710,7 +748,7 @@ flows:
         observe: [response]
       - id: invalid-input
         code: invalid_input
-        when: 이 컴퓨터를 골랐다, 컴퓨터 이름이 여럿에 맞는다, 글이 아닌 block이 있다, 본문이 64 KiB를 넘는다, project에 공유 id가 없다
+        when: 이 컴퓨터를 골랐다, 컴퓨터 이름이 여럿에 맞는다, 글이 아닌 block이 있다, 본문이 64 KiB를 넘는다, project에 공유 id가 없다, CLI에서 --on과 --harness-choice를 함께 줬다
         observe: [response]
       - id: unavailable
         code: unavailable
@@ -740,8 +778,8 @@ flows:
     code: [packages/core/remote/call.ts, packages/core/remote/mail-entry.ts, packages/core/main/daemon/wiring/mail.ts, packages/core/main/daemon/wiring/router.ts]
     steps:
       - 기기 연결의 call 처리가 먼저 건다. 컴퓨터는 요청한 쪽(by)을 싣고 폰은 싣지 않는다(어기면 invalid_input). by가 agent·앱이면 REMOTE_AGENT_ROUTES만 받는다. 이 route는 요청한 쪽을 자격 옆에 실어 handler에 준다
-      - handler는 이 기계의 자료로 본다. 기기 principal이 명단의 컴퓨터가 아니거나, 요청한 쪽이 agent가 아니거나, 기기 id로 명단의 컴퓨터를 찾지 못하거나, mail을 쓴 기계가 그 컴퓨터가 아니거나 받는 기계가 이 기계가 아니면 forbidden이고 Router에 닿지 않는다. 터미널 입력 허락은 받을지에는 보지 않는다
-      - 폴더 길(mailInbox)도 같은 적용을 쓴다. origin 기계가 이 컴퓨터가 아닌 명단의 컴퓨터가 아니면 forbidden이다
+      - handler는 이 기계의 자료로 본다. 기기 principal이 명단의 컴퓨터가 아니거나, 요청한 쪽이 agent가 아니거나, 기기 id로 명단의 컴퓨터를 찾지 못하거나, mail을 쓴 기계가 그 컴퓨터가 아니거나 받는 기계가 이 기계가 아니면 forbidden이고 Router에 닿지 않는다.
+      - 처음 받는 agent 주소 call은 보낸 컴퓨터에 이 컴퓨터의 제어 허락이 있을 때만 적용한다. 허락 없는 call은 새 세션이나 대기 줄 없이 실패 mail로 끝난다. 폴더 길(mailInbox)도 같은 적용을 쓴다. origin 기계가 이 컴퓨터가 아닌 명단의 컴퓨터가 아니면 forbidden이다
       - 적용은 calls/mail-apply다. skip은 그 컴퓨터가 이 컴퓨터에서 터미널 입력을 허락받았을 때만 agent 정의를 따른다. 받는 session에 쓰일 글(call·reply 본문은 redaction을 한 번 더, 실패 알림, 취소 알림)은 router wiring의 쓰기 앞 처리기가 이 자격으로 미리 blob으로 준비한다
       - "mail-apply가 not_found·forbidden·invalid_input·conflict로 되돌아가면(agent가 보낸 call mail이 agent 주소로 session을 열려 하는데 spawn도 workflow step도 아니면 invalid_input이다. 보낸 쪽 Router가 이미 막으므로 옛 판이나 깨진 mail이 오는 경우다) calls/mail-refuse로 본 것으로 적고 call mail이면 실패 mail(conflict는 closed, 나머지는 not_found)을 낸 뒤 delivery failed로 답한다. 보낸 쪽이 같은 mail을 끝없이 다시 내지 않게 한다"
       - 만료(expires_at)가 지난 mail은 돌지 않는다(call mail이면 실패 mail expired, reply·cancel·state는 본 것으로만 적는다). 보낸 시각보다 10분 넘게 늦게 닿은 call mail은 받을 곳이 있으면(agent·workspace가 있고, session 주소면 그 기계의 mail이 연 열린 session) 돌지 않고 대기 목록에 선다. 받을 곳이 없으면 늦었어도 바로 배달 실패다(mail을 그 줄에 두고 StateChanged(mail_holds)를 낸다. push·toast는 없다. 폴더 길이면 state mail held). 사람이 mail/decide_hold로 정한다. reply·cancel·state는 늦어도 바로 적용하고, 대기 중인 call의 cancel은 session을 열지 않고 그 줄만 닫는다
@@ -758,7 +796,7 @@ flows:
         when: 만료가 지난 call mail이다(delivery failed, reason expired). session을 열지 않고 실패 mail이 그 기계로 간다
       - id: failed
         observe: [ledger:mail_seen, ledger:mail_outbox, response]
-        when: Router가 배달하지 못했거나(없는 주소, 남이 연 session, 닫힘) mail-apply가 오류로 되돌아가 refuse로 적었다. 실패 mail이 그 기계로 간다
+        when: 보낸 컴퓨터에 제어 허락이 없거나 Router가 배달하지 못했거나(없는 주소, 남이 연 session, 닫힘) mail-apply가 오류로 되돌아가 refuse로 적었다. 실패 mail이 그 기계로 간다
       - id: repeated
         observe: [response]
         when: 같은 mail id를 이미 받았다. 지난 결과를 돌려준다
@@ -847,7 +885,7 @@ flows:
     code: [packages/core/remote/a2a-lists.ts, packages/core/main/daemon/wiring/a2a-lists.ts, packages/protocol/lophn-agent/a2a.ts, packages/protocol/remote/allowlist.ts]
     docs: [architecture/remote.md, architecture/agent-call.md]
     steps:
-      - "다른 컴퓨터의 core가 기기 자격(principal device:<id>)으로 부른다. 기기 route 목록과 agent 요청한 쪽 목록에 있다. 명단의 다른 컴퓨터만 받는다: 폰, 명단 밖 기기, 기기가 아닌 자격은 forbidden이다"
+      - "다른 컴퓨터의 core가 기기 자격(principal device:<id>)으로 부른다. 기기 route 목록과 agent 요청한 쪽 목록에 있다. 제어를 허락한 명단의 다른 컴퓨터만 받는다. 폰, 명단 밖 기기, 기기가 아닌 자격, 허락 없는 컴퓨터는 forbidden이다"
       - "a2a/agents: `pri_`는 이 기계의 project로 풀고 앱 id와 home은 그대로다. 없거나 보관했으면 {found: false, cards: []}다. 아니면 reader의 agents/cards를 machine 자격(machine:a2a-lists)으로 읽는다"
       - "not_found를 내지 않는다(보내는 쪽이 not_found를 옛 판으로 읽는다)"
     outcomes:
@@ -858,7 +896,7 @@ flows:
         observe: ["response"]
       - id: forbidden
         code: forbidden
-        when: "부른 쪽이 명단의 다른 컴퓨터가 아니다(폰, 명단 밖 기기, 기기 아닌 자격)"
+        when: "부른 쪽이 허락받은 명단의 다른 컴퓨터가 아니다"
         observe: ["response"]
       - id: unavailable
         code: unavailable
@@ -905,7 +943,7 @@ flows:
     steps:
       - 사람 자격(user)만 받는다(agent 자격은 forbidden). 기기는 화면(by 없는 폰, 컴퓨터의 screen 요청)이면 터미널 입력 허락 없이 정한다(job hold와 같다). 터미널 요청은 허락이 있어도, 다른 컴퓨터의 agent·앱 요청은 늘 forbidden이다
       - 보낸 컴퓨터가 지금 명단에 없으면 calls/mail-decide(drop)로 줄을 돌리지 않고 닫고(돌려보낼 mail은 없다) not_found로 답한다
-      - Start now면 줄의 본문(받을 때 redaction을 거쳤다)을 이 자격으로 blob으로 준비한다
+      - Start now면 줄의 본문을 준비하고 agent 주소 call은 보낸 컴퓨터의 제어 허락을 다시 확인한다. 철회됐으면 forbidden이고 줄을 유지한다
       - core 안 machine 자격으로 calls/mail-decide를 부른다. skip을 따를지는 누른 기기가 아니라 mail을 보낸 컴퓨터에 이 컴퓨터가 정하는 때 준 터미널 입력 허락으로 본다
       - 명령이 만료된 줄을 닫았으면 conflict로 답한다. 낸 state·실패 mail은 commit 뒤 drain이 보낸 기계로 낸다
       - 화면의 card는 [Skip]과 [Start now]로 이 route를 그 줄의 컴퓨터로 부른다. conflict와 not_found는 오류가 아니라 "이미 정했거나 만료됐다"는 글이고 단추가 막힌다. 줄은 StateChanged(mail_holds) 뒤 목록을 다시 읽을 때 빠진다
@@ -918,7 +956,7 @@ flows:
         when: Skip. session을 열지 않고 실패 mail(skipped)이 보낸 기계로 가 그 call이 닫힌다
       - id: forbidden
         code: forbidden
-        when: 사람 자격이 아니다(agent 자격), 터미널 요청(허락이 있어도), 다른 컴퓨터의 agent·앱 요청이다
+        when: 사람 자격이 아니다(agent 자격), 터미널 요청(허락이 있어도), 다른 컴퓨터의 agent·앱 요청이다, 또는 보낸 컴퓨터의 허락이 철회됐다
         observe: [response]
       - id: not-found
         code: not_found
@@ -1707,7 +1745,7 @@ flows:
     boundary: [agent-workspaces, agent-tools]
     code: [packages/core/agent-workspaces/skills/lophn-agent-protocol/, packages/core/lophn-agent/extensions/skill-read.ts, packages/core/lophn-agent/tools/bundles/skill.ts]
     steps:
-      - lophn agent가 call 바닥(받은 tag, 결과와 lophn result, spawn·message·resume, 묻기, wake·monitor, session list, 연락처 파일 .lophn/generated/contacts.md, 자격이 없을 때)이 필요하면 skill.read로 lophn-agent-protocol 본문을 읽는다. 선언한 workspace 종류는 home, project, app이고 다른 종류는 turn의 skill 목록에 없어 forbidden으로 막힌다
+      - lophn agent가 call 바닥(받은 tag, 결과와 lophn result, spawn·message·resume, 묻기, wake·monitor, session list, contacts.md와 현재 연락처, 자격이 없을 때)이 필요하면 skill.read로 lophn-agent-protocol 본문을 읽는다. 선언한 workspace 종류는 home, project, app이고 다른 종류는 turn의 skill 목록에 없어 forbidden으로 막힌다
       - coding agent는 같은 폴더를 배포한 사본(harness-sync-skills)으로 받는다. 원본은 core의 내장 skill 폴더 하나다
     outcomes:
       - id: loaded

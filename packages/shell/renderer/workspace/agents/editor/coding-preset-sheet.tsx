@@ -1,7 +1,13 @@
 // Coding Preset 단일 시트: Identity · CLI Harness · Model & Effort · Default Account · Additional runtimes · When to use (+ Open in).
 // 외부 CLI에 효력이 없는 Instructions · Memory · Permission mode · Skills · MCP · Modality는 두지 않는다.
 import { t } from "@lophn/i18n";
-import { Field, Input, SegmentedControl, Select } from "@lophn/ui/input";
+import {
+  Field,
+  Input,
+  SegmentedControl,
+  Select,
+  type SelectOption,
+} from "@lophn/ui/input";
 import { Button } from "@lophn/ui/primitives";
 import { useState } from "react";
 
@@ -25,6 +31,7 @@ import {
 import { DEFAULT_CODING_PREFS } from "../../../desktop/settings/connections/prefs.ts";
 import { actionIcons } from "../../../icons/mod.ts";
 import { Avatar, type AvatarLook } from "../../../parts/avatar/avatar.tsx";
+import { HarnessIcon } from "../../../parts/harnesses/harness-icon.tsx";
 import {
   type HarnessList,
   harnessOfRuntime,
@@ -69,7 +76,7 @@ export function orderedHarnessRuntimes(
       ? catalog
       : HARNESS_RUNTIMES.map((runtime) => ({
           runtime,
-          harness: runtime === "claude-code" ? "claude" : runtime,
+          harness: harnessOfRuntime(list, runtime),
           label: runtimeLabel(runtime, list),
         }));
   const detectedSet = new Set(choices.detected);
@@ -130,6 +137,17 @@ export function CodingPresetSheet(props: CodingPresetSheetProps) {
     : (orderedHarnessRuntimes(choices, "", list)[0] ?? "claude-code");
   const harness = harnessOfRuntime(list, runtime);
   const runtimes = orderedHarnessRuntimes(choices, runtime, list);
+  const runtimeOption = (
+    runtime: HarnessRuntime,
+    value: string = runtime,
+    label = runtimeLabel(runtime, list),
+  ): SelectOption => ({
+    value,
+    label,
+    leading: (
+      <HarnessIcon harness={harnessOfRuntime(list, runtime)} list={list} />
+    ),
+  });
 
   const issues = (name: Parameters<typeof issuesOf>[1]) =>
     issuesOf(props.issues, name);
@@ -328,10 +346,7 @@ export function CodingPresetSheet(props: CodingPresetSheetProps) {
             <Select
               value={runtime}
               disabled={coding}
-              options={runtimes.map((one) => ({
-                value: one,
-                label: runtimeLabel(one, list),
-              }))}
+              options={runtimes.map((one) => runtimeOption(one))}
               onValueChange={selectRuntime}
             />
           </Field>
@@ -392,10 +407,7 @@ export function CodingPresetSheet(props: CodingPresetSheetProps) {
                     <Select
                       value={choice.harness}
                       options={[...new Set([choice.harness, ...runtimes])].map(
-                        (one) => ({
-                          value: one,
-                          label: runtimeLabel(one, list),
-                        }),
+                        (one) => runtimeOption(one),
                       )}
                       onValueChange={(picked) =>
                         onChange(
@@ -458,14 +470,14 @@ export function CodingPresetSheet(props: CodingPresetSheetProps) {
                       DEFAULT_HARNESS_CHOICE
                     }
                     options={[
-                      {
-                        value: DEFAULT_HARNESS_CHOICE,
-                        label: t("agents.label.primary-harness-choice"),
-                      },
-                      ...savedChoiceEntries.map(([key]) => ({
-                        value: key,
-                        label: key,
-                      })),
+                      runtimeOption(
+                        runtime,
+                        DEFAULT_HARNESS_CHOICE,
+                        t("agents.label.primary-harness-choice"),
+                      ),
+                      ...savedChoiceEntries.map(([key, choice]) =>
+                        runtimeOption(choice.harness, key, key),
+                      ),
                     ]}
                     onValueChange={(picked) =>
                       onChange(

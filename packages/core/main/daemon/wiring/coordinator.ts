@@ -112,14 +112,24 @@ export const coordinatorWiring: WiringFactory = () => ({
         },
         parse: parseDeclaration,
         // Router와 같은 주소 풀기다.
-        agent(project, handle) {
-          const found = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
-            createSessionDirectory({
-              ...workspaceDepsOf(lookup.sql),
+        agent(project, handle, runtimeChoice) {
+          const found = ledgerSnapshot(ctx.ledgerPath, (lookup) => {
+            const workspaces = workspaceDepsOf(lookup.sql);
+            const agent = createSessionDirectory({
+              ...workspaces,
               publish: () => {},
               sql: () => lookup.sql,
-            }).resolveAddress({ agent: handle, workspace: { project } }),
-          );
+            }).resolveAddress({ agent: handle, workspace: { project } });
+            if (!agent.ok || runtimeChoice === undefined) return agent;
+            const definition = workspaces.agents.agent(agent.value.agent);
+            return definition !== null &&
+              launchOfAgent(definition, runtimeChoice) !== undefined
+              ? agent
+              : err({
+                  code: "invalid_input" as const,
+                  message: `unknown runtime choice '${runtimeChoice}' for ${handle}`,
+                });
+          });
           return Promise.resolve(found.ok ? found.value : found);
         },
         async open(agent: AgentAtWorkspace, session: Id<"ses">) {

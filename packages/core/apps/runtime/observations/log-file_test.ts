@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import {
   createKnownSecretRegistry,
@@ -104,28 +104,31 @@ test("log file은 상한을 넘지 않는다. 넘치면 오래된 줄부터 버�
     const current = appLogFile(dataRoot, APP);
     const previous = appLogPreviousFile(dataRoot, APP);
 
-    // 한 줄이 JSON까지 380 byte쯤이라 16 MiB를 넘게 쓰려면 5만 줄이 넘어야 한다.
-    const first = 50_000;
-    let log = open();
-    for (let n = 0; n < first; n++) {
-      log.append({ invocation: null, text: numbered(n) });
-    }
-    assert.ok(sizeOf(current) <= APP_LOG_FILE_MAX_BYTES);
-    assert.ok(sizeOf(previous) <= APP_LOG_FILE_MAX_BYTES);
-    const numbers = [...linesOf(previous), ...linesOf(current)].map((line) =>
-      Number(line.text.slice(0, 8)),
+    const lineOf = (n: number) =>
+      `${JSON.stringify({ at: NOW, invocation: null, text: numbered(n) })}\n`;
+    const linesPerFile = Math.floor(
+      APP_LOG_FILE_MAX_BYTES / Buffer.byteLength(lineOf(0)),
     );
-    assert.deepStrictEqual(numbers.at(-1), first - 1);
-    assert.ok(numbers[0] > 0);
-    for (let i = 1; i < numbers.length; i++) {
-      assert.deepStrictEqual(numbers[i], numbers[i - 1] + 1);
-    }
+    const seed = (first: number, length: number) =>
+      Array.from({ length }, (_, n) => lineOf(first + n)).join("");
+    await mkdir(dirname(current), { recursive: true });
+    await writeFile(previous, lineOf(0));
+    const first = seed(1, linesPerFile - 1);
+    await writeFile(current, first);
+    let log = open();
+    log.append({ invocation: null, text: numbered(linesPerFile) });
+    assert.equal(sizeOf(previous), Buffer.byteLength(lineOf(0)));
+    log.append({ invocation: null, text: numbered(linesPerFile + 1) });
+    assert.equal(readFileSync(previous, "utf8"), first + lineOf(linesPerFile));
+    assert.equal(readFileSync(current, "utf8"), lineOf(linesPerFile + 1));
 
     // supervisor가 다시 떠도 file에 남은 크기부터 센다.
+    const second = seed(linesPerFile + 1, linesPerFile);
+    await writeFile(current, second);
     log = open();
-    for (let n = first; n < first + 30_000; n++) {
-      log.append({ invocation: null, text: numbered(n) });
-    }
+    log.append({ invocation: null, text: numbered(2 * linesPerFile + 1) });
+    assert.equal(readFileSync(previous, "utf8"), second);
+    assert.equal(readFileSync(current, "utf8"), lineOf(2 * linesPerFile + 1));
     assert.ok(sizeOf(current) <= APP_LOG_FILE_MAX_BYTES);
     assert.ok(sizeOf(previous) <= APP_LOG_FILE_MAX_BYTES);
   } finally {

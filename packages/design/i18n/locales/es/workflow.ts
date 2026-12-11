@@ -78,6 +78,7 @@ export const workflow: Partial<Record<MessageKey, string>> = {
   "workflow.button.retry": "Reintentar",
   "workflow.coordinator.start": "Iniciar",
   "workflow.coordinator.label": "Coordinador",
+  "workflow.coordinator.choose-runtime": "Dejar que el coordinador elija",
   "workflow.coordinator.save-unavailable":
     "No se pudo guardar el coordinador. Inténtalo de nuevo.",
   "workflow.coordinator.open": "Abrir conversación",

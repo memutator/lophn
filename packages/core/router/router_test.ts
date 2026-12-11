@@ -41,7 +41,7 @@ import type {
   TargetSession,
 } from "./ports.ts";
 import { remoteWorkspaceOf } from "./remote-reach.ts";
-import { createRouter } from "./router.ts";
+import { createRouter, type RouterDeps } from "./router.ts";
 
 // port 대역으로 Router의 결정만 본다. 닫힌 session, 늦은 답, 같은 dedup이 깨지면 곤란하다.
 
@@ -77,6 +77,7 @@ const child = (accepting = true) => target(RECEIVER, accepting, lophn, SENDER);
 function setup(
   sessions: Record<string, TargetSession>,
   accepts: SessionDirectory["accepts"] = () => null,
+  spawnHarnessChoice?: RouterDeps["spawnHarnessChoice"],
 ) {
   let counter = 0;
   const tx = {
@@ -90,6 +91,7 @@ function setup(
   let opened = 0;
   const openedBy: (string | null)[] = [];
   const openedAt: AgentAtWorkspace[] = [];
+  const openedWith: (string | undefined)[] = [];
   const store: CallStore = {
     insert: (_tx, record) => {
       rows.set(record.call, record);
@@ -166,10 +168,11 @@ function setup(
     membersFrom: () => [],
     membersUnder: () => [],
     openMember: () => err({ code: "forbidden", message: "not in this test" }),
-    open: (_tx, agent, _opener, spawnedBy) => {
+    open: (_tx, agent, _opener, spawnedBy, options) => {
       opened += 1;
       openedAt.push(agent);
       openedBy.push(spawnedBy);
+      openedWith.push(options?.harnessChoice);
       return ok(sessions[RECEIVER]!);
     },
     app: (id) => ({ slug: id.replace("app_", ""), archived: false }),
@@ -180,6 +183,7 @@ function setup(
   };
   const router = createRouter({
     directory,
+    spawnHarnessChoice,
     store,
     outbox: {} as never,
     seen: {} as never,
@@ -208,6 +212,7 @@ function setup(
     opened: () => opened,
     openedBy,
     openedAt,
+    openedWith,
   };
 }
 
@@ -814,18 +819,35 @@ test("only the receiving session answers, an agent command answers only asks, an
 
 test("spawn opens the new session as the sender's child and a human sender is not restricted", () => {
   const sessions = { ...team(), [RECEIVER]: child() };
-  const spawned = setup(sessions);
+  const spawned = setup(sessions, undefined, (parent, agent) => {
+    assert.equal(parent, SENDER);
+    assert.equal(agent.agent, lophn.agent);
+    return "deep";
+  });
   const routed = spawned.router.route(spawned.tx, {
     ...base,
     to: { agent: "lophn" },
     dedup: "tool-2",
     spawn: true,
+    harnessChoice: "quick",
   });
   assert.ok(routed.ok);
   assert.deepStrictEqual(spawned.openedBy, [SENDER]);
+  assert.deepStrictEqual(spawned.openedWith, ["deep"]);
   assert.deepStrictEqual(spawned.rows.get(routed.value.call!)!.reply, "result");
   // spawn의 탭은 command가 relation과 같이 요청하므로 Router는 따로 알리지 않는다(탭이 둘 열리지 않게).
   assert.deepStrictEqual(spawned.announced, []);
+  const delegated = setup(sessions);
+  assert.ok(
+    delegated.router.route(delegated.tx, {
+      ...base,
+      to: { agent: "lophn" },
+      dedup: "delegated",
+      spawn: true,
+      harnessChoice: "quick",
+    }).ok,
+  );
+  assert.deepStrictEqual(delegated.openedWith, ["quick"]);
   const human = setup(team());
   assert.ok(
     human.router.route(human.tx, {
@@ -1191,6 +1213,7 @@ test("receiving a2a/agents and a2a/mail resolve app slugs and offline a2a listin
   };
   const seenWorkspaces: unknown[] = [];
   const lists = createA2aLists({
+    granted: () => true,
     computers: () => [
       { machine: ORIGIN, device: "dev_pc", name: "MainHome", self: false },
       { machine: SELF, device: "dev_self", name: "Window", self: true },
@@ -1274,7 +1297,7 @@ test("receiving a2a/agents and a2a/mail resolve app slugs and offline a2a listin
     redact: (blocks) => [...blocks],
     projectName: () => null,
     kind: () => "computer",
-    granted: () => false,
+    granted: () => true,
     requesterOf: () => ({
       kind: "agent",
       agent: "lophn_home",

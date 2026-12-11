@@ -29,6 +29,11 @@ export type AgentChoice =
       readonly name: string;
       readonly runtime?: AgentRuntime;
       readonly face: AgentFace;
+      /** 내장 coding agent에 계정이 둘 이상일 때: 이 줄이 여는 탭이 쓸 계정(`ref`는 계정 id나 사람의 기본 로그인 `default`). */
+      readonly account?: {
+        readonly harness: "claude-code" | "codex";
+        readonly ref: string;
+      };
     }
   | {
       readonly kind: "coding";

@@ -1,0 +1,8 @@
+id: coding-preset-runtime-icons
+version: 0.23.325
+title: Coding Preset의 CLI harness와 runtime 선택에 아이콘을 표시한다
+modules: [packages/shell/renderer]
+change: |
+  CLI Harness, Additional runtimes의 harness, 기본 runtime을 고르는 드롭다운이 이름 옆에 Settings와 같은 harness 아이콘을 표시한다. 내장 harness는 제품 아이콘을, plugin harness는 등록한 아이콘을 쓴다.
+why: |
+  Coding Preset에서도 Settings와 Agents 카드에서 보는 아이콘으로 harness를 알아볼 수 있게 한다.

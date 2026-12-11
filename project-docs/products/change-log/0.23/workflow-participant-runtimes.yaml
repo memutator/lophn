@@ -1,0 +1,9 @@
+id: workflow-participant-runtimes
+version: 0.23.325
+platform_note: workflow-participant-runtimes
+title: Workflow에서 참여 agent의 runtime을 고른다
+modules: [packages/protocol, packages/core/coordinator, packages/core/workflows, packages/core/router, packages/core/main, packages/cli, packages/design, packages/shell/renderer]
+change: |
+  workflow.yaml의 agents나 type: agent 입력으로 드러난 참여 agent 중 runtime 설정이 여럿이면 Start 폼에서 고른다. 같은 아이콘과 model 표시를 재사용한다. 사람이 고른 값은 run에 기록하고 workflow 팀이 같은 project에서 참여 agent를 spawn할 때 우선 적용한다. 기본 선택으로 두면 coordinator가 agent card에서 선택지를 읽고 spawn --harness-choice로 고를 수 있다.
+why: |
+  같은 agent 정의를 쓰면서 run마다 적합한 runtime과 model 조합을 고를 수 있게 한다.

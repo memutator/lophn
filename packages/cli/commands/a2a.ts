@@ -13,6 +13,7 @@ import {
   a2aSessionEnd,
   a2aSpawn,
 } from "../../protocol/lophn-agent/a2a.ts";
+import { harnessChoiceKeySchema } from "../../protocol/lophn-agent/agent-values.ts";
 import { agentCallRead } from "../../protocol/lophn-agent/calls.ts";
 import {
   type ContentBlock,
@@ -148,6 +149,7 @@ const spawn = defineCommand({
     'agent is the handle (see agent list). --workspace is a JSON object, {"project": name}, {"app": slug} or {"home": true}; without it the child opens in your own workspace. ' +
     "--as peer|stage says what it is to you: peer (default) is a worker splitting the same job as you, in your group; stage is a child that will coordinate more children or takes the next step, which starts its own group. " +
     "--worktree new|inherit|<wkt_id> sets its git worktree when it opens in a project (inherit by default). " +
+    "--harness-choice <key> selects a registered runtime from `lophn agent card <agent>` for a local child. A runtime selected by the person at workflow Start takes precedence. " +
     "--credential <id|label|email> picks the provider account the child uses and --account <id|label|email|default> the Claude Code or Codex account (without them, the account in use now); the child keeps that account for its whole life. See `lophn provider list` and `lophn harness account list`. " +
     "body is text; repeat --image <path> to attach an image file (png, jpeg, gif or webp, under 180 KB) from a folder this session can read; the child gets the image itself and no read access to the file. " +
     "--wait is for scripts: the command blocks until the child's turn ends, prints the child's final message, and ends the child (--timeout 90s|5m|2h, 30m by default; on timeout the child is ended and the command fails). The result does not come to you as input, the child gets no tab, and it runs unattended: nobody answers its questions. If the command is killed, run it again with the same --idempotency-key to keep waiting on the same child instead of opening a new one. Without --wait never block on a child. " +
@@ -161,6 +163,7 @@ const spawn = defineCommand({
     worktree: z.union([z.enum(["new", "inherit"]), idSchema("wkt")]).optional(),
     credential: z.string().min(1).optional(),
     account: z.string().min(1).optional(),
+    harness_choice: harnessChoiceKeySchema.optional(),
     ...bodyFields,
     attach: z.array(z.string().min(1)).max(32).default([]),
     on: z.string().min(1).optional(),
@@ -198,6 +201,12 @@ const spawn = defineCommand({
       }
       if (input.worktree !== undefined) {
         return fail("invalid_input", "--worktree is not supported with --on");
+      }
+      if (input.harness_choice !== undefined) {
+        return fail(
+          "invalid_input",
+          "--harness-choice is not supported with --on",
+        );
       }
       if (input.credential !== undefined || account !== undefined) {
         return fail(

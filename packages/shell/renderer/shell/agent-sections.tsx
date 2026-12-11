@@ -1,6 +1,6 @@
 // "새 대화" 목록 하나. 왼쪽 sidebar workspace 줄의 + hover 목록과 탭 줄 + menu의 New conversation ▸ 단계가 이 값 하나로
 // 그린다: 묶음(Lophn agents · Coding agents)과 줄 아이콘과 고르면 하는 일을 여기서만 정한다.
-// harness마다 한 줄만 세워 계정 수만큼 줄이 불어나지 않게 한다.
+// Claude Code·Codex에 추가 계정이 등록되어 있으면 계정마다 한 줄씩 펼쳐 열 때 계정을 바로 고른다.
 import { t } from "@lophn/i18n";
 import { MenuIcon, type MenuItem } from "@lophn/ui/overlay";
 import { Kbd } from "@lophn/ui/primitives";
@@ -8,9 +8,13 @@ import type { ReactNode } from "react";
 
 import { isHarnessRuntime } from "../../../protocol/lophn-agent/agent-values.ts";
 import { codingBuiltinOf } from "../../../protocol/lophn-agent/workspaces.ts";
-import type {
-  DefaultAccountLabels,
-  HarnessAccount,
+import {
+  ACCOUNT_HARNESS,
+  accountTitle,
+  type DefaultAccountLabels,
+  defaultAccountLabel,
+  type HarnessAccount,
+  SYSTEM_DEFAULT_ACCOUNT,
 } from "../desktop/settings/connections/harness-accounts.ts";
 import {
   type AgentChoice,
@@ -50,37 +54,82 @@ export function Keyed({ label, keys }: { label: string; keys: string }) {
   );
 }
 
+type AccountChoice = {
+  readonly name: string;
+  readonly account?: {
+    readonly harness: "claude-code" | "codex";
+    readonly ref: string;
+  };
+};
+
+/**
+ * coding agent 하나의 계정별 항목. 그 harness에 등록한 계정이 있으면(사람의 기본 로그인과 합쳐 둘 이상) 계정마다 한 줄이고
+ * 이름 뒤에 계정이 붙는다: 새 탭을 여는 자리에서 계정을 고른다. 없으면 한 줄이고 계정을 말하지 않는다.
+ */
+function expandHarnessAccounts(
+  harnessId: string,
+  label: string,
+  accounts: readonly HarnessAccount[],
+  defaultLabels: DefaultAccountLabels,
+): AccountChoice[] {
+  const harness = ACCOUNT_HARNESS[harnessId];
+  const mine = accounts.filter((account) => account.harness === harness);
+  if (harness === undefined || mine.length === 0) {
+    return [{ name: label }];
+  }
+  const named = (account: string) =>
+    t("left-sidebar.label.coding-account", { harness: label, account });
+  return [
+    {
+      name: named(defaultAccountLabel(harness, defaultLabels)),
+      account: { harness, ref: SYSTEM_DEFAULT_ACCOUNT },
+    },
+    ...mine.map((account) => ({
+      name: named(accountTitle(account)),
+      account: { harness, ref: account.id },
+    })),
+  ];
+}
+
 /**
  * 고를 수 있는 대화 대상: 정의된 agent(기본 lophn, Lophn agent, Coding preset, 감지된 내장 coding agent)와
- * 추가 터미널 coding agent CLI(harness당 한 줄). 계정 고르기는 프리셋 기본 계정이나 세션 칩이 맡아 메뉴 줄을 곱하지 않는다.
+ * 추가 터미널 coding agent CLI. Claude Code·Codex에 등록한 계정이 있으면 계정마다 한 줄씩 펼친다.
  */
 export function agentChoices(
   agents: readonly SidebarAgent[],
   favorites: readonly string[],
-  _accounts: readonly HarnessAccount[] = [],
+  accounts: readonly HarnessAccount[] = [],
   list: HarnessList = null,
-  _defaultLabels: DefaultAccountLabels = {},
+  defaultLabels: DefaultAccountLabels = {},
 ): AgentChoice[] {
   const seenBuiltins = new Set<string>();
-  const defined: AgentChoice[] = agents.map((agent) => {
+  const defined: AgentChoice[] = agents.flatMap((agent): AgentChoice[] => {
     const builtin = codingBuiltinOf(agent.assignment);
     if (builtin !== null) {
       seenBuiltins.add(builtin.harness);
-      return {
+      return expandHarnessAccounts(
+        builtin.harness,
+        agent.name,
+        accounts,
+        defaultLabels,
+      ).map((entry) => ({
+        kind: "agent" as const,
+        id: agent.assignment,
+        name: entry.name,
+        runtime: agent.runtime ?? builtin.runtime,
+        face: codingFace(builtin.harness),
+        ...(entry.account === undefined ? {} : { account: entry.account }),
+      }));
+    }
+    return [
+      {
         kind: "agent" as const,
         id: agent.assignment,
         name: agent.name,
-        runtime: agent.runtime ?? builtin.runtime,
-        face: codingFace(builtin.harness),
-      };
-    }
-    return {
-      kind: "agent" as const,
-      id: agent.assignment,
-      name: agent.name,
-      ...(agent.runtime === undefined ? {} : { runtime: agent.runtime }),
-      face: { kind: "lophn" as const, avatar: agent.avatar },
-    };
+        ...(agent.runtime === undefined ? {} : { runtime: agent.runtime }),
+        face: { kind: "lophn" as const, avatar: agent.avatar },
+      },
+    ];
   });
 
   const extraCoding: AgentChoice[] = favorites
@@ -89,12 +138,20 @@ export function agentChoices(
         !seenBuiltins.has(id) &&
         (list === null || list.some((one) => one.harness_id === id)),
     )
-    .map((id) => ({
-      kind: "coding" as const,
-      id,
-      name: harnessLabel(list, id),
-      face: codingFace(id),
-    }));
+    .flatMap((id) =>
+      expandHarnessAccounts(
+        id,
+        harnessLabel(list, id),
+        accounts,
+        defaultLabels,
+      ).map((entry) => ({
+        kind: "coding" as const,
+        id,
+        name: entry.name,
+        face: codingFace(id),
+        ...(entry.account === undefined ? {} : { account: entry.account }),
+      })),
+    );
 
   return [...defined, ...extraCoding];
 }
@@ -111,7 +168,7 @@ export function agentSections(
 ): HoverSection[] {
   const toItem = (choice: AgentChoice): HoverItem => ({
     id:
-      choice.kind === "coding" && choice.account !== undefined
+      choice.account !== undefined
         ? `${choice.kind}:${choice.id}:${choice.account.ref}`
         : `${choice.kind}:${choice.id}`,
     label: choice.name,

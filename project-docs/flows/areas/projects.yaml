@@ -3501,31 +3501,3 @@ flows:
         observe: [response]
     crosses_process: false
     docs: [architecture/worktree.md]
-
-  # ---- 연락처 file (core) ----
-
-  - id: contacts-write
-    title: "core가 위치마다 .lophn/generated/contacts.md에 그 workspace에서 부를 수 있는 agent를 결정적으로 쓴다"
-    actor: system
-    entries: [system:contacts-write]
-    uses: [route:agents/cards]
-    boundary: [projects]
-    code:
-      - packages/core/main/daemon/wiring/contacts.ts
-      - packages/core/contacts/
-      - packages/protocol/projects/lophn-files.ts
-    steps:
-      - "core가 ready가 된 뒤 한 번 쓰고, StateChanged agents·harness_catalog·plugins·projects·apps·settings(shell.coding_agents, lophn-agent.contacts)면 전부, worktrees면 걸린 workspace만 300ms 모아 다시 쓴다"
-      - "위치는 active project의 등록 폴더마다, ready worktree의 path, active 앱의 source_path다. Home과 등록 폴더나 source가 없는 곳은 data root 안 workspace 폴더에 쓴다. 지운 위치의 file은 지우지 않는다"
-      - "내용은 machine:contacts 자격으로 읽은 agent card와 사람이 등록한 연락처다. 가져온 agent의 현재 handle, 원래 workspace 주소, 표시 이름과 메모를 싣는다. 같은 bytes면 쓰지 않고, 쓸 때는 temp에 쓴 뒤 rename한다"
-      - "첫 줄이 lophn 표시가 아닌 같은 이름의 file은 사람의 것이라 덮지 않고 log 한 줄을 남긴다"
-      - "생성 폴더에 연락처 file과 temp 및 ignore file에만 적용되는 .gitignore를 둔다. 새 연락처를 쓴 뒤 Git이 untracked 또는 ignored로 보고한 옛 연락처 file은 lophn 표시가 있으면 지운다"
-    outcomes:
-      - id: written
-        observe: ["disk:위치의 .lophn/generated/contacts.md"]
-      - id: skipped
-        when: "위치가 없거나, 표시 없는 사람의 contacts.md가 있거나, card 읽기나 쓰기가 실패했다"
-        observe: ["log:contacts"]
-    crosses_process: false
-    risk: [data-loss]
-    docs: [architecture/worktree.md, architecture/package.md]

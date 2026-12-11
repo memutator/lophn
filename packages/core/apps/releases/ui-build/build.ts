@@ -25,6 +25,22 @@ export const FIXED_UI_DEPENDENCIES = [
   "react-dom",
 ] as const;
 
+export function screenSourceKind(
+  key: string,
+  files: readonly string[],
+): "desktop" | "phone" {
+  const desktop = files.includes("main.tsx");
+  const phone = files.includes("phone.tsx");
+  if (desktop === phone) {
+    throw new Error(
+      desktop
+        ? `src/screens/${key} has both main.tsx and phone.tsx. A screen is either a desktop screen (main.tsx) or a phone screen (phone.tsx); give the phone screen its own key.`
+        : `src/screens/${key} has neither main.tsx (desktop screen) nor phone.tsx (phone screen).`,
+    );
+  }
+  return desktop ? "desktop" : "phone";
+}
+
 type UiBuildInput = {
   screens: readonly { path: string; bytes: Uint8Array }[];
   dependencies: readonly { name: string; version: string }[];

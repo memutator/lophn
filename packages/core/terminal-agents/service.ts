@@ -175,11 +175,15 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     if (found === undefined && externalName === null && codex?.prompt == null) {
       return null;
     }
+    const nextTitle = found?.title ?? codex?.prompt ?? null;
+    const nextName = externalName ?? found?.name ?? null;
     return {
-      title: found?.title ?? codex?.prompt ?? null,
-      name: externalName ?? found?.name ?? null,
+      title: nextTitle,
+      name: nextName,
       pinned: false,
-      persist: externalName !== null && externalName !== (found?.name ?? null),
+      persist:
+        (externalName !== null && externalName !== (found?.name ?? null)) ||
+        (nextTitle !== null && nextTitle !== (found?.title ?? null)),
     };
   }
 
@@ -843,6 +847,22 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
               pinned: updated?.pinned ?? false,
             });
             syncTerminalAgent(tab.terminal_ref);
+            // 열린 GUI handle이 rename을 지원하면(Codex `thread/name/set` 등) CLI 쪽 이름도 맞춰 둔다.
+            const nextName = updated?.name ?? null;
+            if (nextName !== null) {
+              const current = gui.current(tab.terminal_ref);
+              if (
+                current !== null &&
+                current.handle.sideChat === undefined &&
+                current.handle.state().session?.capabilities?.rename === true
+              ) {
+                gui.input(tab.terminal_ref, {
+                  type: "rename",
+                  key: deps.ids.request(),
+                  title: nextName,
+                });
+              }
+            }
           }
         }
         coding.changed();

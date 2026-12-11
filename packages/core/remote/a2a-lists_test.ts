@@ -88,8 +88,10 @@ const CARD: AgentCard = {
 };
 
 function lists() {
+  const grants = new Set<string>([ORIGIN]);
   const asked: unknown[] = [];
   const handlers = createA2aLists({
+    granted: (machine) => grants.has(machine),
     computers: () => [
       { machine: ORIGIN, device: "dev_pc", name: "pc", self: false },
       { machine: SELF, device: "dev_self", name: "me", self: true },
@@ -112,7 +114,7 @@ function lists() {
       throw new Error("the receiving side has no sender");
     },
   });
-  return { handlers, asked };
+  return { handlers, asked, grants };
 }
 
 function device(id: string): AuthenticatedContext {
@@ -126,7 +128,7 @@ function device(id: string): AuthenticatedContext {
 }
 
 test("다른 컴퓨터가 읽는 agent 명함은 없는 project를 found:false로 답하고, 폰과 명단 밖 기기는 읽지 못한다", async () => {
-  const { handlers, asked } = lists();
+  const { handlers, asked, grants } = lists();
   const pc = device("dev_pc");
 
   const missing = await handlers.agents(pc, {
@@ -149,6 +151,11 @@ test("다른 컴퓨터가 읽는 agent 명함은 없는 project를 found:false�
     const agents = await handlers.agents(who, { workspace: { home: true } });
     assert.equal(agents.ok ? "ok" : agents.error.code, "forbidden");
   }
+  grants.delete(ORIGIN);
+  const revoked = await handlers.agents(pc, {
+    workspace: { project: OPEN_ID },
+  });
+  assert.equal(revoked.ok ? "ok" : revoked.error.code, "forbidden");
   assert.equal(asked.length, 1);
 });
 
@@ -181,6 +188,7 @@ const MESSY = `a\u0007b\u001b[31m\nc${"x".repeat(3000)}`;
 function sender(answer: () => unknown) {
   const sent: unknown[] = [];
   const handlers = createA2aLists({
+    granted: () => true,
     computers: () => [LAPTOP],
     resolve: () => ok(LAPTOP),
     call: (_device, call, by) => {

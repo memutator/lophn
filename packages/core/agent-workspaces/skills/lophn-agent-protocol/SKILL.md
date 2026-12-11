@@ -45,7 +45,7 @@ lophn message ses_xxx --body "now also do this"
 lophn resume ses_xxx --body "pick this up again"
 ```
 
-- `spawn <agent>` opens a new session of that agent as your child and gives it the work (`--body`, repeat `--image <path>`). The handle comes from `lophn agent list` or the contacts file below. `--workspace '{"project":"name"}'` (or `{"app":"slug"}`, `{"home":true}`) opens it somewhere else; without it, in your own workspace.
+- `spawn <agent>` opens a new session of that agent as your child and gives it the work (`--body`, repeat `--image <path>`). The handle comes from `lophn agent list` or the Contacts guide below. `--workspace '{"project":"name"}'` (or `{"app":"slug"}`, `{"home":true}`) opens it somewhere else; without it, in your own workspace.
 - `message <session>` talks to a live session you can reach. To your child, its final message of that turn comes back to you by itself. To your parent or a sibling, no answer comes back by itself; say so in the body if you want one.
 - `resume <session>` reopens a dead (archived) child of yours and gives it the work; it keeps its conversation. Only your own children can be resumed.
 - The commands return at once. Do not poll: say what you are waiting for and end your turn. The result arrives as new input (`<lophn-reply>`).
@@ -84,9 +84,9 @@ lophn agent card reviewer
 
 `session list` shows exactly the sessions you can reach: agent, title, relation (parent, child, sibling), state (`working`, `idle` or `dead`) and the last answer. Only these can be messaged. `agent list` shows the agents you can spawn in your workspace and `agent card <handle>` what an agent does; read the card before you spawn it. The rules about who counts as reachable are in `lophn-team`; agents on the person's other computers are in `lophn-computers`.
 
-## The contacts file
+## Contacts and other computers
 
-Where lophn works in a folder (a project folder, a lophn worktree, an app's source), it keeps a file `.lophn/generated/contacts.md` there. It lists the lophn agents and coding agents you can call from that place: handle, name, what it does, and the `lophn spawn` line to call it. Read it to pick a handle without running `agent list`. lophn writes it and rewrites it when agents change: do not edit it, and do not commit your own changes to it. It lists agents, not sessions: live sessions are in `lophn session list`. For contacts imported from another workspace on this computer, use the full spawn line including its `--workspace` argument. The call follows the usual workspace call policy.
+Before picking an agent from your contacts or handing work to another computer, read `skill.read({ name: "lophn-agent-protocol", path: "contacts.md" })`. In a coding harness, open `contacts.md` next to this file and run the commands there. The guide covers how to list and call agents on another computer and which permission the receiving computer checks.
 
 ## Other lophn skills
 

@@ -77,6 +77,7 @@ export const workflow: Partial<Record<MessageKey, string>> = {
   "workflow.button.retry": "다시 시도",
   "workflow.coordinator.start": "시작",
   "workflow.coordinator.label": "코디네이터",
+  "workflow.coordinator.choose-runtime": "코디네이터가 선택",
   "workflow.coordinator.save-unavailable":
     "코디네이터를 저장하지 못했습니다. 다시 시도하세요.",
   "workflow.coordinator.open": "대화 열기",

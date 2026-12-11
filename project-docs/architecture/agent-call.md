@@ -163,7 +163,7 @@ agent가 다른 session과 말하는 길이다. 사람이 agent를 쓰는 모습
 ### 팀
 
 29. 팀의 규칙은 넷이다.
-    1. `spawn`은 늘 내 밑이다. 부모는 입력이 아니라 자격의 session이다. `--workspace`가 없으면 부모의 workspace다. 같은 project에서는 `--worktree new | inherit | <wkt_id>`(기본 `"inherit"`)로 자식의 git worktree를 지정하거나 부모의 `worktree_id`를 상속한다(`architecture/worktree.md`). spawn은 새 session을 여는 같은 길을 거쳐 받는 곳 풀기와 명함 검사가 같고 call 정책은 보지 않는다(10a). spawn의 실패는 call의 실패가 아니라 오류로 돌려준다(13).
+    1. `spawn`은 늘 내 밑이다. 부모는 입력이 아니라 자격의 session이다. `--workspace`가 없으면 부모의 workspace다. 같은 project에서는 `--worktree new | inherit | <wkt_id>`(기본 `"inherit"`)로 자식의 git worktree를 지정하거나 부모의 `worktree_id`를 상속한다(`architecture/worktree.md`). 이 컴퓨터에서는 `--harness-choice <key>`로 agent card의 runtime 설정을 사용한다. workflow Start에서 사람이 지정한 runtime key는 같은 project의 참여 agent를 열 때 우선한다(`architecture/coordinator.md`). spawn은 새 session을 여는 같은 길을 거쳐 받는 곳 풀기와 명함 검사가 같고 call 정책은 보지 않는다(10a). spawn의 실패는 call의 실패가 아니라 오류로 돌려준다(13).
     2. 닿는 범위는 10이다. member의 `session list`도 같은 집합만 보인다.
     3. 끝내기(`lophn session end <ses>`)는 자기 엄격한 자손만이다. 대상과 그 밑의 열린 session을 잎부터 archive처럼 닫는다(다른 컴퓨터에서 도는 팀원은 29a). 남의 자손이면 `forbidden`이다. 사람이 부모를 archive하거나 지워도 자식은 남는다. 끝난 session이 다른 session에게서 받은 browser 탭은 준 session에게(끝났으면 사람에게) 돌아간다(`architecture/workspace-layout.md` "agent가 연 탭"의 주기). 통신이 아니라 lifecycle이라 동사에 들지 않는다.
     4. session은 자기가 든 browser 탭을 자기 엄격한 자손에게 준다(`lophn tab give <tab> --to <ses>`, 되찾기는 `--back`). 자손이 아니면 `forbidden`이다. 자식은 부모·형제의 탭을 가져오지 못한다.

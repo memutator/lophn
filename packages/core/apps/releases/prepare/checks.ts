@@ -7,6 +7,13 @@ import { mkdir, readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import { compareVersions } from "../../../../base/mod.ts";
 import {
+  type SyncPlan,
+  sentTables,
+  syncPlanOf,
+  syncsData,
+} from "../../../../protocol/apps/declaration/sync-plan.ts";
+import type { AppDeclaration } from "../../../../protocol/apps/declaration/types.ts";
+import {
   type DataChange,
   rolledBackStepText,
 } from "../../../../protocol/apps/mod.ts";
@@ -17,14 +24,67 @@ import {
   migrateAppDatabase,
   scriptFromBundle,
 } from "../../data/worker/migrate.ts";
+import type { PackageManifest } from "../bundle/dependencies.ts";
 import { phoneSchemaProblemsOfDatabase } from "../phone-backend/schema-read.ts";
-import type { AppDeclaration } from "../../../../protocol/apps/declaration/types.ts";
-import {
-  sentTables,
-  type SyncPlan,
-  syncPlanOf,
-  syncsData,
-} from "../../../../protocol/apps/declaration/sync-plan.ts";
+
+export const PHONE_MANIFEST = /^screens\/([^/]+)\/phone\.json$/;
+// build에만 쓰는 폰 화면 package. dependencies에 있으면 prune이 빼지 못해 bundle 상한을 넘는다.
+const PHONE_BUILD_PACKAGE =
+  /^(@lophn\/(ui-native|app-ui-native)|react-native(-.*)?|@react-native\/.*|expo(-.*)?|@expo\/.*|lucide-react-native)$/;
+
+export function screenBuildProblem(
+  declaration: unknown,
+  files: {
+    screens: readonly { path: string }[];
+    assets: readonly { path: string }[];
+  },
+  manifest: PackageManifest,
+): string | null {
+  const app = declaration as Partial<AppDeclaration> | null;
+  const phone = files.assets.flatMap(
+    (file) => PHONE_MANIFEST.exec(file.path)?.slice(1, 2) ?? [],
+  );
+  const desktop = new Set(files.screens.map(({ path }) => path.split("/")[1]!));
+  const declaredDesktop = new Set<string>();
+  const declaredPhone = new Set<string>();
+  const components = Array.isArray(app?.components) ? app.components : [];
+  for (const screen of [app?.screen, ...components]) {
+    if (typeof screen?.path !== "string") continue;
+    const dir = screen.path.split("/")[2]!;
+    if (!desktop.has(dir)) {
+      return `${screen.path} has no src/screens/${dir}/main.tsx. Write the screen there or remove it from lophn.ts.`;
+    }
+    declaredDesktop.add(dir);
+  }
+  for (const screen of Array.isArray(app?.phone_screens)
+    ? app.phone_screens
+    : []) {
+    if (typeof screen?.key !== "string") continue;
+    if (!phone.includes(screen.key)) {
+      return `The phone screen ${screen.key} has no src/screens/${screen.key}/phone.tsx. Write the screen there or remove it from lophn.ts.`;
+    }
+    declaredPhone.add(screen.key);
+  }
+  for (const dir of desktop) {
+    if (!declaredDesktop.has(dir)) {
+      return `src/screens/${dir}/main.tsx has no declared screen or component. Declare it in lophn.ts or remove the file.`;
+    }
+  }
+  for (const dir of phone) {
+    if (!declaredPhone.has(dir)) {
+      return `src/screens/${dir}/phone.tsx is not a declared phone screen. Declare it in phone_screens in lophn.ts or remove the file.`;
+    }
+  }
+  if (phone.length > 0) {
+    const misplaced = Object.keys(manifest.dependencies ?? {}).filter((name) =>
+      PHONE_BUILD_PACKAGE.test(name),
+    );
+    if (misplaced.length > 0) {
+      return `${misplaced.join(", ")} must be in devDependencies, not dependencies. Phone screen packages are only for building the screen, and release ships only dependencies.`;
+    }
+  }
+  return null;
+}
 
 // 실패는 오류 code가 아니라 결과다. reason은 agent가 읽고 고칠 글이다.
 export type CheckOutcome = { ok: true } | { ok: false; reason: string };

@@ -1,5 +1,8 @@
 import { ok } from "../../../../base/mod.ts";
-import { defineTool, type ToolDefinition } from "../spi.ts";
+import { agentCards } from "../../../../protocol/lophn-agent/agent-definitions.ts";
+import { contactsCallable } from "../../../../protocol/lophn-agent/contacts.ts";
+import type { ToolResult } from "../../../../protocol/lophn-agent/tool-values.ts";
+import { defineTool, readOf, type ToolDefinition } from "../spi.ts";
 import { z } from "zod";
 
 const nonblank = z.string().refine((value) => value.trim().length > 0, {
@@ -11,7 +14,7 @@ export const SKILL_TOOLS: readonly ToolDefinition[] = [
   defineTool({
     name: "skill.read",
     input: z.strictObject({ name: nonblank, path: path.optional() }),
-    routes: [],
+    routes: [agentCards, contactsCallable],
     description:
       "Read an enabled skill. Omit path to get the skill body. path reads a bundled .md file that ships beside SKILL.md. Uses the version captured at turn start.",
     effect: "read",
@@ -21,10 +24,28 @@ export const SKILL_TOOLS: readonly ToolDefinition[] = [
       const { name, path } = input;
       const read = await ctx.skills.read(ctx.session, name, path);
       if (!read.ok) return read;
+      let content: ToolResult["content"] = { text: read.value };
+      if (name === "lophn-agent-protocol" && path === "contacts.md") {
+        const [listed, added] = await Promise.all([
+          readOf(ctx.core, agentCards, { workspace: ctx.workspace }),
+          readOf(ctx.core, contactsCallable, {}),
+        ]);
+        if (!listed.ok) return listed;
+        if (!added.ok) return added;
+        content = {
+          ...content,
+          agents: listed.value.cards.map(({ handle, name, description }) => ({
+            handle,
+            name,
+            ...(description === undefined ? {} : { description }),
+          })),
+          contacts: added.value.contacts,
+        };
+      }
       return ok({
         status: "success",
         summary: `skill ${name}${path === undefined ? "" : ` ${path}`}`,
-        content: { text: read.value },
+        content,
         complete: true,
         source: null,
         continuation: null,

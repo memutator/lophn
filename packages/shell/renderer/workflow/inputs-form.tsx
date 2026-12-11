@@ -1,14 +1,15 @@
-// workflow.yaml의 선언적 inputs 폼. protocol의 resolveInputDefaults·evaluateInputWhen을 그대로 써서
+// workflow.yaml의 선언적 inputs 폼. protocol의 가시성 판정을 그대로 써서
 // core의 validateWorkflowInputs와 같은 가시성·기본값 규칙으로 9종 입력 칸을 그린다.
-import { type ReactNode, useState } from "react";
+
+import { t } from "@lophn/i18n";
 import { Checkbox, Field, Input, Select, Textarea } from "@lophn/ui/input";
 import { Icon } from "@lophn/ui/primitives";
 import { iconPixels } from "@lophn/ui/shared";
-import { t } from "@lophn/i18n";
+import { type ReactNode, useState } from "react";
 
 import {
-  evaluateInputWhen,
   resolveInputDefaults,
+  visibleWorkflowInputKeys,
   type WorkflowInputField,
   type WorkflowInputOption,
   type WorkflowInputPathKind,
@@ -17,36 +18,6 @@ import {
 import { editorIcons } from "../icons/mod.ts";
 import type { CallableAgentOptionView } from "../workspace/source.ts";
 import styles from "./inputs-form.module.css";
-
-/** core의 validateWorkflowInputs와 같은 고정점 반복으로 현재 보이는 입력 키 집합을 구한다. */
-export function visibleInputKeys(
-  declarations: WorkflowInputsDeclaration,
-  rawValues: Readonly<Record<string, unknown>>,
-): Set<string> {
-  const entries = Object.entries(declarations);
-  const resolved = resolveInputDefaults(declarations, rawValues);
-  let visible = new Set(entries.map(([key]) => key));
-  for (let pass = 0; pass <= entries.length; pass += 1) {
-    const effective: Record<string, unknown> = {};
-    for (const key of visible) {
-      if (resolved[key] !== undefined) effective[key] = resolved[key];
-    }
-    const next = new Set<string>();
-    for (const [key, field] of entries) {
-      if (evaluateInputWhen(field.when, effective)) {
-        next.add(key);
-      }
-    }
-    if (
-      next.size === visible.size &&
-      [...next].every((key) => visible.has(key))
-    ) {
-      return next;
-    }
-    visible = next;
-  }
-  return visible;
-}
 
 function normalizeOptions(
   options: readonly WorkflowInputOption[] | undefined,
@@ -117,7 +88,10 @@ export function InputsForm({
   const [numberDrafts, setNumberDrafts] = useState<
     Readonly<Record<string, string>>
   >({});
-  const visible = visibleInputKeys(declarations, values);
+  const visible = visibleWorkflowInputKeys(
+    declarations,
+    resolveInputDefaults(declarations, values),
+  );
   const entries = Object.entries(declarations).filter(
     ([key]) => visible.has(key) && (keys === undefined || keys.includes(key)),
   );

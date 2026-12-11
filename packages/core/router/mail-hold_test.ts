@@ -131,6 +131,7 @@ function allSteps(): SchemaStep[] {
 
 let root = "";
 let ledger = "";
+const machineDatabases: DatabaseSync[] = [];
 before(async () => {
   root = await mkdtemp(join(tmpdir(), "mail-hold-"));
   ledger = join(root, "base.db");
@@ -140,6 +141,9 @@ before(async () => {
   assert.ok(migrated.ok, JSON.stringify(migrated));
 });
 after(async () => {
+  for (const db of machineDatabases) {
+    if (db.isOpen) db.close();
+  }
   await rm(root, { recursive: true });
 });
 
@@ -241,6 +245,7 @@ async function machine(self: Id<"mch">) {
   const path = join(root, `${index}.db`);
   await copyFile(ledger, path);
   const db = new DatabaseSync(path);
+  machineDatabases.push(db);
   const sql: Sql = {
     run: (query, params) => db.prepare(query).run(...params),
     get: (query, params) => db.prepare(query).get(...params) as never,
@@ -339,7 +344,9 @@ async function machine(self: Id<"mch">) {
   };
 
   // 이 컴퓨터에서 터미널 입력을 허락받은 기계.
-  const grants = new Set<string>();
+  const grants = new Set<string>(
+    ROSTER.filter((peer) => peer.machine !== self).map((peer) => peer.machine),
+  );
   // 이 기계의 명단. test가 컴퓨터를 뺀다.
   const roster = [...ROSTER];
   const entry: MailEntryDeps = {
@@ -720,31 +727,31 @@ test("10분 넘게 늦게 온 call mail은 session을 열지 않고 대기 목�
   assert.equal(code(await b.decide(A, staleMail!.id, "run_now")), "conflict");
 });
 
-test("held mail의 Start now는 그때 그 컴퓨터의 터미널 입력 허락으로 skip을 정한다", async () => {
+test("remote spawn requires a grant at delivery and again when released from hold", async () => {
   clock.ms = START;
   const a = await machine(A);
   const b = await machine(B);
   const sender = a.openSession("lophn_home");
-  // 닿을 때 허락이 없었고 정할 때 있다. 다음 것은 그 반대다.
+
   await a.send(sender, B, "skipper");
-  later(MAIL_LATE_MS + 1);
+  b.grants.delete(A);
   await carry(a, b);
+  assert.equal(b.count("sessions"), 0);
+  assert.deepEqual(await b.holds(), []);
+
   b.grants.add(A);
   await a.send(sender, B, "skipper");
   later(MAIL_LATE_MS + 1);
   await carry(a, b);
-  const [granted, revoked] = await b.holds();
-  assert.ok(granted !== undefined && revoked !== undefined);
-  assert.ok((await b.decide(A, granted.mail, "run_now")).ok);
+  const [held] = await b.holds();
+  assert.ok(held);
+
   b.grants.delete(A);
-  assert.ok((await b.decide(A, revoked.mail, "run_now")).ok);
-  assert.deepStrictEqual(
-    b.db
-      .prepare("select permission_mode from sessions order by created_seq")
-      .all()
-      .map((row) => row["permission_mode"]),
-    ["full", "workspace"],
-  );
+  assert.equal(code(await b.decide(A, held.mail, "run_now")), "forbidden");
+  assert.equal(b.count("sessions"), 0);
+  b.grants.add(A);
+  assert.ok((await b.decide(A, held.mail, "run_now")).ok);
+  assert.equal(b.count("sessions"), 1);
 });
 
 test("대기 중인 mail은 사람이 이 컴퓨터나 자기 기기의 화면에서 정한다: 허락 없는 폰도 정하고, 터미널·다른 컴퓨터의 agent·앱 요청과 agent 자격은 forbidden이며, skip은 보낸 컴퓨터의 허락만 따른다", async () => {
@@ -752,7 +759,7 @@ test("대기 중인 mail은 사람이 이 컴퓨터나 자기 기기의 화면�
   const a = await machine(A);
   const b = await machine(B);
   const sender = a.openSession("lophn_home");
-  // 정의가 skip인 agent에게 가는 셋. B는 A에 터미널 입력을 허락하지 않았다.
+  // B의 허락을 받은 A가 skip으로 정의한 agent에게 세 call을 보낸다.
   for (let i = 0; i < 3; i++) await a.send(sender, B, "skipper");
   later(MAIL_LATE_MS + 1);
   await carry(a, b);
@@ -938,7 +945,7 @@ test("대기 중인 mail은 사람이 이 컴퓨터나 자기 기기의 화면�
       .prepare("select permission_mode from sessions order by created_seq")
       .all()
       .map((row) => row["permission_mode"]),
-    ["workspace", "workspace", "workspace"],
+    ["full", "full", "full"],
   );
 });
 

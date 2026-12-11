@@ -1068,6 +1068,12 @@ export const terminalAgentsWiring: WiringFactory = () => {
         },
         activeAccount: (harness) =>
           ctx.peek.harnessAccounts?.active(runtimeOfHarness(harness)) ?? null,
+        resolveAccount: (harness, ref) =>
+          ctx.peek.harnessAccounts?.resolve(runtimeOfHarness(harness), ref) ??
+          err({
+            code: "unavailable",
+            message: "Harness accounts are not ready yet.",
+          }),
         listed: () => coding.list(),
         hold: (session) =>
           ctx.harnessHold.open(session as Id<"ses">, { allowInTab: true }),

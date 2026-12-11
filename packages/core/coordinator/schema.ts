@@ -16,3 +16,8 @@ CREATE TABLE coordinator_runs (
 ) STRICT;
 CREATE INDEX coordinator_runs_project ON coordinator_runs(project, started_at);`,
 };
+
+export const COORDINATOR_AGENT_RUNTIMES_SCHEMA_STEP: SchemaStep = {
+  id: "coordinator.agent-runtimes",
+  sql: `ALTER TABLE coordinator_runs ADD COLUMN agent_runtimes TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(agent_runtimes));`,
+};

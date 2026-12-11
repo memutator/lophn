@@ -83,6 +83,7 @@ export const a2aListsWiring: WiringFactory = () => {
       const { sql } = opened.value;
       const lists = createA2aLists({
         computers: () => ctx.machineLinks.computers(),
+        granted: (machine) => ctx.peek.computerGranted?.(machine) ?? false,
         resolve: (ref) => ctx.machineLinks.resolve(ref),
         call: (device, call, by) => ctx.machineLinks.call(device, call, by),
         ...a2aListsReads(sql),

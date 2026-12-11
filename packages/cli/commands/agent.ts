@@ -4,6 +4,7 @@ import { z } from "zod";
 import { err, ok, type Result } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
 import { machinesAgents } from "../../protocol/lophn-agent/a2a.ts";
+import { contactsCallable } from "../../protocol/lophn-agent/contacts.ts";
 import {
   type AgentCard,
   type AgentDefinition,
@@ -77,21 +78,29 @@ const list = defineCommand({
   name: "agent.list",
   summary: "List the agents you can call",
   description:
-    "List the agents you can call: handle, name, description, runtime, modality, replies. Without --workspace it is the agents of the workspace you run in. " +
+    "List the agents you can call: handle, name, description, runtime, modality, replies. Without --workspace it also shows the contacts the person added to your workspace. " +
     'On this computer --workspace is {"project":"prj_..."}, {"app":"app_..."} or {"home":true}. ' +
-    '--on <computer> lists the agents on another computer of the person (machine computers); there --workspace is {"project":"<pri_ id>"}, {"app":"<slug>"} or {"home":true}. A project name works only when that project is also on this computer; otherwise use its cross-computer id (pri_…) from lophn project identity on that computer or from agent list --on.',
+    '--on <computer> lists agents if that computer enables Allow controlling this computer for this one. There --workspace is {"project":"<pri_ id>"}, {"app":"<slug>"} or {"home":true}. A project name works only when that project is also on this computer; otherwise use its cross-computer id (pri_…) from lophn project identity on that computer or from agent list --on.',
   input: z.strictObject({ workspace: workspaceField, on: onField }),
   effect: "read",
-  routes: [agentCards, machinesAgents],
+  routes: [agentCards, machinesAgents, contactsCallable],
   workspaces: WORKSPACE_KINDS,
   run: async (input, ctx) => {
     let cards: AgentCard[];
     let where: Record<string, unknown> = {};
+    let contacts: z.output<typeof contactsCallable.output>["contacts"] = [];
+    let remoteAddress:
+      | { on: string; workspace: z.output<typeof workspaceNameSchema> }
+      | undefined;
     if (input.on !== undefined) {
       const read = await remoteCards(ctx, input.on, input.workspace);
       if (!read.ok) return read;
       cards = read.value.cards;
       where = { machine: read.value.machine, workspace: read.value.workspace };
+      remoteAddress = {
+        on: read.value.machine.machine,
+        workspace: read.value.workspace,
+      };
     } else {
       const workspace = localWorkspace(input.workspace, ctx.workspace);
       if (!workspace.ok) return workspace;
@@ -100,6 +109,11 @@ const list = defineCommand({
       });
       if (!read.ok) return read;
       cards = read.value.cards;
+      if (input.workspace === undefined) {
+        const added = await ctx.core.read(contactsCallable, {});
+        if (!added.ok) return added;
+        contacts = added.value.contacts;
+      }
     }
     const agents = cards.map((card) => ({
       handle: card.handle,
@@ -110,11 +124,20 @@ const list = defineCommand({
       runtime: card.runtime,
       modality: card.modality,
       replies: card.replies,
+      ...(remoteAddress === undefined
+        ? {}
+        : { spawn: { agent: card.handle, ...remoteAddress } }),
     }));
     return ok({
       summary: `${agents.length} agents can be called`,
-      content: { ...where, agents },
-      arrayKeys: ["agents"],
+      content: {
+        ...where,
+        agents,
+        ...(input.on === undefined && input.workspace === undefined
+          ? { contacts }
+          : {}),
+      },
+      arrayKeys: ["agents", "contacts"],
     });
   },
 });
@@ -124,6 +147,7 @@ const card = defineCommand({
   summary: "Read an agent's card",
   description:
     "Read an agent's card by handle: handle, name, description, runtime, model with its price (USD per 1M tokens; absent for harness runtimes), modality (what it takes and gives), replies it supports, how it differs from the default lophn agent (plus, minus) and notes. Read it before you call an agent. The handle `lophn` is the lophn of the workspace you run in. " +
+    "A coding preset with multiple runtimes lists `harness_launches` with their keys and model settings, plus `default_harness_choice`. " +
     "--on <computer> reads the card on another computer of the person, in --workspace there (as in agent list --on; without it the workspace you run in).",
   input: z.strictObject({
     handle: agentHandleSchema,

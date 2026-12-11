@@ -3,6 +3,7 @@
 
 import { err, ok } from "../../../../base/mod.ts";
 import type { Tx } from "../../../../protocol/server/mod.ts";
+import { runHarnessChoice } from "../../../coordinator/store.ts";
 import { dataRootOf } from "../../../lophn-agent/agents/store.ts";
 import {
   createLophnInputTransport,
@@ -78,6 +79,11 @@ const environment: RouterEnvironment = {
     });
     return {
       directory,
+      spawnHarnessChoice(parent, agent) {
+        return agent.workspace?.kind === "project"
+          ? runHarnessChoice(view.sql, parent, agent.workspace.id, agent.agent)
+          : undefined;
+      },
       transport,
       store: createCallStore(),
       outbox: createMailOutbox(),

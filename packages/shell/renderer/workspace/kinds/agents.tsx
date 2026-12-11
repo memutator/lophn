@@ -5,7 +5,6 @@
 import { t } from "@lophn/i18n";
 import { commonIcons } from "../../icons/mod.ts";
 import { AgentFaceIcon } from "../../parts/agent-session/agent-session.tsx";
-import { workspaceKey } from "../../shell/desk-model.ts";
 import { TAB_KEY } from "../agent/tab-fields.ts";
 import { isAgentId } from "../agents/agent-key.ts";
 import { AgentsPage } from "../agents/agents-page.tsx";
@@ -105,7 +104,7 @@ export const agentsKind: TabKindDef = {
       <PaddedTab bare>
         <AgentsPage
           key={tab.key}
-          workspace={workspaceKey(workspace)}
+          workspace={workspace.kind === "home" ? "home" : workspace.id}
           workspaceName={name}
           source={agents.source}
           tabKey={tab.key}

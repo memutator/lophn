@@ -8,6 +8,7 @@ import type {
   SettingsExportKind,
 } from "../../../protocol/folder/settings-export.ts";
 import type { WorkflowInputsDeclaration } from "../../../protocol/workflows/inputs.ts";
+import type { CallableAgentOption } from "../../../protocol/workflows/routes.ts";
 import type { FileFailure } from "../../ipc/files.ts";
 import type { LayoutSource } from "../shell/layout-source.ts";
 import type { AgentsSource } from "./agents/source.ts";
@@ -52,11 +53,7 @@ export type FileOpResult =
   | { readonly ok: false; readonly code: FileFailure };
 
 /** coordinator와 workflow `agent` 입력 칸의 선택지. */
-export interface CallableAgentOptionView {
-  readonly name: string;
-  readonly label?: string;
-  readonly kind?: string;
-}
+export type CallableAgentOptionView = Readonly<CallableAgentOption>;
 
 /** `workflows` 목록의 한 줄(정의 하나). 시작하지 못하는 정의도 `problem`과 함께 남겨 자리를 잃지 않게 한다. */
 export interface WorkflowEntryView {
@@ -75,6 +72,7 @@ export interface WorkflowEntryView {
   readonly startable: boolean;
   /** 조율하는 agent의 handle. 선언에 없으면 null이다. */
   readonly coordinator: string | null;
+  readonly agents?: readonly string[];
   readonly problem: {
     readonly reason: string;
     readonly message: string;

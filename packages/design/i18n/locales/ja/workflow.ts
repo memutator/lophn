@@ -79,6 +79,7 @@ export const workflow: Partial<Record<MessageKey, string>> = {
   "workflow.button.retry": "再試行",
   "workflow.coordinator.start": "開始",
   "workflow.coordinator.label": "コーディネーター",
+  "workflow.coordinator.choose-runtime": "コーディネーターに任せる",
   "workflow.coordinator.save-unavailable":
     "コーディネーターを保存できませんでした。もう一度お試しください。",
   "workflow.coordinator.open": "会話を開く",

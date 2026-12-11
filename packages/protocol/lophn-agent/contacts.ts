@@ -98,7 +98,32 @@ export const contactsChange = defineMemory({
   ],
 });
 
-export const CONTACT_ROUTES = [contactsRead, contactsChange] as const;
+export const contactsCallable = defineMemory({
+  resource: "agent_contacts",
+  method: "callable",
+  name: "agent.contacts.callable",
+  input: z.strictObject({}),
+  output: z.strictObject({
+    contacts: z.array(
+      z.strictObject({
+        handle: z.string(),
+        name: z.string(),
+        description: z.string().optional(),
+        label: contactFields.label,
+        note: contactFields.note,
+        workspace: workspaceNameSchema,
+      }),
+    ),
+  }),
+  actors: ["agent"],
+  errors: ["forbidden", "not_found", "unavailable", "internal"],
+});
+
+export const CONTACT_ROUTES = [
+  contactsRead,
+  contactsChange,
+  contactsCallable,
+] as const;
 
 export function contactWorkspaceKey(
   workspace: z.infer<typeof workspaceSchema> | null,

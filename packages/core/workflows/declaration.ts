@@ -159,6 +159,9 @@ export function entryOf(
     coordinator: parsed.coordinator,
     startable: true,
     problem: null,
+    ...(parsed.declaration.agents === undefined
+      ? {}
+      : { agents: parsed.declaration.agents }),
     ...(parsed.declaration.inputs === undefined
       ? {}
       : { inputs: parsed.declaration.inputs }),

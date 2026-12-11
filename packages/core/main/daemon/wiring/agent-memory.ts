@@ -7,6 +7,10 @@ import { err, type Result } from "../../../../base/mod.ts";
 import { GRANTS_ERASE_WINDOW_STEP } from "../../../apps/permissions/schema.ts";
 import { DECLARATION_ONE_SCREEN_STEP } from "../../../apps/releases/schema.ts";
 import {
+  COORDINATOR_AGENT_RUNTIMES_SCHEMA_STEP,
+  COORDINATOR_RUNS_SCHEMA_STEP,
+} from "../../../coordinator/schema.ts";
+import {
   FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP,
   FOLLOW_UP_MACHINE_STEP_SCHEMA_STEP,
 } from "../../../follow-ups/mod.ts";
@@ -24,15 +28,14 @@ import {
 } from "../../../lophn-agent/run-loop/turn-failure-schema.ts";
 import { agentSessionSchemaSteps } from "../../../lophn-agent/session/agent-session-schema.ts";
 import { HARNESS_LAUNCH_SCHEMA_STEP } from "../../../lophn-agent/session/harness-launch-schema.ts";
-import { openHarnessSchemaSteps } from "../../../lophn-agent/session/open-harness-schema.ts";
 import { WORKFLOW_ORIGIN_DROP_SCHEMA_STEP } from "../../../lophn-agent/session/mod.ts";
+import { openHarnessSchemaSteps } from "../../../lophn-agent/session/open-harness-schema.ts";
 import { REMOTE_ORIGIN_SCHEMA_STEP } from "../../../lophn-agent/session/remote-origin-schema.ts";
 import { workflowCallMessagesSchemaSteps } from "../../../lophn-agent/session/workflow-call-schema.ts";
 import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../../object-graph/schema.ts";
 import { PROJECT_DELETE_SCHEMA_STEP } from "../../../projects/registry/schema.ts";
 import { WORKTREES_FOLDER_SCHEMA_STEP } from "../../../projects/worktrees/schema.ts";
 import { DEVICES_PUSH_ALERTS_STEP } from "../../../remote/mod.ts";
-import { COORDINATOR_RUNS_SCHEMA_STEP } from "../../../coordinator/schema.ts";
 import { AGENT_CALLS_WAIT_STEP } from "../../../router/schema.ts";
 import { workflowCallSchemaSteps } from "../../../router/workflow-call-schema.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
@@ -104,6 +107,7 @@ export const agentMemoryWiring: WiringFactory = () => ({
     WORKFLOWS_DROP_ENGINE_SCHEMA_STEP,
     JOBS_DROP_WORKFLOW_START_STEP,
     WORKFLOW_ORIGIN_DROP_SCHEMA_STEP,
+    COORDINATOR_AGENT_RUNTIMES_SCHEMA_STEP,
   ],
   dataSteps: [memoryFilesToEntriesStep],
 });

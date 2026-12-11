@@ -120,6 +120,8 @@ export const workflowsWiring: WiringFactory = () => ({
               name: card.handle,
               label: card.name,
               kind: card.runtime,
+              harness_launches: card.harness_launches,
+              default_harness_choice: card.default_harness_choice,
             })),
           );
         },

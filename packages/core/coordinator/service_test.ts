@@ -1,13 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { DatabaseSync } from "node:sqlite";
 import { err, ok } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
 import type { AgentAtWorkspace } from "../../protocol/lophn-agent/mod.ts";
+import { createSql } from "../storage/ledger/sqlite.ts";
 import { parseDeclaration } from "../workflows/declaration.ts";
+import {
+  COORDINATOR_AGENT_RUNTIMES_SCHEMA_STEP,
+  COORDINATOR_RUNS_SCHEMA_STEP,
+} from "./schema.ts";
 import {
   type CoordinatorDefinition,
   createCoordinatorService,
 } from "./service.ts";
+import { insertRun, loadRun, runHarnessChoice } from "./store.ts";
 
 const PROJECT = "prj_01hzzzzzzzzzzzzzzzzzzzzzz1" as Id<"prj">;
 const AGENT = {
@@ -33,10 +40,16 @@ function setup(definition: Partial<CoordinatorDefinition>) {
           doc: "Translate every catalog.",
           ...definition,
         }),
-      agent: async (_project, handle) =>
-        handle === "claude"
+      agent: async (_project, handle, choice) => {
+        if (handle === "reviewer") {
+          return choice === "deep"
+            ? ok({ ...AGENT, agent: "agt_review" as AgentAtWorkspace["agent"] })
+            : err({ code: "invalid_input", message: "unknown runtime choice" });
+        }
+        return handle === "claude"
           ? ok(AGENT)
-          : err({ code: "not_found", message: "agent not found" }),
+          : err({ code: "not_found", message: "agent not found" });
+      },
       open: async () => {
         done.push("open");
         return ok(undefined);
@@ -97,5 +110,73 @@ test("a coordinator run opens one session with the playbook and inputs, and noth
       JSON.stringify(refused),
     );
     assert.deepStrictEqual(bad.done, []);
+  }
+});
+
+test("workflow runtime choices belong to participants and carry through the local run's team", async () => {
+  const definition = {
+    declaration: `coordinator: claude
+agents: [reviewer]
+inputs:
+  worker: { type: agent, default: reviewer-home, when: { field: enabled, truthy: true } }
+  enabled: { type: boolean, default: false }
+`,
+  };
+  const { service, done, sent } = setup(definition);
+  const rejected: Record<string, string>[] = [
+    { "reviewer-home": "deep" },
+    { reviewer: "missing" },
+  ];
+  for (const agent_runtimes of rejected) {
+    const result = await service.start({
+      workflow: "docs/translate",
+      text: "",
+      agent_runtimes,
+    });
+    assert.ok(!result.ok && result.error.code === "invalid_input");
+    assert.deepStrictEqual(done, []);
+  }
+  const result = await service.start({
+    workflow: "docs/translate",
+    text: "",
+    agent_runtimes: { reviewer: "deep" },
+  });
+  assert.ok(result.ok);
+  assert.deepStrictEqual(result.value.agent_runtimes, { agt_review: "deep" });
+  assert.match(sent(), /selected by the person: \{"reviewer":"deep"\}/);
+  assert.doesNotMatch(sent(), /--harness-choice/);
+  const delegated = await service.start({
+    workflow: "docs/translate",
+    text: "",
+  });
+  assert.ok(delegated.ok);
+  assert.equal(delegated.value.agent_runtimes, undefined);
+  assert.match(sent(), /runtime you may choose: \["reviewer"\]/);
+  assert.match(sent(), /agent card <agent>/);
+  assert.match(sent(), /--harness-choice <key>/);
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(COORDINATOR_RUNS_SCHEMA_STEP.sql);
+    db.exec(`CREATE TABLE sessions (id TEXT PRIMARY KEY, spawned_by TEXT);
+      INSERT INTO coordinator_runs VALUES ('old', 'old-project', 'old-workflow', 'translate', '{}', '2026-12-08T00:00:00Z');`);
+    db.exec(COORDINATOR_AGENT_RUNTIMES_SCHEMA_STEP.sql);
+    const sql = createSql(db, () => true);
+    assert.equal(loadRun(sql, "old")?.agent_runtimes, undefined);
+    insertRun(sql, result.value);
+    sql.run("INSERT INTO sessions VALUES (?, ?)", [
+      "child",
+      result.value.session,
+    ]);
+    assert.equal(runHarnessChoice(sql, "child", PROJECT, "agt_review"), "deep");
+    assert.equal(
+      runHarnessChoice(sql, "child", "other-project", "agt_review"),
+      undefined,
+    );
+    assert.equal(
+      runHarnessChoice(sql, "other-run", PROJECT, "agt_review"),
+      undefined,
+    );
+  } finally {
+    db.close();
   }
 });

@@ -1,10 +1,13 @@
 // 빠른 check: npm run check, full check: npm run check:full
-// 옵션: --full, --base <rev>
+// 옵션: --full, --base <rev>, --test-concurrency <n>
 import { type ChildProcess, spawn } from "node:child_process";
 import { stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { availableParallelism, constants, setPriority } from "node:os";
+import { join } from "node:path";
 import process from "node:process";
+import { DatabaseSync } from "node:sqlite";
+import { setTimeout } from "node:timers/promises";
 import { platformNpmCliPath } from "../packages/core/supervision/security/node-shims.ts";
 import { PACKAGE_DEPENDENCIES } from "./check-deps.ts";
 
@@ -16,6 +19,7 @@ type Step = {
   commands: string[][];
   cwd?: string;
   note?: string;
+  liveStderr?: boolean;
 };
 
 type Result = { name: string; status: Status; ms?: number; note?: string };
@@ -62,7 +66,13 @@ const USES: Record<string, string[]> = {
 // 우선순위로 돌고(자식이 물려받는다), 무거운 둘의 동시 수를 묶는다. TypeScript 7 tsc는 혼자서도 여러 thread를 쓰고
 // project 하나에 1GB 넘게 잡는다. test는 file마다 Electron process 하나다.
 const TSC_AT_ONCE = 4;
-const TEST_CONCURRENCY = `--test-concurrency=${Math.max(2, Math.floor(availableParallelism() / 3))}`;
+const TEST_CONCURRENCY = Math.max(2, Math.floor(availableParallelism() / 3));
+const TEST_REPORTERS = [
+  "--test-reporter=spec",
+  "--test-reporter-destination=stdout",
+  `--test-reporter=${new URL("./check-test-progress.ts", import.meta.url).href}`,
+  "--test-reporter-destination=stderr",
+];
 // check의 test에서 뺀다. e2e는 `npm run e2e`, live는 `npm run test:live`로만 돈다.
 const NOT_IN_CHECK = ["tests/e2e", "tests/live"];
 const under = (f: string, paths: string[]) =>
@@ -82,14 +92,17 @@ const EXCLUDED = [
 type Captured = { code: number | null; stdout: string; stderr: string };
 
 // stdout·stderr를 끝까지 읽은 뒤 close(exit code)를 기다린다.
-function collect(child: ChildProcess): Promise<Captured> {
+function collect(child: ChildProcess, liveStderr = false): Promise<Captured> {
   return new Promise((resolve, reject) => {
     let stdout = "";
     let stderr = "";
     child.stdout!.setEncoding("utf8");
     child.stderr!.setEncoding("utf8");
     child.stdout!.on("data", (chunk: string) => (stdout += chunk));
-    child.stderr!.on("data", (chunk: string) => (stderr += chunk));
+    child.stderr!.on("data", (chunk: string) => {
+      if (liveStderr) process.stderr.write(chunk);
+      else stderr += chunk;
+    });
     child.on("error", reject);
     child.on("close", (code) => resolve({ code, stdout, stderr }));
   });
@@ -220,7 +233,12 @@ async function buildSteps(
   run: Set<string>,
   full: boolean,
   catalogChanged: boolean,
+  testConcurrency: number,
 ): Promise<{ checks: Step[]; test: Step; skipped: Result[] }> {
+  const testOptions = [
+    `--test-concurrency=${testConcurrency}`,
+    ...TEST_REPORTERS,
+  ];
   const has = (...names: string[]) => full || names.some((n) => run.has(n));
   const pkgFolders = ALL_PACKAGES.filter((p) => run.has(p)).map(
     (p) => FOLDERS[p],
@@ -388,11 +406,12 @@ async function buildSteps(
       checks.push({
         name: "shell main test",
         cwd: SHELL_MAIN,
+        liveStderr: true,
         commands: [
           [
             "node",
             "--test",
-            TEST_CONCURRENCY,
+            ...testOptions,
             "--experimental-strip-types",
             "--no-warnings",
             ...mainTests,
@@ -410,8 +429,12 @@ async function buildSteps(
     .filter((f) => !under(f, NOT_IN_CHECK));
   const commands: string[][] = [];
   if (testFiles.length > 0)
-    commands.push([ELECTRON, "--test", TEST_CONCURRENCY, ...testFiles]);
-  return { checks, test: { name: "test", commands }, skipped };
+    commands.push([ELECTRON, "--test", ...testOptions, ...testFiles]);
+  return {
+    checks,
+    test: { name: "test", commands, liveStderr: true },
+    skipped,
+  };
 }
 
 const running = new Set<ChildProcess>();
@@ -468,7 +491,7 @@ async function runStep(step: Step): Promise<Done> {
         stdio: ["ignore", "pipe", "pipe"],
       });
       running.add(child);
-      const out = await collect(child);
+      const out = await collect(child, step.liveStderr);
       running.delete(child);
       text += out.stdout + out.stderr;
       if (out.code !== 0) {
@@ -555,7 +578,58 @@ async function main() {
   const full = args.includes("--full");
   const baseIndex = args.indexOf("--base");
   const base = baseIndex >= 0 ? args[baseIndex + 1] : undefined;
+  const concurrencyIndex = args.indexOf("--test-concurrency");
+  const testConcurrency =
+    concurrencyIndex < 0
+      ? TEST_CONCURRENCY
+      : Number(args[concurrencyIndex + 1]);
+  if (
+    !Number.isInteger(testConcurrency) ||
+    testConcurrency < 1 ||
+    testConcurrency > TEST_CONCURRENCY
+  ) {
+    throw new Error(
+      `--test-concurrency must be an integer from 1 to ${TEST_CONCURRENCY}`,
+    );
+  }
 
+  const commonDir = (
+    await output([
+      "git",
+      "rev-parse",
+      "--path-format=absolute",
+      "--git-common-dir",
+    ])
+  ).trim();
+  if (!commonDir)
+    throw new Error(
+      "Cannot locate the shared Git directory for the check lock",
+    );
+  // SQLite releases the lock even when check is interrupted or its process exits.
+  const lock = new DatabaseSync(join(commonDir, "lophn-check.sqlite"));
+  try {
+    for (let waiting = false; ; waiting = true) {
+      try {
+        lock.exec("BEGIN IMMEDIATE");
+        break;
+      } catch (error) {
+        if ((error as { errcode?: number }).errcode !== 5) throw error;
+        if (!waiting)
+          console.log("다른 worktree의 check가 끝나기를 기다립니다");
+        await setTimeout(1000);
+      }
+    }
+    process.exitCode = (await check(full, base, testConcurrency)) ? 0 : 1;
+  } finally {
+    lock.close();
+  }
+}
+
+async function check(
+  full: boolean,
+  base: string | undefined,
+  testConcurrency: number,
+): Promise<boolean> {
   let run: Set<string>;
   let catalogChanged = false;
   if (full) {
@@ -594,7 +668,12 @@ async function main() {
     process.exit(130);
   });
 
-  const { checks, test, skipped } = await buildSteps(run, full, catalogChanged);
+  const { checks, test, skipped } = await buildSteps(
+    run,
+    full,
+    catalogChanged,
+    testConcurrency,
+  );
   const results: Result[] = [];
   let ok = await runStage(checks, results);
   if (!ok) {
@@ -607,7 +686,7 @@ async function main() {
   results.push(...skipped);
 
   console.log(table(results));
-  process.exit(ok ? 0 : 1);
+  return ok;
 }
 
 if (import.meta.main) await main();

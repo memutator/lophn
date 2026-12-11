@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ok, type Result } from "../../base/mod.ts";
+import { err, ok, type Result } from "../../base/mod.ts";
 import {
   codingSessionsList,
   codingSessionsOpen,
@@ -45,6 +45,12 @@ function setup(
           }
         : undefined,
     activeAccount: () => accounts.active,
+    resolveAccount: (_harness, ref) =>
+      ref === "default"
+        ? ok(null)
+        : ref.startsWith("hac_")
+          ? ok(ref)
+          : err({ code: "not_found", message: "unknown account" }),
     listed: () => listed,
     hold(session) {
       holds.push(session);
@@ -323,5 +329,42 @@ test("a resumed session and a member tab open with the account the session pinne
   assert.deepEqual(
     kit.calls.map((call) => (call as { account?: string }).account ?? null),
     ["hac_work", "hac_now", "hac_team"],
+  );
+});
+
+test("coding_sessions/open honors an explicit harness_account and rejects combining it with resume", async () => {
+  const kit = setup([], true, {}, { pinned: "hac_work", active: "hac_active" });
+  assert.ok(
+    (
+      await kit.opener.open({
+        project: PROJECT,
+        harness: "codex",
+        harness_account: "default",
+        key: "k-default",
+      })
+    ).ok,
+  );
+  assert.ok(
+    (
+      await kit.opener.open({
+        project: PROJECT,
+        harness: "codex",
+        harness_account: "hac_other",
+        key: "k-other",
+      })
+    ).ok,
+  );
+  const bad = await kit.opener.open({
+    project: PROJECT,
+    harness: "claude",
+    harness_account: "hac_other",
+    resume: { session: LEDGER },
+    key: "k-bad",
+  });
+  assert.equal(bad.ok, false);
+  assert.equal(!bad.ok && bad.error.code, "invalid_input");
+  assert.deepEqual(
+    kit.calls.map((call) => (call as { account?: string }).account ?? null),
+    [null, "hac_other"],
   );
 });

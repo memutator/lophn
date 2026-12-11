@@ -40,6 +40,7 @@ import type {
   AcpTask,
   AcpUpdate,
 } from "../../protocol/acp/state.ts";
+import { promptTitleLine } from "../../protocol/coding-agent/prompt-title.ts";
 import type { ContentBlock } from "../../protocol/lophn-agent/content-block.ts";
 import {
   PERSON_SHELL_PREFIX,
@@ -98,6 +99,35 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 // app-server가 답하지 않는 요청을 끊는 기한. 일이 끝난 뒤에야 답할 수 있는 요청은 뺀다: turn/start·thread/shellCommand는 일이
 // 시작되자마자 답하는 것을 녹화로 봤고, review/start·thread/compact/start는 녹화가 없어 모르므로 뺐다(느린 호출을 끊는 쪽이 더 나쁘다).
 const REQUEST_WAIT_MS = 30_000;
+const AI_TITLE_WAIT_MS = 20_000;
+const AI_TITLE_INSTRUCTIONS =
+  "Generate a concise conversation title (3-7 words) in the same language as the user's message. Output ONLY the title text with no quotes, numbering, markdown, or trailing punctuation. Do not use any tools.";
+
+function fallbackTitleFromBlocks(
+  content: readonly ContentBlock[],
+): string | null {
+  const text = content
+    .flatMap((one) => (one.type === "text" ? [one.text] : []))
+    .join("\n");
+  return promptTitleLine(text)?.slice(0, 160) ?? null;
+}
+
+function cleanAiTitle(raw: string): string | null {
+  const line = raw
+    .split(/\r?\n/)
+    .map((one) => one.trim())
+    .find((one) => one.length > 0);
+  if (line === undefined) return null;
+  const cleaned = line
+    .replace(/^(?:title\s*:\s*|[#>*\-\s]+)/i, "")
+    .replace(/^["'`“”‘’]+|["'`“”‘’]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80)
+    .trim();
+  if (cleaned === "" || cleaned === "Codex") return null;
+  return cleaned;
+}
 const NO_DEADLINE = new Set([
   "turn/start",
   "thread/shellCommand",
@@ -1491,6 +1521,14 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
       let threadId = "";
       // 이 thread에 대화가 한 번이라도 있었나(rollout이 있나). 없으면 TUI가 resume으로 붙지 못한다.
       let materialized = false;
+      // Codex가 가진 명시적 이름(thread.name·rename·AI title)이 이미 정해졌는지. 첫 prompt fallback은 포함하지 않는다.
+      let explicitNamed = false;
+      const aiTitleTried = new Set<string>();
+      const internalThreads = new Map<
+        string,
+        { text: string; finish(text: string): void }
+      >();
+      const internalTimers = new Set<ReturnType<typeof setTimeout>>();
       let policy: Json = {};
       let settings: Settings | null = null;
       let models: J[] = [];
@@ -1772,6 +1810,10 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
               content,
               ...(action === undefined ? {} : { action }),
             });
+        }
+        if (lane === root && meta.title === null) {
+          const fallback = fallbackTitleFromBlocks(content);
+          if (fallback !== null) change({ title: fallback });
         }
         emit(lane, {
           type: "message_added",
@@ -2982,9 +3024,24 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
       }
 
       function onNotification(method: string, params: Json) {
+        const tid = params.threadId == null ? null : String(params.threadId);
+        const internal = tid === null ? undefined : internalThreads.get(tid);
+        if (internal !== undefined) {
+          if (method === "item/agentMessage/delta") {
+            internal.text += String(params.delta ?? "");
+          } else if (
+            method === "item/completed" &&
+            (params.item as Item | undefined)?.type === "agentMessage" &&
+            typeof (params.item as Item).text === "string"
+          ) {
+            internal.text = (params.item as Item).text!;
+          } else if (method === "turn/completed") {
+            internal.finish(internal.text);
+          }
+          return;
+        }
         // thread 없는 알림(warning 일부, 사용 한도)은 root의 것이다. 같은 server의 모르는 thread(fork로 열린 옛 thread)는 버린다.
-        const lane =
-          params.threadId == null ? root : lanes.get(String(params.threadId));
+        const lane = tid === null ? root : lanes.get(tid);
         if (lane === undefined) {
           // spawn item이 이 thread를 알리기 전에 온 자식의 이벤트일 수 있어 잠깐 쌓는다.
           holdEarly(String(params.threadId), method, params);
@@ -3049,6 +3106,16 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
               wire.status === "completed"
             )
               openPlanCard(plan);
+            if (
+              wire.status === "completed" &&
+              terminal !== null &&
+              sideChat === undefined &&
+              !explicitNamed &&
+              threadId !== "" &&
+              !aiTitleTried.has(threadId)
+            ) {
+              void maybeGenerateAiTitle(threadId);
+            }
             return;
           }
           case "item/started":
@@ -3109,9 +3176,18 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
               })),
             });
             return;
-          case "thread/name/updated":
-            if (lane === root) change({ title: params.threadName ?? null });
+          case "thread/name/updated": {
+            if (lane === root) {
+              const updated =
+                typeof params.threadName === "string" &&
+                params.threadName.trim() !== ""
+                  ? params.threadName.trim()
+                  : null;
+              explicitNamed = updated !== null;
+              change({ title: updated });
+            }
             return;
+          }
           case "thread/settings/updated":
             applySettings(params.threadSettings);
             return;
@@ -3368,6 +3444,142 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
         change({ goal: goalOf(read?.goal) });
       }
 
+      function lowestReasoningEffort(): string | undefined {
+        const active = models.find(
+          (one) => one.id === settings?.model || one.model === settings?.model,
+        );
+        const supported = Array.isArray(active?.supportedReasoningEfforts)
+          ? active.supportedReasoningEfforts.map((one: J) =>
+              typeof one === "string" ? one : one?.reasoningEffort,
+            )
+          : [];
+        for (const candidate of ["none", "minimal", "low"]) {
+          if (supported.includes(candidate)) return candidate;
+        }
+        return undefined;
+      }
+
+      // codex app-server는 codex-tui처럼 자동 AI 제목을 만들지 않는다. 첫 turn 완료 뒤 같은 server에 ephemeral
+      // thread로 짧은 제목을 생성해 `thread/name/set`으로 Codex와 lophn 모두에 저장한다.
+      async function maybeGenerateAiTitle(targetThread: string) {
+        if (
+          closed ||
+          explicitNamed ||
+          threadId !== targetThread ||
+          aiTitleTried.has(targetThread)
+        ) {
+          return;
+        }
+        const visible = mirror.items.flatMap((one) =>
+          one.kind === "hidden" ? [] : [one],
+        );
+        const firstUser = visible.find(
+          (one) =>
+            one.kind === "message" &&
+            (one.actor === "user" || one.actor === "received"),
+        );
+        const userText =
+          firstUser?.kind === "message"
+            ? firstUser.content
+                .flatMap((one) => (one.type === "text" ? [one.text] : []))
+                .join("\n")
+                .trim()
+                .slice(0, 600)
+            : "";
+        if (userText === "") return;
+        const firstAssistant = visible.find(
+          (one) => one.kind === "message" && one.actor === "agent",
+        );
+        const assistantText =
+          firstAssistant?.kind === "message"
+            ? firstAssistant.content
+                .flatMap((one) => (one.type === "text" ? [one.text] : []))
+                .join("\n")
+                .trim()
+                .slice(0, 400)
+            : "";
+        aiTitleTried.add(targetThread);
+        let helperId: string | null = null;
+        try {
+          const effort = lowestReasoningEffort();
+          const started = await request("thread/start", {
+            cwd,
+            ephemeral: true,
+            approvalPolicy: "never",
+            sandbox: "read-only",
+            developerInstructions: AI_TITLE_INSTRUCTIONS,
+            config: {
+              web_search: "disabled",
+              "features.shell_tool": false,
+              "features.apps": false,
+              "features.plugins": false,
+              "features.code_mode": false,
+              "features.multi_agent": false,
+              "features.hooks": false,
+              "features.request_permissions_tool": false,
+              ...(effort === undefined
+                ? {}
+                : { model_reasoning_effort: effort }),
+            },
+          });
+          helperId =
+            typeof started?.thread?.id === "string" ? started.thread.id : null;
+          if (helperId === null || closed || threadId !== targetThread) return;
+          const id = helperId;
+          const raw = await new Promise<string>((resolve) => {
+            let done = false;
+            const settle = (text: string) => {
+              if (done) return;
+              done = true;
+              clearTimeout(timer);
+              internalTimers.delete(timer);
+              internalThreads.delete(id);
+              resolve(text);
+            };
+            const timer = setTimeout(() => settle(""), AI_TITLE_WAIT_MS);
+            timer.unref?.();
+            internalTimers.add(timer);
+            internalThreads.set(id, { text: "", finish: settle });
+            const prompt =
+              assistantText === ""
+                ? `User message:\n${userText}`
+                : `User message:\n${userText}\n\nAssistant reply:\n${assistantText}`;
+            void request("turn/start", {
+              threadId: id,
+              input: [{ type: "text", text: prompt }],
+            }).catch(() => settle(""));
+          });
+          const aiTitle = cleanAiTitle(raw);
+          if (
+            aiTitle === null ||
+            closed ||
+            explicitNamed ||
+            threadId !== targetThread
+          ) {
+            return;
+          }
+          await request("thread/name/set", {
+            threadId: targetThread,
+            name: aiTitle,
+          });
+          if (!closed && !explicitNamed && threadId === targetThread) {
+            explicitNamed = true;
+            change({ title: aiTitle });
+          }
+        } catch {
+          // 제목 생성 실패는 대화를 방해하지 않는다(첫 prompt fallback이 이미 저장돼 있다).
+        } finally {
+          if (helperId !== null) {
+            internalThreads.delete(helperId);
+            if (!closed) {
+              void request("thread/unsubscribe", {
+                threadId: helperId,
+              }).catch(() => {});
+            }
+          }
+        }
+      }
+
       function useThread(opened: Json) {
         threadId = opened.thread.id;
         root.thread = threadId;
@@ -3378,7 +3590,17 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
           ...opened,
           collaborationMode: opened.collaborationMode ?? undefined,
         });
-        change({ cli_session: threadId, title: opened.thread.name ?? null });
+        const named =
+          typeof opened.thread.name === "string" &&
+          opened.thread.name.trim() !== ""
+            ? opened.thread.name.trim()
+            : null;
+        explicitNamed = named !== null;
+        const preview =
+          typeof opened.thread.preview === "string"
+            ? (promptTitleLine(opened.thread.preview)?.slice(0, 160) ?? null)
+            : null;
+        change({ cli_session: threadId, title: named ?? preview });
       }
 
       const ready = (async () => {
@@ -3598,6 +3820,10 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
       function cleanup() {
         closed = true;
         for (const timer of deadlines.values()) clearTimeout(timer);
+        for (const timer of internalTimers) clearTimeout(timer);
+        internalTimers.clear();
+        for (const run of [...internalThreads.values()]) run.finish("");
+        internalThreads.clear();
         link?.close();
         proc.kill();
         return Promise.race([exit, sleep(5000)]).then(() => undefined);
@@ -3783,7 +4009,10 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
       // handle이 준비 전에 불려도 되도록 함수 선언이다.
       async function renameThread(id: string, title: string) {
         await request("thread/name/set", { threadId: id, name: title });
-        if (id === threadId) change({ title });
+        if (id === threadId) {
+          explicitNamed = true;
+          change({ title });
+        }
       }
 
       async function rename(title: string) {

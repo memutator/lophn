@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { test } from "node:test";
 import { sha256Hex } from "../../../../base/mod.ts";
 import type { DataChange } from "../../../../protocol/apps/mod.ts";
-import { checkMigration, syncSdkFloorProblem } from "./checks.ts";
+import { screenSourceKind } from "../ui-build/build.ts";
+import {
+  checkMigration,
+  screenBuildProblem,
+  syncSdkFloorProblem,
+} from "./checks.ts";
 
 const NOTES = "CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)";
 
@@ -194,4 +199,42 @@ test("sync가 표를 보내는 앱(폰 밖)은 cap-store 2.0.0 하한을 걸어�
   assert.ok(syncSdkFloorProblem(pin("1.9.0"))?.includes("sync sends tables"));
   assert.equal(syncSdkFloorProblem(pin("2.0.0")), null);
   assert.equal(syncSdkFloorProblem({ sdk_dependencies: [] }), null);
+});
+
+test("release는 폰 화면 선언과 빌드 결과가 일치하고 화면마다 entry가 하나일 때만 통과한다", () => {
+  const declaration = { phone_screens: [{ key: "home" }] };
+  const home = { path: "screens/home/phone.json" };
+  const extra = { path: "screens/extra/phone.json" };
+  const check = (assets: { path: string }[]) =>
+    screenBuildProblem(declaration, { screens: [], assets }, {});
+  assert.match(check([]) ?? "", /home has no src\/screens\/home\/phone\.tsx/);
+  assert.match(
+    check([home, extra]) ?? "",
+    /extra\/phone\.tsx is not a declared phone screen/,
+  );
+  assert.equal(check([home]), null);
+  assert.throws(
+    () => screenSourceKind("home", ["main.tsx", "phone.tsx"]),
+    /has both main\.tsx and phone\.tsx/,
+  );
+});
+
+test("폰 앱은 폰 런타임을 제공하는 cap-store와 cap-tool 버전을 요구한다", () => {
+  const declaration = (store: string, tool: string) => ({
+    runs_on: ["computer", "phone"],
+    sdk_dependencies: [
+      { name: "@lophn/cap-store", version: store },
+      { name: "@lophn/cap-tool", version: tool },
+    ],
+  });
+  for (const [store, tool] of [
+    ["1.9.0", "2.2.0"],
+    ["2.0.0", "2.1.0"],
+  ]) {
+    assert.match(
+      syncSdkFloorProblem(declaration(store, tool)) ?? "",
+      /runs on the phone needs.*cap-store.*cap-tool/,
+    );
+  }
+  assert.equal(syncSdkFloorProblem(declaration("2.0.0", "2.2.0")), null);
 });

@@ -84,6 +84,10 @@ import { openWorkflowCall, setResultMeta, workflowOf } from "./store.ts";
 
 export type RouterDeps = {
   directory: SessionDirectory;
+  spawnHarnessChoice?(
+    parent: Id<"ses">,
+    agent: AgentAtWorkspace,
+  ): string | undefined;
   transport: InputTransport;
   store: CallStore;
   // 다른 기계로 낼 mail과 받은 mail.
@@ -327,33 +331,30 @@ export function createRouter(deps: RouterDeps): Router {
       | "harnessChoice"
     >,
   ): Result<Resolved> {
-    const opened = directory.open(
-      tx,
-      agent,
-      from,
-      spawn && from.kind === "agent" ? sesId(from.session) : null,
-      {
-        skipAllowed: input.skipAllowed,
-        ...(input.permissionMode === undefined
-          ? {}
-          : { permissionMode: input.permissionMode }),
-        ...(input.member === undefined ? {} : { member: input.member }),
-        ...(input.open === undefined ? {} : { open: input.open }),
-        ...(input.worktreeId === undefined
-          ? {}
-          : { worktreeId: input.worktreeId }),
-        ...(input.credential === undefined
-          ? {}
-          : { credential: input.credential }),
-        ...(input.harnessAccount === undefined
-          ? {}
-          : { harnessAccount: input.harnessAccount }),
-        ...(input.harnessChoice === undefined
-          ? {}
-          : { harnessChoice: input.harnessChoice }),
-        ...(input.unlimited === true ? { unlimited: true } : {}),
-      },
-    );
+    const parent = spawn && from.kind === "agent" ? sesId(from.session) : null;
+    const harnessChoice =
+      (parent === null
+        ? undefined
+        : deps.spawnHarnessChoice?.(parent, agent)) ?? input.harnessChoice;
+    const opened = directory.open(tx, agent, from, parent, {
+      skipAllowed: input.skipAllowed,
+      ...(input.permissionMode === undefined
+        ? {}
+        : { permissionMode: input.permissionMode }),
+      ...(input.member === undefined ? {} : { member: input.member }),
+      ...(input.open === undefined ? {} : { open: input.open }),
+      ...(input.worktreeId === undefined
+        ? {}
+        : { worktreeId: input.worktreeId }),
+      ...(input.credential === undefined
+        ? {}
+        : { credential: input.credential }),
+      ...(input.harnessAccount === undefined
+        ? {}
+        : { harnessAccount: input.harnessAccount }),
+      ...(harnessChoice === undefined ? {} : { harnessChoice }),
+      ...(input.unlimited === true ? { unlimited: true } : {}),
+    });
     if (opened.ok) {
       return ok({ ok: true, to, target: opened.value });
     }

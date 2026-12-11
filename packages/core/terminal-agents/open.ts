@@ -48,6 +48,8 @@ export type CodingOpenDeps = {
     | undefined;
   // 그 harness의 지금 active 계정(null은 기본 로그인). 새 session의 탭이 쓴다.
   activeAccount(harness: GuiHarness): string | null;
+  // 요청에 실은 계정 참조(`default`·id·이름·이메일)를 계정 id(null은 기본 로그인)로 푼다.
+  resolveAccount?(harness: GuiHarness, ref: string): Result<string | null>;
   // 지금 터미널의 coding agent(`CodingSessions.list`).
   listed(): readonly { harness: string; harness_session: string | null }[];
   // TUI hold를 건다(`HarnessHold.open`). TUI로 열려 있거나 headless turn이 돌면 conflict다. 통과하면 여는 동안 headless turn이 시작하지 않는다.
@@ -192,6 +194,31 @@ export function createCodingOpen(deps: CodingOpenDeps) {
         message: "Cannot specify both an agent profile and resume.",
       });
     }
+    if (
+      input.harness_account !== undefined &&
+      (input.agent !== undefined || input.resume !== undefined)
+    ) {
+      return err({
+        code: "invalid_input",
+        message:
+          "Cannot specify harness_account together with an agent profile or resume.",
+      });
+    }
+    let explicitAccount: string | null | undefined;
+    if (input.harness_account !== undefined) {
+      const resolved = deps.resolveAccount?.(
+        input.harness,
+        input.harness_account,
+      );
+      if (resolved === undefined) {
+        return err({
+          code: "unavailable",
+          message: "Harness accounts are not ready yet.",
+        });
+      }
+      if (!resolved.ok) return resolved;
+      explicitAccount = resolved.value;
+    }
     let member: { session: string; harness_account: string | null } | undefined;
     // plugin hook(`session.opening`): 이어 여는 session은 hold를 걸기 앞에서, agent 프로필의 session은 만든 뒤에 묻는다. 새로 여는 chat 탭은
     // ledger session이 GUI가 선 뒤에 생겨 묻지 않는다(사람이 터미널에서 `<harness> gui`를 친 것과 같다).
@@ -274,7 +301,7 @@ export function createCodingOpen(deps: CodingOpenDeps) {
       resume?.cli_session ?? null,
       hooked?.output.args,
     );
-    // 이어 여는 session과 agent 프로필의 새 session은 그 session이 고정한 계정이다. 그 밖은 지금의 active다.
+    // 이어 여는 session과 agent 프로필의 새 session은 그 session이 고정한 계정이다. 요청에 계정을 지정했으면 그것을 쓰고, 그 밖은 지금의 active다.
     const opened = await deps.open({
       project: input.project,
       command,
@@ -284,7 +311,9 @@ export function createCodingOpen(deps: CodingOpenDeps) {
           ? member.harness_account
           : resume !== undefined
             ? resume.harness_account
-            : deps.activeAccount(input.harness),
+            : explicitAccount !== undefined
+              ? explicitAccount
+              : deps.activeAccount(input.harness),
       worktree_id: input.worktree_id ?? null,
       ...(resume?.desk === undefined ? {} : { desk: resume.desk }),
       ...(hooked?.output.env === undefined ? {} : { env: hooked.output.env }),

@@ -2,8 +2,9 @@ import { z } from "zod";
 import { cleanUpModeSchema, followUpItemSchema } from "../base/follow-ups.ts";
 import { idSchema } from "../base/ids.ts";
 import { defineMemory } from "../base/route.ts";
-import { workflowInputsSchema } from "./inputs.ts";
+import { harnessLaunchSchema } from "../lophn-agent/agent-values.ts";
 import { workflowDeclarationSchema } from "./declaration.ts";
+import { workflowInputsSchema } from "./inputs.ts";
 import { workflowNameSchema } from "./values.ts";
 
 export const WORKFLOW_DOC_MAX_BYTES = 32 * 1024;
@@ -32,6 +33,7 @@ export const workflowEntrySchema = z
       })
       .nullable(),
     inputs: workflowInputsSchema.optional(),
+    agents: workflowDeclarationSchema.shape.agents,
     folder: z.string().optional(),
     doc: z.string().optional(),
   })
@@ -45,6 +47,8 @@ export const callableAgentOptionSchema = z.object({
   name: z.string().min(1),
   label: z.string().min(1).optional(),
   kind: z.string().min(1).optional(),
+  harness_launches: z.array(harnessLaunchSchema).optional(),
+  default_harness_choice: z.string().optional(),
 });
 export type CallableAgentOption = z.infer<typeof callableAgentOptionSchema>;
 

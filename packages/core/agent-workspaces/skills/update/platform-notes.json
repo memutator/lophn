@@ -10,5 +10,7 @@
   "plugins",
   "memory-entries",
   "app-declaration-one-screen",
-  "workflow-engine-removed"
+  "workflow-engine-removed",
+  "workflow-participant-runtimes",
+  "agent-protocol-contacts"
 ]

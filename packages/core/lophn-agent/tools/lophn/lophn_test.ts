@@ -55,4 +55,22 @@ test("lophn tool의 spawn --on <컴퓨터>는 a2a/spawn_remote로 가고 --on �
     dedup: "tcl_1",
   });
   assert.equal(await spawn(["spawn", "reviewer", "--body", "look"]), LOCAL);
+  const selected = [
+    "spawn",
+    "reviewer",
+    "--body",
+    "look",
+    "--harness-choice",
+    "deep",
+  ];
+  assert.equal(await spawn(selected), LOCAL);
+  assert.deepStrictEqual((bodies.at(-1) as { input: unknown }).input, {
+    agent: "reviewer",
+    harness_choice: "deep",
+    body: [{ type: "text", text: "look" }],
+    dedup: "tcl_1",
+  });
+  const sent = bodies.length;
+  assert.equal(await spawn([...selected, "--on", "laptop"]), undefined);
+  assert.equal(bodies.length, sent);
 });

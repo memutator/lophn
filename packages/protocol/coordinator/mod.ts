@@ -6,7 +6,12 @@ import { withReadCommon } from "../base/envelope.ts";
 import { idSchema } from "../base/ids.ts";
 import { defineCommand, defineMemory, defineRead } from "../base/route.ts";
 import { atSchema } from "../base/values.ts";
-import { harnessRuntimeSchema } from "../lophn-agent/agent-values.ts";
+import {
+  agentHandleSchema,
+  harnessChoiceKeySchema,
+  harnessRuntimeSchema,
+} from "../lophn-agent/agent-values.ts";
+import { agentIdSchema } from "../lophn-agent/workspaces.ts";
 import { workflowInputValuesSchema } from "../workflows/inputs.ts";
 import { workflowKeySchema, workflowNameSchema } from "../workflows/values.ts";
 
@@ -18,6 +23,7 @@ export const coordinatorRunSchema = z.object({
   workflow_id: idSchema("wfl"),
   workflow: workflowNameSchema,
   inputs: workflowInputValuesSchema,
+  agent_runtimes: z.record(agentIdSchema, harnessChoiceKeySchema).optional(),
   started_at: atSchema,
 });
 export type CoordinatorRun = z.infer<typeof coordinatorRunSchema>;
@@ -39,6 +45,9 @@ export const coordinatorStart = defineMemory({
   input: z.strictObject({
     workflow: workflowKeySchema,
     inputs: workflowInputValuesSchema.optional(),
+    agent_runtimes: z
+      .record(agentHandleSchema, harnessChoiceKeySchema)
+      .optional(),
     // 사람이 시작하며 덧붙인 말.
     text: z.string().max(20_000).default(""),
   }),

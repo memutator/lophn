@@ -65,6 +65,7 @@ export const workflow: Partial<Record<MessageKey, string>> = {
   "workflow.button.retry": "重試",
   "workflow.coordinator.start": "啟動",
   "workflow.coordinator.label": "協調者",
+  "workflow.coordinator.choose-runtime": "由協調者選擇",
   "workflow.coordinator.save-unavailable": "無法儲存協調者，請再試一次。",
   "workflow.coordinator.open": "開啟對話",
   "workflow.coordinator.children": "{count} 個代理正在執行",

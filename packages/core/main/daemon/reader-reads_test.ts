@@ -11,7 +11,10 @@ import {
 import { skillDocumentRead } from "../../../protocol/lophn-agent/skill-settings.ts";
 import type { ReadSnapshot } from "../../../protocol/server/mod.ts";
 import { appsSchemaSteps } from "../../apps/registration/schema.ts";
-import { COORDINATOR_RUNS_SCHEMA_STEP } from "../../coordinator/schema.ts";
+import {
+  COORDINATOR_AGENT_RUNTIMES_SCHEMA_STEP,
+  COORDINATOR_RUNS_SCHEMA_STEP,
+} from "../../coordinator/schema.ts";
 import { modelSchemaSteps } from "../../lophn-agent/models/schema.ts";
 import { turnSchemaSteps } from "../../lophn-agent/run-loop/schema.ts";
 import { conversationTestSteps } from "../../lophn-agent/session/test-steps.ts";
@@ -49,6 +52,7 @@ test("ledger Worker의 팀 등록으로 coordinator run을 기록하고 읽는�
     assert.ok(opened.ok);
     const connection = opened.value;
     connection.exec(COORDINATOR_RUNS_SCHEMA_STEP.sql);
+    connection.exec(COORDINATOR_AGENT_RUNTIMES_SCHEMA_STEP.sql);
     connection.exec(`
       CREATE TABLE sessions (id TEXT PRIMARY KEY, harness TEXT, in_tab INTEGER, lifecycle TEXT);
       INSERT INTO sessions VALUES ('${PARENT}', 'codex', 1, 'open');
@@ -67,6 +71,7 @@ test("ledger Worker의 팀 등록으로 coordinator run을 기록하고 읽는�
       workflow_id: "wfl_00000000000000000000000001",
       workflow: "deploy",
       inputs: {},
+      agent_runtimes: { agt_00000000000000000000000001: "deep" },
     };
     const started_at = "2026-12-10T00:00:00.000Z";
     const recorded = record.handle(

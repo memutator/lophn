@@ -109,7 +109,7 @@ call의 상태는 그대로 넷(accepted, done, failed, cancelled)이다. 실패
 - 돌았을 call만 선다: 만료, 이미 있는 call id, 먼저 닿은 취소, 받을 곳이 없는 주소(없는 agent·workspace, 그 기계의 mail이 열지 않은 session, 닫힌 session)는 늦었어도 바로 실패로 답하고 본문을 두지 않는다.
 - 보낸 기계는 `held`를 보인다(link 답, 폴더면 state mail). 대기 줄에는 push와 toast가 없다. 대기 목록 card와 badge로만 보인다.
 - 정하기는 사람만이다. `mail/decide_hold`(`run_now` | `skip`)는 사람 자격이고 기기 목록에 있어 이 컴퓨터의 창, 다른 컴퓨터의 창(`screen`), 폰이 부른다. 다른 컴퓨터의 터미널(`terminal`)과 agent·앱 요청은 받지 않는다(`REMOTE_TERMINAL_DENIED`, `approval.md`). 이 컴퓨터의 사람 CLI token은 된다(job hold와 같다).
-  - [Start now]: 늦음 판정 없이 받는 길로 돌린다. skip은 누른 기기가 아니라 정하는 때 이 컴퓨터가 보낸 컴퓨터에 준 터미널 입력 허락으로 본다. 줄은 `started`이고 보낸 기계에 state mail(`running`, session)이 간다.
+  - [Start now]: 늦음 판정 없이 받는 길로 돌린다. agent 주소로 온 call은 보낸 컴퓨터에 대한 제어 허락이 여전히 있을 때만 시작한다. 허락이 철회됐으면 forbidden이고 줄은 유지한다. skip도 보낸 컴퓨터에 준 허락을 따른다. 줄은 `started`이고 보낸 기계에 state mail(`running`, session)이 간다.
   - [Skip]: 돌리지 않는다. 줄은 `skipped`이고 실패 mail(`skipped`)이 가서 보낸 session은 "The person on the other computer chose not to run this call."을 받는다.
   - 이미 정했거나 취소된 줄은 `conflict`, 없는 줄은 `not_found`다. 만료된 줄을 정하면 줄을 `expired`로 닫고 실패 mail을 낸 뒤 `conflict`다. 보낸 컴퓨터가 명단에서 빠진 줄은 목록에 보이지 않고, 정하려 하면 돌리지 않고 닫은 뒤 `not_found`다.
 - `mail/holds`는 오래 기다린 것부터 만료되지 않았고 보낸 컴퓨터가 명단에 있는 줄을 낸다. 항목은 보낸 쪽(agent 이름과 컴퓨터), 주소, 답 방식, 본문 앞 500자, 보낸 때, 닿은 때, 만료다. 줄이 생기고, 정해지고, 만료되고, 취소되면 `StateChanged{mail_holds}`.
@@ -154,7 +154,7 @@ agent가 누구를 부를지 고르는 길이다. system prompt에 싣지 않고
 - `lophn machine computers`: 사람의 컴퓨터(id, 이름, 상태, 이 컴퓨터 표시, 늘 켜 둠). agent도 읽는다.
 - `lophn agent list [--workspace] [--on <컴퓨터>]`, `lophn agent card <handle> --on <컴퓨터>`, `lophn spawn --on <컴퓨터>`. 다른 컴퓨터의 session을 읽는 `session list --on`은 없다: 그 컴퓨터에 `spawn --on`으로 연 session은 이 컴퓨터의 `session list`가 자리로 싣고(관계 child, `computer`와 `delivery` 칸), 그 컴퓨터가 연 다른 session은 이 컴퓨터에서 보이지 않는다. `agent list`는 `--on` 없이도 이 기계의 한 workspace에 정의된 agent의 명함을 읽는다.
 - 보내는 쪽 `machines/agents`(agent만): 부른 session이 mail이 연 session이면 `forbidden`, 그 컴퓨터의 `a2a/agents`를 요청한 쪽 `agent`로 부르고 5초 안에 답이 없으면 `unavailable`("not reachable now")이다. 그 컴퓨터가 `not_found`면 옛 판이라고(`unavailable`), 그 밖의 오류는 "<컴퓨터> refused: <글>" 꼴로 다시 쓰고 details는 싣지 않는다. 답은 output schema로 다시 보고 모든 글 칸의 제어 문자를 빼고 길이와 개수를 줄인다(항목 200개, 한 줄 칸 256자, 글 칸 1,024자, 명함 하나의 차이 50줄과 note 20개, 시각이 아닌 `last_active_at`은 버린다). 다른 컴퓨터의 글이기 때문이다.
-- 받는 쪽 `a2a/agents`(명단의 컴퓨터만, 폰은 `forbidden`). 명함은 workspace(`pri_`, 앱 id, Home)를 풀어 내고, 없는 workspace나 보관한 것은 `{found: false, cards: []}`다. 명함의 `callable`은 싣지 않는다.
+- 받는 쪽 `a2a/agents`는 명단의 다른 컴퓨터에 **이 컴퓨터 제어 허용**이 켜져 있을 때만 명함을 내준다. 허락이 없거나 폰이면 `forbidden`이다. 명함은 workspace(`pri_`, 앱 id, Home)를 풀어 내고, 없는 workspace나 보관한 것은 `{found: false, cards: []}`다. 명함의 `callable`은 싣지 않는다.
 - 받는 route `a2a/agents`와 `a2a/mail`은 `not_found`를 내지 않는다. 보내는 쪽은 `not_found`를 "그 route를 모르는 옛 판"으로 읽는다.
 - `--on`의 자리: 사람의 터미널의 `--on`은 기본적으로 `machines/call`(`terminal`)이지만, 이 컴퓨터에 다른 컴퓨터 앱 skill을 배포·조회하는 `skill deploy|undeploy|deployments`는 사람과 agent 모두 이 컴퓨터 core로 보내며 `on`을 입력 칸으로 넘긴다. agent의 `lophn` tool과 harness agent의 binary(agent 자격)에서는 `on` 칸을 가진 명령(`spawn`, `agent list`, `agent card`, `skill deploy|undeploy|deployments`)만 `--on`을 그 명령의 칸으로 받아 그 명령의 route로 보내고(명령 낱말 앞에 써도 된다), 다른 내장 명령의 `--on`은 거절한다. 앱 command의 `--on`은 그대로다(`app-call.md`).
 
@@ -227,7 +227,7 @@ agent가 누구를 부를지 고르는 길이다. system prompt에 싣지 않고
 - **agent가 다른 컴퓨터를 부르는 길을 열고 누가 언제 어느 컴퓨터를 고르는지는 지침과 prompt가 정한다.** program은 고르지도, 지침이 가리킨 것이 맞는지 검사하지도 않는다. 버린 안: program이 기계를 고르거나 꺼진 기계 대신 이 기계에서 돌리기. (사람, 2026-11-21)
 - **agent 정의는 기계 사이에 맞추지 않는다.** 부르는 쪽은 그 기계·workspace의 agent 목록을 읽어 고르거나 지침에 적힌 것을 쓴다. 버린 안: agent 정의 동기화(환경과 지침이 기계마다 다르다). (사람, 2026-11-21)
 - **받는 컴퓨터에 project가 없거나 옛것일 때의 처리는 지침의 일이다.** program은 기계를 건너는 id로 찾고 없으면 없다고 답한다. 버린 안: code를 옮기기. (사람, 2026-11-21)
-- **명단에 든 내 컴퓨터끼리는 mail을 받는다.** 컴퓨터마다 켜는 스위치가 없다. 터미널 입력 허락은 받을지가 아니라 skip을 따를지에만 쓴다. 버린 안: 앱 command처럼 허락이 있어야 받기(허락이 없는 컴퓨터에는 말도 못 건다), 허락 없이 skip을 따르기(꺼 둔 허락이 mail로 뚫린다). (사람, 2026-11-21. skip 규칙은 agent)
+- **다른 컴퓨터의 새 agent 세션은 수신 권한으로 결정한다.** 받는 컴퓨터의 Settings › 내 컴퓨터에서 해당 송신 컴퓨터에 **이 컴퓨터 제어 허용**을 켜야 명함 조회와 agent 주소로 온 call을 처리한다. 링크와 공유 폴더 모두 도착 시 권한을 검사한다. 허락이 없으면 새 세션이나 대기 줄을 만들지 않고 실패 mail을 돌려준다. 기존 세션 주소로 도는 mail과 reply·cancel·state는 기존 팀 규칙을 따른다.
 - **handoff 재료는 미리 남겨 두고 사람이 정해 둔 길을 따라 흐른다.** note는 `computers` 폴더의 file이고 폴더 길이 나른다. 버린 안: 꺼진 컴퓨터에서 transcript를 꺼내 옮기기. (사람, 2026-11-21)
 - **transcript, file, 커밋하지 않은 변경, 자격은 가지 않는다.** 글만 간다. (사람, 2026-11-17의 적용)
 - **기계 사이의 call, 답, 취소는 mail 하나이고 id는 보낸 쪽이 짓는다.** 이유: id를 맞추는 표가 필요 없고 한 번 적용의 key가 된다. 버린 안: 종류마다 다른 길(실패 처리가 여러 벌). (agent)
@@ -244,7 +244,7 @@ agent가 누구를 부를지 고르는 길이다. system prompt에 싣지 않고
 - **늦음은 10분, 만료는 7일이다.** 10분은 job의 `hold`가 놓친 차례를 가르는 값, 7일은 `across_machines` file의 수명이다. 버린 안: 만료 없는 mail(돌아오지 않는 컴퓨터로 보낸 call이 영영 열린다). (agent. 7일은 사람에게 물었고 답이 없어 추천대로 두었다)
 - **대기 목록에는 돌았을 call만 선다.** 받을 곳이 없는 call은 늦었어도 바로 실패로 답한다. 이유: 사람이 [Start now]를 눌러야 실패를 아는 card는 쓸모가 없고 본문을 오래 둔다. (agent)
 - **대기 줄은 push와 toast를 내지 않는다.** 대기 목록 card와 badge로만 보인다. 알림은 요구가 생기면 더한다. 버린 안: job의 `JobHeld`처럼 push를 내기. (agent, 2026-11-21)
-- **대기 줄의 결정은 job hold와 같은 사람의 길이다.** 기기 목록에 두고 `screen`과 폰은 허락 없이 정하며 터미널과 agent·앱은 막는다. skip은 누른 기기가 아니라 보낸 컴퓨터에 준 허락으로 본다. 버린 안: 받는 컴퓨터 앞에서만 정하기(꺼 둔 기계에 사람이 가야 한다). (agent)
+- **대기 줄의 결정은 job hold와 같은 사람의 길이다.** 기기 목록에 두고 `screen`과 폰은 허락 없이 정하며 터미널과 agent·앱은 막는다. 대기한 agent call의 시작과 skip 권한은 보낸 컴퓨터에 준 허락을 따른다. 버린 안: 받는 컴퓨터 앞에서만 정하기(꺼 둔 기계에 사람이 가야 한다). (agent)
 - **보낸 쪽은 가져갔는지 모르거나 대기 중인 call을 만료 + 10분 뒤 닫는다.** 이유: 받는 컴퓨터가 영영 돌아오지 않으면 보낸 쪽이 영영 열려 있다. 도는 call은 나이로 닫지 않는다(긴 일이 닫힌다). (agent)
 - **늘 실패하는 맨 앞 mail은 timer의 다섯 번 뒤 버린다.** 이유: 그 하나가 그 기계로 가는 모든 mail을 막는다. 짧은 고장 동안 몰려오는 깨움은 세지 않는다. call은 옛 판도 아는 이유 `expired`로 닫는다. (agent)
 - **폴더 길의 mail은 outbox에 60초 남은 것만 file이 된다.** 이유: link로 곧 닿을 mail마다 manifest를 다시 서명하고 나르면 낭비다. 받은 기계가 받은 id를 file로 알리는 것(acks)은 폴더 길에 답이 없어서다. 버린 안: 보낸 기계가 state mail로만 알기(state mail도 폴더로 와 보낸 줄을 언제 지울지 모른다). (agent)

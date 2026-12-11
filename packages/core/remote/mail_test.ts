@@ -97,7 +97,7 @@ import {
 
 // 기계 사이 mail의 권한 경계다. 두 기계마다 실제 ledger schema(SQLite 하나), Router 명령, store, session directory, 받은 입력 기록을 두고,
 // 입구 handler에서 시작해 기기 연결의 call 처리, writer 명령, Router까지 한 번 잇는다. 명단 밖 기기가 mail을 넣거나, 허락 없는 컴퓨터의
-// mail이 skip으로 돌거나, private workspace가 다른 컴퓨터로 나가거나, 옛 판의 상대가 그 기계의 줄을 영영 막으면 곤란하다.
+// spawn mail이 실행되거나, private workspace가 다른 컴퓨터로 나가거나, 옛 판의 상대가 그 기계의 줄을 영영 막으면 곤란하다.
 
 const A = "mch_0aaaaaaaaaaaaaaaaaaaaaaaaa" as Id<"mch">;
 const B = "mch_0bbbbbbbbbbbbbbbbbbbbbbbbb" as Id<"mch">;
@@ -145,6 +145,7 @@ function allSteps(): SchemaStep[] {
 
 let root = "";
 let ledger = "";
+const machineDatabases: DatabaseSync[] = [];
 before(async () => {
   root = await mkdtemp(join(tmpdir(), "mail-link-"));
   ledger = join(root, "base.db");
@@ -154,6 +155,7 @@ before(async () => {
   assert.ok(migrated.ok, JSON.stringify(migrated));
 });
 after(async () => {
+  for (const db of machineDatabases) db.close();
   await rm(root, { recursive: true });
 });
 
@@ -241,6 +243,7 @@ async function machine(self: Id<"mch">) {
   const path = join(root, `${index}.db`);
   await copyFile(ledger, path);
   const db = new DatabaseSync(path);
+  machineDatabases.push(db);
   const sql: Sql = {
     run: (query, params) => db.prepare(query).run(...params),
     get: (query, params) => db.prepare(query).get(...params) as never,
@@ -394,7 +397,9 @@ async function machine(self: Id<"mch">) {
     [devicePrincipal(PHONE), "phone"],
   ]);
   // 이 컴퓨터에서 터미널 입력을 허락받은 기계.
-  const grants = new Set<string>();
+  const grants = new Set<string>(
+    ROSTER.filter((peer) => peer.machine !== self).map((peer) => peer.machine),
+  );
   const entry: MailEntryDeps = {
     sessionTurn: () => null,
     command,
@@ -660,14 +665,16 @@ test("명단의 컴퓨터가 아닌 기기(폰, 모르는 기기, from.machine�
   assert.ok(!b.preparedTexts.some((text) => text.includes(SECRET)));
 });
 
-test("터미널 입력 허락이 없는 컴퓨터가 보낸 mail로 열린 session은 skip인 agent여도 묻는 session이고, 허락이 있는 컴퓨터면 agent의 skip을 따른다", async () => {
+test("받는 컴퓨터가 제어를 허락해야 원격 spawn이 실행된다", async () => {
   const a = await machine(A);
   const b = await machine(B);
   connect(a, b);
   const sender = a.openSession("lophn_home");
   const to = { agent: "skipper", workspace: { home: true }, machine: "studio" };
+  b.grants.delete(A);
   assert.equal(code(await a.sendRemote(sender, to, "t1")), "ok");
   await a.drain.wake(B);
+  assert.equal(b.count("sessions"), 0);
   b.grants.add(A);
   assert.equal(code(await a.sendRemote(sender, to, "t2")), "ok");
   await a.drain.wake(B);
@@ -676,7 +683,7 @@ test("터미널 입력 허락이 없는 컴퓨터가 보낸 mail로 열린 sessi
       .prepare("select permission_mode from sessions order by created_seq")
       .all()
       .map((row) => row["permission_mode"]),
-    ["workspace", "full"],
+    ["full"],
   );
   assert.equal(a.count("mail_outbox"), 0);
 });

@@ -291,6 +291,14 @@ async function applyFrom(
     computer.machine as Id<"mch">,
     mail.id as Id<"mal">,
   );
+  const granted = deps.granted(computer.machine);
+  if (fresh && mail.kind === "call" && "agent" in mail.address && !granted) {
+    return await refuse(deps, mail, origin, {
+      code: "forbidden",
+      message:
+        "Allow controlling this computer is off for the calling computer",
+    });
+  }
   const received = (session: Id<"ses"> | null) => {
     if (!fresh || (mail.kind !== "call" && mail.kind !== "reply")) return;
     deps.received({
@@ -306,7 +314,7 @@ async function applyFrom(
       received(null);
       return ok({ delivery: null, reason: null, session: null });
     }
-    if (!reported.ok) return await refuse(deps, mail, origin, reported);
+    if (!reported.ok) return await refuse(deps, mail, origin, reported.error);
   }
   const resolvedMail = resolveIncomingAttachments(
     deps.sql,
@@ -315,10 +323,11 @@ async function applyFrom(
   const applied = await deps.command(callsMailApply, {
     mail: resolvedMail,
     origin,
-    skip_allowed: deps.granted(computer.machine),
+    skip_allowed: granted,
     via,
   });
-  if (!applied.ok) return await refuse(deps, resolvedMail, origin, applied);
+  if (!applied.ok)
+    return await refuse(deps, resolvedMail, origin, applied.error);
   const result = applied.value as MailApplied;
   if (result.delivery !== "failed")
     received(result.session as Id<"ses"> | null);
@@ -418,10 +427,10 @@ async function refuse(
   deps: MailEntryDeps,
   mail: Mail,
   origin: { machine: string; computer: string },
-  applied: { ok: false; error: LophnError },
+  error: LophnError,
 ): Promise<Result<MailApplied>> {
-  const reason = REFUSED[applied.error.code];
-  if (reason === undefined) return applied;
+  const reason = REFUSED[error.code];
+  if (reason === undefined) return err(error);
   const refused = await deps.command(callsMailRefuse, { mail, origin, reason });
   if (!refused.ok) return refused;
   return ok({
@@ -485,21 +494,28 @@ export function decideHoldHandler(deps: MailEntryDeps): MemoryHandler {
       if (!dropped.ok && dropped.error.code === "unavailable") return dropped;
       return err({ code: "not_found", message: "no such mail on hold" });
     }
+    let startsAgent = false;
     if (input.decision === "run_now") {
       // 줄에 남은 본문은 받을 때 redaction을 거쳤다. 받는 session 기록에 쓰이도록 준비만 한다. 줄이 없거나 끝났으면 명령이 답한다.
       const held = heldMails(deps.sql).find(
         (each) => each.origin === input.origin && each.mail.id === input.mail,
       );
       if (held !== undefined) {
+        startsAgent = "agent" in held.mail.address;
         const prepared = await deps.prepare([held.mail.body]);
         if (!prepared.ok) return prepared;
       }
     }
+    const granted = deps.granted(input.origin);
+    if (startsAgent && !granted)
+      return forbidden(
+        "Allow controlling this computer is off for the calling computer",
+      );
     const decided = await deps.command(callsMailDecide, {
       origin: input.origin,
       mail: input.mail,
       decision: input.decision,
-      skip_allowed: deps.granted(input.origin),
+      skip_allowed: granted,
     });
     if (!decided.ok) return decided;
     const applied = decided.value as MailApplied;

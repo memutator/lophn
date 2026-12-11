@@ -8,7 +8,10 @@ import type {
 } from "../../protocol/coordinator/mod.ts";
 import type { AgentAtWorkspace } from "../../protocol/lophn-agent/mod.ts";
 import type { WorkflowDeclaration } from "../../protocol/workflows/declaration.ts";
-import { validateWorkflowInputs } from "../../protocol/workflows/inputs.ts";
+import {
+  validateWorkflowInputs,
+  workflowAgentHandles,
+} from "../../protocol/workflows/inputs.ts";
 import type { z } from "zod";
 
 export type CoordinatorDefinition = {
@@ -37,7 +40,11 @@ export type CoordinatorPorts = {
     | { ok: true; declaration: WorkflowDeclaration; coordinator: string }
     | { ok: false; problem: { message: string } };
   // project에서 그 handle의 agent. 없으면 not_found.
-  agent(project: Id<"prj">, handle: string): Promise<Result<AgentAtWorkspace>>;
+  agent(
+    project: Id<"prj">,
+    handle: string,
+    runtimeChoice?: string,
+  ): Promise<Result<AgentAtWorkspace>>;
   open(agent: AgentAtWorkspace, session: Id<"ses">): Promise<Result<void>>;
   // 사람이 볼 탭을 요청한다. 늦거나 잃어도 run에는 영향이 없다.
   // workflow는 정의 id다: 창이 그 workflow의 desk에 탭을 놓는다.
@@ -67,12 +74,30 @@ export function firstMessage(input: {
   inputs: Record<string, unknown>;
   folder: string | null;
   text: string;
+  participants?: ReadonlySet<string>;
+  agentRuntimes?: Readonly<Record<string, string>>;
 }): string {
   const parts = [
     `You are the coordinator of the workflow ${input.key}. The playbook below says what to do; you decide how, hand work to other agents with \`lophn spawn\`, and tell the person here what is going on. When something keeps failing, stop and say so instead of repeating it.`,
     input.doc.trim(),
     `Inputs:\n${JSON.stringify(input.inputs, null, 2)}`,
   ];
+  if (input.participants !== undefined && input.participants.size > 0) {
+    const fixed = input.agentRuntimes ?? {};
+    const delegated = [...input.participants].filter(
+      (handle) => !Object.hasOwn(fixed, handle),
+    );
+    if (Object.keys(fixed).length > 0) {
+      parts.push(
+        `Participant runtimes selected by the person: ${JSON.stringify(fixed)}. These choices are applied automatically when you spawn these agents in this project.`,
+      );
+    }
+    if (delegated.length > 0) {
+      parts.push(
+        `Participants whose runtime you may choose: ${JSON.stringify(delegated)}. Before spawning one in this project, read \`lophn agent card <agent>\` and compare its \`harness_launches\`. Follow any runtime choice specified by the playbook. When several runtimes are available, pick a suitable key with \`lophn spawn <agent> --harness-choice <key> --body <text>\`. Omit the flag to use the agent's configured default.`,
+      );
+    }
+  }
   if (input.folder !== null) {
     parts.push(
       `Workflow folder (scripts and files of this workflow): ${input.folder}`,
@@ -131,6 +156,29 @@ export function createCoordinatorService(
       }
       const agent = await ports.agent(project.value.id, handle);
       if (!agent.ok) return agent;
+      const participants = workflowAgentHandles(
+        declaration.agents,
+        declaration.inputs ?? {},
+        checked.value,
+      );
+      const runtimes: [AgentAtWorkspace["agent"], string][] = [];
+      for (const [participant, choice] of Object.entries(
+        input.agent_runtimes ?? {},
+      )) {
+        if (!participants.has(participant)) {
+          return fail(
+            "invalid_input",
+            `${participant} is not a workflow participant`,
+          );
+        }
+        const resolved = await ports.agent(
+          project.value.id,
+          participant,
+          choice,
+        );
+        if (!resolved.ok) return resolved;
+        runtimes.push([resolved.value.agent, choice]);
+      }
       const session = ids.newId("ses") as Id<"ses">;
       const opened = await ports.open(agent.value, session);
       if (!opened.ok) return opened;
@@ -141,6 +189,9 @@ export function createCoordinatorService(
         workflow_id: file.id as Id<"wfl">,
         workflow: name,
         inputs: checked.value,
+        ...(runtimes.length === 0
+          ? {}
+          : { agent_runtimes: Object.fromEntries(runtimes) }),
       });
       if (!recorded.ok) return recorded;
       const sent = await ports.send(
@@ -152,6 +203,8 @@ export function createCoordinatorService(
           inputs: checked.value,
           folder: file.folder,
           text: input.text,
+          participants,
+          agentRuntimes: input.agent_runtimes,
         }),
       );
       if (!sent.ok) return sent;

@@ -1244,3 +1244,80 @@ test("Codex side questions fork ephemerally and override permissive settings", a
   assert.ok(!t.written.some((entry) => entry.method === "thread/shellCommand"));
   await run.stop();
 });
+
+test("Codex GUI sets a first-prompt fallback title and writes an AI title via ephemeral thread on first turn completion", async () => {
+  const { t, run } = await boot({ tab: true });
+  const rootId = t.state.session?.cli_session;
+  assert.ok(rootId);
+  assert.equal(t.state.session?.title, null);
+
+  await t.input({
+    type: "send",
+    id: "msg_title_1",
+    content: [{ type: "text", text: "Fix Codex account picker in sidebar" }],
+    delivery: "next_turn",
+  });
+  assert.equal(t.state.session?.title, "Fix Codex account picker in sidebar");
+
+  await t.reply("turn/start", { turn: { id: "turn-1" } });
+  await t.push({
+    method: "item/completed",
+    params: {
+      threadId: rootId,
+      turnId: "turn-1",
+      item: { type: "agentMessage", id: "am-1", text: "Done." },
+    },
+  });
+  await t.push({
+    method: "turn/completed",
+    params: { threadId: rootId, turn: { id: "turn-1", status: "completed" } },
+  });
+
+  const helperStarts = t.written.filter(
+    (entry) =>
+      entry.method === "thread/start" && entry.params?.ephemeral === true,
+  );
+  assert.equal(helperStarts.length, 1);
+  const helperId = "01a1aa8e-helper-title";
+  await t.reply("thread/start", { thread: { id: helperId } });
+  await t.reply("turn/start", { turn: { id: "turn-title" } });
+  await t.push({
+    method: "item/completed",
+    params: {
+      threadId: helperId,
+      turnId: "turn-title",
+      item: {
+        type: "agentMessage",
+        id: "am-title",
+        text: '"Codex account picker fix"',
+      },
+    },
+  });
+  await t.push({
+    method: "turn/completed",
+    params: {
+      threadId: helperId,
+      turn: { id: "turn-title", status: "completed" },
+    },
+  });
+  const renameReq = t.written.find(
+    (entry) =>
+      entry.method === "thread/name/set" && entry.params?.threadId === rootId,
+  );
+  assert.equal(renameReq?.params?.name, "Codex account picker fix");
+  await t.reply("thread/name/set", {});
+  assert.equal(t.state.session?.title, "Codex account picker fix");
+  // Helper thread output must not leak into the root conversation transcript.
+  assert.equal(
+    t.state.items.some(
+      (item) =>
+        item.kind === "message" &&
+        item.content.some(
+          (block) =>
+            block.type === "text" &&
+            block.text.includes("Codex account picker fix"),
+        ),
+    ),
+    false,
+  );
+});

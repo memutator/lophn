@@ -1,0 +1,11 @@
+id: agent-protocol-contacts
+version: 0.23.325
+title: Agent protocol skill에서 현재 연락처와 원격 agent 주소를 조회한다
+modules: [packages/core/contacts, packages/core/remote, packages/core/agent-workspaces, packages/cli, packages/protocol, packages/shell/renderer]
+platform_note: agent-protocol-contacts
+change: |
+  Agent protocol skill의 contacts.md에서 현재 workspace의 연락처를 조회한다. Coding harness에서는 lophn agent list가 같은 연락처를 보여 준다. 프로젝트, worktree, 앱에 생성 연락처 파일을 쓰지 않는다.
+  Agent list --on은 컴퓨터 id, workspace, agent handle을 담은 spawn 주소를 반환한다. 받는 컴퓨터에서 송신 컴퓨터의 제어를 허용한 경우에만 명함을 보여 주고 agent 주소로 온 call을 시작한다. 대기한 call을 시작할 때 허락을 다시 본다.
+  원격 workspace의 Agents 화면이 core에 workspace id를 보내도록 고쳤다.
+why: |
+  에이전트가 작업 폴더에 남은 목록 대신 현재 세션의 연락처를 보고, 받은 권한 안에서만 다른 컴퓨터의 agent와 새 일을 시작할 수 있게 한다.

@@ -1,6 +1,6 @@
 # coordinator
 
-workflow는 agent 하나(coordinator)가 조율하는 일이다. 정의는 지침(`workflow.md`), 입력 폼(`workflow.yaml`의 `inputs`), coordinator agent(`coordinator: <handle>`)뿐이다. run은 그 agent의 보통 session 하나이고, 일을 나누고 실패를 판단하는 것은 그 session이 팀 기능(`architecture/agent-call.md`)으로 한다. lophn은 정의 폴더를 목록으로 보이고, run을 시작하고, "어느 session이 어느 정의의 run인가" 한 줄만 안다.
+workflow는 agent 하나(coordinator)가 조율하는 일이다. 정의는 지침(`workflow.md`)과 coordinator handle, 입력 폼, 고정 참여 agent를 선언하는 `workflow.yaml`이다. run은 그 agent의 보통 session 하나이고, 일을 나누고 실패를 판단하는 것은 그 session이 팀 기능(`architecture/agent-call.md`)으로 한다. lophn은 정의를 목록으로 보이고, run을 시작하며, 시작 입력과 runtime 선택을 기록한다.
 
 lophn이 step을 돌리던 workflow 엔진은 지웠다(2026-12-08). 지운 순서와 남은 것은 `products/roadmap/coordinator.md`.
 
@@ -39,14 +39,15 @@ lophn이 step을 돌리던 workflow 엔진은 지웠다(2026-12-08). 지운 순�
 - **내보내기, 들여오기.** 정의 폴더의 file을 묶어 다른 computer로 옮긴다(사람만). id는 싣지 않고 받는 쪽이 새로 준다.
 - **옛 정의.** 엔진을 위해 쓴 폴더(`steps`, `participants`, flow code)는 자동으로 옮기지 않는다. `coordinator`가 없으므로 `no_coordinator`로 보이고, 사람이 project의 lophn에게 지침으로 다시 쓰게 한다(내장 skill `write-workflow`, platform 메모 `workflow-engine-removed`).
 - **첫 메시지.** 고정 한 문단(너는 이 workflow의 coordinator다, 지침대로 하고 `lophn spawn`으로 맡기고, 계속 실패하면 되풀이하지 말고 멈춰 말하라), 지침 본문, 입력 값(JSON), 정의 폴더의 경로, 사람이 덧붙인 말이다. 사람 메시지로 들어가 turn이 attended다.
-- **run.** `coordinator_runs` 한 행: root session, project, 정의 id와 그때의 이름, 입력 값, 시작 시각. 한 번 적으면 바뀌지 않는다.
+- **run.** `coordinator_runs` 한 행: root session, project, 정의 id와 그때의 이름, 입력 값, 참여 agent의 runtime 선택, 시작 시각. 한 번 적으면 바뀌지 않는다.
 - **화면.** Workflows 탭이 입력 폼과 run 목록을 보인다. lophn coordinator는 Agent 탭에 열리고, coding coordinator는 첫 입력을 받을 때 foreground Coding GUI 탭에 열린다. 두 탭 모두 workflow desk에 놓인다. Coding GUI 탭은 turn이 쉬어도 열린 채라 사람이 대화를 이어 간다. run 목록은 lophn session store와 coding session 상태를 읽고, 자식은 `spawned_by`를 따라 찾는다. 사람이 run 목록에서 coordinator나 자식의 대화를 열면 workflow desk에 놓인다. 같은 기계의 다른 workspace에서 도는 자식도 실행 workspace를 유지한 채 이 desk에서 본다.
 - **Coordinator 선택.** 사람이 시작 폼에서 project가 부를 수 있는 agent를 고르면 그 handle을 `workflow.yaml`의 `coordinator`에 저장한다. 다음 run은 새 handle을 쓰고 이미 시작한 run은 원래 session에서 이어진다. 다른 컴퓨터의 화면에서는 받는 컴퓨터의 터미널 입력 허락을 확인한다.
+- **참여 agent의 runtime 선택.** `workflow.yaml`의 `agents`에 playbook이 직접 부르는 handle을 적는다. Start 폼은 이 목록과 현재 보이는 `type: agent` 입력에서 선택한 agent 중 runtime 설정이 여럿인 agent마다 선택을 받는다. 기본값은 coordinator에게 맡기는 것이다. 사람이 직접 고르면 core는 시작할 때 참여 agent와 선택이 유효한지 확인해 agent id와 runtime key를 run에 적는다. workflow 팀이 같은 project에서 `lophn spawn`으로 새 session을 열 때 저장된 key가 우선한다. 저장된 key가 없으면 `agent card`의 선택지에서 `spawn --harness-choice`로 고를 수 있고, 이 옵션도 비워 두면 agent의 기본 설정을 쓴다. 적용할 runtime key가 preset에서 지워졌으면 spawn을 거절한다.
 - **결정적 반복.** 정의 폴더에 스크립트를 두고 coordinator가 돌린다. 스크립트는 `lophn spawn --wait`로 agent를 부른다(`architecture/agent-call.md` 29b). coordinator가 harness agent일 때만 스크립트에 agent 자격이 있다.
 
 ## 지키는 것
 
-1. coordinator module은 run이 어떻게 진행되는지 모른다. 시작한 뒤에는 session에 손대지 않는다. 엔진이 알던 것이 다시 들어오면 그 하나가 어긋날 때 run이 막힌다.
+1. coordinator module은 run이 어떻게 진행되는지 모른다. 팀이 새 session을 열 때는 Router가 시작할 때 기록한 runtime 선택을 적용한다.
 2. 시작이 거절되면 session이 열리지 않는다: coordinator가 없는 정의, 지침이 없는 정의, 틀린 입력, 없는 agent는 session을 열기 전에 막는다. 잘못 열린 run은 사람의 대화와 token을 쓴다.
 3. run 행은 메시지보다 먼저 적는다. 메시지가 turn을 열 때 화면이 그 session을 이미 run으로 읽는다. 메시지 넣기가 실패하면 빈 session과 run 행이 남고 오류가 돌아간다(사람이 그 대화에 직접 말하면 된다).
 4. run을 시작하는 길은 `coordinator_runs/start` 하나다. CLI 명령도 job action도 없다. 길이 여럿이면 길마다 시작 검사가 갈린다.
@@ -56,10 +57,10 @@ lophn이 step을 돌리던 workflow 엔진은 지웠다(2026-12-08). 지운 순�
 ## 경계와 계약
 
 - boundary-catalog: `coordinator`(run), `workflows`(정의).
-- route(resource `coordinator_runs`): memory `start`(`StartCoordinatorRun`, user: `workflow`(`<project>/<name>`), `inputs?`, `text`. 결과 `{run}`. 정의가 없으면 `not_found`, coordinator 정의가 아니거나 지침이 없으면 `conflict`, 입력이 틀리면 `invalid_input`), command `record`(`RecordCoordinatorRun`, machine), read `list`(`ListCoordinatorRuns`, user: `project`, `workflow_id?`. 최근 200개).
+- route(resource `coordinator_runs`): memory `start`(`StartCoordinatorRun`, user: `workflow`(`<project>/<name>`), `inputs?`, `agent_runtimes?`(handle → runtime key), `text`. 결과 `{run}`. 정의가 없으면 `not_found`, coordinator 정의가 아니거나 지침이 없으면 `conflict`, 입력이 틀리면 `invalid_input`), command `record`(`RecordCoordinatorRun`, machine), read `list`(`ListCoordinatorRuns`, user: `project`, `workflow_id?`. 최근 200개).
 - `ListCoordinatorRuns`는 foreground coding session의 harness와 열림 상태를 `coding_tab`에 싣는다.
 - route(resource `workflows`, 모두 memory): `list`(`ListWorkflows`, user·agent. 항목은 `id?`, `key`, `project`, `name`, `coordinator`, `startable`, `problem`, `inputs?`, `folder?`, `doc?`), `set_coordinator`(`SetWorkflowCoordinator`, user만. project id와 workflow id, coordinator handle을 받고 저장한 handle을 돌려준다), `rename`(`RenameWorkflow`), `delete`(`DeleteWorkflow`, 영향 확인과 follow-up은 object graph의 지우기와 같다), `export`·`import`(`ExportWorkflow`·`ImportWorkflow`, user만).
-- 저장: ledger 표 `coordinator_runs`(schema step `coordinator.runs`), `workflow_definitions`. change 이름 `coordinator_runs`. 정의는 data root의 project 폴더 아래 file이다.
+- 저장: ledger 표 `coordinator_runs`(schema step `coordinator.runs`, 참여 runtime 선택은 `coordinator.agent-runtimes`), `workflow_definitions`. change 이름 `coordinator_runs`. 정의는 data root의 project 폴더 아래 file이다.
 - 엔진을 걷은 migration: schema step `workflows.drop-engine`(instance, task, 줄, checkpoint 표. code snapshot의 blob 참조 행은 남는다), `jobs.drop-workflow-start`(`workflow_start` job과 그 run, 그 job만 쓰던 칸), `lophn-agent.sessions.workflow-origin.drop`. data step `workflows.drop-engine-settings`(`approvals.workflow_modes` 설정, 설치된 flow SDK 사본). 정의 폴더는 건드리지 않는다.
 - core 안 자격: `machine:coordinator`(user로 session 열기와 메시지 넣기), `machine:coordinator-record`.
 

@@ -1,5 +1,5 @@
 // agent가 다른 컴퓨터의 agent 명함을 읽는 길이다. 보내는 쪽(`machines/agents`)은 agent session 대신 그 컴퓨터의
-// `a2a/agents`를 부르고, 받는 쪽은 명단의 컴퓨터에게만 답한다. 누구를 부를지는 고르지 않는다(지침의 일이다).
+// `a2a/agents`를 부르고, 받는 쪽은 명단에서 허락한 컴퓨터에게만 답한다.
 
 import type { z } from "zod";
 import { err, type LophnError, ok, type Result } from "../../base/mod.ts";
@@ -22,6 +22,7 @@ import type { AuthenticatedContext } from "../../protocol/server/mod.ts";
 export type A2aListsDeps = {
   // 명단의 컴퓨터(이 컴퓨터 포함)와 그 컴퓨터로 route 하나 넘기기. remote wiring이 늦게 낸다.
   computers(): MachineCandidate[];
+  granted(machine: string): boolean;
   resolve(ref: string): Result<MachineCandidate>;
   call(
     device: string,
@@ -157,6 +158,10 @@ export function createA2aLists(deps: A2aListsDeps) {
   ): Promise<Result<z.infer<typeof a2aAgents.output>>> {
     const from = origin(ctx);
     if (!from.ok) return from;
+    if (!deps.granted(from.value))
+      return forbidden(
+        "Allow controlling this computer is off for the calling computer",
+      );
     const found = local(input.workspace);
     if (found === null) return ok({ found: false, cards: [] });
     const cards = await deps.cards(found.workspace);

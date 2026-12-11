@@ -1,5 +1,5 @@
 id: plugin-slot-session-metadata
-version: 0.23.322
+version: 0.23.323
 title: 데스크톱 플러그인 슬롯에 세션 메타데이터 hook을 제공한다
 modules:
   - packages/sdk

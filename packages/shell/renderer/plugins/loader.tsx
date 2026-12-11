@@ -45,6 +45,7 @@ import {
   reportRendered,
   startPluginReports,
 } from "./report.ts";
+import { useSlotSessionMetadata } from "./session-metadata.ts";
 import { setPluginSettings } from "./settings.ts";
 import { useSlotRegistry } from "./slot.tsx";
 
@@ -52,6 +53,7 @@ import { useSlotRegistry } from "./slot.tsx";
 (globalThis as Record<string, unknown>)[PLUGIN_UI_HOST_GLOBAL] = {
   react: React,
   jsxRuntime,
+  pluginUi: Object.freeze({ useSlotSessionMetadata }),
 } satisfies PluginUiHost;
 
 // 실은 module. `pluginExport`가 읽는다. 창 하나에 하나인 module 값이다(window-slots.ts의 `windowSlots`와 같은 까닭).

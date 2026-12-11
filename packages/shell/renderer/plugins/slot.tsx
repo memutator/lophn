@@ -25,6 +25,7 @@ import {
 import { checkProps, takesSettings } from "./call.ts";
 import type { AppRender, PluginRender } from "./converters.ts";
 import { registrationOwnerId, type SlotRegistry } from "./registry.ts";
+import { PluginSlotMetadataBoundary } from "./session-metadata.ts";
 import { usePluginSettings } from "./settings.ts";
 import { windowSlots } from "./window-slots.ts";
 
@@ -133,7 +134,14 @@ function PluginBody({
   });
   if (failure !== null) return null;
   const Rendered = render.value as ComponentType<AnyProps>;
-  return <Rendered {...full} />;
+  return (
+    <PluginSlotMetadataBoundary
+      owner={registration.owner.kind}
+      session={full.session}
+    >
+      <Rendered {...full} />
+    </PluginSlotMetadataBoundary>
+  );
 }
 
 export function SlotItem({

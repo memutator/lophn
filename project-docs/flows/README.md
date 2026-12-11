@@ -28,7 +28,7 @@ lophn이 하는 동작을 빠짐없이 적은 catalog다. 셋을 잇는다: 입�
 | `tool:<name>` | `defineTool`의 `name`. 정적인 것만이다. CLI 명령은 lophn agent의 `lophn` tool로도 불리지만 `cli:`로 센다. 앱 command·MCP·extension tool은 동적이라 entry가 없다 |
 | `key:<command>` | `packages/protocol/shell/keybindings.ts`의 `Command` |
 | `ipc:<channel>` | `packages/shell/ipc/*.ts`의 `*_CHANNEL` 상수 |
-| `sdk:<package>/<export>` | `packages/sdk/<package>/mod.ts`의 runtime export. 다른 package에서 다시 내보낸 것도 sdk area다 |
+| `sdk:<package>/<export>` | `packages/sdk/<package>/mod.ts`와 plugin UI subpath `plugin-ui.ts`의 runtime export. 다른 package에서 다시 내보낸 것도 sdk area다 |
 | `skill:<name>` | `packages/core/agent-workspaces/skills/<name>/` |
 | `control:<type>` | core control socket 요청의 `type`(`packages/protocol/supervision/core-control.ts`) |
 | `system:<name>` | 손으로. 사람도 agent도 부르지 않고 도는 것: 기동, migration, timer, child crash, file watch |

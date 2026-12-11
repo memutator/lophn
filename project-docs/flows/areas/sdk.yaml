@@ -42,6 +42,27 @@ flows:
     crosses_process: true
     docs: [architecture/app-call.md]
 
+  - id: sdk-plugin-slot-session-metadata
+    title: 데스크톱 기계 plugin이 지금 받은 슬롯의 session 메타데이터를 읽는다
+    actor: shell
+    entries: [sdk:agent/useSlotSessionMetadata]
+    boundary: [sdk-api, plugin-contract]
+    code: [packages/sdk/agent/plugin-ui.ts, packages/core/plugins/ui-build.ts, packages/shell/renderer/plugins/session-metadata.ts, packages/shell/renderer/plugins/slot.tsx]
+    steps:
+      - plugin UI bundler가 SDK import를 데스크톱 host adapter로 연결한다
+      - 창이 슬롯의 session이 열린 대화나 확인된 보낸 쪽 프로필에서 온 값인지 확인하고 기계 plugin component에 읽기 전용 값을 제공한다
+      - React가 제목 갱신과 슬롯 전환을 반영하고 component가 사라지면 구독을 끝낸다
+    outcomes:
+      - id: visible
+        when: "기계 plugin component가 그 대화의 슬롯 session을 받았다. 제목이 없으면 title은 null이다"
+        observe: [response]
+      - id: out-of-scope
+        when: "앱 기여, session이 없는 슬롯 또는 host가 제공한 범위와 다른 슬롯 session이다. Hook은 null을 돌려준다"
+        observe: [response]
+    crosses_process: false
+    risk: [permission]
+    docs: [architecture/plugin.md]
+
   # ---------- app-ui: 화면의 오류 경계와 operation ----------
 
   - id: sdk-render-error

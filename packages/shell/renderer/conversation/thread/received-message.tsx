@@ -1,5 +1,7 @@
 // 받은 메시지 한 개. 왼쪽에 놓이고(내 메시지는 오른쪽 bubble) 위에 보낸 쪽 chip이 붙는다. chip을 누르면 그 아래로
 // panel이 열린다. `replyTo`는 어느 부탁에 대한 답인지 한 줄로 잇는 글이다.
+
+import { t } from "@lophn/i18n";
 import {
   type ReactElement,
   type ReactNode,
@@ -7,7 +9,12 @@ import {
   useEffect,
   useState,
 } from "react";
-import { t } from "@lophn/i18n";
+import { workspaceSessionRead } from "../../../../protocol/lophn-agent/agent-sessions.ts";
+import { followRead, readsOf } from "../../desktop/connection/core-read.ts";
+import {
+  useMachineEventClient,
+  useScopeMachine,
+} from "../../desktop/machines/scope.tsx";
 
 import type {
   AgentTabSource,
@@ -55,18 +62,53 @@ export function ReceivedMessage({
   children,
 }: ReceivedMessageProps): ReactElement {
   const [open, setOpen] = useState(defaultOpen);
-  const [profile, setProfile] = useState<SenderProfile | null>(null);
+  const client = useMachineEventClient(useScopeMachine());
+  const [loaded, setLoaded] = useState<{
+    sender: string;
+    reader: SenderProfileReader;
+    client: typeof client;
+    profile: SenderProfile | null;
+  } | null>(null);
+  const profile =
+    loaded !== null &&
+    loaded.sender === senderSession &&
+    loaded.reader === readSenderProfile &&
+    loaded.client === client
+      ? loaded.profile
+      : null;
   useEffect(() => {
-    setProfile(null);
     if (senderSession === undefined || readSenderProfile === undefined) return;
+    const publish = (profile: SenderProfile | null) => {
+      setLoaded({
+        sender: senderSession,
+        reader: readSenderProfile,
+        client,
+        profile,
+      });
+    };
+    if (client !== null) {
+      const read = followRead(
+        client,
+        async () => ({
+          ok: true,
+          value: { profile: await readSenderProfile(senderSession) },
+        }),
+        readsOf(workspaceSessionRead, { session: senderSession }),
+        (loaded) => {
+          if (loaded.state === "ready") publish(loaded.value.profile);
+        },
+        () => new Date(),
+      );
+      return read.stop;
+    }
     let live = true;
     void readSenderProfile(senderSession).then((value) => {
-      if (live) setProfile(value);
+      if (live) publish(value);
     });
     return () => {
       live = false;
     };
-  }, [senderSession, readSenderProfile]);
+  }, [client, senderSession, readSenderProfile]);
   // 근거도 보낸 session도 없는 봉투: 펼칠 것이 없다.
   const [empty, setEmpty] = useState(false);
   const closeEmpty = useCallback(() => {

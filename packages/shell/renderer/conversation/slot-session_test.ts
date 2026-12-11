@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 import type {
   SlotName,
   SlotRegistration,
 } from "../../../protocol/plugins/mod.ts";
 import { checkProps } from "../plugins/call.ts";
+import {
+  PluginSessionScope,
+  PluginSlotMetadataBoundary,
+  pluginSessionScopeOf,
+  useSlotSessionMetadata,
+} from "../plugins/session-metadata.ts";
 import {
   pickAgentOrHarnessRegistration,
   slotSessionOf,
@@ -142,4 +150,79 @@ test("conversation.background는 새 대화(session null)와 열린 세션 모�
     })?.contribution,
     "fallback",
   );
+});
+
+test("slot metadata is confined to the machine plugin's actual session", () => {
+  const local = slotSessionOf({
+    session: "ses_current",
+    harness: null,
+    workspace: { kind: "home", id: "home" },
+    machine: null,
+  });
+  const remote = slotSessionOf({
+    session: "ses_current",
+    harness: "codex",
+    workspace: { kind: "project", id: "other" },
+    machine: "mch_remote",
+  });
+  assert.ok(local && remote);
+  const seen: ReturnType<typeof useSlotSessionMetadata>[] = [];
+  const Read = () => {
+    seen.push(useSlotSessionMetadata());
+    return null;
+  };
+  const read = createElement(Read);
+  const scoped = (
+    owner: SlotRegistration["owner"]["kind"],
+    session: unknown,
+    children: ReactNode = read,
+  ) => createElement(PluginSlotMetadataBoundary, { owner, session, children });
+  const show = (
+    scope: ReturnType<typeof pluginSessionScopeOf>,
+    children: ReturnType<typeof scoped>,
+  ) =>
+    renderToStaticMarkup(
+      createElement(PluginSessionScope.Provider, { value: scope }, children),
+    );
+
+  show(pluginSessionScopeOf(local, "First"), scoped("plugin", local));
+  show(pluginSessionScopeOf(local, "Renamed"), scoped("plugin", local));
+  show(pluginSessionScopeOf(remote, null), scoped("plugin", remote));
+  show(pluginSessionScopeOf(remote, "Remote"), scoped("plugin", local));
+  show(pluginSessionScopeOf(remote, "Remote"), scoped("plugin", { ...remote }));
+  show(pluginSessionScopeOf(remote, "Remote"), scoped("plugin", undefined));
+  show(pluginSessionScopeOf(remote, "Remote"), scoped("app", remote));
+  show(
+    pluginSessionScopeOf(remote, "Remote"),
+    scoped("plugin", remote, scoped("app", remote)),
+  );
+  show(
+    pluginSessionScopeOf(local, "Receiving thread"),
+    scoped(
+      "plugin",
+      local,
+      createElement(
+        PluginSessionScope.Provider,
+        { value: pluginSessionScopeOf(remote, "Sending thread") },
+        scoped("plugin", remote),
+      ),
+    ),
+  );
+  show(null, scoped("plugin", remote));
+  renderToStaticMarkup(read);
+
+  assert.deepEqual(seen, [
+    { title: "First", kind: "lophn", harness: null },
+    { title: "Renamed", kind: "lophn", harness: null },
+    { title: null, kind: "coding", harness: "codex" },
+    null,
+    null,
+    null,
+    null,
+    null,
+    { title: "Sending thread", kind: "coding", harness: "codex" },
+    null,
+    null,
+  ]);
+  assert.ok(Object.isFrozen(seen[0]));
 });

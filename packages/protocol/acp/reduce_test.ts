@@ -422,6 +422,30 @@ test("session_changed·plan_changed·notice_added는 두 번 접어도 같고 no
   assert.equal(once.items.length, 1);
   assert.equal(once.reread, false);
 
+  const switched = reduceAcp(once, {
+    type: "session_changed",
+    session: { cli_session: "cli-2" },
+  });
+  assert.equal(switched.session?.title, null);
+  const titled = reduceAcp(switched, {
+    type: "session_changed",
+    session: { cli_session: "cli-2", title: "Second" },
+  });
+  assert.equal(titled.session?.title, "Second");
+  assert.equal(
+    reduceAcp(titled, {
+      type: "session_changed",
+      session: { cli_session: "cli-2", mode: "plan" },
+    }).session?.title,
+    "Second",
+  );
+  assert.equal(
+    reduceAcp(titled, {
+      type: "session_changed",
+      session: { cli_session: "cli-3", title: "Third" },
+    }).session?.title,
+    "Third",
+  );
   assert.equal(reduceAcp(once, notice(3)).reread, true);
   // 첫 session_changed를 놓치면 부분 갱신으로 session을 만들지 않는다.
   const missed = reduceAcp(EMPTY_ACP_STATE, {

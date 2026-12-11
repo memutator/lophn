@@ -524,7 +524,18 @@ function reduceChild(
             }
           : { ...state, reread: true };
       }
-      return { ...state, session: { ...state.session, ...update.session } };
+      // A harness can announce the new id before it knows that session's title.
+      const switched =
+        update.session.cli_session !== undefined &&
+        update.session.cli_session !== state.session.cli_session;
+      return {
+        ...state,
+        session: {
+          ...state.session,
+          ...(switched ? { title: null } : {}),
+          ...update.session,
+        },
+      };
     }
     case "plan_changed":
       return { ...state, plan: { entries: update.entries } };

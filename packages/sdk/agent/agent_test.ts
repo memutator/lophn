@@ -16,19 +16,12 @@ import type {
   CallSettledPayload as ProtocolCallSettled,
 } from "../../protocol/lophn-agent/app-calls.ts";
 import type { SessionInfo as ProtocolSessionInfo } from "../../protocol/lophn-agent/session-lifecycle.ts";
+import type { PluginSlotSessionMetadata } from "../../protocol/plugins/mod.ts";
 import type {
   LophnAppAgent,
   LophnAppAgents,
   LophnAppCalls,
 } from "../../protocol/shell/app-bridge-types.ts";
-import type { AppBridge } from "./bridge.ts";
-import type {
-  AgentCard,
-  CallRow,
-  CallSendInput,
-  CallSent,
-  CallSettled,
-} from "./call-types.ts";
 import type {
   AcpChildState,
   AcpChildUpdate,
@@ -38,7 +31,19 @@ import type {
   AcpState,
   AcpUpdate,
 } from "./acp-types.ts";
+import type { AppBridge } from "./bridge.ts";
+import type {
+  AgentCard,
+  CallRow,
+  CallSendInput,
+  CallSent,
+  CallSettled,
+} from "./call-types.ts";
 import { newMessageId } from "./ids.ts";
+import {
+  type SlotSessionMetadata,
+  useSlotSessionMetadata,
+} from "./plugin-ui.ts";
 import { parseReply } from "./reply.ts";
 import type { AgentBridge } from "./session.ts";
 import type { SessionInfo } from "./session-types.ts";
@@ -82,6 +87,11 @@ same<
 
 // session lifecycle의 SessionInfo 사본도 정본을 받는다.
 same<ProtocolSessionInfo extends SessionInfo ? true : false>();
+same<Same<SlotSessionMetadata, PluginSlotSessionMetadata>>();
+
+test("plugin UI entry has no session outside the desktop plugin host", () => {
+  assert.equal(useSlotSessionMetadata(), null);
+});
 
 const SHAPE = {
   type: "object",

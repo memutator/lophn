@@ -764,7 +764,8 @@ export function TerminalGui({
                 session={feed.terminal}
                 codingTitle={{
                   id: coding.harness_session,
-                  title: coding.title ?? coding.label,
+                  title: coding.title,
+                  label: coding.label,
                 }}
                 onSessionChange={NOWHERE}
                 host={{

@@ -1,16 +1,20 @@
 // 받은 메시지의 보낸 쪽 chip과, chip을 누르면 열리는 panel. 사람이 직접 쓰지 않은 입력(다른 agent의 부탁,
 // lophn이 보낸 알림, 배달 알림)이 chip을 단다. panel은 근거 링크와 보낸 session을 읽어 보인다. 맡긴 글은 늘 보이는
 // 본문이라 panel에 다시 두지 않는다. 다른 컴퓨터가 보낸 것은 chip이 "<name> on <computer>"로 서고 panel이 그 컴퓨터와 session을 보인다.
-import { type ReactElement, type ReactNode, useEffect, useState } from "react";
+
+import { type MessageKey, t } from "@lophn/i18n";
 import { Tooltip } from "@lophn/ui/overlay";
 import { Icon } from "@lophn/ui/primitives";
 import { iconPixels } from "@lophn/ui/shared";
-import { type MessageKey, t } from "@lophn/i18n";
-
-import { commonIcons } from "../../icons/mod.ts";
+import { type ReactElement, type ReactNode, useEffect, useState } from "react";
 import { runToastAction } from "../../desktop/connection/toasts/toast-actions.ts";
 import { useScopeMachine } from "../../desktop/machines/scope.tsx";
+import { commonIcons } from "../../icons/mod.ts";
 import { Avatar } from "../../parts/avatar/avatar.tsx";
+import {
+  PluginSessionScope,
+  pluginSessionScopeOf,
+} from "../../plugins/session-metadata.ts";
 import { AgentProfileSlot } from "../agent-profile-slot.tsx";
 import type {
   AgentTabSource,
@@ -66,20 +70,25 @@ export function SenderChip({
   );
   if (profile !== null) {
     const { title } = profile;
+    const session = { ...profile.session, machine };
     return (
       <div className={styles.senderChip} data-sender-chip={sender.kind}>
         <span className={styles.senderFrom}>{from}</span>
-        <AgentProfileSlot
-          agent={profile.agent}
-          session={{ ...profile.session, machine }}
-          className={styles.senderProfile}
-          fallback={
-            <>
-              <Avatar look={profile.agent.avatar} size="sm" />
-              <span className={styles.senderName}>{label}</span>
-            </>
-          }
-        />
+        <PluginSessionScope.Provider
+          value={pluginSessionScopeOf(session, title)}
+        >
+          <AgentProfileSlot
+            agent={profile.agent}
+            session={session}
+            className={styles.senderProfile}
+            fallback={
+              <>
+                <Avatar look={profile.agent.avatar} size="sm" />
+                <span className={styles.senderName}>{label}</span>
+              </>
+            }
+          />
+        </PluginSessionScope.Provider>
         {title === null ? null : (
           <Tooltip content={title}>
             <span className={styles.senderTitle}>{title}</span>

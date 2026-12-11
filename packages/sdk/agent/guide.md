@@ -111,6 +111,21 @@ import { contextBlock, useAgentSession } from "@lophn/agent";
   `AgentSession`, `Sent`, `Done`, `SessionInfo`, `SessionFilter`, `SessionStatus`, `SessionKind`, `SessionState`, `SessionResult`,
   `AgentCard`, `CallRow`, `CallSendInput`, `CallSent`, `CallSettled`, `CallAddress`
 
+### 데스크톱 machine plugin UI
+
+plugin 계약 5.2.0부터 `@lophn/agent/plugin-ui`에서 `useSlotSessionMetadata()`를 import한다. 데스크톱 plugin UI의 bundler가 이 입구를 연결한다.
+
+```tsx
+import { useSlotSessionMetadata } from "@lophn/agent/plugin-ui";
+
+export function SessionCaption() {
+  const metadata = useSlotSessionMetadata();
+  return metadata?.title ? <span>{metadata.title}</span> : null;
+}
+```
+
+`SlotSessionMetadata`는 `SessionInfo`의 `title`·`kind`·`harness`를 읽기 전용으로 제공한다. Hook은 component가 실제로 받은 슬롯 session의 제목 변경과 전환을 따라간다. 제목이 없으면 `title: null`이고, 세션이 없는 슬롯이나 앱에서는 hook이 `null`을 돌려준다. 인자 없이 component render에서 호출한다. 앱은 아래 session lifecycle API를 쓴다.
+
 ### session lifecycle
 
 lophn만 아는 것(어떤 session이 있고 무슨 상태인가)을 앱이 읽고 멈춘다. 폴더의 git 상태, process 목록, process 죽이기는 주지 않는다. 그것은 앱이 session의

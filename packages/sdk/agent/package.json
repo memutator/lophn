@@ -1,13 +1,14 @@
 {
   "name": "@lophn/agent",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "type": "module",
   "lophn": {
     "supported_from": "1.1.0"
   },
   "exports": {
     ".": "./mod.ts",
-    "./process": "./process.ts"
+    "./process": "./process.ts",
+    "./plugin-ui": "./plugin-ui.ts"
   },
   "dependencies": {
     "@types/react": "19.3.0",

@@ -11,6 +11,7 @@ import {
 } from "../apps/declaration/types.ts";
 import { jsonObjectSchema } from "../base/json-values.ts";
 import { mentionSchema } from "../lophn-agent/content-block.ts";
+import { sessionInfoSchema } from "../lophn-agent/session-lifecycle.ts";
 import type { PluginId } from "./ids.ts";
 import { pluginSettingValuesSchema } from "./settings.ts";
 import { pluginValueSchema } from "./values.ts";
@@ -502,7 +503,17 @@ export type ConversationSlot = z.infer<typeof conversationSlotSchema>;
 // 창이 plugin ui 입구에 넘기는 global. 묶을 때 `react`·`react/jsx-runtime`을 이것을 읽는 shim으로 바꿔 끼운다:
 // plugin이 React를 따로 묶으면 hook이 shell tree에서 돌지 않는다.
 export const PLUGIN_UI_HOST_GLOBAL = "__lophnPluginHost";
-export type PluginUiHost = { react: unknown; jsxRuntime: unknown };
+export const pluginSlotSessionMetadataSchema = sessionInfoSchema
+  .pick({ title: true, kind: true, harness: true })
+  .strict();
+export type PluginSlotSessionMetadata = Readonly<
+  z.infer<typeof pluginSlotSessionMetadataSchema>
+>;
+export type PluginUiHost = {
+  react: unknown;
+  jsxRuntime: unknown;
+  pluginUi: { useSlotSessionMetadata(): PluginSlotSessionMetadata | null };
+};
 
 // 묶은 file은 창에 이 URL로 선다(core가 hash를 본 뒤 `plugins/bundle`로 내주고 shell main이 세운다).
 export function pluginUiUrl(

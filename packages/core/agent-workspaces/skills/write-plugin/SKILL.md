@@ -44,7 +44,7 @@ If the plugin is not for a Home session to test (a harness, a hook), say what th
   "id": "turn-counter",
   "name": "Turn counter",
   "description": "Counts finished turns per session and blocks one shell command.",
-  "contract": "5.1.0",
+  "contract": "5.2.0",
   "ui": "ui.tsx",
   "backend": "backend.mjs",
   "contributes": [
@@ -93,9 +93,10 @@ such as `conversation.message`. When migrating from contract 1.x, read the
 
 ## ui entry
 
-Plain ESM code that runs in the window, next to lophn's own screens. It gets props and returns React nodes; it has no lophn API, so it cannot call core or the backend. Use a `value` with a button for "ui talks to backend".
+Plain ESM code that runs in the window and returns React nodes. A machine plugin component in a session slot can read its current session with `@lophn/agent/plugin-ui` (contract 5.2.0, see `slots.md`). Use a `value` with a button to send an action to your backend.
 
 ```tsx
+import { useSlotSessionMetadata } from "@lophn/agent/plugin-ui";
 import { useState } from "react";
 
 export function NotesPanel({ workspace, settings }) {
@@ -103,8 +104,9 @@ export function NotesPanel({ workspace, settings }) {
   return <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={String(settings.greeting)} />;
 }
 
-export function HeaderBadge({ session, settings }) {
-  return <span>{session.harness ?? "lophn"}</span>;
+export function HeaderBadge() {
+  const metadata = useSlotSessionMetadata();
+  return metadata?.title ? <span>{metadata.title}</span> : null;
 }
 
 // a command export is a function

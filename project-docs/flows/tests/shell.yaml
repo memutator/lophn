@@ -530,6 +530,8 @@ files:
   - path: packages/shell/renderer/conversation/slot-session_test.ts
     covers:
       - plugin-ui-load:loaded
+      - sdk-plugin-slot-session-metadata:visible
+      - sdk-plugin-slot-session-metadata:out-of-scope
     note: "대화 화면이 plugin에 주는 session 값(lophn·harness, Home·project·app·workspace 없음, 이 컴퓨터·다른 기계)은 틀 slot 넷의 받는 값 schema를 지난다. 한 칸이라도 틀리면 그 slot의 모든 plugin 항목이 host/props_invalid로 빠진다"
 
   - path: packages/shell/renderer/conversation/message-list/row-props_test.ts

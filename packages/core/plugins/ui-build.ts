@@ -48,7 +48,10 @@ const REACT_NAMES = [
 ];
 const JSX_NAMES = ["Fragment", "jsx", "jsxs", "jsxDEV"];
 
-function shim(key: "react" | "jsxRuntime", names: string[]): string {
+function shim(
+  key: "react" | "jsxRuntime" | "pluginUi",
+  names: string[],
+): string {
   const host = `globalThis.${PLUGIN_UI_HOST_GLOBAL}.${key}`;
   return [
     `const host = ${host};`,
@@ -64,11 +67,17 @@ const hostReact: esbuild.Plugin = {
       path: args.path,
       namespace: "lophn-host",
     }));
+    build.onResolve({ filter: /^@lophn\/agent\/plugin-ui$/ }, (args) => ({
+      path: args.path,
+      namespace: "lophn-host",
+    }));
     build.onLoad({ filter: /.*/, namespace: "lophn-host" }, (args) => ({
       contents:
         args.path === "react"
           ? shim("react", REACT_NAMES)
-          : shim("jsxRuntime", JSX_NAMES),
+          : args.path === "@lophn/agent/plugin-ui"
+            ? shim("pluginUi", ["useSlotSessionMetadata"])
+            : shim("jsxRuntime", JSX_NAMES),
       loader: "js",
     }));
   },

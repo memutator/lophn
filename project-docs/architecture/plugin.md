@@ -41,7 +41,7 @@ plugin은 lophn 자체를 사람이 자기에게 맞게 넓히는 단위다. lop
 - 선언은 JSON이다. shell과 설정 화면은 믿기 전에도 code를 돌리지 않고 선언만 읽어 무엇이 꽂히는지 안다.
 - 기여는 모두 `contributes` 한 목록에 `kind`로 둔다: `sidebar_panel`, `tab_kind`, `command`, `file_viewer`, `sidebar_view`, `value`, `component`, `subscription`, `hook`, `harness`, `attachment_source`, `setting`(앱은 `tray`가 더 있다). 실패 한 줄이 기여 id 하나로 가리킨다. 탭 kind·command·harness·첨부 source의 id는 `plugin.<plugin>.<기여 id>`라 내장 id와 겹치지 않는다.
 - 선언 검사는 schema, id 겹침, 주인에 맞지 않는 종류, `backend`나 `ui` 없이 오는 기여(값·구독·hook·첨부 source·adapter를 가진 harness는 backend, component·sidebar 보기·ui command는 ui), 빈 file match, slot 꼴에 맞지 않는 칸을 모두 모아 낸다. 폴더 안 경로는 상대 경로이고 `..`가 없다.
-- 계약 판은 하나(`PLUGIN_CONTRACT_VERSION`, 지금 5.1.0)다. plugin은 자기가 쓴 판을 `contract`에 적는다. MAJOR가 3 이상이고 지금 판보다 높지 않을 때(4.0.0의 harness `terminal.skills` 변경과 5.0.0의 agent profile `session.title` 제거는 별도 migration이 필요함) 싣고, 깨진 선언은 schema 검사에서 거른다. 안 맞으면 그 plugin은 `invalid`이고 `contract`/`contract_version` 또는 `declaration_invalid` 실패다.
+- 계약 판은 하나(`PLUGIN_CONTRACT_VERSION`, 지금 5.2.0)다. plugin은 자기가 쓴 판을 `contract`에 적는다. MAJOR가 3 이상이고 지금 판보다 높지 않을 때(4.0.0의 harness `terminal.skills` 변경과 5.0.0의 agent profile `session.title` 제거는 별도 migration이 필요함) 싣고, 깨진 선언은 schema 검사에서 거른다. 안 맞으면 그 plugin은 `invalid`이고 `contract`/`contract_version` 또는 `declaration_invalid` 실패다.
 
 ### 믿음과 켜고 끄기
 
@@ -105,6 +105,8 @@ lophn agent의 대화와 harness GUI는 한 화면을 쓰고, 그 화면은 slot
 - `conversation.agent_profile`: agent, harness, 기본 key 순으로 등록을 골라 답변 위 프로필과 같은 core에서 받은 call·reply의 보낸 쪽 프로필을 그린다. 받은 메시지는 보낸 session과 agent의 값을 받으며, 화면이 프로필 옆에 session 제목을 놓는다. 등록이 없거나 실패하면 기본 아바타와 이름을 그린다.
 - `conversation.mention_chip`: 첨부 source ID를 key로 composer와 transcript의 칩 안쪽을 그린다. 내용 열기와 제거는 공용 칩이 처리한다.
 - `conversation.composer`와 `conversation.composer_input`은 기계 plugin이 바꿀 수 있는 chain이다. 내장 composer 본문과 입력칸이 각 chain의 기본 등록이다. 새 대화에서는 `session: null`로 서고, archive한 대화는 입력 없이 안내를 보인다. 본문에는 입력칸·첨부·안내·옵션·전송·중지 부품과 현재 전송 상태를 준다. 입력칸은 host에 연결된 textarea props를 받거나 `next`로 내장 rich editor를 쓴다. slot 교체나 fallback 사이에 draft와 첨부는 host에 남는다. 전송·중지·단축키·slash 및 shell 명령은 기존 composer의 상태와 guard를 쓴다.
+
+machine plugin UI의 `@lophn/agent/plugin-ui` hook은 승인된 plugin component가 현재 슬롯에서 받은 session 하나에 묶인다. 창은 대화 화면이나 받은 메시지의 보낸 쪽 프로필이 넘긴 session과 같은 객체일 때만 공통 session 메타데이터의 `title`·`kind`·`harness`를 읽기 전용으로 내준다. 슬롯에 session이 없거나 앱 기여가 서면 값은 `null`이다. 메타데이터는 열린 대화의 기존 읽기와 갱신을 쓰므로 그 창이 보고 있는 다른 기계의 대화도 같은 범위로 동작한다. 받은 메시지의 프로필은 host가 읽을 수 있는 보낸 session만 범위로 삼고 그 session의 변경을 따라간다. 제목 변경과 session 전환은 React context가 전달하며 component를 내려놓으면 context 구독도 끝난다. SDK는 세션 ID가 들어가는 조회나 앱 bridge, transcript, 쓰기 API를 제공하지 않는다. 승인된 plugin UI는 기존대로 창과 같은 realm에서 실행된다.
 
 ### backend process
 

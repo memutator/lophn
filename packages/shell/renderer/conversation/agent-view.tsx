@@ -38,6 +38,10 @@ import { useSessions } from "../desktop/connection/events/hooks.tsx";
 import { useScopeMachine } from "../desktop/machines/scope.tsx";
 import { useShellPrefs } from "../desktop/settings/shell/store.tsx";
 import { actionIcons } from "../icons/mod.ts";
+import {
+  PluginSessionScope,
+  pluginSessionScopeOf,
+} from "../plugins/session-metadata.ts";
 import { itemKey, SlotItem, useSlot } from "../plugins/slot.tsx";
 import { newId } from "../prefixed-id.ts";
 import type { SurfaceAction } from "../surface/surface-view.tsx";
@@ -202,7 +206,7 @@ interface AgentViewProps {
   /** 지금 보는 session의 제목. 새 session이거나 제목이 없으면 null이다. 탭 제목이 따라간다. */
   onSessionTitle?: (title: string | null) => void;
   /** 탭과 사이드바가 쓰는 coding session 제목. */
-  codingTitle?: { id: string | null; title: string };
+  codingTitle?: { id: string | null; title: string | null; label: string };
   /** composer 자리 chip의 기계(꼬리표와 기계 고르기). 기계를 알 수 없는 창은 주지 않는다. */
   machine?: ComposerMachine;
   /** header 오른쪽 끝(Compact 우측)에 놓을 조각. */
@@ -389,6 +393,16 @@ function OpenSessionReader({
 }
 
 export function AgentView(props: AgentViewProps) {
+  const machine = useScopeMachine();
+  return (
+    <MachineScopedAgentView
+      key={machine === null ? "local" : `remote:${machine}`}
+      {...props}
+    />
+  );
+}
+
+function MachineScopedAgentView(props: AgentViewProps) {
   const [seed, setSeed] = useState<{ session: string; query: string } | null>(
     null,
   );
@@ -689,10 +703,19 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
         }
       : null;
   const codingTitle = props.codingTitle;
-  const displayTitle =
+  const currentCodingTitle =
     codingTitle !== undefined && codingTitle.id === (meta?.cli_session ?? null)
-      ? codingTitle.title
-      : (meta?.title ?? null);
+      ? codingTitle
+      : undefined;
+  const displayTitle =
+    currentCodingTitle?.title ??
+    currentCodingTitle?.label ??
+    meta?.title ??
+    null;
+  const slotTitle =
+    (thread?.session == null ? sessionTitle : thread.session.title) ||
+    currentCodingTitle?.title ||
+    null;
   const statusHarness: StatusData["harness"] =
     layer?.kind !== "status" || harness === null || meta == null
       ? undefined
@@ -1698,6 +1721,10 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     () => ({ session: slotSession, openUrl }),
     [slotSession, openUrl],
   );
+  const pluginSessionScope = useMemo(
+    () => pluginSessionScopeOf(slotSession, slotTitle),
+    [slotSession, slotTitle],
+  );
   // 권한·자식 대화 층은 대화 칸을 덮는다. status와 rewind는 덮지 않는다.
   const covered = layer?.kind === "child" || layer?.kind === "permissions";
   const gutter = useConversationGutterCard(
@@ -2493,7 +2520,9 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
       <ChatPathsProvider value={chatPaths}>
         <ToolDetailsContext.Provider value={details}>
           <ConversationSlotsProvider value={slots}>
-            {view}
+            <PluginSessionScope.Provider value={pluginSessionScope}>
+              {view}
+            </PluginSessionScope.Provider>
           </ConversationSlotsProvider>
         </ToolDetailsContext.Provider>
       </ChatPathsProvider>

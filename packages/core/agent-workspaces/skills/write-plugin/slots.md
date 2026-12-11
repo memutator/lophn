@@ -79,6 +79,12 @@ export function Prompt({ textareaProps }) {
 }
 ```
 
+### Session metadata
+
+Use `useSlotSessionMetadata()` from `@lophn/agent/plugin-ui` in a machine plugin React component. Declare plugin contract `5.2.0` in `plugin.json`; the desktop UI bundler supplies the import. The hook returns a read-only `{ title, kind, harness }` for the current slot's `session`. An untitled session has `title: null`. Slots with no current session and app contributions get `null`.
+
+The hook follows title changes and session switches, including conversations on another machine. A received-message profile gets the resolved sender session's metadata. Call it during render and use the returned value directly. It accepts zero arguments and has no session lookup methods. It is available in the message, message body, tool row, surface row, background, agent profile, gutter card, header button, dock card, composer, composer input, composer pill and status item component slots when they receive a session.
+
 ## Attachment chips and sidebar drag
 
 Use an attachment source ID such as `plugin.notes.saved-notes` as the key of a `conversation.mention_chip` component. Render the chip contents from `item.name` and the other mention fields. The composer provides the button, removal and preview behavior.

@@ -15,6 +15,7 @@ import {
   HOOK_OUTPUT,
   PLUGIN_CONTRACT_VERSION,
   pluginDeclarationSchema,
+  pluginSlotSessionMetadataSchema,
   SLOTS,
 } from "../packages/protocol/plugins/mod.ts";
 
@@ -195,6 +196,7 @@ export function pluginContractHash(): string {
     ),
     byName(HOOK_INPUT),
     byName(HOOK_OUTPUT),
+    schema(pluginSlotSessionMetadataSchema, "output"),
   ];
   const sorted = (value: unknown): unknown =>
     Array.isArray(value)

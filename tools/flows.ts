@@ -297,6 +297,10 @@ function sdkEntries(): Raw[] {
     if (!existsSync(`${ROOT}/${mod}`)) continue;
     const names = new Map<string, string>();
     sdkExports(pkg, mod, new Set(), names);
+    const pluginUi = `packages/sdk/${pkg}/plugin-ui.ts`;
+    if (existsSync(`${ROOT}/${pluginUi}`)) {
+      sdkExports(pkg, pluginUi, new Set(), names);
+    }
     for (const [name, file] of [...names].sort()) {
       // protocol에서 다시 내보낸 것도 SDK 표면이라 sdk area에 들게 mod.ts를 자리로 둔다.
       const at = file.startsWith("packages/sdk/") ? file : mod;

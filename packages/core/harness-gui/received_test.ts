@@ -9,12 +9,21 @@ test("harness GUI는 app: 보낸 쪽을 앱 sender로 읽고 agent 이름으로 
   );
   assert.deepStrictEqual(app?.sender, { kind: "app", app: null, name: "boss" });
   assert.equal(app?.call, "cal_1");
-  const agent = classifyReceived(
-    '<lophn-call from="agent:ses_1" call="cal_2" reply="none">\nhi\n</lophn-call>',
-  );
-  assert.deepStrictEqual(agent?.sender, {
-    kind: "agent",
-    agent: null,
-    name: "agent:ses_1",
-  });
+});
+
+test("harness transcript의 call과 reply에서 보낸 session을 복구한다", () => {
+  const session = "ses_00000000000000000000000001";
+  for (const tag of ["call", "reply"] as const) {
+    const agent = classifyReceived(
+      `<lophn-${tag} from="agent:${session}" call="cal_2">\nhi\n</lophn-${tag}>`,
+    );
+    assert.deepStrictEqual(agent?.sender, {
+      kind: "agent",
+      agent: null,
+      name: null,
+      session,
+    });
+    assert.equal(agent?.call, tag === "call" ? "cal_2" : null);
+    assert.equal(agent?.reply_to, tag === "reply" ? "cal_2" : null);
+  }
 });

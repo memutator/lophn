@@ -2,6 +2,7 @@
 // 호출한 쪽이 지금처럼 사람 메시지로 둔다.
 import type { AcpSender } from "../../protocol/acp/items.ts";
 import type { AcpSessionHandle, AcpUpdate } from "../../protocol/acp/mod.ts";
+import { idSchema } from "../../protocol/base/ids.ts";
 
 export type ReceivedText = {
   sender: AcpSender;
@@ -22,6 +23,7 @@ export type TranscriptOrigin = {
 // 그리고 program이 넣는 reaction·step·notice(`packages/protocol/lophn-agent/input-tags.ts`).
 // 본문 안의 `<lophn-…`는 core가 `&lt;`로 무력화해 두었다. 사람이 tag를 붙여 넣는 일은 드물어 origin보다 tag를 먼저 본다:
 // lophn이 TUI에 붙여 넣은 call은 origin이 human이다.
+const sessionId = idSchema("ses");
 const TAG =
   /^<lophn-(call|reply|reaction|step|notice)((?: [a-z_]+="[^"]*")*)>\n([\s\S]*?)\n<\/lophn-\1>/;
 
@@ -52,13 +54,21 @@ export function classifyReceived(
     const id = attr.call === undefined || attr.call === "" ? null : attr.call;
     // 앱이 보낸 call은 `app:<slug>`다. tag에는 앱 id가 없어 app은 null이다.
     const appSlug = from.startsWith("app:") ? from.slice("app:".length) : null;
+    const session = from.startsWith("agent:")
+      ? sessionId.safeParse(from.slice("agent:".length))
+      : null;
     return {
       sender:
         from === "program"
           ? { kind: "program" }
           : appSlug !== null
             ? { kind: "app", app: null, name: appSlug }
-            : { kind: "agent", agent: null, name: from === "" ? null : from },
+            : {
+                kind: "agent",
+                agent: null,
+                name: session?.success === true ? null : from || null,
+                ...(session?.success === true ? { session: session.data } : {}),
+              },
       call: tag[1] === "call" ? id : null,
       reply_to: tag[1] === "reply" ? id : null,
       text: body,

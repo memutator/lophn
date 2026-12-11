@@ -903,7 +903,7 @@ function senderOf(
     return { kind: "app", app: from.app, name: from.slug };
   if (from.kind === "remote")
     return { kind: "agent", agent: null, name: acpRemoteSenderName(from) };
-  return { kind: "agent", agent, name };
+  return { kind: "agent", agent, name, session: from.session };
 }
 
 export async function buildAcpState(

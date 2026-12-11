@@ -2,18 +2,23 @@
 // lophn이 보낸 알림, 배달 알림)이 chip을 단다. panel은 근거 링크와 보낸 session을 읽어 보인다. 맡긴 글은 늘 보이는
 // 본문이라 panel에 다시 두지 않는다. 다른 컴퓨터가 보낸 것은 chip이 "<name> on <computer>"로 서고 panel이 그 컴퓨터와 session을 보인다.
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
+import { Tooltip } from "@lophn/ui/overlay";
 import { Icon } from "@lophn/ui/primitives";
 import { iconPixels } from "@lophn/ui/shared";
 import { type MessageKey, t } from "@lophn/i18n";
 
 import { commonIcons } from "../../icons/mod.ts";
 import { runToastAction } from "../../desktop/connection/toasts/toast-actions.ts";
+import { useScopeMachine } from "../../desktop/machines/scope.tsx";
+import { Avatar } from "../../parts/avatar/avatar.tsx";
+import { AgentProfileSlot } from "../agent-profile-slot.tsx";
 import type {
   AgentTabSource,
   Envelope,
   EvidenceRef,
   Sender,
 } from "../agent-tab-source.ts";
+import type { SenderProfile } from "../sender-profile-source.ts";
 import styles from "./thread.module.css";
 
 const EVIDENCE_LABEL: Record<EvidenceRef["kind"], MessageKey> = {
@@ -36,6 +41,7 @@ function senderLabel(sender: Sender): string {
 
 interface SenderChipProps {
   sender: Sender;
+  profile: SenderProfile | null;
   /** 다른 컴퓨터가 팀원으로 연 session의 첫 메시지(그 팀원을 연 call)다. chip 머리가 팀원이라고 말한다. */
   member?: boolean;
   open: boolean;
@@ -46,16 +52,56 @@ interface SenderChipProps {
 /** "From …" chip. 누르면 panel이 열린다. */
 export function SenderChip({
   sender,
+  profile,
   member = false,
   open,
   onToggle,
 }: SenderChipProps): ReactElement {
-  const label = senderLabel(sender);
+  const machine = useScopeMachine();
+  const label = profile?.agent.name ?? senderLabel(sender);
   const from = t(
     member
       ? "conversation.label.sender-member-from"
       : "conversation.label.sender-from",
   );
+  if (profile !== null) {
+    const { title } = profile;
+    return (
+      <div className={styles.senderChip} data-sender-chip={sender.kind}>
+        <span className={styles.senderFrom}>{from}</span>
+        <AgentProfileSlot
+          agent={profile.agent}
+          session={{ ...profile.session, machine }}
+          className={styles.senderProfile}
+          fallback={
+            <>
+              <Avatar look={profile.agent.avatar} size="sm" />
+              <span className={styles.senderName}>{label}</span>
+            </>
+          }
+        />
+        {title === null ? null : (
+          <Tooltip content={title}>
+            <span className={styles.senderTitle}>{title}</span>
+          </Tooltip>
+        )}
+        {onToggle === undefined ? null : (
+          <button
+            type="button"
+            className={styles.senderToggle}
+            aria-expanded={open}
+            aria-label={t("conversation.title.sender-details")}
+            onClick={onToggle}
+          >
+            <Icon
+              icon={open ? commonIcons.collapse : commonIcons.expand}
+              pixels={iconPixels("small")}
+            />
+          </button>
+        )}
+      </div>
+    );
+  }
   if (onToggle === undefined) {
     return (
       <span

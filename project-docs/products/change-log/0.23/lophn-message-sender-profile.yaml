@@ -1,0 +1,16 @@
+id: lophn-message-sender-profile
+version: 0.23.320
+title: agent call·reply 위에 보낸 profile과 session 이름을 표시한다
+modules:
+  - packages/core/agent-workspaces
+  - packages/core/harness-gui
+  - packages/core/main
+  - packages/protocol
+  - packages/protocol/plugins
+  - packages/shell/renderer
+platform_note: none
+change: |
+  데스크톱에서 같은 core의 agent가 보낸 call·reply 위에 보낸 session의 profile과 이름을 표시한다. 받은 메시지의 sender가 보낸 session을 가리키고, harness GUI에서는 저장된 CLI 이력에서도 call·reply tag로 그 session을 찾는다. 사용자 profile plugin을 찾으면 보낸 agent와 harness를 건네고, 화면이 session 이름을 profile 옆에 그린다.
+  Plugin 계약 5.1.0에서 대화 message slot의 agent sender에 선택적인 session ID를 더했다.
+why: |
+  받은 메시지 위에서 보낸 agent와 대화를 바로 알아볼 수 있게 한다.

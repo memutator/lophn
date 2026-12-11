@@ -35,6 +35,8 @@ export const acpSenderSchema = z.discriminatedUnion("kind", [
     kind: z.literal("agent"),
     agent: agentIdSchema.nullable(),
     name: z.string().nullable(),
+    /** 같은 core에 기록된 보낸 session. */
+    session: idSchema("ses").optional(),
   }),
   z.strictObject({ kind: z.literal("program") }),
   // 앱이 보낸 call이다. name은 그 앱의 slug(보낼 때의 것)다.

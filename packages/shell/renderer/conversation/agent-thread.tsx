@@ -17,6 +17,10 @@ import type { AcpToolItem, AcpWriting } from "../../../protocol/acp/mod.ts";
 import type { RecoveryAction } from "../../../protocol/approvals/denial.ts";
 import type { SlotSession } from "../../../protocol/plugins/mod.ts";
 import { runToastAction } from "../desktop/connection/toasts/toast-actions.ts";
+import {
+  useMachineEventClient,
+  useScopeMachine,
+} from "../desktop/machines/scope.tsx";
 import { useSlotRegistry } from "../plugins/slot.tsx";
 import { EditCard } from "./activity/file-edit-card.tsx";
 import type { ToolCallView, ViewDetail } from "./activity/model.ts";
@@ -66,6 +70,10 @@ import {
 import turns from "./message-list/turns.module.css";
 import type { ThreadPosition } from "./message-list/virtual-rows.ts";
 import { QuestionSummary } from "./question-card/question-card.tsx";
+import {
+  createSenderProfileReader,
+  type SenderProfileReader,
+} from "./sender-profile-source.ts";
 import { HiddenRange } from "./session-rewind/hidden-range.tsx";
 import { CallBlock } from "./thread/call-block.tsx";
 import { CommandOutput } from "./thread/command-output.tsx";
@@ -203,6 +211,11 @@ function AgentThreadView(props: AgentThreadProps): ReactElement {
     replies,
   });
   const session = useSlotSession();
+  const core = useMachineEventClient(useScopeMachine())?.core;
+  const readSenderProfile = useMemo(
+    () => (core === undefined ? undefined : createSenderProfileReader(core)),
+    [core],
+  );
   const registry = useSlotRegistry();
   // plugin을 다시 싣거나 등록이 넘어지면 tool 묶음에서 뗄 call이 달라지므로 줄을 다시 고른다.
   const slotsVersion = useSyncExternalStore(
@@ -214,6 +227,7 @@ function AgentThreadView(props: AgentThreadProps): ReactElement {
     () =>
       itemsOf(shownEntries(entries, props.detail), props, entries, false, {
         session,
+        readSenderProfile,
         // plugin 등록이 내장 앞에 서는 tool이다. 그 call은 묶음에서 빠져 혼자 slot 줄이 된다.
         pluginTool: (tool) => {
           const first = registry.resolve("conversation.tool_row", {
@@ -225,6 +239,7 @@ function AgentThreadView(props: AgentThreadProps): ReactElement {
     // props의 함수와 객체는 부르는 쪽이 바꾸지 않는 한 같다. can은 값으로 센다.
     [
       session,
+      readSenderProfile,
       registry,
       slotsVersion,
       entries,
@@ -450,6 +465,7 @@ function turnOf(
 /** 줄을 slot에 세우는 데 쓰는 것. */
 interface RowContext {
   readonly session: SlotSession | null;
+  readonly readSenderProfile: SenderProfileReader | undefined;
   readonly pluginTool: (tool: string) => boolean;
 }
 
@@ -886,7 +902,7 @@ function receivedMessage(
       imageUrl={props.imageUrl}
     />,
   );
-  const row = receivedRow(message, props, all, body);
+  const row = receivedRow(message, props, all, body, rows.readSenderProfile);
   return (
     <RowSlot
       key={message.id}
@@ -902,6 +918,7 @@ function receivedRow(
   props: AgentThreadProps,
   all: readonly ThreadEntry[],
   body: ReactNode,
+  readSenderProfile: SenderProfileReader | undefined,
 ): ReactElement {
   // 보낸 쪽을 모르는 받은 메시지는 없다. 있어도 본문은 잃지 않게 chip 없이 놓는다.
   if (message.sender === null) {
@@ -911,15 +928,20 @@ function receivedRow(
       </div>
     );
   }
+  const sender = message.item.sender;
+  const senderSession = sender?.kind === "agent" ? sender.session : undefined;
   return (
     <ReceivedMessage
       message={message.id}
       sender={message.sender}
+      senderSession={senderSession}
+      readSenderProfile={readSenderProfile}
       member={
         props.memberOpened === true &&
         all[0]?.id === message.id &&
         message.sender.kind === "agent" &&
-        message.sender.agent === null
+        message.sender.agent === null &&
+        senderSession === undefined
       }
       time={clockTime(message.at)}
       replyTo={taskOfCall(all, message.replyTo)}

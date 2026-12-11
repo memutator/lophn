@@ -9,14 +9,11 @@ import { iconPixels, systemClipboard } from "@lophn/ui/shared";
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
 import { conversationIcons, editorIcons } from "../../icons/mod.ts";
 import { Avatar } from "../../parts/avatar/avatar.tsx";
-import { itemKey, SlotItem, useSlot } from "../../plugins/slot.tsx";
+import { AgentProfileSlot } from "../agent-profile-slot.tsx";
 
 import { duration, startSecondTick } from "../activity/elapsed.ts";
 import type { AgentFace } from "../agent-tab-source.ts";
-import {
-  pickAgentOrHarnessRegistration,
-  useSlotSession,
-} from "../slot-session.ts";
+import { useSlotSession } from "../slot-session.ts";
 import styles from "./turns.module.css";
 
 // 일하는 중 줄에 걸린 시간을 붙이기 시작하는 때. 1~2초짜리 일에 숫자가 깜빡이지 않을 만큼 기다리되, omp의 5초처럼
@@ -115,31 +112,20 @@ function AgentProfile({
   agent: Pick<AgentFace, "agent" | "name" | "avatar">;
 }): ReactElement {
   const session = useSlotSession();
-  const profiles = useSlot("conversation.agent_profile");
-  if (session !== null) {
-    const profile = pickAgentOrHarnessRegistration(profiles, {
-      agent: agent.agent,
-      harness: session.harness,
-    });
-    if (profile !== undefined) {
-      return (
-        <div className={styles.agentProfile}>
-          <SlotItem
-            key={itemKey(profile)}
-            registration={profile}
-            props={{ session, agent: { id: agent.agent, name: agent.name } }}
-          />
-        </div>
-      );
-    }
-  }
   return (
-    <>
-      <Avatar look={agent.avatar} size="md" />
-      <span className={styles.agentName} data-agent-name="">
-        {agent.name}
-      </span>
-    </>
+    <AgentProfileSlot
+      agent={agent}
+      session={session}
+      className={styles.agentProfile}
+      fallback={
+        <>
+          <Avatar look={agent.avatar} size="md" />
+          <span className={styles.agentName} data-agent-name="">
+            {agent.name}
+          </span>
+        </>
+      }
+    />
   );
 }
 

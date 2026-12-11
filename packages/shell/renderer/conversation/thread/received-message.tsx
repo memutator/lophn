@@ -4,6 +4,7 @@ import {
   type ReactElement,
   type ReactNode,
   useCallback,
+  useEffect,
   useState,
 } from "react";
 import { t } from "@lophn/i18n";
@@ -13,6 +14,10 @@ import type {
   EvidenceRef,
   Sender,
 } from "../agent-tab-source.ts";
+import type {
+  SenderProfile,
+  SenderProfileReader,
+} from "../sender-profile-source.ts";
 import { SenderChip, SenderPanel } from "./sender-chip.tsx";
 import styles from "./thread.module.css";
 
@@ -20,6 +25,8 @@ interface ReceivedMessageProps {
   /** 받은 메시지 id. */
   message: string;
   sender: Sender;
+  senderSession: string | undefined;
+  readSenderProfile: SenderProfileReader | undefined;
   /** 다른 컴퓨터가 이 session을 팀원으로 연 메시지다(chip 머리가 팀원이라고 말한다). */
   member?: boolean;
   /** 화면에 보일 시각 글. */
@@ -36,6 +43,8 @@ interface ReceivedMessageProps {
 export function ReceivedMessage({
   message,
   sender,
+  senderSession,
+  readSenderProfile,
   member = false,
   time,
   replyTo,
@@ -46,6 +55,18 @@ export function ReceivedMessage({
   children,
 }: ReceivedMessageProps): ReactElement {
   const [open, setOpen] = useState(defaultOpen);
+  const [profile, setProfile] = useState<SenderProfile | null>(null);
+  useEffect(() => {
+    setProfile(null);
+    if (senderSession === undefined || readSenderProfile === undefined) return;
+    let live = true;
+    void readSenderProfile(senderSession).then((value) => {
+      if (live) setProfile(value);
+    });
+    return () => {
+      live = false;
+    };
+  }, [senderSession, readSenderProfile]);
   // 근거도 보낸 session도 없는 봉투: 펼칠 것이 없다.
   const [empty, setEmpty] = useState(false);
   const closeEmpty = useCallback(() => {
@@ -61,6 +82,7 @@ export function ReceivedMessage({
       <div className={styles.receivedHead}>
         <SenderChip
           sender={sender}
+          profile={profile}
           member={member}
           open={open}
           onToggle={

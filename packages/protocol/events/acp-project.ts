@@ -132,6 +132,7 @@ export function acpUpdatesOf(
                     kind: "agent",
                     agent,
                     name: agent === null ? null : context.agentName(agent),
+                    session: from.session,
                   };
       const seq = context.seq(message);
       if (seq === null) {

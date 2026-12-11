@@ -19,6 +19,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  max-width: 100%;
 }
 
 .receivedBody {
@@ -53,10 +54,17 @@
   font: inherit;
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
+  min-width: 0;
+}
+
+button.senderChip,
+.senderToggle {
   cursor: pointer;
 }
 
-.senderChip:hover,
+button.senderChip:hover,
+.senderChip:has(.senderToggle:hover),
+.senderChip:has([aria-expanded="true"]),
 .senderChip[aria-expanded="true"] {
   background-image: linear-gradient(var(--state-hover-layer), var(--state-hover-layer)), var(--role-chip-texture), var(--role-chip-fill);
   background-blend-mode: normal, var(--role-chip-blend), normal;
@@ -69,6 +77,30 @@
 .senderName {
   color: var(--color-text-primary);
   font-weight: var(--font-weight-medium);
+}
+
+.senderProfile {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.senderTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-inline-start: var(--border-width) solid var(--color-border-subtle);
+  padding-inline-start: var(--space-2);
+}
+
+.senderToggle {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  border: 0;
+  padding: var(--space-1);
+  background: transparent;
+  color: inherit;
 }
 
 .senderPanel {

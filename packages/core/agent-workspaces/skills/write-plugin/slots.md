@@ -52,7 +52,7 @@ lophn plugin slots
 | `conversation.surface_row` | keyed | `{ item, session, next, settings }`; `key` is `ui_surface` or `harness_widget` |
 | `conversation.surface_component` | keyed | `{ catalog, component, id, props, locked, children, onAction, next, settings }`; e.g. `lophn:kit:1/Metric` or `lophn:app:<app-id>/Photo`. Props are the component's declared wire values. `next` renders the next registration or original component. Use `onAction(name, context, label)` for an explicit press when unlocked. |
 | `conversation.background` | keyed | `{ session, harness, agent: { id, name }, workspace, machine, settings }`; keys `agent:<id>`, `harness:<id>` or `*` (optional); draws a non-interactive background layer behind the conversation (also on a new conversation where `session` is null) |
-| `conversation.agent_profile` | keyed | `{ agent: { id, name }, session, settings }`; keys `agent:<id>`, `harness:<id>` or `*`; replaces the avatar and name above an assistant reply |
+| `conversation.agent_profile` | keyed | `{ agent: { id, name }, session, settings }`; keys `agent:<id>`, `harness:<id>` or `*`; draws the profile above an assistant reply or a received agent message |
 | `conversation.gutter_card` | list | `{ session, settings }`; use `title` on the contribution to label the card picker |
 | `conversation.mention_chip` | keyed | `{ item, surface, next, settings }`; key is the attachment source ID, and surface is `composer` or `transcript` |
 | `conversation.header_button` | list | `{ session, settings }` |
@@ -63,7 +63,8 @@ lophn plugin slots
 | `conversation.status_item` | list | `{ session, settings }` |
 
 - `session` is `{ id, kind: "lophn" | "coding", harness, workspace: {kind, id} | null, machine }`; `machine` is null for this computer.
-- `item` is the message or tool row as the screen holds it; read its fields from `lophn plugin slots`.
+- Above a received agent message, `conversation.agent_profile` gets the sender’s `agent` and `session` when the host can resolve them. The host displays the session title alongside the profile.
+- `item` is the message or tool row as the screen holds it. A received message from an agent on the same computer can include `item.sender.session` with the sending session ID.
 - A `component` redraws on this computer's window only (not on the phone).
 
 ### Composer

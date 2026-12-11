@@ -23,7 +23,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "jobs.label.action-tool": "Utilise un outil d'app",
   "jobs.label.action-tool-detail": "{app} · {tool}",
   "jobs.label.action-workflow": "Démarre un workflow",
-  "jobs.label.agent-lophn": "lophn",
+  "jobs.label.agent-lophn": "Lophn",
   "jobs.label.agent-unnamed": "un agent",
   "jobs.label.at": "À",
   "jobs.label.belongs-elsewhere": "Appartient à un autre ordinateur",
@@ -68,7 +68,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "jobs.label.if-missed": "Si manquée",
   "jobs.label.missed-hold": "Si manquée : vous demande d'abord",
   "jobs.label.missed-option-hold": "Me demander d'abord",
-  "jobs.label.missed-option-run": "Démarrer une fois au démarrage de lophn",
+  "jobs.label.missed-option-run": "Démarrer une fois au démarrage de Lophn",
   "jobs.label.missed-run": "Si manquée : démarre une fois",
   "jobs.label.next": "Prochaine : {time}",
   "jobs.label.not-yet": "N'a pas encore démarré",
@@ -109,7 +109,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "jobs.note.run-held": "En attente de votre décision.",
   "jobs.note.run-held-missed":
     "{count, plural, one {Manquée 1 fois. En attente de votre décision} other {Manquée # fois. En attente de votre décision}}.",
-  "jobs.note.run-interrupted": "Interrompue car lophn a été arrêté.",
+  "jobs.note.run-interrupted": "Interrompue car Lophn a été arrêté.",
   "jobs.note.run-queued": "En attente de démarrage.",
   "jobs.note.run-running": "En cours d'exécution.",
   "jobs.note.run-running-missed":
@@ -364,8 +364,8 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "settings.label.computer-name": "Nom",
   "settings.label.keep-awake": "Maintenir cet ordinateur éveillé",
   "settings.label.keep-awake-on": "Maintenir {name} éveillé",
-  "settings.label.keep-running": "Garder lophn actif sur cet ordinateur",
-  "settings.label.keep-running-on": "Garder lophn actif sur {name}",
+  "settings.label.keep-running": "Garder Lophn actif sur cet ordinateur",
+  "settings.label.keep-running-on": "Garder Lophn actif sur {name}",
   "settings.label.device-linux": "Linux",
   "settings.label.device-kind-computer": "Ordinateur",
   "settings.label.device-kind-phone": "Téléphone",
@@ -637,7 +637,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
     "Ajoutez un agent de code aux favoris ci-dessus pour y déployer des skills.",
   "settings.empty.coding-skill-search":
     "Aucun skill ne correspond à votre recherche.",
-  "settings.label.coding-skill-group-lophn": "Intégré à lophn",
+  "settings.label.coding-skill-group-lophn": "Intégré à Lophn",
   "settings.label.coding-skill-harnesses-count":
     "{count, plural, one {# sélectionné} other {# sélectionnés}}",
   "settings.placeholder.coding-skill-harnesses": "Choisir des agents de code",

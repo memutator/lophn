@@ -1,9 +1,11 @@
 // 앱 화면 탭과 preview 탭이 같이 쓰는 Annotate 길. 머리 줄(꺼진 동안은 ⋯ 메뉴의 Annotate, 켜진 동안은 Annotate 줄)과
 // 보냄·실패 알림 toast를 만든다. 받는 쪽은 이 앱 workspace에서 열린 lophn session이고, 없으면 lophn의 새 session이다.
-import { type ReactNode, useEffect, useRef } from "react";
-import { MenuIcon } from "@lophn/ui/overlay";
-import { t } from "@lophn/i18n";
 
+import { t } from "@lophn/i18n";
+import { MenuIcon } from "@lophn/ui/overlay";
+import { type ReactNode, useEffect, useRef } from "react";
+
+import { LOPHN_AGENT_NAME } from "../../../protocol/lophn-agent/agent-values.ts";
 import { annotateHead } from "../app-frame/annotate/annotate-head.tsx";
 import { useAnnotate } from "../app-frame/annotate/use-annotate.ts";
 import { useViewToast } from "../app-frame/annotate/use-view-toast.ts";
@@ -29,6 +31,8 @@ export function useTabAnnotate(input: {
   toast: ReturnType<typeof useViewToast>;
 } {
   const { viewSession, target, agentView, off } = input;
+  const agentName =
+    agentView?.workspaceLophnName ?? (target || LOPHN_AGENT_NAME);
   const annotateApi = useAnnotateApi();
   const annotating = useAnnotate(annotateApi, viewSession);
   const toast = useViewToast(useBrowserOverlay() ?? undefined);
@@ -48,7 +52,7 @@ export function useTabAnnotate(input: {
     const session = agentView?.workspaceLophnSession() ?? null;
     const sent = await annotating.send({ session });
     if (sent === null) return;
-    const agent = agentView?.nameOf(sent.session) ?? "lophn";
+    const agent = agentView?.nameOf(sent.session) ?? agentName;
     toast.show({
       title: t("app-space.title.annotations-sent-to", {
         count: sent.sent,
@@ -68,15 +72,15 @@ export function useTabAnnotate(input: {
   if (annotateApi === undefined || viewSession === null) shellHead = undefined;
   else if (annotateOn) {
     shellHead = {
-      key: `on:${count}:${sending}:${target}`,
+      key: JSON.stringify(["on", count, sending, target, agentName]),
       ...annotateHead({
         target,
         count,
         sending,
         sendLabel: t("app-space.button.send-annotations-to", {
-          agent: "lophn",
+          agent: agentName,
         }),
-        note: t("app-space.text.annotations-note-to", { agent: "lophn" }),
+        note: t("app-space.text.annotations-note-to", { agent: agentName }),
         guide: t("app-space.text.annotate-on"),
         onClear: () => latest.current.annotating.remove("all"),
         onDone: () => latest.current.annotating.setMode(false),

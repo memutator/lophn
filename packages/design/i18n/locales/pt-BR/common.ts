@@ -86,9 +86,9 @@ export const common: Partial<Record<MessageKey, string>> = {
   "common.label.tray-global-search-unavailable":
     "A busca de qualquer lugar não está disponível",
   "common.label.tray-home": "Início",
-  "common.label.tray-quit": "Sair do lophn",
-  "common.label.tray-stop": "Parar o lophn",
-  "common.label.tray-tooltip": "lophn",
+  "common.label.tray-quit": "Sair do Lophn",
+  "common.label.tray-stop": "Parar o Lophn",
+  "common.label.tray-tooltip": "Lophn",
   "common.label.value-range": "{start}–{end}",
   "common.notice.coding-agent-register-failed":
     "O lophn não conseguiu adicionar seus hooks, então o status e as notificações de turno deste agente não serão exibidos. Você pode tentar novamente em Configurações.",
@@ -99,7 +99,7 @@ export const common: Partial<Record<MessageKey, string>> = {
   "common.notice.register-coding-agent-codex":
     "O lophn também marca esses hooks como confiáveis no Codex, para que você não precise aprová-los com /hooks.",
   "common.notice.register-coding-agent-files":
-    "O lophn gravará estes arquivos.",
+    "O Lophn gravará estes arquivos.",
   "common.overlay.unavailable":
     "Não foi possível concluir esta ação. Tente novamente.",
   "common.palette.no-results": "Nenhum resultado corresponde à sua busca.",
@@ -126,13 +126,13 @@ export const common: Partial<Record<MessageKey, string>> = {
   "common.title.coding-agent-register-failed":
     "Não foi possível configurar o lophn para o {harness}",
   "common.title.coding-agent-registered":
-    "O lophn está configurado para o {harness}",
+    "O Lophn está configurado para o {harness}",
   "common.title.core-may-run": "O core ainda pode estar em execução",
   "common.title.pick-file": "Escolher um arquivo",
   "common.title.pick-folder-register": "Escolher uma pasta de projeto",
   "common.title.pick-folder-relocate": "Escolher o novo local da pasta",
-  "common.title.quit": "Sair do lophn?",
-  "common.title.register-coding-agent": "Configurar o lophn para o {harness}?",
+  "common.title.quit": "Sair do Lophn?",
+  "common.title.register-coding-agent": "Configurar o Lophn para o {harness}?",
   "document.button.check-again": "Verificar novamente",
   "document.label.saving": "Salvando…",
   "icon-upload.button.remove": "Remover",

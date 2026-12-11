@@ -85,7 +85,7 @@ export const appSpace: Partial<Record<MessageKey, string>> = {
   "app-detail.label.activity-target": "このアプリのアクティビティ",
   "app-detail.label.call-data-change": "データ変更",
   "app-detail.label.call-start": "アプリ起動",
-  "app-detail.label.called-by-activation": "lophn（リリース適用時）",
+  "app-detail.label.called-by-activation": "Lophn（リリース適用時）",
   "app-detail.label.called-by-app": "{name}、リリース {release}",
   "app-detail.label.called-by-event": "{name}、イベント {event}",
   "app-detail.label.called-by-event-remote":
@@ -95,7 +95,7 @@ export const appSpace: Partial<Record<MessageKey, string>> = {
   "app-detail.label.called-by-program": "ジョブ",
   "app-detail.label.called-by-remote": "{who}（{machine} 上）",
   "app-detail.label.called-by-remote-reported": "{who}（{machine} からの報告）",
-  "app-detail.label.called-by-restart": "lophn（アプリ再起動時）",
+  "app-detail.label.called-by-restart": "Lophn（アプリ再起動時）",
   "app-detail.label.caller-agent-unnamed": "エージェント",
   "app-detail.label.caller-app": "{name}（アプリ）",
   "app-detail.label.caller-app-unnamed": "別のアプリ",

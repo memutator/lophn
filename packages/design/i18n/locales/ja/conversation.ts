@@ -96,12 +96,12 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.command.btw": "フローティングチャットで手早く質問する",
   "conversation.command.side": "右側の分割ペインでサイドチャットを開く",
   "conversation.command.side-argument": "質問（任意）",
-  "conversation.empty.no-agent": "lophn の会話機能はまだ設定されていません。",
+  "conversation.empty.no-agent": "Lophn の会話機能はまだ設定されていません。",
   "conversation.empty.no-messages":
     "まだメッセージはありません。下に要件を入力してください。",
   "conversation.loading.history": "会話を読み込み中…",
   "conversation.loading.harness": "{harness} チャットを開いています…",
-  "conversation.welcome.title": "lophn で何をお手伝いできますか？",
+  "conversation.welcome.title": "Lophn で何をお手伝いできますか？",
   "conversation.welcome.home-plan": "請求書を管理するアプリの計画を手伝って。",
   "conversation.welcome.home-check": "対応が必要なアプリを確認して。",
   "conversation.welcome.home-project":
@@ -212,7 +212,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.label.approval-after": "変更後",
   "conversation.label.approval-denied": "拒否済み",
   "conversation.label.approval-effect": "影響",
-  "conversation.label.approval-effect-external": "lophn の外部にアクセス",
+  "conversation.label.approval-effect-external": "Lophn の外部にアクセス",
   "conversation.label.approval-effect-read": "データを読み取り",
   "conversation.label.approval-effect-write": "データを変更",
   "conversation.label.approval-key-always": "⌘/Ctrl+Shift+Enter",
@@ -242,7 +242,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
     "停止しました。メッセージを送信するか続行するまで、入力はここで待機します。",
   "conversation.label.queued-from": "{name} から",
   "conversation.label.queued-from-agent": "エージェントから",
-  "conversation.label.queued-from-lophn": "lophn から",
+  "conversation.label.queued-from-lophn": "Lophn から",
   "conversation.label.dock-queued": "キュー · {count}",
   "conversation.label.dock-running": "実行中 · {count}",
   "conversation.label.dock-todo": "Todo",
@@ -368,7 +368,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.label.rewind-loading": "変更内容を確認中…",
   "conversation.label.rewind-others":
     "このセッションの操作ではありませんが、あわせて巻き戻ります",
-  "conversation.label.rewind-outside": "lophn外のため、そのまま残ります",
+  "conversation.label.rewind-outside": "Lophn外のため、そのまま残ります",
   "conversation.label.rewind-quote": "このメッセージまで巻き戻す",
   "conversation.label.rewind-write-unknown": "結果不明",
   "conversation.label.find": "会話内を検索",
@@ -387,7 +387,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.label.sender-member-from": "チームメンバー · 送信元",
   "conversation.label.sender-head-handed": "引き継がれた内容",
   "conversation.label.sender-head-why": "受信理由",
-  "conversation.label.sender-program-unknown": "lophn",
+  "conversation.label.sender-program-unknown": "Lophn",
   "conversation.label.sender-remote-session": "そのコンピュータ上のセッション",
   "conversation.label.sender-sent-by": "{sender}が送信",
   "conversation.label.sender-sent-from": "送信元",
@@ -405,13 +405,13 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.label.shell-running": "実行中",
   "conversation.label.shell-you-ran": "実行したコマンド",
   "conversation.label.since-now": "たった今",
-  "conversation.label.slash-badge-app": "lophn",
+  "conversation.label.slash-badge-app": "Lophn",
   "conversation.label.slash-badge-mcp": "MCP",
   "conversation.label.slash-badge-plugin": "プラグイン",
   "conversation.label.slash-badge-project": "プロジェクト",
   "conversation.label.slash-badge-skill": "スキル",
   "conversation.label.slash-badge-user": "ユーザー",
-  "conversation.label.slash-group-app": "lophn",
+  "conversation.label.slash-group-app": "Lophn",
   "conversation.label.slash-group-custom": "カスタム",
   "conversation.label.slash-group-extensions": "プラグインと MCP",
   "conversation.label.slash-group-skills": "スキル",
@@ -566,7 +566,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
     "lophnはこのメッセージを見つけられませんでした。再送信しても重複しません。",
   "conversation.notice.not-sent":
     "このメッセージは送信されませんでした。入力欄に残っているため、もう一度送信できます。",
-  "conversation.notice.offline": "lophnが再接続されると送信できます。",
+  "conversation.notice.offline": "Lophnが再接続されると送信できます。",
   "conversation.notice.permissions-mcp":
     "MCPサーバーは、グローバル、プロジェクト、またはこのエージェントに設定されます。",
   "conversation.notice.permissions-no-apps":
@@ -650,7 +650,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
     "このファイルの以前の内容が保持されていませんでした。",
   "conversation.rewind-why.rename-blocked":
     "元の名前の場所に別のファイルが存在するため、名前変更は元に戻しません。",
-  "conversation.rewind-why.unknown": "lophn はこの編集を元に戻せません。",
+  "conversation.rewind-why.unknown": "Lophn はこの編集を元に戻せません。",
   "conversation.rewind.preview-failed":
     "変更される内容を読み込めませんでした。もう一度お試しください。",
   "conversation.rewind.result-left":
@@ -671,7 +671,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.title.approval-plan": "{agent} のプランが準備できました",
   "conversation.title.approval-run":
     "{agent} が {tool} を実行しようとしています",
-  "conversation.title.approval-setting": "lophn の設定を変更",
+  "conversation.title.approval-setting": "Lophn の設定を変更",
   "conversation.title.approval-project-command":
     "{agent} が {name} を実行しようとしています",
   "conversation.title.approval-project-command-add":

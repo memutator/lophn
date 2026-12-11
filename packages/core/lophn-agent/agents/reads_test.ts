@@ -24,7 +24,8 @@ test("정의 읽기의 model 출처는 agent, project, global 순서다", () => 
   const read = (agentFile: string, project: ModelChoice | null) => {
     const lookups: AgentLookups = {
       workspaces: () => [],
-      workspaceExists: () => true,
+      workspaceName: (workspace) =>
+        workspace.kind === "project" ? "Project" : "App",
       workspaceArchived: () => false,
       skills: () => [],
       reaching: () => [],
@@ -98,7 +99,8 @@ test("an app lophn's MCP server and token are not seen by the project lophn", ()
   let skillLookups = 0;
   const lookups: AgentLookups = {
     workspaces: () => [project, app],
-    workspaceExists: () => true,
+    workspaceName: (workspace) =>
+      workspace.kind === "project" ? "Project" : "App",
     workspaceArchived: () => false,
     skills: () => {
       skillLookups++;
@@ -153,4 +155,54 @@ test("an app lophn's MCP server and token are not seen by the project lophn", ()
   assert.ok(counted.ok);
   assert.equal(counted.value.agents[0].counts?.skills, 1);
   assert.ok(skillLookups > 0);
+});
+
+test("built-in agent names inherit the workspace name unless the file names the agent", () => {
+  const project = { kind: "project", id: PROJECT } as const;
+  const app = { kind: "app", id: "app_00000000000000000000000001" } as const;
+  let projectName = "Research";
+  let stored: string | null = null;
+  const reads = createAgentReads({
+    files: {
+      read: () => stored,
+      writeAtomic: () => {},
+      remove: () => {},
+      list: () => [],
+      ensureFolder: () => {},
+    },
+    lookups: () => ({
+      workspaces: () => [project, app],
+      workspaceName: (workspace) =>
+        workspace.kind === "project" ? projectName : "Calendar",
+      workspaceArchived: () => false,
+      skills: () => [],
+      reaching: () => [],
+      shared: () => [],
+      mcp: () => [],
+      sharedCommands: () => [],
+      modelInfo: () => null,
+      modelDefault: () => null,
+      workspaceModel: () => null,
+    }),
+    dataRoot: "/data",
+  });
+  const snapshot = { sql: {} } as unknown as ReadSnapshot;
+  const user = { actor: "user" } as RequestContext;
+  const read = (workspace: Parameters<typeof lophnIdOf>[0]) => {
+    const result = reads.read.handle(snapshot, user, {
+      agent: lophnIdOf(workspace),
+    });
+    assert.ok(result.ok);
+    return result.value.effective.name;
+  };
+  assert.deepEqual(read(null), { value: "Lophn", source: "global" });
+  assert.deepEqual(read(project), { value: "Research", source: "project" });
+  assert.deepEqual(read(app), { value: "Calendar", source: "project" });
+
+  stored = "Existing instructions\n";
+  projectName = "Studio";
+  assert.deepEqual(read(project), { value: "Studio", source: "project" });
+
+  stored = "---\nname: lophn\n---\n";
+  assert.deepEqual(read(project), { value: "lophn", source: "agent" });
 });

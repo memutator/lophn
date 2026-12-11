@@ -17,6 +17,11 @@ export function appExists(sql: ReadSql, id: string): boolean {
   );
 }
 
+export function appNameOf(sql: ReadSql, id: string): string | null {
+  const row = sql.get("select name from apps where id = ?", [id]);
+  return row === undefined ? null : String(row["name"]);
+}
+
 export function appIds(sql: ReadSql): string[] {
   return sql
     .all("select id from apps order by id", [])

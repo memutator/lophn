@@ -228,7 +228,7 @@ export function ShellFrame({
                 look={{ kind: "character", shape: "square", color: "coral" }}
                 size="sm"
               />
-              <span className={styles.brandName}>lophn</span>
+              <span className={styles.brandName}>Lophn</span>
             </span>
           ) : null}
         </div>

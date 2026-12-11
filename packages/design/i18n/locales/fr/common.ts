@@ -86,9 +86,9 @@ export const common: Partial<Record<MessageKey, string>> = {
   "common.label.tray-global-search-unavailable":
     "La recherche globale n'est pas disponible",
   "common.label.tray-home": "Accueil",
-  "common.label.tray-quit": "Quitter lophn",
-  "common.label.tray-stop": "Arrêter lophn",
-  "common.label.tray-tooltip": "lophn",
+  "common.label.tray-quit": "Quitter Lophn",
+  "common.label.tray-stop": "Arrêter Lophn",
+  "common.label.tray-tooltip": "Lophn",
   "common.label.value-range": "{start}–{end}",
   "common.notice.coding-agent-register-failed":
     "lophn n'a pas pu ajouter ses hooks ; le statut et les notifications de tour de cet agent ne s'afficheront donc pas. Vous pouvez réessayer depuis les Paramètres.",
@@ -98,7 +98,7 @@ export const common: Partial<Record<MessageKey, string>> = {
     "lophn ajoute des hooks aux paramètres utilisateur de {harness}, une seule fois, afin d'afficher le statut de cet agent et de vous notifier lorsqu'un tour se termine.",
   "common.notice.register-coding-agent-codex":
     "lophn marque aussi ces hooks comme approuvés dans Codex, vous n'avez donc pas besoin de les valider avec /hooks.",
-  "common.notice.register-coding-agent-files": "lophn va écrire ces fichiers.",
+  "common.notice.register-coding-agent-files": "Lophn va écrire ces fichiers.",
   "common.overlay.unavailable":
     "Cette action n'a pas pu être effectuée. Réessayez.",
   "common.palette.no-results":
@@ -125,14 +125,14 @@ export const common: Partial<Record<MessageKey, string>> = {
     "{agent} demande une autorisation · {workspace}",
   "common.title.coding-agent-register-failed":
     "Impossible de configurer lophn pour {harness}",
-  "common.title.coding-agent-registered": "lophn est configuré pour {harness}",
+  "common.title.coding-agent-registered": "Lophn est configuré pour {harness}",
   "common.title.core-may-run": "Le core fonctionne peut-être encore",
   "common.title.pick-file": "Choisir un fichier",
   "common.title.pick-folder-register": "Choisir un dossier de projet",
   "common.title.pick-folder-relocate":
     "Choisir le nouvel emplacement du dossier",
-  "common.title.quit": "Quitter lophn ?",
-  "common.title.register-coding-agent": "Configurer lophn pour {harness} ?",
+  "common.title.quit": "Quitter Lophn ?",
+  "common.title.register-coding-agent": "Configurer Lophn pour {harness} ?",
   "document.button.check-again": "Vérifier à nouveau",
   "document.label.saving": "Enregistrement…",
   "icon-upload.button.remove": "Supprimer",

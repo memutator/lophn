@@ -82,7 +82,7 @@ export const appSpace: Partial<Record<MessageKey, string>> = {
   "app-detail.label.activity-target": "이 앱의 활동",
   "app-detail.label.call-data-change": "데이터 변경",
   "app-detail.label.call-start": "앱 시작",
-  "app-detail.label.called-by-activation": "lophn (릴리스 적용 시)",
+  "app-detail.label.called-by-activation": "Lophn (릴리스 적용 시)",
   "app-detail.label.called-by-app": "{name}, 릴리스 {release}",
   "app-detail.label.called-by-event": "{name}, 이벤트 {event}",
   "app-detail.label.called-by-event-remote":
@@ -92,7 +92,7 @@ export const appSpace: Partial<Record<MessageKey, string>> = {
   "app-detail.label.called-by-program": "작업",
   "app-detail.label.called-by-remote": "{machine}의 {who}",
   "app-detail.label.called-by-remote-reported": "{who} ({machine}에서 보고됨)",
-  "app-detail.label.called-by-restart": "lophn (앱 재시작 시)",
+  "app-detail.label.called-by-restart": "Lophn (앱 재시작 시)",
   "app-detail.label.caller-agent-unnamed": "에이전트",
   "app-detail.label.caller-app": "{name} (앱)",
   "app-detail.label.caller-app-unnamed": "다른 앱",

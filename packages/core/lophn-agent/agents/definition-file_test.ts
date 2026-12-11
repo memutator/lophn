@@ -232,7 +232,7 @@ test("lophn은 handle·avatar를 file에 적을 수 없고 name은 바꾼 값만
   assert.ok(empty.ok);
   assert.deepStrictEqual(
     [empty.value.handle, empty.value.name],
-    ["lophn", "lophn"],
+    ["lophn", "Lophn"],
   );
   const renamed = serializeAgentFile(
     { handle: "lophn", name: "Mina", body: "" },
@@ -241,7 +241,7 @@ test("lophn은 handle·avatar를 file에 적을 수 없고 name은 바꾼 값만
   assert.ok(renamed.ok);
   assert.strictEqual(renamed.value, "---\nname: Mina\n---\n");
   const kept = serializeAgentFile(
-    { handle: "lophn", name: "lophn", body: "" },
+    { handle: "lophn", name: "Lophn", body: "" },
     builtin,
   );
   assert.ok(kept.ok);

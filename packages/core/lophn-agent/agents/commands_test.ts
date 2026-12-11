@@ -1,4 +1,3 @@
-import { TURN_FAILURE_SCHEMA_STEP } from "../run-loop/turn-failure-schema.ts";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,23 +15,26 @@ import { JOB_OBJECTS } from "../../jobs/objects.ts";
 import { jobsTestSteps } from "../../jobs/test-steps.ts";
 import { agentDeleteWiring } from "../../main/daemon/wiring/agent-delete.ts";
 import type { WiringContext } from "../../main/daemon/wiring/context.ts";
-import { objectGraph, type ObjectCleanup } from "../../object-graph/ports.ts";
+import type { Query } from "../../object-graph/declare.ts";
+import { type ObjectCleanup, objectGraph } from "../../object-graph/ports.ts";
 import { createObjectRegistry } from "../../object-graph/registry.ts";
 import { createObjectGraphTx } from "../../object-graph/remove.ts";
-import { installRouterEnvironment } from "../../router/environment.ts";
+import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../object-graph/schema.ts";
 import { appSenderSchemaSteps } from "../../router/app-sender-schema.ts";
-import { ROUTER_OBJECTS } from "../../router/objects.ts";
+import { installRouterEnvironment } from "../../router/environment.ts";
 import {
+  AGENT_CALLS_WAIT_STEP,
   createCallStore,
+  ROUTER_SCHEMA_STEPS,
   remoteSenderCallsSchemaSteps,
   workflowCallSchemaSteps,
-  AGENT_CALLS_WAIT_STEP,
-  ROUTER_SCHEMA_STEPS,
 } from "../../router/mod.ts";
+import { ROUTER_OBJECTS } from "../../router/objects.ts";
 import { LEDGER_SCHEMA_STEPS } from "../../storage/ledger/schema.ts";
 import { MEMORY_DECLARATIONS } from "../memory/objects.ts";
 import { MEMORY_SCHEMA_STEP } from "../memory/schema.ts";
 import { turnSchemaSteps } from "../run-loop/schema.ts";
+import { TURN_FAILURE_SCHEMA_STEP } from "../run-loop/turn-failure-schema.ts";
 import { SESSION_OBJECTS } from "../session/objects.ts";
 import { revertSchemaSteps } from "../session/rewind/mod.ts";
 import { conversationTestSteps } from "../session/test-steps.ts";
@@ -45,8 +47,6 @@ import { openAgentContext } from "./inspect.ts";
 import { agentObjects } from "./objects.ts";
 import type { AgentLookups } from "./ports.ts";
 import { agentSlotOf, createAgentStore } from "./store.ts";
-import type { Query } from "../../object-graph/declare.ts";
-import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../object-graph/schema.ts";
 
 const AGENT = "agt_00000000000000000000000001";
 const OTHER = "agt_00000000000000000000000002";
@@ -58,7 +58,7 @@ const tx = { sql: {} } as unknown as Tx;
 
 const lookups: AgentLookups = {
   workspaces: () => [],
-  workspaceExists: () => false,
+  workspaceName: () => null,
   workspaceArchived: () => false,
   skills: () => [],
   reaching: () => [],
@@ -373,7 +373,7 @@ test("agent가 만든 agent는 부른 session의 workspace에 범위가 잡히�
       }) as unknown as Tx;
     const commands = createAgentCommands({
       files,
-      lookups: () => ({ ...lookups, workspaceExists: () => true }),
+      lookups: () => ({ ...lookups, workspaceName: () => "Workspace" }),
       dataRoot: root,
     });
     const APP = "app_00000000000000000000000001";
@@ -525,7 +525,7 @@ async function graphFixture() {
   const store = createAgentStore(files, root);
   const deps = {
     files,
-    lookups: () => ({ ...lookups, workspaceExists: () => true }),
+    lookups: () => ({ ...lookups, workspaceName: () => "Workspace" }),
     dataRoot: root,
   };
   const commands = createAgentCommands(deps);
@@ -816,7 +816,7 @@ test("앱 범위 agent 참조는 앱의 lophn을 정의 file을 쓴 뒤에만 �
       lookups: () => ({
         ...lookups,
         workspaces: () => [{ kind: "app" as const, id: app }],
-        workspaceExists: () => true,
+        workspaceName: () => "Workspace",
       }),
       dataRoot: root,
     };

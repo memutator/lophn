@@ -23,7 +23,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "jobs.label.action-tool": "앱 도구 사용",
   "jobs.label.action-tool-detail": "{app} · {tool}",
   "jobs.label.action-workflow": "워크플로우 시작",
-  "jobs.label.agent-lophn": "lophn",
+  "jobs.label.agent-lophn": "Lophn",
   "jobs.label.agent-unnamed": "에이전트",
   "jobs.label.at": "시각",
   "jobs.label.belongs-elsewhere": "다른 컴퓨터에 속함",
@@ -63,7 +63,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "jobs.label.if-missed": "놓친 경우",
   "jobs.label.missed-hold": "놓친 경우: 먼저 확인",
   "jobs.label.missed-option-hold": "먼저 확인",
-  "jobs.label.missed-option-run": "lophn이 켜질 때 한 번 시작",
+  "jobs.label.missed-option-run": "Lophn이 켜질 때 한 번 시작",
   "jobs.label.missed-run": "놓친 경우: 한 번 시작",
   "jobs.label.next": "다음 {time}",
   "jobs.label.not-yet": "아직 시작되지 않음",
@@ -104,7 +104,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "jobs.note.run-held": "결정을 기다리는 중입니다.",
   "jobs.note.run-held-missed":
     "{count, plural, other {#회 놓쳤습니다. 결정을 기다리는 중입니다}}.",
-  "jobs.note.run-interrupted": "lophn이 꺼져 중단되었습니다.",
+  "jobs.note.run-interrupted": "Lophn이 꺼져 중단되었습니다.",
   "jobs.note.run-queued": "시작을 기다리는 중입니다.",
   "jobs.note.run-running": "지금 실행 중입니다.",
   "jobs.note.run-running-missed":
@@ -149,7 +149,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
     "JSON 파일로 테마를 추가하세요. 저장하는 즉시 lophn에 변경 내용이 반영됩니다.",
   "settings.appearance.code-font-help": "코드, 터미널, 파일 경로의 글꼴입니다.",
   "settings.appearance.density-help": "목록과 표의 행 사이 간격입니다.",
-  "settings.appearance.font-help": "lophn 전반의 텍스트 글꼴입니다.",
+  "settings.appearance.font-help": "Lophn 전반의 텍스트 글꼴입니다.",
   "settings.appearance.font-missing":
     "{name}이(가) 이 컴퓨터에 설치되어 있지 않아 lophn이 기본 글꼴을 사용합니다.",
   "settings.appearance.reading-font-help":
@@ -158,7 +158,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
     "문서를 읽을 때 표시되는 너비입니다.",
   "settings.appearance.taskbar-help":
     "창 하단에 위치하며 플로팅 패널을 담아 두는 표시줄입니다.",
-  "settings.appearance.text-size-help": "lophn 전반의 텍스트 크기입니다.",
+  "settings.appearance.text-size-help": "Lophn 전반의 텍스트 크기입니다.",
   "settings.button.add-entry": "추가",
   "settings.button.computer-name-reset": "컴퓨터 이름 사용",
   "settings.button.open-keep-running-settings": "설정 열기",
@@ -350,8 +350,8 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "settings.label.computer-name": "이름",
   "settings.label.keep-awake": "이 컴퓨터를 깨어 있게 유지",
   "settings.label.keep-awake-on": "{name}을(를) 깨어 있게 유지",
-  "settings.label.keep-running": "이 컴퓨터에서 lophn을 계속 실행",
-  "settings.label.keep-running-on": "{name}에서 lophn을 계속 실행",
+  "settings.label.keep-running": "이 컴퓨터에서 Lophn을 계속 실행",
+  "settings.label.keep-running-on": "{name}에서 Lophn을 계속 실행",
   "settings.label.device-linux": "Linux",
   "settings.label.device-kind-computer": "컴퓨터",
   "settings.label.device-kind-phone": "휴대폰",
@@ -613,7 +613,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "settings.empty.coding-skill-no-favorites":
     "스킬을 배포하려면 위에서 코딩 에이전트를 즐겨찾기에 추가하세요.",
   "settings.empty.coding-skill-search": "검색 결과와 일치하는 스킬이 없습니다.",
-  "settings.label.coding-skill-group-lophn": "lophn 기본 제공",
+  "settings.label.coding-skill-group-lophn": "Lophn 기본 제공",
   "settings.label.coding-skill-harnesses-count":
     "{count, plural, other {#개 선택됨}}",
   "settings.placeholder.coding-skill-harnesses": "코딩 에이전트 선택",
@@ -898,7 +898,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "settings.note.key-agents-forward":
     "에이전트 탭에서 뒤로 이동한 뒤 다시 앞으로 이동합니다.",
   "settings.note.key-nav-forward": "뒤로 이동한 뒤 다시 앞으로 이동합니다.",
-  "settings.note.key-new-agent": "새 lophn 세션을 엽니다.",
+  "settings.note.key-new-agent": "새 Lophn 세션을 엽니다.",
   "settings.note.key-new-browser": "새 브라우저 탭을 엽니다.",
   "settings.note.key-new-document": "파일 선택 창을 열어 선택한 파일을 엽니다.",
   "settings.note.key-new-terminal": "새 터미널 탭을 엽니다.",
@@ -986,7 +986,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "settings.shell-density.name": "밀도",
   "settings.shell-reading_width.help": "문서를 읽을 때 표시되는 너비입니다.",
   "settings.shell-reading_width.name": "읽기 너비",
-  "settings.shell-text_size.help": "lophn 전반의 텍스트 크기입니다.",
+  "settings.shell-text_size.help": "Lophn 전반의 텍스트 크기입니다.",
   "settings.shell-text_size.name": "텍스트 크기",
   "settings.shell-mode.help": "라이트, 다크 또는 시스템 설정을 따릅니다.",
   "settings.shell-mode.name": "모드",

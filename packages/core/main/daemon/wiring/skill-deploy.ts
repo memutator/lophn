@@ -5,7 +5,7 @@
 // 규칙(누가 묻지 않고 하는가)을 건다. 표는 없다: skill 본문은 앱의 active release bundle이 봉한 사본이고 기록은 그것을 가리킨다.
 // 앱을 지우면 설정 둘은 설정 참조(`lophn-agent/extensions/objects.ts`)가, file 둘은 정리 `apps.skill-deployments`(`stripFiles`)가 거둔다.
 // 보관은 네 자리 모두 기록을 두고, 읽기(`entries`의 `archived`, `list`·`receivers`·`reaching`)가 보관한 앱을 빼서 아무에게도 닿지 않게 한다. 되살리면 다시 닿는다.
-import { turnOfCredential } from "../../../server/identity/model.ts";
+
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { err, ok, type Result } from "../../../../base/mod.ts";
@@ -81,11 +81,11 @@ import {
   parseProjectExtensions,
   serializeProjectExtensions,
 } from "../../../lophn-agent/extensions/project-settings.ts";
-import { fileHash } from "../../../lophn-agent/extensions/workspace-store.ts";
 import {
   type BuiltinSkillFiles,
   readBuiltinSkills,
 } from "../../../lophn-agent/extensions/skills.ts";
+import { fileHash } from "../../../lophn-agent/extensions/workspace-store.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
 import { workspaceDepsOf } from "../../../lophn-agent/workspaces/mod.ts";
 import {
@@ -99,9 +99,10 @@ import {
   readRemoteAppSkillMeta,
   writeRemoteAppSkillCache,
 } from "../../../remote/remote-skills.ts";
+import { turnOfCredential } from "../../../server/identity/model.ts";
 import type { MemoryHandler } from "../../../server/mod.ts";
 import type { WiringContext } from "./context.ts";
-import { agentDirectory } from "./lophn-agent-team.ts";
+import { agentDirectory, workspaceNameOf } from "./lophn-agent-team.ts";
 
 // 동기 file API는 core 프로세스의 module graph에 정적으로 두지 않는다. adapter는 URL로 연다.
 const NODE_AGENT_FILES = platformEntryUrl(import.meta.url, "agentNodeFs").href;
@@ -316,10 +317,19 @@ export function createSkillDeployments(ctx: Ctx) {
       }
       return err({ code: "conflict", message: "extensions file hash changed" });
     }
+    const workspace = isLophn(target.agent)
+      ? workspaceOfLophn(target.agent)
+      : null;
+    const name =
+      workspace === null
+        ? ok(null)
+        : snapshot((sql) => workspaceNameOf(sql, workspace));
+    if (!name.ok) return name;
     return updateAgentDeployedSkills(
       createAgentStore(createNodeAgentFiles(), root),
       target.agent,
       transform,
+      name.value ?? undefined,
     );
   }
 

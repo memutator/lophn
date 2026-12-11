@@ -127,9 +127,9 @@ export const workspace: Partial<Record<MessageKey, string>> = {
   "home.title.damaged-original": "データを読み取れません",
   "home.title.history-mismatch": "保存された履歴が一致しません",
   "home.title.new-app": "新しいアプリ",
-  "home.title.newer-schema": "このデータはより新しいlophnのものです",
+  "home.title.newer-schema": "このデータはより新しいLophnのものです",
   "home.title.register": "プロジェクトを登録",
-  "home.title.start-failed": "lophnを起動できませんでした",
+  "home.title.start-failed": "Lophnを起動できませんでした",
   "projects.button.add-folder": "フォルダを追加",
   "projects.button.identity-more":
     "他のコンピューターに関するその他のアクション",

@@ -99,12 +99,12 @@ export const conversation: Partial<Record<MessageKey, string>> = {
     "Einen Seiten-Chat in einer geteilten Ansicht rechts öffnen",
   "conversation.command.side-argument": "Frage (optional)",
   "conversation.empty.no-agent":
-    "lophn ist noch nicht für Unterhaltungen eingerichtet.",
+    "Lophn ist noch nicht für Unterhaltungen eingerichtet.",
   "conversation.empty.no-messages":
     "Hier ist noch nichts. Schreib unten, was du brauchst.",
   "conversation.loading.history": "Unterhaltung wird geladen…",
   "conversation.loading.harness": "{harness}-Chat wird geöffnet…",
-  "conversation.welcome.title": "Wobei kann lophn helfen?",
+  "conversation.welcome.title": "Wobei kann Lophn helfen?",
   "conversation.welcome.home-plan":
     "Hilf mir, eine App zum Verwalten von Rechnungen zu planen.",
   "conversation.welcome.home-check":
@@ -221,7 +221,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.label.approval-after": "Nachher",
   "conversation.label.approval-denied": "Abgelehnt",
   "conversation.label.approval-effect": "Auswirkung",
-  "conversation.label.approval-effect-external": "Greift über lophn hinaus",
+  "conversation.label.approval-effect-external": "Greift über Lophn hinaus",
   "conversation.label.approval-effect-read": "Liest Daten",
   "conversation.label.approval-effect-write": "Ändert Daten",
   "conversation.label.approval-key-always": "⌘/Ctrl+Shift+Enter",
@@ -251,7 +251,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
     "Gestoppt. Eingaben warten hier, bis du eine Nachricht sendest oder fortfährst.",
   "conversation.label.queued-from": "Von {name}",
   "conversation.label.queued-from-agent": "Von einem Agenten",
-  "conversation.label.queued-from-lophn": "Von lophn",
+  "conversation.label.queued-from-lophn": "Von Lophn",
   "conversation.label.dock-queued": "Eingereiht · {count}",
   "conversation.label.dock-running": "Läuft · {count}",
   "conversation.label.dock-todo": "Todo",
@@ -382,7 +382,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.label.rewind-others":
     "Wird ebenfalls zurückgesetzt, obwohl diese Session es nicht ausgeführt hat",
   "conversation.label.rewind-outside":
-    "Bleibt unverändert, außerhalb von lophn",
+    "Bleibt unverändert, außerhalb von Lophn",
   "conversation.label.rewind-quote": "Zu dieser Nachricht zurücksetzen",
   "conversation.label.rewind-write-unknown": "Ergebnis unbekannt",
   "conversation.label.find": "In Konversation suchen",
@@ -401,7 +401,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.label.sender-member-from": "Teammitglied · von",
   "conversation.label.sender-head-handed": "Was übergeben wurde",
   "conversation.label.sender-head-why": "Warum du das erhalten hast",
-  "conversation.label.sender-program-unknown": "lophn",
+  "conversation.label.sender-program-unknown": "Lophn",
   "conversation.label.sender-remote-session": "Session auf jenem Computer",
   "conversation.label.sender-sent-by": "Gesendet von {sender}",
   "conversation.label.sender-sent-from": "Gesendet von",
@@ -419,13 +419,13 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.label.shell-running": "Läuft",
   "conversation.label.shell-you-ran": "Von dir ausgeführt",
   "conversation.label.since-now": "jetzt",
-  "conversation.label.slash-badge-app": "lophn",
+  "conversation.label.slash-badge-app": "Lophn",
   "conversation.label.slash-badge-mcp": "MCP",
   "conversation.label.slash-badge-plugin": "Plugin",
   "conversation.label.slash-badge-project": "Projekt",
   "conversation.label.slash-badge-skill": "Skill",
   "conversation.label.slash-badge-user": "Benutzer",
-  "conversation.label.slash-group-app": "lophn",
+  "conversation.label.slash-group-app": "Lophn",
   "conversation.label.slash-group-custom": "Benutzerdefiniert",
   "conversation.label.slash-group-extensions": "Plugins & MCP",
   "conversation.label.slash-group-skills": "Skills",
@@ -588,7 +588,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.notice.not-sent":
     "Diese Nachricht wurde nicht gesendet. Sie befindet sich noch im Eingabefeld, sodass du sie erneut senden kannst.",
   "conversation.notice.offline":
-    "Du kannst senden, sobald lophn wieder verbunden ist.",
+    "Du kannst senden, sobald Lophn wieder verbunden ist.",
   "conversation.notice.permissions-mcp":
     "MCP-Server werden global, im Projekt oder für diesen Agenten festgelegt.",
   "conversation.notice.permissions-no-apps":
@@ -674,7 +674,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.rewind-why.rename-blocked":
     "Unter dem alten Namen existiert eine andere Datei, daher wird die Umbenennung nicht rückgängig gemacht.",
   "conversation.rewind-why.unknown":
-    "lophn kann diese Bearbeitung nicht rückgängig machen.",
+    "Lophn kann diese Bearbeitung nicht rückgängig machen.",
   "conversation.rewind.preview-failed":
     "Es konnte nicht geladen werden, was sich ändern würde. Versuche es erneut.",
   "conversation.rewind.result-left":

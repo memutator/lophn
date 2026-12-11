@@ -88,9 +88,9 @@ export const common: Partial<Record<MessageKey, string>> = {
   "common.label.tray-global-search-unavailable":
     "Suche von überall nicht verfügbar",
   "common.label.tray-home": "Home",
-  "common.label.tray-quit": "lophn beenden",
-  "common.label.tray-stop": "lophn stoppen",
-  "common.label.tray-tooltip": "lophn",
+  "common.label.tray-quit": "Lophn beenden",
+  "common.label.tray-stop": "Lophn stoppen",
+  "common.label.tray-tooltip": "Lophn",
   "common.label.value-range": "{start}–{end}",
   "common.notice.coding-agent-register-failed":
     "lophn konnte seine Hooks nicht hinzufügen, sodass der Status und Turn-Benachrichtigungen dieses Agenten nicht angezeigt werden. Du kannst es in den Einstellungen erneut versuchen.",
@@ -100,7 +100,7 @@ export const common: Partial<Record<MessageKey, string>> = {
     "lophn fügt einmalig Hooks zu den Benutzereinstellungen von {harness} hinzu, um den Status dieses Agenten anzuzeigen und dich zu benachrichtigen, wenn ein Turn endet.",
   "common.notice.register-coding-agent-codex":
     "lophn markiert diese Hooks in Codex außerdem als vertrauenswürdig, sodass du sie nicht mit /hooks bestätigen musst.",
-  "common.notice.register-coding-agent-files": "lophn schreibt diese Dateien.",
+  "common.notice.register-coding-agent-files": "Lophn schreibt diese Dateien.",
   "common.overlay.unavailable":
     "Diese Aktion konnte nicht abgeschlossen werden. Erneut versuchen.",
   "common.palette.no-results": "Keine Treffer für deine Suche.",
@@ -128,14 +128,14 @@ export const common: Partial<Record<MessageKey, string>> = {
   "common.title.coding-agent-register-failed":
     "lophn konnte nicht für {harness} eingerichtet werden",
   "common.title.coding-agent-registered":
-    "lophn ist für {harness} eingerichtet",
+    "Lophn ist für {harness} eingerichtet",
   "common.title.core-may-run": "Core läuft möglicherweise noch",
   "common.title.pick-file": "Datei auswählen",
   "common.title.pick-folder-register": "Projektordner auswählen",
   "common.title.pick-folder-relocate":
     "Neuen Speicherort des Ordners auswählen",
-  "common.title.quit": "lophn beenden?",
-  "common.title.register-coding-agent": "lophn für {harness} einrichten?",
+  "common.title.quit": "Lophn beenden?",
+  "common.title.register-coding-agent": "Lophn für {harness} einrichten?",
   "document.button.check-again": "Erneut prüfen",
   "document.label.saving": "Wird gespeichert…",
   "icon-upload.button.remove": "Entfernen",

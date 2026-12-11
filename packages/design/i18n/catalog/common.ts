@@ -83,9 +83,9 @@ export const common = {
   "common.label.tray-global-search-unavailable":
     "Search from anywhere isn't available",
   "common.label.tray-home": "Home",
-  "common.label.tray-quit": "Quit lophn",
-  "common.label.tray-stop": "Stop lophn",
-  "common.label.tray-tooltip": "lophn",
+  "common.label.tray-quit": "Quit Lophn",
+  "common.label.tray-stop": "Stop Lophn",
+  "common.label.tray-tooltip": "Lophn",
   "common.label.value-range": "{start}–{end}",
   "common.notice.coding-agent-register-failed":
     "lophn couldn't add its hooks, so this agent's status and turn notifications won't show. You can try again from Settings.",
@@ -95,7 +95,7 @@ export const common = {
     "lophn adds hooks to {harness}'s user settings, once, so it can show this agent's status and notify you when a turn ends.",
   "common.notice.register-coding-agent-codex":
     "lophn also marks these hooks as trusted in Codex, so you don't need to approve them with /hooks.",
-  "common.notice.register-coding-agent-files": "lophn will write these files.",
+  "common.notice.register-coding-agent-files": "Lophn will write these files.",
   "common.overlay.unavailable": "This action couldn't be completed. Try again.",
   "common.palette.no-results": "Nothing matches your search.",
   "common.quit.saves":
@@ -119,13 +119,13 @@ export const common = {
     "{agent} needs permission · {workspace}",
   "common.title.coding-agent-register-failed":
     "Couldn't set up lophn for {harness}",
-  "common.title.coding-agent-registered": "lophn is set up for {harness}",
+  "common.title.coding-agent-registered": "Lophn is set up for {harness}",
   "common.title.core-may-run": "Core may still be running",
   "common.title.pick-file": "Choose a file",
   "common.title.pick-folder-register": "Choose a project folder",
   "common.title.pick-folder-relocate": "Choose the folder's new location",
-  "common.title.quit": "Quit lophn?",
-  "common.title.register-coding-agent": "Set up lophn for {harness}?",
+  "common.title.quit": "Quit Lophn?",
+  "common.title.register-coding-agent": "Set up Lophn for {harness}?",
   "document.button.check-again": "Check again",
   "document.label.saving": "Saving…",
   "icon-upload.button.remove": "Remove",

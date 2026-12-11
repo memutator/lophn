@@ -14,12 +14,12 @@ export const machineUpdate: Partial<Record<MessageKey, string>> = {
     "{name} では古いバージョンの lophn が実行されています。このスマートフォンから接続するには、{name} の lophn を更新してください。",
   "machine-update.viewer.status-desktop-client":
     "このコンピュータの lophn を更新",
-  "machine-update.viewer.status-host": "{name} の lophn を更新",
+  "machine-update.viewer.status-host": "{name} の Lophn を更新",
   "machine-update.viewer.status-phone-client": "このアプリを更新",
   "machine-update.status.heading": "コンピュータ",
   "machine-update.status.target": "コンピュータ",
   "machine-update.status.this-computer": "このコンピュータ",
-  "machine-update.status.lophn-version": "lophn {version}",
+  "machine-update.status.lophn-version": "Lophn {version}",
   "machine-update.status.newer-release": "新しいリリース",
   "machine-update.status.follow-updating": "{release} に更新中…",
   "machine-update.status.follow-waiting-consent":

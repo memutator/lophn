@@ -23,7 +23,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "jobs.label.action-tool": "使用应用工具",
   "jobs.label.action-tool-detail": "{app} · {tool}",
   "jobs.label.action-workflow": "启动工作流",
-  "jobs.label.agent-lophn": "lophn",
+  "jobs.label.agent-lophn": "Lophn",
   "jobs.label.agent-unnamed": "智能体",
   "jobs.label.at": "时间",
   "jobs.label.belongs-elsewhere": "属于另一台电脑",
@@ -61,7 +61,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "jobs.label.if-missed": "如果错过",
   "jobs.label.missed-hold": "如果错过：先询问你",
   "jobs.label.missed-option-hold": "先询问我",
-  "jobs.label.missed-option-run": "lophn 开启时启动一次",
+  "jobs.label.missed-option-run": "Lophn 开启时启动一次",
   "jobs.label.missed-run": "如果错过：启动一次",
   "jobs.label.next": "下次 {time}",
   "jobs.label.not-yet": "尚未启动",
@@ -101,7 +101,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "jobs.note.run-held": "正在等待你的决定。",
   "jobs.note.run-held-missed":
     "{count, plural, other {错过了 # 次。正在等待你的决定}}。",
-  "jobs.note.run-interrupted": "因 lophn 关闭而中断。",
+  "jobs.note.run-interrupted": "因 Lophn 关闭而中断。",
   "jobs.note.run-queued": "等待启动。",
   "jobs.note.run-running": "正在运行。",
   "jobs.note.run-running-missed":
@@ -142,7 +142,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
     "以 JSON 文件形式添加主题。保存后，lophn 会立即加载更改。",
   "settings.appearance.code-font-help": "代码、终端和文件路径的字体。",
   "settings.appearance.density-help": "列表和表格行与行之间的间距大小。",
-  "settings.appearance.font-help": "lophn 中界面文本的字体。",
+  "settings.appearance.font-help": "Lophn 中界面文本的字体。",
   "settings.appearance.font-missing":
     "这台电脑上未安装 {name}，因此 lophn 将使用默认字体。",
   "settings.appearance.reading-font-help":
@@ -150,7 +150,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "settings.appearance.reading-width-help": "阅读文档时的排版宽度。",
   "settings.appearance.taskbar-help":
     "位于窗口底部，用于容纳浮动面板的工具栏。",
-  "settings.appearance.text-size-help": "lophn 中文本的字号大小。",
+  "settings.appearance.text-size-help": "Lophn 中文本的字号大小。",
   "settings.button.add-entry": "添加",
   "settings.button.computer-name-reset": "使用电脑名称",
   "settings.button.open-keep-running-settings": "打开设置",
@@ -326,8 +326,8 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "settings.label.computer-name": "名称",
   "settings.label.keep-awake": "保持此电脑唤醒",
   "settings.label.keep-awake-on": "保持 {name} 唤醒",
-  "settings.label.keep-running": "在此电脑上保持 lophn 运行",
-  "settings.label.keep-running-on": "在 {name} 上保持 lophn 运行",
+  "settings.label.keep-running": "在此电脑上保持 Lophn 运行",
+  "settings.label.keep-running-on": "在 {name} 上保持 Lophn 运行",
   "settings.label.device-linux": "Linux",
   "settings.label.device-kind-computer": "电脑",
   "settings.label.device-kind-phone": "手机",
@@ -566,7 +566,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "settings.empty.coding-skill-no-favorites":
     "请先在上方为编程智能体加星标，然后再向其部署技能。",
   "settings.empty.coding-skill-search": "没有匹配你搜索的技能。",
-  "settings.label.coding-skill-group-lophn": "lophn 内置",
+  "settings.label.coding-skill-group-lophn": "Lophn 内置",
   "settings.label.coding-skill-harnesses-count":
     "{count, plural, other {已选择 # 个}}",
   "settings.placeholder.coding-skill-harnesses": "选择编程智能体",
@@ -835,7 +835,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "settings.note.key-agents-back": "返回“智能体”标签页中的上一个智能体或列表。",
   "settings.note.key-agents-forward": "在“智能体”标签页中后退后再次前进。",
   "settings.note.key-nav-forward": "在后退后再次前进。",
-  "settings.note.key-new-agent": "打开一个新的 lophn 会话。",
+  "settings.note.key-new-agent": "打开一个新的 Lophn 会话。",
   "settings.note.key-new-browser": "打开一个新的浏览器标签页。",
   "settings.note.key-new-document": "打开文件选择器并打开你选择的文件。",
   "settings.note.key-new-terminal": "打开一个新的终端标签页。",
@@ -903,7 +903,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "settings.shell-density.name": "密度",
   "settings.shell-reading_width.help": "阅读文档时的页面布局宽度。",
   "settings.shell-reading_width.name": "阅读宽度",
-  "settings.shell-text_size.help": "lophn 中全局文字的大小。",
+  "settings.shell-text_size.help": "Lophn 中全局文字的大小。",
   "settings.shell-text_size.name": "文字大小",
   "settings.shell-mode.help": "浅色、深色，或跟随系统设置。",
   "settings.shell-mode.name": "模式",

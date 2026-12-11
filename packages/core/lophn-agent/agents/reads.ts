@@ -8,7 +8,6 @@ import {
   harnessLaunchesOf,
   harnessLaunchOf,
   isLophn,
-  LOPHN_AGENT_NAME,
   type Workspace,
 } from "../../../protocol/lophn-agent/mod.ts";
 import type {
@@ -237,7 +236,7 @@ export function createAgentReads(deps: AgentDeps): {
         const asked = input.workspace ?? null;
         if (
           asked !== null &&
-          (!context.value.lookups.workspaceExists(asked) ||
+          (context.value.lookups.workspaceName(asked) === null ||
             hiddenFrom(context.value, ctx, asked))
         ) {
           return notFound("workspace");
@@ -266,9 +265,11 @@ export function createAgentReads(deps: AgentDeps): {
             name: {
               value: nameOf(loaded),
               source:
-                isLophn(loaded.agent) && nameOf(loaded) === LOPHN_AGENT_NAME
-                  ? "global"
-                  : "agent",
+                nameOf(loaded) !== loaded.defaultName
+                  ? "agent"
+                  : workspaceOfAgent(loaded) === null
+                    ? "global"
+                    : "project",
             },
             avatar: {
               value: avatar,

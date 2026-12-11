@@ -72,6 +72,7 @@ export interface AgentViewSlice {
   ): boolean;
   /** 이 project workspace에서 열려 있는 lophn session. 없으면 null. */
   workspaceLophnSession(): string | null;
+  readonly workspaceLophnName: string | undefined;
   /** session의 agent 이름. 이 project의 agent가 아니면 undefined. */
   nameOf(session: string): string | undefined;
   /** 창이 아는 session 제목. 제목이 없거나 아직 읽지 못했으면 null이다. 탭 이름의 정본이다. */

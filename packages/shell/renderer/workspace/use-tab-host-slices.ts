@@ -18,6 +18,7 @@ import {
 import { fileExistsIn } from "../terminal/path-links.ts";
 import type { TerminalStore } from "../terminal/store.ts";
 import type { MachineProjects } from "./agent/machine-copies.ts";
+import { lophnIdAt } from "./agents/agent-key.ts";
 import { useSidebarAgents } from "./agents/sidebar-agents.ts";
 import { AgentsTabs } from "./agents/tab-state.ts";
 import { openAgent } from "./kinds/agent.tsx";
@@ -166,6 +167,9 @@ export function useTabHostSlices(input: TabHostSlicesInput) {
           },
           workspaceLophnSession: () =>
             openedWorkspaceLophnSession(sessionStates, workspace),
+          workspaceLophnName: sidebarAgents.profiles.find(
+            (agent) => agent.assignment === lophnIdAt(workspace),
+          )?.name,
           nameOf: (session) => rowOfSession(session)?.name,
           titleOf: (session) => sessionTitles.known.get(session)?.title ?? null,
           titled: sessionTitles.put,

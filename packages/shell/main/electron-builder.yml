@@ -1,9 +1,9 @@
 # electron-builder config. 세 OS 모두 먼저 `--dir`로 앱만 풀고, 설치 묶음(platform/, desktop/, extensions/, skills/)은
 # tools/package/가 그 안에 넣은 뒤 묶는다(Linux .deb, macOS dmg, Windows nsis). 서명·notarize는 하지 않는다.
 appId: dev.lophn.shell
-productName: lophn
+productName: Lophn
 executableName: lophn-desktop
-copyright: lophn
+copyright: Lophn
 directories:
   output: release
   buildResources: packaging
@@ -18,7 +18,7 @@ linux:
   target:
     - dir
   category: Development
-  synopsis: Client workspace for projects and apps with lophn
+  synopsis: Client workspace for projects and apps with Lophn
   maintainer: lophn developers <lophn@localhost>
 mac:
   target:

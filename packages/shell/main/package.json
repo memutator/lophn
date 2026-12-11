@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "main": "dist/main.cjs",
-  "description": "lophn desktop",
+  "description": "Lophn desktop",
   "author": "lophn developers <lophn@localhost>",
   "version": "0.0.0",
   "scripts": {

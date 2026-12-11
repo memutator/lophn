@@ -29,7 +29,7 @@ export type ReadSql = Pick<Tx["sql"], "get" | "all">;
 export type AgentLookups = {
   // 있는 project와 앱 전부다(archived 앱도). workspace마다 lophn이 하나씩 있다.
   workspaces(): Workspace[];
-  workspaceExists(workspace: Workspace): boolean;
+  workspaceName(workspace: Workspace): string | null;
   // archived 앱의 workspace다. agent에게는 없는 workspace로 다룬다.
   workspaceArchived(workspace: Workspace): boolean;
   // 이 workspace의 session이 쓸 수 있는 skill 이름이다. 전역 층에 그릇 자리의 workspace-data 층을 더한 것이고
@@ -64,9 +64,8 @@ export type AgentLookups = {
 
 // project·앱 표를 가진 module이 내놓는 읽기다. 조립(core/main)이 그 module의 함수로 만들어 꽂는다.
 export type WorkspaceLookups = {
-  projectExists(sql: ReadSql, id: string): boolean;
   projectIds(sql: ReadSql): string[];
-  appExists(sql: ReadSql, id: string): boolean;
+  workspaceName(sql: ReadSql, workspace: Workspace): string | null;
   appIds(sql: ReadSql): string[];
   appArchived(sql: ReadSql, id: string): boolean;
   // project의 첫 등록 폴더나 앱의 source 폴더다. 폴더가 없으면 null이다. 그 폴더의 `.lophn/skills`가 skill 층이다.

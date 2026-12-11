@@ -85,7 +85,7 @@ export const appSpace: Partial<Record<MessageKey, string>> = {
   "app-detail.label.call-data-change": "Alteração de dados",
   "app-detail.label.call-start": "Início do app",
   "app-detail.label.called-by-activation":
-    "lophn, quando um release foi aplicado",
+    "Lophn, quando um release foi aplicado",
   "app-detail.label.called-by-app": "{name}, release {release}",
   "app-detail.label.called-by-event": "{name}, evento {event}",
   "app-detail.label.called-by-event-remote":
@@ -96,7 +96,7 @@ export const appSpace: Partial<Record<MessageKey, string>> = {
   "app-detail.label.called-by-remote": "{who}, em {machine}",
   "app-detail.label.called-by-remote-reported":
     "{who}, conforme relatado por {machine}",
-  "app-detail.label.called-by-restart": "lophn, quando o app reiniciou",
+  "app-detail.label.called-by-restart": "Lophn, quando o app reiniciou",
   "app-detail.label.caller-agent-unnamed": "Um agente",
   "app-detail.label.caller-app": "{name} (app)",
   "app-detail.label.caller-app-unnamed": "Outro app",

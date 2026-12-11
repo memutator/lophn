@@ -20,7 +20,7 @@ export const workspaceSettings = {
   "jobs.label.action-tool": "Uses an app tool",
   "jobs.label.action-tool-detail": "{app} · {tool}",
   "jobs.label.action-workflow": "Starts a workflow",
-  "jobs.label.agent-lophn": "lophn",
+  "jobs.label.agent-lophn": "Lophn",
   "jobs.label.agent-unnamed": "an agent",
   "jobs.label.at": "At",
   "jobs.label.belongs-elsewhere": "Belongs to another computer",
@@ -63,7 +63,7 @@ export const workspaceSettings = {
   "jobs.label.if-missed": "If missed",
   "jobs.label.missed-hold": "If missed: asks you first",
   "jobs.label.missed-option-hold": "Ask me first",
-  "jobs.label.missed-option-run": "Start once when lophn turns on",
+  "jobs.label.missed-option-run": "Start once when Lophn turns on",
   "jobs.label.missed-run": "If missed: starts once",
   "jobs.label.next": "Next {time}",
   "jobs.label.not-yet": "Has not started yet",
@@ -104,7 +104,7 @@ export const workspaceSettings = {
   "jobs.note.run-held": "Waiting for your decision.",
   "jobs.note.run-held-missed":
     "{count, plural, one {Missed once. Waiting for your decision} other {Missed # times. Waiting for your decision}}.",
-  "jobs.note.run-interrupted": "Interrupted because lophn was turned off.",
+  "jobs.note.run-interrupted": "Interrupted because Lophn was turned off.",
   "jobs.note.run-queued": "Waiting to start.",
   "jobs.note.run-running": "Running now.",
   "jobs.note.run-running-missed":
@@ -353,8 +353,8 @@ export const workspaceSettings = {
   "settings.label.computer-name": "Name",
   "settings.label.keep-awake": "Keep this computer awake",
   "settings.label.keep-awake-on": "Keep {name} awake",
-  "settings.label.keep-running": "Keep lophn running on this computer",
-  "settings.label.keep-running-on": "Keep lophn running on {name}",
+  "settings.label.keep-running": "Keep Lophn running on this computer",
+  "settings.label.keep-running-on": "Keep Lophn running on {name}",
   "settings.label.device-linux": "Linux",
   "settings.label.device-kind-computer": "Computer",
   "settings.label.device-kind-phone": "Phone",
@@ -617,7 +617,7 @@ export const workspaceSettings = {
   "settings.empty.coding-skill-no-favorites":
     "Star a coding agent above to deploy skills to it.",
   "settings.empty.coding-skill-search": "No skill matches your search.",
-  "settings.label.coding-skill-group-lophn": "lophn built-in",
+  "settings.label.coding-skill-group-lophn": "Lophn built-in",
   "settings.label.coding-skill-harnesses-count":
     "{count, plural, one {# selected} other {# selected}}",
   "settings.placeholder.coding-skill-harnesses": "Choose coding agents",
@@ -902,7 +902,7 @@ export const workspaceSettings = {
   "settings.note.key-agents-forward":
     "Goes forward again after going back in the Agents tab.",
   "settings.note.key-nav-forward": "Goes forward again after going back.",
-  "settings.note.key-new-agent": "Opens a new lophn session.",
+  "settings.note.key-new-agent": "Opens a new Lophn session.",
   "settings.note.key-new-browser": "Opens a new browser tab.",
   "settings.note.key-new-document":
     "Opens a file picker and opens the file you choose.",

@@ -134,8 +134,13 @@ function rewriteAgentFile(
   store: AgentStore,
   agent: AgentId,
   patch: (definition: AgentFileDefinition) => AgentFileDefinition | null,
+  defaultName?: string,
 ): Result<{ changed: boolean; hash: string | null }> {
   const slot = agentSlotOf(store.root, agent);
+  const target = {
+    agent,
+    ...(defaultName === undefined ? {} : { defaultName }),
+  };
   for (let attempt = 0; attempt < 2; attempt++) {
     const read = store.read(slot);
     if (!read.ok) return read;
@@ -144,11 +149,11 @@ function rewriteAgentFile(
     if (current === null) {
       return err({ code: "not_found", message: "agent not found" });
     }
-    const parsed = parseAgentFile(current, { agent });
+    const parsed = parseAgentFile(current, target);
     if (!parsed.ok) return parsed;
     const next = patch(parsed.value);
     if (next === null) return ok({ changed: false, hash: expectedHash });
-    const text = serializeAgentFile(next, { agent });
+    const text = serializeAgentFile(next, target);
     if (!text.ok) return text;
     const written = store.write(slot, text.value, expectedHash);
     if (written.ok) return ok({ changed: true, hash: written.value });
@@ -177,10 +182,18 @@ export function updateAgentDeployedSkills(
   transform: (
     current: readonly SkillDeployment[],
   ) => readonly SkillDeployment[] | null,
+  defaultName?: string,
 ): Result<boolean> {
-  const updated = rewriteAgentFile(store, agent, (definition) => {
-    const next = transform(definition.deployed_skills ?? []);
-    return next === null ? null : { ...definition, deployed_skills: [...next] };
-  });
+  const updated = rewriteAgentFile(
+    store,
+    agent,
+    (definition) => {
+      const next = transform(definition.deployed_skills ?? []);
+      return next === null
+        ? null
+        : { ...definition, deployed_skills: [...next] };
+    },
+    defaultName,
+  );
   return updated.ok ? ok(updated.value.changed) : updated;
 }

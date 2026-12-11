@@ -57,6 +57,7 @@ export function issuesOfError(error: unknown): AgentDefinitionIssue[] {
 // 읽은 agent 하나. lophn과 내장 coding agent는 file이 없어도 agent이고, file이 없는 lophn의 definition은 기본 정의다.
 export type Loaded = {
   agent: AgentId;
+  defaultName: string | null;
   slot: AgentSlot;
   file: AgentFile | null;
   definition: AgentFileDefinition | null;
@@ -78,19 +79,23 @@ export function loadAgent(
     return ok(null);
   }
   // 없는 workspace의 lophn은 없다(파일이 남아 있어도).
+  let defaultName = null;
   if (isLophn(agent)) {
     const workspace = workspaceOfLophn(agent);
-    if (workspace !== null && !context.lookups.workspaceExists(workspace)) {
-      return ok(null);
-    }
+    defaultName =
+      workspace === null
+        ? LOPHN_AGENT_NAME
+        : context.lookups.workspaceName(workspace);
+    if (defaultName === null) return ok(null);
   }
-  return ok(parsedAgent(agent, slot, read.value));
+  return ok(parsedAgent(agent, slot, read.value, defaultName));
 }
 
 function parsedAgent(
   agent: AgentId,
   slot: AgentSlot,
   file: AgentFile | null,
+  defaultName: string | null,
 ): Loaded {
   let definition: AgentFileDefinition | null = null;
   const issues: AgentDefinitionIssue[] = [];
@@ -98,7 +103,10 @@ function parsedAgent(
   // lophn과 내장 coding agent는 file이 없어도 기본 정의(handle·name)를 갖는다.
   const text = file?.text ?? (isLophn(agent) || coding !== null ? "" : null);
   if (text !== null) {
-    const parsed = parseAgentFile(text, { agent });
+    const parsed = parseAgentFile(text, {
+      agent,
+      ...(defaultName === null ? {} : { defaultName }),
+    });
     if (parsed.ok) {
       definition = parsed.value;
       if (file === null && coding !== null) {
@@ -109,7 +117,7 @@ function parsedAgent(
       }
     } else issues.push(...issuesOfError(parsed.error));
   }
-  return { agent, slot, file, definition, issues };
+  return { agent, defaultName, slot, file, definition, issues };
 }
 
 // 틀린 file은 handle을 알 수 없어 id가 handle이다(주소로는 쓸 수 없고 목록에만 보인다).
@@ -123,7 +131,7 @@ export function handleOf(loaded: Loaded): string {
 // 보이는 이름이다. 주소가 아니다.
 export function nameOf(loaded: Loaded): string {
   if (loaded.definition !== null) return loaded.definition.name;
-  if (isLophn(loaded.agent)) return LOPHN_AGENT_NAME;
+  if (loaded.defaultName !== null) return loaded.defaultName;
   return codingBuiltinOf(loaded.agent)?.label ?? loaded.agent;
 }
 

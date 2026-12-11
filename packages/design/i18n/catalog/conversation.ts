@@ -93,12 +93,12 @@ export const conversation = {
   "conversation.command.btw": "Ask a quick question in a floating chat",
   "conversation.command.side": "Open a side chat in a split to the right",
   "conversation.command.side-argument": "question (optional)",
-  "conversation.empty.no-agent": "lophn isn't set up for conversations yet.",
+  "conversation.empty.no-agent": "Lophn isn't set up for conversations yet.",
   "conversation.empty.no-messages":
     "Nothing here yet. Write what you need below.",
   "conversation.loading.history": "Loading conversation…",
   "conversation.loading.harness": "Opening {harness} chat…",
-  "conversation.welcome.title": "What can lophn help with?",
+  "conversation.welcome.title": "What can Lophn help with?",
   "conversation.welcome.home-plan": "Help me plan an app to track invoices.",
   "conversation.welcome.home-check": "Check which of my apps need attention.",
   "conversation.welcome.home-project": "Set up a project for my research.",
@@ -200,7 +200,7 @@ export const conversation = {
   "conversation.label.approval-after": "After",
   "conversation.label.approval-denied": "Denied",
   "conversation.label.approval-effect": "Effect",
-  "conversation.label.approval-effect-external": "Reaches outside lophn",
+  "conversation.label.approval-effect-external": "Reaches outside Lophn",
   "conversation.label.approval-effect-read": "Reads data",
   "conversation.label.approval-effect-write": "Changes data",
   "conversation.label.approval-key-always": "⌘/Ctrl+Shift+Enter",
@@ -230,7 +230,7 @@ export const conversation = {
     "Stopped. Inputs wait here until you send a message or continue.",
   "conversation.label.queued-from": "From {name}",
   "conversation.label.queued-from-agent": "From an agent",
-  "conversation.label.queued-from-lophn": "From lophn",
+  "conversation.label.queued-from-lophn": "From Lophn",
   "conversation.label.dock-queued": "Queued · {count}",
   "conversation.label.dock-running": "Running · {count}",
   "conversation.label.dock-todo": "Todo",
@@ -357,7 +357,7 @@ export const conversation = {
   "conversation.label.rewind-loading": "Checking what would change…",
   "conversation.label.rewind-others":
     "Also goes back, though this session did not do it",
-  "conversation.label.rewind-outside": "Stays as it is, outside lophn",
+  "conversation.label.rewind-outside": "Stays as it is, outside Lophn",
   "conversation.label.rewind-quote": "Rewind to this message",
   "conversation.label.rewind-write-unknown": "Result unknown",
   "conversation.label.find": "Find in conversation",
@@ -376,7 +376,7 @@ export const conversation = {
   "conversation.label.sender-member-from": "Team member · from",
   "conversation.label.sender-head-handed": "What was handed over",
   "conversation.label.sender-head-why": "Why you got this",
-  "conversation.label.sender-program-unknown": "lophn",
+  "conversation.label.sender-program-unknown": "Lophn",
   "conversation.label.sender-remote-session": "Session on that computer",
   "conversation.label.sender-sent-by": "Sent by {sender}",
   "conversation.label.sender-sent-from": "Sent from",
@@ -394,13 +394,13 @@ export const conversation = {
   "conversation.label.shell-running": "Running",
   "conversation.label.shell-you-ran": "You ran",
   "conversation.label.since-now": "now",
-  "conversation.label.slash-badge-app": "lophn",
+  "conversation.label.slash-badge-app": "Lophn",
   "conversation.label.slash-badge-mcp": "MCP",
   "conversation.label.slash-badge-plugin": "Plugin",
   "conversation.label.slash-badge-project": "Project",
   "conversation.label.slash-badge-skill": "Skill",
   "conversation.label.slash-badge-user": "User",
-  "conversation.label.slash-group-app": "lophn",
+  "conversation.label.slash-group-app": "Lophn",
   "conversation.label.slash-group-custom": "Custom",
   "conversation.label.slash-group-extensions": "Plugins & MCP",
   "conversation.label.slash-group-skills": "Skills",
@@ -553,7 +553,7 @@ export const conversation = {
     "lophn didn't find this message. Sending it again won't make a copy.",
   "conversation.notice.not-sent":
     "This message wasn't sent. It's still in the box, so you can send it again.",
-  "conversation.notice.offline": "You can send once lophn is connected again.",
+  "conversation.notice.offline": "You can send once Lophn is connected again.",
   "conversation.notice.permissions-mcp":
     "MCP servers are set globally, in the project, or on this agent.",
   "conversation.notice.permissions-no-apps":
@@ -634,7 +634,7 @@ export const conversation = {
     "The earlier content of this file wasn't kept.",
   "conversation.rewind-why.rename-blocked":
     "Another file is at the old name, so the rename isn't undone.",
-  "conversation.rewind-why.unknown": "lophn can't undo this edit.",
+  "conversation.rewind-why.unknown": "Lophn can't undo this edit.",
   "conversation.rewind.preview-failed":
     "Couldn't load what would change. Try again.",
   "conversation.rewind.result-left":
@@ -651,7 +651,7 @@ export const conversation = {
     "{agent} wants to change {count, plural, one {a file} other {# files}}",
   "conversation.title.approval-plan": "{agent} has a plan ready",
   "conversation.title.approval-run": "{agent} wants to run {tool}",
-  "conversation.title.approval-setting": "Change a lophn setting",
+  "conversation.title.approval-setting": "Change a Lophn setting",
   "conversation.title.approval-project-command": "{agent} wants to run {name}",
   "conversation.title.approval-project-command-add":
     "{agent} wants to add project command {name}",

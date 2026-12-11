@@ -85,9 +85,9 @@ export const common: Partial<Record<MessageKey, string>> = {
   "common.label.tray-global-search-unavailable":
     "어디서나 검색을 사용할 수 없음",
   "common.label.tray-home": "홈",
-  "common.label.tray-quit": "lophn 종료",
-  "common.label.tray-stop": "lophn 중지",
-  "common.label.tray-tooltip": "lophn",
+  "common.label.tray-quit": "Lophn 종료",
+  "common.label.tray-stop": "Lophn 중지",
+  "common.label.tray-tooltip": "Lophn",
   "common.label.value-range": "{start}–{end}",
   "common.notice.coding-agent-register-failed":
     "lophn이 훅을 추가하지 못해 이 에이전트의 상태와 턴 알림이 표시되지 않습니다. 설정에서 다시 시도할 수 있습니다.",
@@ -98,7 +98,7 @@ export const common: Partial<Record<MessageKey, string>> = {
   "common.notice.register-coding-agent-codex":
     "또한 lophn은 Codex에서 이 훅들을 신뢰됨으로 표시하므로 /hooks로 따로 승인할 필요가 없습니다.",
   "common.notice.register-coding-agent-files":
-    "lophn이 다음 파일을 작성합니다.",
+    "Lophn이 다음 파일을 작성합니다.",
   "common.overlay.unavailable":
     "이 작업을 완료하지 못했습니다. 다시 시도해 주세요.",
   "common.palette.no-results": "검색 결과와 일치하는 항목이 없습니다.",
@@ -123,13 +123,13 @@ export const common: Partial<Record<MessageKey, string>> = {
     "{agent}에 권한이 필요합니다 · {workspace}",
   "common.title.coding-agent-register-failed":
     "{harness}용 lophn을 설정하지 못했습니다",
-  "common.title.coding-agent-registered": "{harness}용 lophn 설정 완료",
+  "common.title.coding-agent-registered": "{harness}용 Lophn 설정 완료",
   "common.title.core-may-run": "코어가 아직 실행 중일 수 있습니다",
   "common.title.pick-file": "파일 선택",
   "common.title.pick-folder-register": "프로젝트 폴더 선택",
   "common.title.pick-folder-relocate": "폴더의 새 위치 선택",
-  "common.title.quit": "lophn을 종료할까요?",
-  "common.title.register-coding-agent": "{harness}용 lophn을 설정할까요?",
+  "common.title.quit": "Lophn을 종료할까요?",
+  "common.title.register-coding-agent": "{harness}용 Lophn을 설정할까요?",
   "document.button.check-again": "다시 확인",
   "document.label.saving": "저장 중…",
   "icon-upload.button.remove": "제거",

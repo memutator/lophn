@@ -97,12 +97,12 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.command.side": "Ouvrir un chat latéral dans un volet à droite",
   "conversation.command.side-argument": "question (facultatif)",
   "conversation.empty.no-agent":
-    "lophn n'est pas encore configuré pour les conversations.",
+    "Lophn n'est pas encore configuré pour les conversations.",
   "conversation.empty.no-messages":
     "Rien ici pour l'instant. Écrivez ce dont vous avez besoin ci-dessous.",
   "conversation.loading.history": "Chargement de la conversation…",
   "conversation.loading.harness": "Ouverture du chat {harness}…",
-  "conversation.welcome.title": "En quoi lophn peut-il vous aider ?",
+  "conversation.welcome.title": "En quoi Lophn peut-il vous aider ?",
   "conversation.welcome.home-plan":
     "Aidez-moi à planifier une application de suivi des factures.",
   "conversation.welcome.home-check":
@@ -216,7 +216,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.label.approval-after": "Après",
   "conversation.label.approval-denied": "Refusé",
   "conversation.label.approval-effect": "Effet",
-  "conversation.label.approval-effect-external": "Accède hors de lophn",
+  "conversation.label.approval-effect-external": "Accède hors de Lophn",
   "conversation.label.approval-effect-read": "Lit des données",
   "conversation.label.approval-effect-write": "Modifie des données",
   "conversation.label.approval-key-always": "⌘/Ctrl+Shift+Enter",
@@ -246,7 +246,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
     "Arrêté. Les entrées attendent ici jusqu'à ce que vous envoyiez un message ou continuiez.",
   "conversation.label.queued-from": "De {name}",
   "conversation.label.queued-from-agent": "D'un agent",
-  "conversation.label.queued-from-lophn": "De lophn",
+  "conversation.label.queued-from-lophn": "De Lophn",
   "conversation.label.dock-queued": "En file · {count}",
   "conversation.label.dock-running": "En cours · {count}",
   "conversation.label.dock-todo": "À faire",
@@ -376,7 +376,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.label.rewind-loading": "Vérification de ce qui changerait…",
   "conversation.label.rewind-others":
     "Revient aussi en arrière, bien que cette session ne l'ait pas fait",
-  "conversation.label.rewind-outside": "Reste tel quel, hors de lophn",
+  "conversation.label.rewind-outside": "Reste tel quel, hors de Lophn",
   "conversation.label.rewind-quote": "Revenir à ce message",
   "conversation.label.rewind-write-unknown": "Résultat inconnu",
   "conversation.label.find": "Rechercher dans la conversation",
@@ -395,7 +395,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.label.sender-member-from": "Membre de l'équipe · de",
   "conversation.label.sender-head-handed": "Ce qui a été transmis",
   "conversation.label.sender-head-why": "Pourquoi vous avez reçu ceci",
-  "conversation.label.sender-program-unknown": "lophn",
+  "conversation.label.sender-program-unknown": "Lophn",
   "conversation.label.sender-remote-session": "Session sur cet ordinateur",
   "conversation.label.sender-sent-by": "Envoyé par {sender}",
   "conversation.label.sender-sent-from": "Envoyé depuis",
@@ -413,13 +413,13 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.label.shell-running": "En cours",
   "conversation.label.shell-you-ran": "Vous avez exécuté",
   "conversation.label.since-now": "maintenant",
-  "conversation.label.slash-badge-app": "lophn",
+  "conversation.label.slash-badge-app": "Lophn",
   "conversation.label.slash-badge-mcp": "MCP",
   "conversation.label.slash-badge-plugin": "Plugin",
   "conversation.label.slash-badge-project": "Projet",
   "conversation.label.slash-badge-skill": "Skill",
   "conversation.label.slash-badge-user": "Utilisateur",
-  "conversation.label.slash-group-app": "lophn",
+  "conversation.label.slash-group-app": "Lophn",
   "conversation.label.slash-group-custom": "Personnalisées",
   "conversation.label.slash-group-extensions": "Plugins & MCP",
   "conversation.label.slash-group-skills": "Skills",
@@ -583,7 +583,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.notice.not-sent":
     "Ce message n'a pas été envoyé. Il est toujours dans le champ de saisie, vous pouvez donc le renvoyer.",
   "conversation.notice.offline":
-    "Vous pourrez envoyer dès que lophn sera de nouveau connecté.",
+    "Vous pourrez envoyer dès que Lophn sera de nouveau connecté.",
   "conversation.notice.permissions-mcp":
     "Les serveurs MCP sont configurés globalement, dans le projet ou sur cet agent.",
   "conversation.notice.permissions-no-apps":
@@ -668,7 +668,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.rewind-why.rename-blocked":
     "Un autre fichier porte l'ancien nom ; le renommage n'est donc pas annulé.",
   "conversation.rewind-why.unknown":
-    "lophn ne peut pas annuler cette modification.",
+    "Lophn ne peut pas annuler cette modification.",
   "conversation.rewind.preview-failed":
     "Impossible de charger ce qui changerait. Réessayez.",
   "conversation.rewind.result-left":
@@ -688,7 +688,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
     "{agent} souhaite modifier {count, plural, one {un fichier} other {# fichiers}}",
   "conversation.title.approval-plan": "{agent} a un plan prêt",
   "conversation.title.approval-run": "{agent} souhaite exécuter {tool}",
-  "conversation.title.approval-setting": "Modifier un paramètre lophn",
+  "conversation.title.approval-setting": "Modifier un paramètre Lophn",
   "conversation.title.approval-project-command":
     "{agent} souhaite exécuter {name}",
   "conversation.title.approval-project-command-add":

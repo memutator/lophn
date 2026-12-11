@@ -27,7 +27,7 @@ import {
 // - 쓸 때는 있는 칸만 쓴다. 비운 칸과 빈 목록은 쓰지 않고, 칸이 하나도 없으면 frontmatter 줄 없이 본문만 쓴다.
 //   lophn의 handle·avatar는 file에 쓰지 않는다(고정). lophn의 name은 사람이 바꿨을 때만 쓴다.
 
-type AgentFileTarget = { agent: AgentId };
+type AgentFileTarget = { agent: AgentId; defaultName?: string };
 export type AgentFileDefinition = AgentDefinition;
 
 type AgentFileError = LophnError & {
@@ -164,7 +164,7 @@ function checkDefinition(
       }
     }
     fields.handle = LOPHN_AGENT_HANDLE;
-    fields.name ??= LOPHN_AGENT_NAME;
+    fields.name ??= target.defaultName ?? LOPHN_AGENT_NAME;
     // lophn은 자기 runtime만 쓴다(custom도 harness도 아니다).
     if (fields.runtime !== undefined && fields.runtime !== "lophn") {
       addIssue(issues, "runtime", "not_allowed");
@@ -387,7 +387,8 @@ export function serializeAgentFile(
   const { body: text, ...kept } = checked.value as Plain;
   if (lophn) {
     delete kept.handle;
-    if (kept.name === LOPHN_AGENT_NAME) delete kept.name;
+    if (kept.name === (target.defaultName ?? LOPHN_AGENT_NAME))
+      delete kept.name;
   }
   const head = frontmatterText(orderedFrontmatter(kept));
   if (text === "") return ok(head);

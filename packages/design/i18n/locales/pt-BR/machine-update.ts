@@ -14,12 +14,12 @@ export const machineUpdate: Partial<Record<MessageKey, string>> = {
     "{name} roda um lophn mais antigo. Atualize o lophn em {name} para acessá-lo deste celular.",
   "machine-update.viewer.status-desktop-client":
     "Atualizar o lophn neste computador",
-  "machine-update.viewer.status-host": "Atualizar o lophn em {name}",
+  "machine-update.viewer.status-host": "Atualizar o Lophn em {name}",
   "machine-update.viewer.status-phone-client": "Atualizar este app",
   "machine-update.status.heading": "Máquinas",
   "machine-update.status.target": "máquinas",
   "machine-update.status.this-computer": "Este computador",
-  "machine-update.status.lophn-version": "lophn {version}",
+  "machine-update.status.lophn-version": "Lophn {version}",
   "machine-update.status.newer-release": "um release mais recente",
   "machine-update.status.follow-updating": "Atualizando para {release}…",
   "machine-update.status.follow-waiting-consent":

@@ -128,9 +128,9 @@ export const workspace: Partial<Record<MessageKey, string>> = {
   "home.title.history-mismatch":
     "Der gespeicherte Verlauf stimmt nicht überein",
   "home.title.new-app": "Neue App",
-  "home.title.newer-schema": "Diese Daten stammen aus einem neueren lophn",
+  "home.title.newer-schema": "Diese Daten stammen aus einem neueren Lophn",
   "home.title.register": "Projekt registrieren",
-  "home.title.start-failed": "lophn wurde nicht gestartet",
+  "home.title.start-failed": "Lophn wurde nicht gestartet",
   "projects.button.add-folder": "Ordner hinzufügen",
   "projects.button.identity-more": "Weitere Aktionen für andere Computer",
   "projects.button.identity-separate": "Projekt trennen",

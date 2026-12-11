@@ -73,7 +73,7 @@ export const appSpace: Partial<Record<MessageKey, string>> = {
   "app-detail.label.activity-target": "此应用的活动",
   "app-detail.label.call-data-change": "数据变更",
   "app-detail.label.call-start": "应用启动",
-  "app-detail.label.called-by-activation": "lophn，在应用发布版本时",
+  "app-detail.label.called-by-activation": "Lophn，在应用发布版本时",
   "app-detail.label.called-by-app": "{name}，发布版本 {release}",
   "app-detail.label.called-by-event": "{name}，事件 {event}",
   "app-detail.label.called-by-event-remote":
@@ -83,7 +83,7 @@ export const appSpace: Partial<Record<MessageKey, string>> = {
   "app-detail.label.called-by-program": "任务",
   "app-detail.label.called-by-remote": "{who}，在 {machine} 上",
   "app-detail.label.called-by-remote-reported": "{who}，由 {machine} 上报",
-  "app-detail.label.called-by-restart": "lophn，在应用重启时",
+  "app-detail.label.called-by-restart": "Lophn，在应用重启时",
   "app-detail.label.caller-agent-unnamed": "智能体",
   "app-detail.label.caller-app": "{name}（应用）",
   "app-detail.label.caller-app-unnamed": "另一个应用",

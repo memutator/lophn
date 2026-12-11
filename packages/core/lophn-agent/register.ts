@@ -471,9 +471,7 @@ function workspaceExists(
   sql: Pick<Tx["sql"], "get" | "all">,
   workspace: Workspace,
 ): boolean {
-  return workspace.kind === "project"
-    ? workspaces.projectExists(sql, workspace.id)
-    : workspaces.appExists(sql, workspace.id);
+  return workspaces.workspaceName(sql, workspace) !== null;
 }
 
 // agent 정의 저장소가 다른 concern에서 읽는 값이다. 읽기는 snapshot과 Tx가
@@ -509,7 +507,7 @@ function agentLookups(
         .appIds(sql)
         .map((id): Workspace => ({ kind: "app", id: id as `app_${string}` })),
     ],
-    workspaceExists: (workspace) => workspaceExists(workspaces, sql, workspace),
+    workspaceName: (workspace) => workspaces.workspaceName(sql, workspace),
     workspaceArchived: (workspace) =>
       workspace.kind === "app" && workspaces.appArchived(sql, workspace.id),
     // 이 workspace(null은 Home)의 agent가 쓸 수 있는 skill·MCP다: 전역 층에 그릇 자리의 workspace-data 층을 더한다. 한 읽기

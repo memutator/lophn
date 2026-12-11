@@ -7,17 +7,17 @@ import {
   type ModelChoice,
   type Workspace,
   type WorkspaceKind,
-  workspaceKindOf,
-  workspaceSessionRead,
   workspaceKeyOf,
+  workspaceKindOf,
   workspaceModelRead,
+  workspaceSessionRead,
 } from "../../../protocol/lophn-agent/mod.ts";
 import { type CoreCall, readOf } from "../run-loop/core-call.ts";
 import type { AgentFileDefinition } from "./definition-file.ts";
 import {
   type AvailableSkill,
-  resolveAgent,
   type ResolvedAgent,
+  resolveAgent,
 } from "./resolve.ts";
 
 // turn을 준비할 때 resolved agent를 만드는 길이다. session(agent id와 workspace, 고른 model), agent 정의,
@@ -107,6 +107,7 @@ export async function resolveTurnAgent(
     workspace,
     called_from: session.called_from,
     definition,
+    name: read.value.effective.name,
     global_model: globalModel,
     workspace_model: own.value.model,
     session_model: session.model_selection,

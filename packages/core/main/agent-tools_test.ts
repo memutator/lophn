@@ -328,6 +328,7 @@ test("custom은 lophn tool과 고른 내장 tool만 보고 workspace 종류 목�
     agent: "agt_00000000000000000000000001",
     workspace: null,
     called_from: null,
+    name: { value: "reviewer", source: "agent" },
     definition: {
       handle: "reviewer",
       name: "reviewer",

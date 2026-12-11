@@ -209,7 +209,7 @@ export function postinstScript(layout: LinuxInstallLayout): string {
 export function desktopEntry(): string {
   return [
     "[Desktop Entry]",
-    "Name=lophn",
+    "Name=Lophn",
     "Comment=Client workspace for projects and apps with lophn",
     `Exec=${LINUX_LAUNCHERS.desktop}`,
     "Icon=lophn",

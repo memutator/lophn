@@ -85,9 +85,9 @@ export const common: Partial<Record<MessageKey, string>> = {
   "common.label.tray-global-search-unavailable":
     "どこからでも検索は利用できません",
   "common.label.tray-home": "ホーム",
-  "common.label.tray-quit": "lophn を終了",
-  "common.label.tray-stop": "lophn を停止",
-  "common.label.tray-tooltip": "lophn",
+  "common.label.tray-quit": "Lophn を終了",
+  "common.label.tray-stop": "Lophn を停止",
+  "common.label.tray-tooltip": "Lophn",
   "common.label.value-range": "{start}–{end}",
   "common.notice.coding-agent-register-failed":
     "lophn がフックを追加できなかったため、このエージェントのステータスとターン通知は表示されません。「設定」から再試行できます。",
@@ -98,7 +98,7 @@ export const common: Partial<Record<MessageKey, string>> = {
   "common.notice.register-coding-agent-codex":
     "また、lophn は Codex でこれらのフックを信頼済みとしてマークするため、/hooks で承認する必要はありません。",
   "common.notice.register-coding-agent-files":
-    "lophn は次のファイルを書き込みます。",
+    "Lophn は次のファイルを書き込みます。",
   "common.overlay.unavailable":
     "この操作を完了できませんでした。もう一度お試しください。",
   "common.palette.no-results": "検索に一致する結果はありません。",
@@ -125,14 +125,14 @@ export const common: Partial<Record<MessageKey, string>> = {
   "common.title.coding-agent-register-failed":
     "{harness} 用に lophn をセットアップできませんでした",
   "common.title.coding-agent-registered":
-    "{harness} 用に lophn をセットアップしました",
+    "{harness} 用に Lophn をセットアップしました",
   "common.title.core-may-run": "コアがまだ実行中の可能性があります",
   "common.title.pick-file": "ファイルを選択",
   "common.title.pick-folder-register": "プロジェクトフォルダーを選択",
   "common.title.pick-folder-relocate": "フォルダーの新しい場所を選択",
-  "common.title.quit": "lophn を終了しますか？",
+  "common.title.quit": "Lophn を終了しますか？",
   "common.title.register-coding-agent":
-    "{harness} 用に lophn をセットアップしますか？",
+    "{harness} 用に Lophn をセットアップしますか？",
   "document.button.check-again": "再確認",
   "document.label.saving": "保存中…",
   "icon-upload.button.remove": "削除",

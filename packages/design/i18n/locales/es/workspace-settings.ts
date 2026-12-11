@@ -23,7 +23,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "jobs.label.action-tool": "Usa una herramienta de app",
   "jobs.label.action-tool-detail": "{app} · {tool}",
   "jobs.label.action-workflow": "Inicia un flujo de trabajo",
-  "jobs.label.agent-lophn": "lophn",
+  "jobs.label.agent-lophn": "Lophn",
   "jobs.label.agent-unnamed": "un agente",
   "jobs.label.at": "A las",
   "jobs.label.belongs-elsewhere": "Pertenece a otra computadora",
@@ -65,7 +65,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "jobs.label.if-missed": "Si se pierde",
   "jobs.label.missed-hold": "Si se pierde: te pregunta primero",
   "jobs.label.missed-option-hold": "Preguntarme primero",
-  "jobs.label.missed-option-run": "Iniciar una vez al encender lophn",
+  "jobs.label.missed-option-run": "Iniciar una vez al encender Lophn",
   "jobs.label.missed-run": "Si se pierde: inicia una vez",
   "jobs.label.next": "Siguiente {time}",
   "jobs.label.not-yet": "Aún no ha comenzado",
@@ -361,8 +361,8 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "settings.label.keep-awake": "Mantener esta computadora activa",
   "settings.label.keep-awake-on": "Mantener {name} activa",
   "settings.label.keep-running":
-    "Mantener lophn en ejecución en esta computadora",
-  "settings.label.keep-running-on": "Mantener lophn en ejecución en {name}",
+    "Mantener Lophn en ejecución en esta computadora",
+  "settings.label.keep-running-on": "Mantener Lophn en ejecución en {name}",
   "settings.label.device-linux": "Linux",
   "settings.label.device-kind-computer": "Computadora",
   "settings.label.device-kind-phone": "Teléfono",
@@ -635,7 +635,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
     "Marca con estrella un agente de programación arriba para desplegarle skills.",
   "settings.empty.coding-skill-search":
     "Ningún skill coincide con tu búsqueda.",
-  "settings.label.coding-skill-group-lophn": "Integrados de lophn",
+  "settings.label.coding-skill-group-lophn": "Integrados de Lophn",
   "settings.label.coding-skill-harnesses-count":
     "{count, plural, one {# seleccionado} other {# seleccionados}}",
   "settings.placeholder.coding-skill-harnesses":

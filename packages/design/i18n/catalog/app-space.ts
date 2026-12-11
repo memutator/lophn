@@ -74,7 +74,7 @@ export const appSpace = {
   "app-detail.label.activity-target": "this app's activity",
   "app-detail.label.call-data-change": "Data change",
   "app-detail.label.call-start": "App start",
-  "app-detail.label.called-by-activation": "lophn, when a release was applied",
+  "app-detail.label.called-by-activation": "Lophn, when a release was applied",
   "app-detail.label.called-by-app": "{name}, release {release}",
   "app-detail.label.called-by-event": "{name}, event {event}",
   "app-detail.label.called-by-event-remote":
@@ -85,7 +85,7 @@ export const appSpace = {
   "app-detail.label.called-by-remote": "{who}, on {machine}",
   "app-detail.label.called-by-remote-reported":
     "{who}, as reported by {machine}",
-  "app-detail.label.called-by-restart": "lophn, when the app restarted",
+  "app-detail.label.called-by-restart": "Lophn, when the app restarted",
   "app-detail.label.caller-agent-unnamed": "An agent",
   "app-detail.label.caller-app": "{name} (app)",
   "app-detail.label.caller-app-unnamed": "Another app",

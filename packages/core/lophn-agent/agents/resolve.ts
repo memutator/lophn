@@ -8,13 +8,11 @@ import {
 } from "../../../base/mod.ts";
 import {
   type AgentAvatar,
-  type AgentDefinition,
   type AgentDefinitionIssue,
   type AgentId,
   type AgentRuntime,
   type AgentValueLayer,
   isLophn,
-  LOPHN_AGENT_NAME,
   MCP_TOOL_PREFIX,
   type McpTool,
   type ModelChoice,
@@ -52,6 +50,7 @@ type ResolveInput = {
   // 다른 workspace의 session이 불러 열린 session이면 그 workspace.
   called_from: Workspace | null;
   definition: AgentFileDefinition | null;
+  name: { value: string; source: AgentValueLayer };
   global_model: ModelChoice | null;
   workspace_model?: ModelChoice | null;
   session_model: ModelChoice | null;
@@ -164,7 +163,7 @@ export async function resolveAgent(
     agent: copy(agent),
     workspace: copy(workspace),
     called_from: copy(input.called_from),
-    name: definition?.name ?? LOPHN_AGENT_NAME,
+    name: input.name.value,
     avatar: copy(avatar),
     agent_instructions: await sha256Hex(body),
     model: copy(chosen[0] as ModelChoice),
@@ -174,10 +173,7 @@ export async function resolveAgent(
     skills,
     mcp: copy(mcp),
     sources: {
-      name:
-        lophn && (definition?.name ?? LOPHN_AGENT_NAME) === LOPHN_AGENT_NAME
-          ? "global"
-          : "agent",
+      name: input.name.source,
       avatar: lophn || definition?.avatar === undefined ? "global" : "agent",
       agent_instructions: body.length > 0 ? "agent" : "global",
       model: chosen[1],

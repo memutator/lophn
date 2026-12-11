@@ -1,0 +1,12 @@
+id: workspace-agent-names
+version: 0.23.323
+title: Use workspace names for default agents and capitalize Lophn
+modules: [packages/base, packages/core/apps, packages/core/lophn-agent, packages/core/main, packages/design, packages/protocol, packages/shell/main, packages/shell/renderer]
+platform_note: none
+change: |
+  The built-in agent in a project or app now displays the workspace name by default. A workspace rename updates the default display name. Home and the desktop product label display Lophn.
+why: |
+  The default agent is recognizable by its workspace in agent lists, conversations, and annotation controls.
+decisions:
+  - text: Resolve the default from the workspace at read time and preserve custom names and the stable lophn handle.
+    by: agent

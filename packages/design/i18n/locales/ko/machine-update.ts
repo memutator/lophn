@@ -13,12 +13,12 @@ export const machineUpdate: Partial<Record<MessageKey, string>> = {
   "machine-update.viewer.phone-host":
     "{name}에서 이전 버전의 lophn을 실행 중입니다. 이 휴대폰에서 연결하려면 {name}의 lophn을 업데이트하세요.",
   "machine-update.viewer.status-desktop-client": "이 컴퓨터의 lophn 업데이트",
-  "machine-update.viewer.status-host": "{name}의 lophn 업데이트",
+  "machine-update.viewer.status-host": "{name}의 Lophn 업데이트",
   "machine-update.viewer.status-phone-client": "이 앱 업데이트",
   "machine-update.status.heading": "컴퓨터",
   "machine-update.status.target": "컴퓨터 목록",
   "machine-update.status.this-computer": "이 컴퓨터",
-  "machine-update.status.lophn-version": "lophn {version}",
+  "machine-update.status.lophn-version": "Lophn {version}",
   "machine-update.status.newer-release": "새 릴리스",
   "machine-update.status.follow-updating": "{release}(으)로 업데이트하는 중…",
   "machine-update.status.follow-waiting-consent":

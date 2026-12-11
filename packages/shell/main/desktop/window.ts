@@ -21,13 +21,13 @@ export const MIN_DETACHED_HEIGHT = 240;
 /** 상단 바 높이. */
 export const TOP_BAR_HEIGHT = 36;
 
-const TITLE_SUFFIX = " — lophn";
+const TITLE_SUFFIX = " — Lophn";
 
 /**
  * renderer가 보낸 문자열이 아니라 main이 아는 이름만 받는다: 공간 이름이나 앱 이름이다. 런처는 공간이 아니라서 제품 이름만 쓴다.
  */
 export function windowTitle(spaceName?: string): string {
-  return spaceName ? `${spaceName}${TITLE_SUFFIX}` : "lophn";
+  return spaceName ? `${spaceName}${TITLE_SUFFIX}` : "Lophn";
 }
 
 interface WindowOptions {

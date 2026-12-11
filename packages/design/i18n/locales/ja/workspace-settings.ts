@@ -23,7 +23,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "jobs.label.action-tool": "アプリツールを使用",
   "jobs.label.action-tool-detail": "{app} · {tool}",
   "jobs.label.action-workflow": "ワークフローを開始",
-  "jobs.label.agent-lophn": "lophn",
+  "jobs.label.agent-lophn": "Lophn",
   "jobs.label.agent-unnamed": "エージェント",
   "jobs.label.at": "時刻",
   "jobs.label.belongs-elsewhere": "別のコンピュータに所属",
@@ -64,7 +64,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "jobs.label.if-missed": "未実行時の動作",
   "jobs.label.missed-hold": "未実行時: まず確認",
   "jobs.label.missed-option-hold": "まず確認する",
-  "jobs.label.missed-option-run": "lophn の起動時に 1 回開始",
+  "jobs.label.missed-option-run": "Lophn の起動時に 1 回開始",
   "jobs.label.missed-run": "未実行時: 1 回開始",
   "jobs.label.next": "次回: {time}",
   "jobs.label.not-yet": "まだ開始していません",
@@ -105,7 +105,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "jobs.note.run-held": "あなたの判断を待っています。",
   "jobs.note.run-held-missed":
     "{count, plural, other {# 回未実行でした。あなたの判断を待っています}}。",
-  "jobs.note.run-interrupted": "lophn が終了したため中断されました。",
+  "jobs.note.run-interrupted": "Lophn が終了したため中断されました。",
   "jobs.note.run-queued": "開始を待っています。",
   "jobs.note.run-running": "現在実行中です。",
   "jobs.note.run-running-missed":
@@ -155,7 +155,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "settings.appearance.density-help":
     "リストやテーブルの行間の余白の広さです。",
   "settings.appearance.font-help":
-    "lophn 全体のテキストに使用するフォントです。",
+    "Lophn 全体のテキストに使用するフォントです。",
   "settings.appearance.font-missing":
     "{name} がこのコンピュータにインストールされていないため、lophn のデフォルトフォントを使用します。",
   "settings.appearance.reading-font-help":
@@ -164,7 +164,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
     "ドキュメントを読むときの表示幅です。",
   "settings.appearance.taskbar-help":
     "フローティングパネルをまとめるウィンドウ下部のバーです。",
-  "settings.appearance.text-size-help": "lophn 全体のテキストサイズです。",
+  "settings.appearance.text-size-help": "Lophn 全体のテキストサイズです。",
   "settings.button.add-entry": "追加",
   "settings.button.computer-name-reset": "コンピュータ名を使用",
   "settings.button.open-keep-running-settings": "設定を開く",
@@ -362,8 +362,8 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "settings.label.computer-name": "名前",
   "settings.label.keep-awake": "このコンピューターをスリープさせない",
   "settings.label.keep-awake-on": "{name}をスリープさせない",
-  "settings.label.keep-running": "このコンピューターでlophnを実行し続ける",
-  "settings.label.keep-running-on": "{name}でlophnを実行し続ける",
+  "settings.label.keep-running": "このコンピューターでLophnを実行し続ける",
+  "settings.label.keep-running-on": "{name}でLophnを実行し続ける",
   "settings.label.device-linux": "Linux",
   "settings.label.device-kind-computer": "コンピューター",
   "settings.label.device-kind-phone": "スマートフォン",
@@ -631,7 +631,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "settings.empty.coding-skill-no-favorites":
     "スキルをデプロイするには、上でコーディングエージェントにスターを付けてください。",
   "settings.empty.coding-skill-search": "検索に一致するスキルがありません。",
-  "settings.label.coding-skill-group-lophn": "lophn組み込み",
+  "settings.label.coding-skill-group-lophn": "Lophn組み込み",
   "settings.label.coding-skill-harnesses-count":
     "{count, plural, other {#件選択中}}",
   "settings.placeholder.coding-skill-harnesses":
@@ -917,7 +917,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "settings.note.key-agents-forward":
     "「エージェント」タブで戻った後に再び進みます。",
   "settings.note.key-nav-forward": "戻った後に再び進みます。",
-  "settings.note.key-new-agent": "新しい lophn セッションを開きます。",
+  "settings.note.key-new-agent": "新しい Lophn セッションを開きます。",
   "settings.note.key-new-browser": "新しいブラウザータブを開きます。",
   "settings.note.key-new-document":
     "ファイルピッカーを開き、選択したファイルを開きます。",
@@ -1011,7 +1011,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "settings.shell-density.name": "密度",
   "settings.shell-reading_width.help": "ドキュメントを読むときの表示幅です。",
   "settings.shell-reading_width.name": "閲覧幅",
-  "settings.shell-text_size.help": "lophn全体のテキストサイズです。",
+  "settings.shell-text_size.help": "Lophn全体のテキストサイズです。",
   "settings.shell-text_size.name": "テキストサイズ",
   "settings.shell-mode.help": "ライト、ダーク、またはシステム設定に従います。",
   "settings.shell-mode.name": "モード",

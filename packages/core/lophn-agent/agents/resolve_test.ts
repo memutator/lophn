@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LOPHN_HOME_ID } from "../../../protocol/lophn-agent/mod.ts";
+import {
+  LOPHN_AGENT_NAME,
+  LOPHN_HOME_ID,
+} from "../../../protocol/lophn-agent/mod.ts";
 import type { AgentFileDefinition } from "./definition-file.ts";
 import { resolveAgent } from "./resolve.ts";
 
@@ -19,6 +22,7 @@ const resolve = (definition: AgentFileDefinition) =>
     workspace: { kind: "project", id: PROJECT },
     called_from: null,
     definition,
+    name: { value: definition.name, source: "agent" },
     global_model: MODEL,
     session_model: null,
     environment: { skills: [{ name: "s", can_disable: true }], mcp: [] },
@@ -70,6 +74,7 @@ test("custom은 고른 tool 이름을 picks로, 고른 skill만 skills로 갖는
     workspace: null,
     called_from: null,
     definition: null,
+    name: { value: LOPHN_AGENT_NAME, source: "global" },
     global_model: MODEL,
     session_model: null,
     environment: { skills: [], mcp: [] },

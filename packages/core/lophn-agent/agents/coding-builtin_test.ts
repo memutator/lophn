@@ -13,7 +13,7 @@ import type { AgentDeps, AgentLookups } from "./ports.ts";
 
 const lookups: AgentLookups = {
   workspaces: () => [],
-  workspaceExists: () => false,
+  workspaceName: () => null,
   workspaceArchived: () => false,
   skills: () => [],
   reaching: () => [],

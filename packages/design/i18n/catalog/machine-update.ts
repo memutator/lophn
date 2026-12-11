@@ -13,13 +13,13 @@ export const machineUpdate = {
     "{name} runs an older lophn. Update lophn on {name} to reach it from this phone.",
   "machine-update.viewer.status-desktop-client":
     "Update lophn on this computer",
-  "machine-update.viewer.status-host": "Update lophn on {name}",
+  "machine-update.viewer.status-host": "Update Lophn on {name}",
   "machine-update.viewer.status-phone-client": "Update this app",
   // App details "Machines": each machine's release and lophn, what waits and why. Each machine updates itself.
   "machine-update.status.heading": "Machines",
   "machine-update.status.target": "machines",
   "machine-update.status.this-computer": "This computer",
-  "machine-update.status.lophn-version": "lophn {version}",
+  "machine-update.status.lophn-version": "Lophn {version}",
   "machine-update.status.newer-release": "a newer release",
   "machine-update.status.follow-updating": "Updating to {release}…",
   "machine-update.status.follow-waiting-consent": "Needs your OK to update",

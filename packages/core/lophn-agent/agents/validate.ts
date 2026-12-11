@@ -8,14 +8,15 @@ import {
   MCP_TOOL_PREFIX,
   NEW_AGENT_HANDLE,
   WORKSPACE_KINDS,
+  workspaceOfLophn,
   workspaceToolNames,
 } from "../../../protocol/lophn-agent/mod.ts";
-import { serializeAgentFile } from "./definition-file.ts";
 import { parseLocalToolName } from "../tools/local-tools.ts";
+import { serializeAgentFile } from "./definition-file.ts";
 import {
   type AgentContext,
-  issuesOfError,
   handleOf,
+  issuesOfError,
   listAgents,
 } from "./inspect.ts";
 
@@ -89,7 +90,13 @@ export function checkAgent(input: {
 }): Result<string> {
   const { context, agent, definition, creating } = input;
   const issues: AgentDefinitionIssue[] = [];
-  const text = serializeAgentFile(definition, { agent });
+  const workspace = isLophn(agent) ? workspaceOfLophn(agent) : null;
+  const defaultName =
+    workspace === null ? null : context.lookups.workspaceName(workspace);
+  const text = serializeAgentFile(definition, {
+    agent,
+    ...(defaultName === null ? {} : { defaultName }),
+  });
   if (!text.ok) addAll(issues, issuesOfError(text.error));
 
   definition.tools?.forEach((name, index) => {
@@ -111,7 +118,7 @@ export function checkAgent(input: {
     }
     if (
       definition.workspace !== undefined &&
-      !context.lookups.workspaceExists(definition.workspace)
+      context.lookups.workspaceName(definition.workspace) === null
     ) {
       addAll(issues, [{ field: "workspace", code: "invalid_value" }]);
     }

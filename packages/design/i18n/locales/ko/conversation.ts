@@ -96,12 +96,12 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.command.btw": "플로팅 채팅으로 간단히 질문하기",
   "conversation.command.side": "오른쪽 분할 창에서 사이드 채팅 열기",
   "conversation.command.side-argument": "질문 (선택)",
-  "conversation.empty.no-agent": "lophn에 아직 대화 설정이 되어 있지 않아요.",
+  "conversation.empty.no-agent": "Lophn에 아직 대화 설정이 되어 있지 않아요.",
   "conversation.empty.no-messages":
     "아직 메시지가 없어요. 아래에 필요한 내용을 입력해 주세요.",
   "conversation.loading.history": "대화를 불러오는 중…",
   "conversation.loading.harness": "{harness} 채팅을 여는 중…",
-  "conversation.welcome.title": "lophn이 무엇을 도와드릴까요?",
+  "conversation.welcome.title": "Lophn이 무엇을 도와드릴까요?",
   "conversation.welcome.home-plan": "인보이스를 추적하는 앱 계획을 도와주세요.",
   "conversation.welcome.home-check": "관리가 필요한 앱이 있는지 확인해 주세요.",
   "conversation.welcome.home-project":
@@ -211,7 +211,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.label.approval-after": "변경 후",
   "conversation.label.approval-denied": "거부됨",
   "conversation.label.approval-effect": "영향",
-  "conversation.label.approval-effect-external": "lophn 외부에 접근",
+  "conversation.label.approval-effect-external": "Lophn 외부에 접근",
   "conversation.label.approval-effect-read": "데이터 읽기",
   "conversation.label.approval-effect-write": "데이터 변경",
   "conversation.label.approval-key-always": "⌘/Ctrl+Shift+Enter",
@@ -241,7 +241,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
     "중단되었어요. 메시지를 보내거나 계속하기 전까지 입력이 여기서 대기해요.",
   "conversation.label.queued-from": "{name}에서 보냄",
   "conversation.label.queued-from-agent": "에이전트에서 보냄",
-  "conversation.label.queued-from-lophn": "lophn에서 보냄",
+  "conversation.label.queued-from-lophn": "Lophn에서 보냄",
   "conversation.label.dock-queued": "대기열 · {count}",
   "conversation.label.dock-running": "실행 중 · {count}",
   "conversation.label.dock-todo": "할 일",
@@ -367,7 +367,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.label.rewind-loading": "변경될 내용 확인 중…",
   "conversation.label.rewind-others":
     "이 세션이 한 작업은 아니지만 함께 되돌려집니다",
-  "conversation.label.rewind-outside": "lophn 외부이므로 그대로 유지됩니다",
+  "conversation.label.rewind-outside": "Lophn 외부이므로 그대로 유지됩니다",
   "conversation.label.rewind-quote": "이 메시지로 되감기",
   "conversation.label.rewind-write-unknown": "결과 알 수 없음",
   "conversation.label.find": "대화에서 찾기",
@@ -386,7 +386,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.label.sender-member-from": "팀원 · 보낸 곳",
   "conversation.label.sender-head-handed": "넘겨받은 내용",
   "conversation.label.sender-head-why": "수신 이유",
-  "conversation.label.sender-program-unknown": "lophn",
+  "conversation.label.sender-program-unknown": "Lophn",
   "conversation.label.sender-remote-session": "해당 컴퓨터의 세션",
   "conversation.label.sender-sent-by": "{sender}이(가) 보냄",
   "conversation.label.sender-sent-from": "보낸 위치",
@@ -403,13 +403,13 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.label.shell-running": "실행 중",
   "conversation.label.shell-you-ran": "내가 실행함",
   "conversation.label.since-now": "방금",
-  "conversation.label.slash-badge-app": "lophn",
+  "conversation.label.slash-badge-app": "Lophn",
   "conversation.label.slash-badge-mcp": "MCP",
   "conversation.label.slash-badge-plugin": "플러그인",
   "conversation.label.slash-badge-project": "프로젝트",
   "conversation.label.slash-badge-skill": "스킬",
   "conversation.label.slash-badge-user": "사용자",
-  "conversation.label.slash-group-app": "lophn",
+  "conversation.label.slash-group-app": "Lophn",
   "conversation.label.slash-group-custom": "커스텀",
   "conversation.label.slash-group-extensions": "플러그인 및 MCP",
   "conversation.label.slash-group-skills": "스킬",
@@ -560,7 +560,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
     "lophn이 이 메시지를 찾지 못했습니다. 다시 보내도 중복 생성되지 않습니다.",
   "conversation.notice.not-sent":
     "이 메시지가 전송되지 않았습니다. 입력창에 그대로 남아 있으므로 다시 보낼 수 있습니다.",
-  "conversation.notice.offline": "lophn이 다시 연결되면 보낼 수 있습니다.",
+  "conversation.notice.offline": "Lophn이 다시 연결되면 보낼 수 있습니다.",
   "conversation.notice.permissions-mcp":
     "MCP 서버는 전역, 프로젝트 또는 이 에이전트에서 설정합니다.",
   "conversation.notice.permissions-no-apps":
@@ -642,7 +642,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
     "이 파일의 이전 내용이 보관되어 있지 않습니다.",
   "conversation.rewind-why.rename-blocked":
     "이전 이름에 다른 파일이 있어 이름 변경을 되돌리지 않습니다.",
-  "conversation.rewind-why.unknown": "lophn이 이 편집을 되돌릴 수 없습니다.",
+  "conversation.rewind-why.unknown": "Lophn이 이 편집을 되돌릴 수 없습니다.",
   "conversation.rewind.preview-failed":
     "변경될 내용을 불러오지 못했습니다. 다시 시도하세요.",
   "conversation.rewind.result-left":
@@ -662,7 +662,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.title.approval-plan": "{agent}이(가) 계획을 준비했습니다",
   "conversation.title.approval-run":
     "{agent}이(가) {tool}을(를) 실행하려고 합니다",
-  "conversation.title.approval-setting": "lophn 설정 변경",
+  "conversation.title.approval-setting": "Lophn 설정 변경",
   "conversation.title.approval-project-command":
     "{agent}이(가) {name}을(를) 실행하려고 합니다",
   "conversation.title.approval-project-command-add":

@@ -1,5 +1,5 @@
 id: agent-profile-session-title-revert
-version: 0.23.319
+version: 0.23.320
 title: 대화의 agent profile plugin에서 session 제목 전달을 원복한다
 modules:
   - packages/protocol/plugins

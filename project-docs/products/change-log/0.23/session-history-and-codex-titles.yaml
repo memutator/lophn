@@ -1,5 +1,5 @@
 id: session-history-and-codex-titles
-version: 0.23.320
+version: 0.23.321
 platform_note: none
 title: 빈 세션은 Recent에서 빼고 Codex 제목을 복구한다
 modules: [packages/core/lophn-agent, packages/core/terminal-agents, packages/shell/renderer, packages/mobile]

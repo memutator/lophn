@@ -1,5 +1,5 @@
 id: agent-profile-session-title
-version: 0.23.318
+version: 0.23.319
 title: 대화의 agent profile plugin에 현재 session 제목을 준다
 modules:
   - packages/protocol/plugins

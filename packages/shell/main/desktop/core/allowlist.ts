@@ -34,6 +34,7 @@ import { SHELL_ROUTES } from "./routes.ts";
 // - 다른 컴퓨터에서 늦게 온 mail의 보류 목록 읽기와 결정(`mail/holds`·`mail/decide_hold`. 대기 목록의 Mail from other computers)
 // - worktree 만들기·이름 바꾸기·지우기·설정(`worktrees/*`)과 소스 컨트롤 쓰기·AI 커밋 메시지(`source_control/*`. 오른쪽 sidebar의 Source Control)
 // - 다른 컴퓨터에서 남긴 handoff note 읽기(`handoff/list`. sidebar의 project 줄 아래)
+// - workspace별 agent 연락처 읽기와 변경(`agent_contacts/read`·`change`. Settings › Agents와 각 workspace의 Agents 탭)
 // 다른 memory route는 main의 고정 통로만 부른다.
 const RENDERER_MEMORY_ROUTES: readonly string[] = [
   "memory:agent-mcp-auth/begin",
@@ -42,6 +43,8 @@ const RENDERER_MEMORY_ROUTES: readonly string[] = [
   "memory:agent-mcp-auth/state",
   "memory:agent-mcp-auth/cancel",
   "memory:agent-mcp-tools/list",
+  "memory:agent_contacts/read",
+  "memory:agent_contacts/change",
   "memory:apps/oauth_client_set",
   "memory:apps/oauth_begin",
   "memory:apps/oauth_callback",

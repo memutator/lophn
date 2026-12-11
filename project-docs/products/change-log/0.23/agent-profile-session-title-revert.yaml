@@ -1,0 +1,12 @@
+id: agent-profile-session-title-revert
+version: 0.23.319
+title: 대화의 agent profile plugin에서 session 제목 전달을 원복한다
+modules:
+  - packages/protocol/plugins
+  - packages/shell/renderer
+  - packages/core/agent-workspaces
+platform_note: none
+change: |
+  데스크톱 `conversation.agent_profile` keyed slot에서 계약 4.9.0이 추가한 `session.title`을 제거하고 plugin 계약을 5.0.0으로 올렸다. 이 값을 읽던 component는 기존 `agent.name` 등을 사용한다.
+why: |
+  답변 프로필만 대상으로 한 session 제목 전달을 원복한다.

@@ -368,7 +368,6 @@ export const SLOTS = {
     place: "change",
     owners: ["machine"],
     props: sessionProps.extend({
-      session: slotSessionSchema.extend({ title: z.string().nullable() }),
       agent: z.strictObject({ id: z.string(), name: z.string() }),
     }),
   },

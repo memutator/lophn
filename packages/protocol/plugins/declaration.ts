@@ -48,7 +48,7 @@ export {
 // 실패 한 줄이 기여 id 하나로 가리킨다.
 
 // 계약 판은 하나다. plugin이 적는 판도, 옮기는 메모의 줄(`migrate-sdk`의 `plugin-<x.y.z>.md`)도 이 하나다.
-export const PLUGIN_CONTRACT_VERSION = "4.9.0";
+export const PLUGIN_CONTRACT_VERSION = "5.0.0";
 
 const SEMVER = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 
@@ -57,7 +57,7 @@ function semver(text: string): [number, number, number] | null {
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
 }
 
-// MAJOR가 3 이상이고 current보다 높지 않으면 true다(4.0.0의 harness terminal.skills 변경 외에는 하위 호환되며, 깨진 선언은 schema 검사에서 걸러진다). 읽지 못하는 판은 false다.
+// MAJOR가 3 이상이고 current보다 높지 않으면 true다(4.0.0의 harness terminal.skills 변경과 5.0.0의 agent profile session.title 제거는 별도 migration이 필요하며, 깨진 선언은 schema 검사에서 걸러진다). 읽지 못하는 판은 false다.
 export function contractCompatible(declared: string, current: string): boolean {
   const d = semver(declared);
   const c = semver(current);

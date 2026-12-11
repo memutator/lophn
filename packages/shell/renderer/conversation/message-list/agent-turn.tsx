@@ -6,13 +6,7 @@ import { Shimmer, useDelayedLoading } from "@lophn/ui/feedback";
 import { Tooltip } from "@lophn/ui/overlay";
 import { Icon, IconButton, useCopy } from "@lophn/ui/primitives";
 import { iconPixels, systemClipboard } from "@lophn/ui/shared";
-import {
-  type ReactElement,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useState,
-} from "react";
+import { type ReactElement, type ReactNode, useEffect, useState } from "react";
 import { conversationIcons, editorIcons } from "../../icons/mod.ts";
 import { Avatar } from "../../parts/avatar/avatar.tsx";
 import { itemKey, SlotItem, useSlot } from "../../plugins/slot.tsx";
@@ -20,7 +14,6 @@ import { itemKey, SlotItem, useSlot } from "../../plugins/slot.tsx";
 import { duration, startSecondTick } from "../activity/elapsed.ts";
 import type { AgentFace } from "../agent-tab-source.ts";
 import {
-  AgentProfileTitleContext,
   pickAgentOrHarnessRegistration,
   useSlotSession,
 } from "../slot-session.ts";
@@ -122,7 +115,6 @@ function AgentProfile({
   agent: Pick<AgentFace, "agent" | "name" | "avatar">;
 }): ReactElement {
   const session = useSlotSession();
-  const title = useContext(AgentProfileTitleContext);
   const profiles = useSlot("conversation.agent_profile");
   if (session !== null) {
     const profile = pickAgentOrHarnessRegistration(profiles, {
@@ -135,10 +127,7 @@ function AgentProfile({
           <SlotItem
             key={itemKey(profile)}
             registration={profile}
-            props={{
-              session: { ...session, title },
-              agent: { id: agent.agent, name: agent.name },
-            }}
+            props={{ session, agent: { id: agent.agent, name: agent.name } }}
           />
         </div>
       );

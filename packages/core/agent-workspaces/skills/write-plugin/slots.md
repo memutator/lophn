@@ -63,7 +63,6 @@ lophn plugin slots
 | `conversation.status_item` | list | `{ session, settings }` |
 
 - `session` is `{ id, kind: "lophn" | "coding", harness, workspace: {kind, id} | null, machine }`; `machine` is null for this computer.
-- Starting with contract 4.9.0, `conversation.agent_profile` also receives `session.title`, the current conversation title as a string or null when unavailable. Read it directly from props so the component follows session switches and title updates.
 - `item` is the message or tool row as the screen holds it; read its fields from `lophn plugin slots`.
 - A `component` redraws on this computer's window only (not on the phone).
 

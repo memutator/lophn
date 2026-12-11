@@ -6,6 +6,7 @@ import {
   contentBlocksSchema,
 } from "../../../../protocol/lophn-agent/content-block.ts";
 import type { DraftMention } from "../drafts.ts";
+import { textareaDraft } from "./composer-textarea.ts";
 import { blocksOfDraft, editedQueuedBlocks } from "./mention-draft.ts";
 import {
   createMentionState,
@@ -47,6 +48,23 @@ const ISSUE_B: Omit<DraftMention, "start" | "end"> = {
     truncated: false,
   },
 };
+
+test("a replacement prompt keeps the original attachment when the same name is typed before it", () => {
+  const text = ISSUE_A.name;
+  const length = text.length;
+  const original = {
+    text,
+    selection: [0, 0] as const,
+    mentions: [{ ...ISSUE_A, start: 0, end: length }],
+  };
+  const doubled = textareaDraft(original, text + text, [length, length]);
+  assert.deepEqual(doubled.mentions, [
+    { ...ISSUE_A, start: length, end: length * 2 },
+  ]);
+  assert.deepEqual(textareaDraft(doubled, text, [0, 0]), original);
+  const withoutAttachment = textareaDraft(doubled, text, [length, length]);
+  assert.deepEqual(withoutAttachment.mentions, []);
+});
 
 function applyAll(
   initial: EditorState,

@@ -16,13 +16,13 @@ lophn plugin slots
 |---|---|
 | `list` | every registration stands; order by `priority`, then plugin id, then declaration order |
 | `keyed` | registrations are picked by a `key`; one `key` can have several, and the first stands (a built-in key cannot be taken in a slot that adds) |
-| `chain` | the first matching registration stands and gets `next`, the component that would have stood after it (render `<next {...props}/>` to keep the original) |
+| `chain` | the first matching registration stands and gets `next`, the component that would have stood after it. Assign `const Next = next` and render `<Next />` to continue the chain. |
 | `wrap` | every registration wraps the one inside it from the outside; you get `children` |
 | `single` | the first registration stands |
 
 - `place: add`: you add something new; your `priority` is ignored and you stand after lophn's own entries.
 - `place: change`: you change part of the conversation; `priority` (1 to 1000, default 100) puts you before lophn's own row, and a throw lets the next one, finally lophn's own, stand.
-- `key` (keyed slots only) and `when.role` (`["user"]`, `["agent"]`; chain slots only) are checked against the slot's form.
+- Use `key` with keyed slots and `when.role` (`["user"]`, `["agent"]`) with `conversation.message`.
 
 ## Which contribution fills which slot
 
@@ -57,12 +57,26 @@ lophn plugin slots
 | `conversation.mention_chip` | keyed | `{ item, surface, next, settings }`; key is the attachment source ID, and surface is `composer` or `transcript` |
 | `conversation.header_button` | list | `{ session, settings }` |
 | `conversation.dock_card` | list | `{ session, settings }` |
+| `conversation.composer` | chain | `{ session, canSend, canStop, working, locked, offline, delivery, sendLabel, send, stop, parts, next, settings }` |
+| `conversation.composer_input` | chain | `{ session, textareaProps, next, settings }` |
 | `conversation.composer_pill` | list | `{ session, settings }` |
 | `conversation.status_item` | list | `{ session, settings }` |
 
 - `session` is `{ id, kind: "lophn" | "coding", harness, workspace: {kind, id} | null, machine }`; `machine` is null for this computer.
 - `item` is the message or tool row as the screen holds it; read its fields from `lophn plugin slots`.
 - A `component` redraws on this computer's window only (not on the phone).
+
+### Composer
+
+Use `conversation.composer` to replace the composer body. Render the host's parts once wherever you want them. The parts are `input`, `attachments`, `feedback`, `attach`, `options`, `send`, and `stop`. `parts.input` renders the input slot. `options` includes the existing model, mode, and plugin controls. Use `canSend`, `canStop`, and `sendLabel` on your own buttons, and call `send()` or `stop()` from your handlers. `send()` uses the indicated `delivery` and the host handles slash and shell commands. The host owns the draft, attachment state, and send checks.
+
+Use `conversation.composer_input` to replace just the editor. Spread `textareaProps` onto a single native textarea, including its focus ref and event handlers. The host connects it to the same draft, selection, keyboard commands, and attachments. The textarea shows attachment mentions as plain text. For rich chips and caret-anchored menus, render the supplied `next` component. Both slots also run in a new conversation with `session: null`.
+
+```tsx
+export function Prompt({ textareaProps }) {
+  return <textarea rows={3} {...textareaProps} />;
+}
+```
 
 ## Attachment chips and sidebar drag
 

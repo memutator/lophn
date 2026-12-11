@@ -48,7 +48,7 @@ export {
 // 실패 한 줄이 기여 id 하나로 가리킨다.
 
 // 계약 판은 하나다. plugin이 적는 판도, 옮기는 메모의 줄(`migrate-sdk`의 `plugin-<x.y.z>.md`)도 이 하나다.
-export const PLUGIN_CONTRACT_VERSION = "4.7.0";
+export const PLUGIN_CONTRACT_VERSION = "4.8.0";
 
 const SEMVER = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 
@@ -518,10 +518,13 @@ export function checkDeclaration(decl: unknown): DeclarationIssue[] {
           message: `${contribution.slot} is not a keyed slot`,
         });
       }
-      if (contribution.when !== undefined && form !== "chain") {
+      if (
+        contribution.when !== undefined &&
+        contribution.slot !== "conversation.message"
+      ) {
         issues.push({
           path: `${at}.when`,
-          message: `${contribution.slot} is not a chain slot`,
+          message: `${contribution.slot} has no message role to match`,
         });
       }
     }

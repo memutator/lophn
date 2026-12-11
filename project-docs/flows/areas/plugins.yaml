@@ -483,5 +483,27 @@ flows:
     risk: [permission, sandbox]
     docs: [architecture/plugin.md]
 
+  - id: plugin-composer
+    title: 기계 plugin이 대화의 composer 본문이나 프롬프트 입력칸을 그린다
+    actor: shell
+    entries: ["system:plugin-composer"]
+    boundary: [plugin-host, shell]
+    code: [packages/protocol/plugins/slots.ts, packages/shell/renderer/conversation/composer/composer-slot.tsx, packages/shell/renderer/conversation/composer/composer-textarea.ts, packages/shell/renderer/conversation/composer/agent-composer.tsx]
+    steps:
+      - 활성 plugin의 composer 또는 composer_input을 내장 등록 앞에 둔다. draft 단계는 session이 null이다.
+      - shell이 화면을 그리는 부품, textarea 연결 값과 동작을 넘긴다. 입력을 바꿔도 draft와 첨부는 shell이 들고 전송과 중지를 기존 handler로 보낸다.
+      - plugin이 그리다 실패하면 그 등록을 빼고 chain의 다음 등록이나 내장 화면을 그린다.
+    outcomes:
+      - id: rendered
+        when: 내장이나 plugin이 지금 draft와 composer를 그린다.
+      - id: draft-edited
+        when: plugin textarea에서 글을 고치면 원래 draft와 편집 범위 밖의 첨부를 이어 쓴다.
+      - id: fallback
+        when: plugin의 렌더링이나 prop 계약이 실패해 다음 등록이 같은 draft를 이어 받는다.
+        observe: ["log:plugins"]
+    crosses_process: false
+    risk: [data-loss]
+    docs: [architecture/plugin.md]
+
 links: []
 ignore: []

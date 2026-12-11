@@ -104,6 +104,7 @@ lophn agent의 대화와 harness GUI는 한 화면을 쓰고, 그 화면은 slot
 - `conversation.gutter_card`: 사람이 머리의 카드 메뉴에서 하나를 고른다. 대화 칼럼 옆에 카드를 넣을 공간이 있으면 오른쪽 여백에 두고, 좁으면 그 메뉴의 popover에서 연다. 카드 때문에 대화 칼럼 폭이 바뀌지 않는다.
 - `conversation.agent_profile`: 현재 agent, harness, 기본 key 순으로 등록을 골라 답변 위 프로필 줄을 그린다. 등록이 없거나 실패하면 기본 아바타와 이름을 그린다.
 - `conversation.mention_chip`: 첨부 source ID를 key로 composer와 transcript의 칩 안쪽을 그린다. 내용 열기와 제거는 공용 칩이 처리한다.
+- `conversation.composer`와 `conversation.composer_input`은 기계 plugin이 바꿀 수 있는 chain이다. 내장 composer 본문과 입력칸이 각 chain의 기본 등록이다. 새 대화에서는 `session: null`로 서고, archive한 대화는 입력 없이 안내를 보인다. 본문에는 입력칸·첨부·안내·옵션·전송·중지 부품과 현재 전송 상태를 준다. 입력칸은 host에 연결된 textarea props를 받거나 `next`로 내장 rich editor를 쓴다. slot 교체나 fallback 사이에 draft와 첨부는 host에 남는다. 전송·중지·단축키·slash 및 shell 명령은 기존 composer의 상태와 guard를 쓴다.
 
 ### backend process
 

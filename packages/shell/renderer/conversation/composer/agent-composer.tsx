@@ -8,8 +8,13 @@ import { Popover, PopoverRow, Tooltip } from "@lophn/ui/overlay";
 import { Button, Icon, IconButton } from "@lophn/ui/primitives";
 import { iconPixels } from "@lophn/ui/shared";
 import {
+  type ChangeEvent,
+  type ClipboardEvent,
+  type CompositionEvent,
   type DragEvent,
+  type KeyboardEvent,
   type ReactNode,
+  type SyntheticEvent,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -45,7 +50,7 @@ import {
   attachmentsOf,
   withAttachments,
 } from "../attachments.ts";
-import type { Draft, DraftMention } from "../drafts.ts";
+import type { Draft } from "../drafts.ts";
 import { FRAME_BUILTIN } from "../frame-slots.ts";
 import { ContentPreview } from "../mentions/content-preview.tsx";
 import { useMentionSources } from "../mentions/registry.ts";
@@ -66,6 +71,8 @@ import { AccountChip, type ComposerAccount } from "./account-chip.tsx";
 import styles from "./agent-composer.module.css";
 import { AttachMenu } from "./attach-menu.tsx";
 import { AttachmentChips } from "./attachment-chips.tsx";
+import { ComposerSlot } from "./composer-slot.tsx";
+import { textareaMenuKey, useComposerTextarea } from "./composer-textarea.ts";
 import {
   type HistoryBrowse,
   type HistoryStep,
@@ -263,6 +270,23 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
   const [changingAccount, setChangingAccount] = useState(false);
   // ↑↓로 넘기는 중인 자리. 글을 치거나 보내면 끝난다. 그릴 때마다 정할 값이 아니라 ref에 둔다.
   const browse = useRef<HistoryBrowse | null>(null);
+  const onPromptChange = (
+    next: Pick<Draft, "text" | "mentions" | "selection">,
+  ) => {
+    if (next.text !== draft.text) browse.current = null;
+    props.onDraft(next);
+  };
+  const textarea = useComposerTextarea({
+    draft: {
+      text: draft.text,
+      mentions: draft.mentions,
+      selection: draft.selection,
+    },
+    readOnly: locked,
+    onChange: onPromptChange,
+    onTrigger: setTrigger,
+  });
+  const currentInput = () => input.current ?? textarea.editor();
   // 검색 상자가 열린 동안은 연 때의 history를 든다(null이면 닫혀 있다).
   const [search, setSearch] = useState<readonly string[] | null>(null);
   // `!`로 시작하는 글은 shell을 돌리는 명령이다. capability가 없는 곳에서는 보통 글이다.
@@ -348,7 +372,7 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
     ctx: mentionCtx,
     onInsert: (from, to, inserted) => {
       browse.current = null;
-      input.current?.replaceWithMention(from, to, inserted);
+      currentInput()?.replaceWithMention(from, to, inserted);
       setTrigger(null);
     },
   });
@@ -360,7 +384,7 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
       return;
     }
     const wrap = boxWrap.current;
-    const rect = input.current?.caretRect(trigger.from) ?? null;
+    const rect = currentInput()?.caretRect(trigger.from) ?? null;
     if (wrap === null || rect === null) {
       setMenuPos(null);
       return;
@@ -414,7 +438,7 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
     };
   }, [working]);
   const handleStop = () => {
-    if (offline || stopCooling) return;
+    if (!working || offline || stopCooling) return;
     setStopCooling(true);
     props.onStop();
     stopTimer.current = setTimeout(() => {
@@ -480,7 +504,7 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
   const insertFileMention = (path: string) => {
     if (shellMode || locked) return;
     browse.current = null;
-    input.current?.insertMention(fileMentionOfPath(path));
+    currentInput()?.insertMention(fileMentionOfPath(path));
   };
 
   const attachImages = (added: readonly Attachment[], missed: number) => {
@@ -563,7 +587,7 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
       setDropProblem(t("conversation.error.mention-resolve-failed"));
       return;
     }
-    const reserved = input.current?.reserveMentionDrop(x, y);
+    const reserved = currentInput()?.reserveMentionDrop(x, y);
     if (reserved === null || reserved === undefined) return;
     browse.current = null;
     mention.close();
@@ -613,7 +637,7 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
   };
 
   const send = (delivery: Delivery = defaultDelivery) => {
-    if (!canSend) return;
+    if (!canSend || textarea.isComposing()) return;
     browse.current = null;
     if (shellMode) props.onShell(shellCommand);
     else if (
@@ -629,7 +653,7 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
 
   // ↑↓ history는 입력칸에 focus가 있고 `/`·`@` 메뉴와 검색 상자가 닫혀 있을 때만 된다.
   const historyReady = () =>
-    input.current?.focused() === true &&
+    currentInput()?.focused() === true &&
     !menuOpen &&
     search === null &&
     !locked;
@@ -651,11 +675,11 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
       selection: [text.length, text.length],
       mentions: [],
     });
-    input.current?.focus(true);
+    currentInput()?.focus(true);
   };
   const closeHistory = () => {
     setSearch(null);
-    input.current?.focus();
+    currentInput()?.focus();
   };
 
   const handleKey = useCallback(
@@ -678,25 +702,25 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
   // 화면의 agent command가 이 composer를 부른다. 그릴 때마다 최신 값으로 다시 건다.
   useLayoutEffect(() => {
     const handle: ComposerKeys = {
-      focused: () => input.current?.focused() === true,
-      selected: () => input.current?.selected() === true,
+      focused: () => currentInput()?.focused() === true,
+      selected: () => currentInput()?.selected() === true,
       menuOpen,
       canPicker: capabilities.model && props.meta !== null,
       send,
-      newline: () => input.current?.newline(),
+      newline: () => currentInput()?.newline(),
       clear: clearText,
       togglePicker: () => picker.props.onOpenChange(!picker.props.open),
       // 싼 판정을 먼저 한다. 글이 비었는지 보려고 history를 읽는 것은 그 뒤다.
       canHistoryPrevious: () =>
         historyReady() &&
-        input.current?.onFirstLine() === true &&
+        currentInput()?.onFirstLine() === true &&
         (browse.current !== null || draft.text === "") &&
         previousEntry(props.history(), draft.text, browse.current) !== null,
       // 넘기는 중일 때만 된다(`nextEntry`가 null이 되는 것도 그때뿐이다).
       canHistoryNext: () =>
         historyReady() &&
         browse.current !== null &&
-        input.current?.onLastLine() === true,
+        currentInput()?.onLastLine() === true,
       historyPrevious: () =>
         moveHistory(previousEntry(props.history(), draft.text, browse.current)),
       historyNext: () =>
@@ -712,8 +736,213 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
   // 대화의 `!` 코드 블록 단추가 글을 채우고 나면 입력칸에 focus를 옮기고 커서를 끝에 둔다.
   useLayoutEffect(() => {
     if (!props.focusSignal) return;
-    input.current?.focus(true);
+    currentInput()?.focus(true);
   }, [props.focusSignal]);
+
+  const textareaProps = {
+    ...COMPOSER_ATTRS,
+    value: draft.text,
+    placeholder: props.hint ?? "",
+    readOnly: locked,
+    "aria-label": t("conversation.label.composer-message"),
+    ref: textarea.bind,
+    onChange: (event: ChangeEvent<HTMLTextAreaElement>) =>
+      textarea.change(event.currentTarget),
+    onSelect: (event: SyntheticEvent<HTMLTextAreaElement>) =>
+      textarea.change(event.currentTarget),
+    onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => {
+      if (locked || textarea.isComposing()) return;
+      const key = textareaMenuKey(event.nativeEvent);
+      if (key !== null && handleKey(key)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+    onPaste: (event: ClipboardEvent<HTMLTextAreaElement>) => {
+      const files = [...event.clipboardData.files];
+      if (files.length === 0 || locked || shellMode) return;
+      event.preventDefault();
+      attachFiles(files);
+    },
+    onCompositionStart: (event: CompositionEvent<HTMLTextAreaElement>) =>
+      textarea.composition(true, event.currentTarget),
+    onCompositionEnd: (event: CompositionEvent<HTMLTextAreaElement>) =>
+      textarea.composition(false, event.currentTarget),
+  };
+  const canStop = working && !offline && !stopCooling;
+  const submit = () => send(primaryDelivery);
+  const sendIcon =
+    !working || shellMode
+      ? conversationIcons.send
+      : primaryDelivery === "steer"
+        ? actionIcons.send
+        : conversationIcons.request;
+  const sendLabel = t(
+    !working || shellMode
+      ? "conversation.button.send"
+      : primaryDelivery === "steer"
+        ? "conversation.button.steer"
+        : "conversation.button.queue",
+  );
+  const shortcut = previewAlternate
+    ? props.alternateShortcut
+    : props.sendShortcut;
+  const sendTooltip = shortcut
+    ? t("conversation.label.send-shortcut", { label: sendLabel, shortcut })
+    : sendLabel;
+  const parts = {
+    attachments: (
+      <AttachmentChips
+        attachments={draft.attachments}
+        {...(locked ? {} : { onRemove: remove })}
+      />
+    ),
+    input: (
+      <div
+        className={styles.inputRow}
+        data-key-context={shellMode && draft.text === "!" ? "modal" : undefined}
+      >
+        {shellMode ? (
+          <Tooltip content={t("conversation.label.shell-chip-tooltip")}>
+            <span className={styles.shellChip} data-shell-chip="">
+              <Icon
+                icon={conversationIcons.shell}
+                pixels={iconPixels("small")}
+              />
+              {t("conversation.label.shell-chip")}
+            </span>
+          </Tooltip>
+        ) : null}
+        <ComposerSlot
+          name="conversation.composer_input"
+          props={{ session: slotSession, textareaProps }}
+          builtin={
+            <MentionInput
+              ref={input}
+              className={styles.input}
+              text={draft.text}
+              mentions={draft.mentions}
+              selection={draft.selection}
+              placeholder={props.hint}
+              readOnly={locked}
+              ariaLabel={t("conversation.label.composer-message")}
+              contentAttributes={COMPOSER_ATTRS}
+              sourceIcons={sourceIcons}
+              onKey={handleKey}
+              onTrigger={setTrigger}
+              onChange={(text, mentions, selection) =>
+                onPromptChange({ text, mentions, selection })
+              }
+              onPasteFiles={attachFiles}
+              onPreviewContent={setPreview}
+            />
+          }
+        />
+      </div>
+    ),
+    feedback: (
+      <>
+        {shellMode ? (
+          <p className={styles.shellHint} data-shell-hint="">
+            {t("conversation.notice.shell-mode")}
+          </p>
+        ) : null}
+        {skipped ? (
+          <p className={styles.problem} data-attach-skipped="" role="status">
+            {t("conversation.error.attach-skipped")}
+          </p>
+        ) : null}
+        {resolvingDrop ? (
+          <p className={styles.working} role="status">
+            {t("conversation.notice.mention-resolving")}
+          </p>
+        ) : null}
+        {dropProblem !== null ? (
+          <p className={styles.problem} role="status">
+            {dropProblem}
+          </p>
+        ) : null}
+        {tooLong ? (
+          <p className={styles.problem} data-too-long="" role="status">
+            {t("conversation.error.too-long")}
+          </p>
+        ) : null}
+        {picker.noModel && !shellMode ? (
+          <p className={styles.problem} data-no-model="" role="status">
+            {t("conversation.error.no-model")}
+          </p>
+        ) : null}
+        {working && !menuOpen && !shellMode ? (
+          <p className={styles.working} data-working-note="">
+            {capabilities.steer
+              ? runningSend === "steer"
+                ? props.alternateShortcut
+                  ? t("conversation.notice.working-steer-queue", {
+                      agent: props.agentName,
+                      shortcut: props.alternateShortcut,
+                    })
+                  : t("conversation.notice.working-steer", {
+                      agent: props.agentName,
+                    })
+                : props.alternateShortcut
+                  ? t("conversation.notice.working-queue-steer", {
+                      agent: props.agentName,
+                      shortcut: props.alternateShortcut,
+                    })
+                  : t("conversation.notice.working-next-turn", {
+                      agent: props.agentName,
+                    })
+              : t("conversation.notice.working-next-turn", {
+                  agent: props.agentName,
+                })}
+          </p>
+        ) : null}
+      </>
+    ),
+    attach: (
+      <AttachMenu
+        disabled={locked || shellMode}
+        canImages={capabilities.images}
+        sources={mentionSources}
+        ctx={mentionCtx}
+        onPickFiles={attachFiles}
+        onPickMention={(picked) => {
+          browse.current = null;
+          currentInput()?.insertMention(picked);
+        }}
+      />
+    ),
+    options: pills,
+    stop: working ? (
+      <Tooltip content={t("conversation.button.stop")}>
+        <IconButton
+          icon={conversationIcons.stop}
+          label={t("conversation.button.stop")}
+          variant="secondary"
+          size="sm"
+          data-composer-action="stop"
+          data-secondary={canSend ? "" : undefined}
+          disabled={offline || stopCooling}
+          onClick={handleStop}
+        />
+      </Tooltip>
+    ) : null,
+    send: (
+      <Tooltip content={sendTooltip}>
+        <IconButton
+          icon={sendIcon}
+          label={sendLabel}
+          variant="secondary"
+          size="sm"
+          data-composer-action="send"
+          data-delivery={working && !shellMode ? primaryDelivery : undefined}
+          data-steer-preview={previewAlternate ? "" : undefined}
+          disabled={!canSend}
+          onClick={submit}
+        />
+      </Tooltip>
+    ),
+  };
 
   return (
     <div
@@ -765,179 +994,38 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
           }}
           onDrop={drop}
         >
-          <AttachmentChips
-            attachments={draft.attachments}
-            {...(locked ? {} : { onRemove: remove })}
-          />
-          <div
-            className={styles.inputRow}
-            data-key-context={
-              shellMode && draft.text === "!" ? "modal" : undefined
+          <ComposerSlot
+            name="conversation.composer"
+            props={{
+              session: slotSession,
+              canSend,
+              canStop,
+              working,
+              locked,
+              offline,
+              delivery: primaryDelivery,
+              sendLabel,
+              send: submit,
+              stop: handleStop,
+              parts,
+            }}
+            builtin={
+              <>
+                {parts.attachments}
+                {parts.input}
+                {parts.feedback}
+                <div className={styles.row} data-composer-row="">
+                  {parts.attach}
+                  <span className={styles.spacer} />
+                  <div className={styles.actions} data-composer-actions="">
+                    {parts.options}
+                    {parts.stop}
+                    {parts.send}
+                  </div>
+                </div>
+              </>
             }
-          >
-            {shellMode ? (
-              <Tooltip content={t("conversation.label.shell-chip-tooltip")}>
-                <span className={styles.shellChip} data-shell-chip="">
-                  <Icon
-                    icon={conversationIcons.shell}
-                    pixels={iconPixels("small")}
-                  />
-                  {t("conversation.label.shell-chip")}
-                </span>
-              </Tooltip>
-            ) : null}
-            <MentionInput
-              ref={input}
-              className={styles.input}
-              text={draft.text}
-              mentions={draft.mentions}
-              selection={draft.selection}
-              placeholder={props.hint}
-              readOnly={locked}
-              ariaLabel={t("conversation.label.composer-message")}
-              contentAttributes={COMPOSER_ATTRS}
-              sourceIcons={sourceIcons}
-              onKey={handleKey}
-              onTrigger={setTrigger}
-              onChange={(
-                text,
-                mentions: readonly DraftMention[],
-                selection,
-              ) => {
-                if (text !== draft.text) browse.current = null;
-                props.onDraft({ text, mentions, selection });
-              }}
-              onPasteFiles={attachFiles}
-              onPreviewContent={setPreview}
-            />
-          </div>
-          {shellMode ? (
-            <p className={styles.shellHint} data-shell-hint="">
-              {t("conversation.notice.shell-mode")}
-            </p>
-          ) : null}
-          {skipped ? (
-            <p className={styles.problem} data-attach-skipped="" role="status">
-              {t("conversation.error.attach-skipped")}
-            </p>
-          ) : null}
-          {resolvingDrop ? (
-            <p className={styles.working} role="status">
-              {t("conversation.notice.mention-resolving")}
-            </p>
-          ) : null}
-          {dropProblem !== null ? (
-            <p className={styles.problem} role="status">
-              {dropProblem}
-            </p>
-          ) : null}
-          {tooLong ? (
-            <p className={styles.problem} data-too-long="" role="status">
-              {t("conversation.error.too-long")}
-            </p>
-          ) : null}
-          {picker.noModel && !shellMode ? (
-            <p className={styles.problem} data-no-model="" role="status">
-              {t("conversation.error.no-model")}
-            </p>
-          ) : null}
-          {working && !menuOpen && !shellMode ? (
-            <p className={styles.working} data-working-note="">
-              {capabilities.steer
-                ? runningSend === "steer"
-                  ? props.alternateShortcut
-                    ? t("conversation.notice.working-steer-queue", {
-                        agent: props.agentName,
-                        shortcut: props.alternateShortcut,
-                      })
-                    : t("conversation.notice.working-steer", {
-                        agent: props.agentName,
-                      })
-                  : props.alternateShortcut
-                    ? t("conversation.notice.working-queue-steer", {
-                        agent: props.agentName,
-                        shortcut: props.alternateShortcut,
-                      })
-                    : t("conversation.notice.working-next-turn", {
-                        agent: props.agentName,
-                      })
-                : t("conversation.notice.working-next-turn", {
-                    agent: props.agentName,
-                  })}
-            </p>
-          ) : null}
-          <div className={styles.row} data-composer-row="">
-            <AttachMenu
-              disabled={locked || shellMode}
-              canImages={capabilities.images}
-              sources={mentionSources}
-              ctx={mentionCtx}
-              onPickFiles={attachFiles}
-              onPickMention={(picked) => {
-                browse.current = null;
-                input.current?.insertMention(picked);
-              }}
-            />
-            <span className={styles.spacer} />
-            <div className={styles.actions} data-composer-actions="">
-              {pills}
-              {working ? (
-                <Tooltip content={t("conversation.button.stop")}>
-                  <IconButton
-                    icon={conversationIcons.stop}
-                    label={t("conversation.button.stop")}
-                    variant="secondary"
-                    size="sm"
-                    data-composer-action="stop"
-                    data-secondary={canSend ? "" : undefined}
-                    disabled={offline || stopCooling}
-                    onClick={handleStop}
-                  />
-                </Tooltip>
-              ) : null}
-              {(() => {
-                const sendIcon =
-                  !working || shellMode
-                    ? conversationIcons.send
-                    : primaryDelivery === "steer"
-                      ? actionIcons.send
-                      : conversationIcons.request;
-                const sendLabel = t(
-                  !working || shellMode
-                    ? "conversation.button.send"
-                    : primaryDelivery === "steer"
-                      ? "conversation.button.steer"
-                      : "conversation.button.queue",
-                );
-                const shortcut = previewAlternate
-                  ? props.alternateShortcut
-                  : props.sendShortcut;
-                const tooltip = shortcut
-                  ? t("conversation.label.send-shortcut", {
-                      label: sendLabel,
-                      shortcut,
-                    })
-                  : sendLabel;
-                return (
-                  <Tooltip content={tooltip}>
-                    <IconButton
-                      icon={sendIcon}
-                      label={sendLabel}
-                      variant="secondary"
-                      size="sm"
-                      data-composer-action="send"
-                      data-delivery={
-                        working && !shellMode ? primaryDelivery : undefined
-                      }
-                      data-steer-preview={previewAlternate ? "" : undefined}
-                      disabled={!canSend}
-                      onClick={() => send(primaryDelivery)}
-                    />
-                  </Tooltip>
-                );
-              })()}
-            </div>
-          </div>
+          />
         </div>
       </div>
       {props.workspace === null &&

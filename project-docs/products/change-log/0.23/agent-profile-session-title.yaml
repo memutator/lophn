@@ -1,0 +1,12 @@
+id: agent-profile-session-title
+version: 0.23.318
+title: 대화의 agent profile plugin에 현재 session 제목을 준다
+modules:
+  - packages/protocol/plugins
+  - packages/shell/renderer
+  - packages/core/agent-workspaces
+platform_note: none
+change: |
+  데스크톱 `conversation.agent_profile` keyed slot이 `session.title`을 받는다. 열린 session의 제목이 바뀌거나 다른 session을 열면 현재 제목을 주고, 제목이 없으면 `null`을 준다. Plugin 계약을 하위 호환되는 4.9.0으로 올렸다.
+why: |
+  답변 위 프로필을 그리는 plugin이 대화의 제목을 표시할 수 있게 한다.

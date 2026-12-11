@@ -134,6 +134,7 @@ import {
 import type { SlashEntryView } from "./slash-menu/types.ts";
 import { slashScreenOf } from "./slash-rule.ts";
 import {
+  AgentProfileTitleContext,
   ConversationSlotsProvider,
   pickAgentOrHarnessRegistration,
   slotSessionOf,
@@ -202,7 +203,7 @@ interface AgentViewProps {
   /** 지금 보는 session의 제목. 새 session이거나 제목이 없으면 null이다. 탭 제목이 따라간다. */
   onSessionTitle?: (title: string | null) => void;
   /** 탭과 사이드바가 쓰는 coding session 제목. */
-  codingTitle?: { id: string | null; title: string };
+  codingTitle?: { id: string | null; title: string | null; label: string };
   /** composer 자리 chip의 기계(꼬리표와 기계 고르기). 기계를 알 수 없는 창은 주지 않는다. */
   machine?: ComposerMachine;
   /** header 오른쪽 끝(Compact 우측)에 놓을 조각. */
@@ -689,10 +690,16 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
         }
       : null;
   const codingTitle = props.codingTitle;
-  const displayTitle =
+  const currentCodingTitle =
     codingTitle !== undefined && codingTitle.id === (meta?.cli_session ?? null)
-      ? codingTitle.title
-      : (meta?.title ?? null);
+      ? codingTitle
+      : null;
+  const displayTitle =
+    currentCodingTitle?.title ??
+    currentCodingTitle?.label ??
+    meta?.title ??
+    null;
+  const profileTitle = sessionTitle || currentCodingTitle?.title || null;
   const statusHarness: StatusData["harness"] =
     layer?.kind !== "status" || harness === null || meta == null
       ? undefined
@@ -2493,7 +2500,9 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
       <ChatPathsProvider value={chatPaths}>
         <ToolDetailsContext.Provider value={details}>
           <ConversationSlotsProvider value={slots}>
-            {view}
+            <AgentProfileTitleContext.Provider value={profileTitle}>
+              {view}
+            </AgentProfileTitleContext.Provider>
           </ConversationSlotsProvider>
         </ToolDetailsContext.Provider>
       </ChatPathsProvider>

@@ -50,6 +50,8 @@ const ConversationSlotsContext = createContext<ConversationSlots>(NONE);
 
 export const ConversationSlotsProvider = ConversationSlotsContext.Provider;
 
+export const AgentProfileTitleContext = createContext<string | null>(null);
+
 export function useSlotSession(): SlotSession | null {
   return useContext(ConversationSlotsContext).session;
 }

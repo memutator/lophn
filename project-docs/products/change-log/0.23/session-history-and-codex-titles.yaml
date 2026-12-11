@@ -1,0 +1,10 @@
+id: session-history-and-codex-titles
+version: 0.23.320
+platform_note: none
+title: 빈 세션은 Recent에서 빼고 Codex 제목을 복구한다
+modules: [packages/core/lophn-agent, packages/core/terminal-agents, packages/shell/renderer, packages/mobile]
+change: |
+  사람이 열기만 한 빈 session은 session 목록과 Recent에 올라오지 않는다.
+  Codex 제목은 해당 계정의 로컬 DB와 session index에서 읽고, 저장한 제목이 비어 있으면 Codex의 대화 preview를 쓴다.
+why: |
+  마지막 활동이 없는 session에 현재 시각을 넣어 Recent 맨 위에 표시했다. Codex는 일부 대화의 제목이나 preview를 session index에 쓰지 않아 해당 대화가 Codex로 표시됐다.

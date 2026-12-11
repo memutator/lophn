@@ -6,8 +6,8 @@ import type {
   AcpCliSession,
   AcpInput,
   AcpRewindPreview,
-  CliSessionAction,
   AcpState,
+  CliSessionAction,
   GuiHarness,
   MentionCandidate,
 } from "../../../protocol/acp/mod.ts";
@@ -118,7 +118,7 @@ export function guiAgentTabSource(deps: GuiSourceDeps): AgentTabSource {
         id: one.id,
         title: one.title,
         status: "idle" as const,
-        activeAt: one.updated_at ?? new Date(0).toISOString(),
+        activeAt: one.updated_at,
         archived: false,
         actions: one.actions,
       })),

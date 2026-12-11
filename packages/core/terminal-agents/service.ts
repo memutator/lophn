@@ -149,6 +149,40 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
   // 탭 ↔ session 기록. 탭에서 도는 대화(hook이든 GUI handle이든)는 `seenTab`이 기록으로 들여와 탭에 묶는다.
   const records = createTabRecords({ sessions: deps.sessions, log: deps.log });
 
+  async function savedTitleOf(ref: string, harness: string, session: string) {
+    const runtime = terminals.runtime(ref);
+    if (runtime === null) return null;
+    const saved = await deps.store.list(runtime.project);
+    const found = saved.find(
+      (item) => item.harness === harness && item.external_session === session,
+    );
+    if (found?.pinned) {
+      return { title: found.title, name: found.name, pinned: true };
+    }
+    const codex =
+      harness === "codex"
+        ? (
+            await deps.readCodexTitles?.(
+              deps.terminalAccount?.(ref) ?? null,
+              new Set([session]),
+            )
+          )?.get(session)
+        : undefined;
+    const externalName =
+      harness === "antigravity"
+        ? (deps.readAntigravityTitle?.(session) ?? null)
+        : (codex?.name ?? null);
+    if (found === undefined && externalName === null && codex?.prompt == null) {
+      return null;
+    }
+    return {
+      title: found?.title ?? codex?.prompt ?? null,
+      name: externalName ?? found?.name ?? null,
+      pinned: false,
+      persist: externalName !== null && externalName !== (found?.name ?? null),
+    };
+  }
+
   function seenTab(
     ref: string,
     harness: string,
@@ -344,41 +378,8 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     ended(ref) {
       if (gui.current(ref) === null) records.release(ref);
     },
-    async lookupSession(info) {
-      const runtime = terminals.runtime(info.terminal_ref);
-      if (runtime === null) return null;
-      const saved = await deps.store.list(runtime.project);
-      const found = saved.find(
-        (item) =>
-          item.harness === info.harness &&
-          item.external_session === info.session,
-      );
-      if (found?.pinned) {
-        return { title: found.title, name: found.name, pinned: true };
-      }
-      let externalName: string | null = null;
-      if (info.harness === "antigravity") {
-        externalName = deps.readAntigravityTitle?.(info.session) ?? null;
-      } else if (
-        info.harness === "codex" &&
-        deps.readCodexTitles !== undefined
-      ) {
-        const names = await deps.readCodexTitles(
-          deps.terminalAccount?.(info.terminal_ref) ?? null,
-          new Set([info.session]),
-        );
-        externalName = names.get(info.session) ?? null;
-      }
-      if (found === undefined && externalName === null) return null;
-      const name = externalName ?? found?.name ?? null;
-      return {
-        title: found?.title ?? null,
-        name,
-        pinned: false,
-        persist:
-          externalName !== null && externalName !== (found?.name ?? null),
-      };
-    },
+    lookupSession: (info) =>
+      savedTitleOf(info.terminal_ref, info.harness, info.session),
   });
 
   const alive = (ref: string) => {
@@ -592,44 +593,24 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
         });
       };
       const hydrateSaved = (cliSession: string) => {
-        const runtime = terminals.runtime(handle.terminal);
-        if (runtime === null) return;
-        const projectRef = runtime.project;
-        void deps.store
-          .list(projectRef)
-          .then((savedList) => {
+        void savedTitleOf(handle.terminal, handle.harness, cliSession)
+          .then((saved) => {
             if (closed) return;
             if (handle.state().session?.cli_session !== cliSession) return;
-            const found = savedList.find(
-              (item) =>
-                item.harness === handle.harness &&
-                item.external_session === cliSession,
-            );
-            const externalName =
-              !found?.pinned && handle.harness === "antigravity"
-                ? (deps.readAntigravityTitle?.(cliSession) ?? null)
-                : null;
-            if (found !== undefined || externalName !== null) {
-              guiSaved.set(handle.terminal, {
-                harness: handle.harness,
-                session: cliSession,
-                title: found?.title ?? null,
-                name: found?.pinned
-                  ? found.name
-                  : (externalName ?? found?.name ?? null),
-                pinned: found?.pinned ?? false,
-              });
-              syncTerminalAgent(handle.terminal);
-              coding.changed();
-            }
-            if (
-              externalName !== null &&
-              !found?.pinned &&
-              externalName !== (found?.name ?? null)
-            ) {
+            if (saved === null) return;
+            guiSaved.set(handle.terminal, {
+              harness: handle.harness,
+              session: cliSession,
+              title: saved.title,
+              name: saved.name,
+              pinned: saved.pinned,
+            });
+            syncTerminalAgent(handle.terminal);
+            coding.changed();
+            if (saved.persist === true) {
               seenTab(handle.terminal, handle.harness, cliSession, {
-                title: found?.title ?? null,
-                name: externalName,
+                title: saved.title,
+                name: saved.name,
                 previous: null,
                 why: null,
               });
@@ -685,7 +666,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
             syncTerminalAgent(handle.terminal);
           } else if (
             update.type === "turn_ended" &&
-            handle.harness === "antigravity"
+            (handle.harness === "antigravity" || handle.harness === "codex")
           ) {
             const cliSession = handle.state().session?.cli_session ?? null;
             if (cliSession !== null) {

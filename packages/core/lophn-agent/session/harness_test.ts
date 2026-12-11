@@ -146,15 +146,22 @@ test("core fails a call back for any harness session and refuses non-harness ses
 });
 
 // GUI 탭 팀원은 그 터미널 탭이 화면의 자리다. 사람의 session 목록에 한 번 더 서면 같은 coding agent가 둘로 보인다.
-test("a GUI tab member session is not in the person's session list, and a background one of the same agent is", () => {
+test("the person's session list keeps background sessions and accepted messages, and skips empty or in-tab sessions", () => {
   const db = new DatabaseSync(":memory:");
   try {
     for (const step of conversationHarnessTestSteps) db.exec(step.sql);
     db.exec(`
-      insert into sessions (id, agent, harness, in_tab, lifecycle, created_seq, state_seq)
-        values ('ses_00000000000000000000000001', 'coding_claude', 'claude-code', 0, 'open', 1, 1),
-               ('ses_00000000000000000000000002', 'coding_claude', 'claude-code', 1, 'open', 2, 2);
       create table turns (session text, started_at text, finished_at text);
+      insert into sessions (id, agent, harness, in_tab, lifecycle, created_seq, state_seq, opener)
+        values ('ses_00000000000000000000000001', 'coding_claude', 'claude-code', 0, 'open', 1, 1, 'agent'),
+               ('ses_00000000000000000000000002', 'coding_claude', 'claude-code', 1, 'open', 2, 2, 'person'),
+               ('ses_00000000000000000000000003', 'coding_claude', 'claude-code', 0, 'open', 3, 3, 'person'),
+               ('ses_00000000000000000000000004', 'coding_claude', 'claude-code', 0, 'open', 4, 4, 'person');
+      insert into turns (session, started_at) values
+        ('ses_00000000000000000000000002', '2026-12-10T00:00:00.000Z');
+      insert into messages (id, session, from_kind, body, created_seq, created_at, state_seq)
+        values ('msg_first', 'ses_00000000000000000000000004', 'human',
+                '${"a".repeat(64)}', 5, '2026-12-10T00:01:00.000Z', 5);
     `);
     const sql: Sql = {
       run: (query, params) => db.prepare(query).run(...params),
@@ -169,7 +176,11 @@ test("a GUI tab member session is not in the person's session list, and a backgr
     assert.ok(listed.ok);
     assert.deepEqual(
       listed.value.sessions.map((one) => one.id),
-      ["ses_00000000000000000000000001"],
+      ["ses_00000000000000000000000001", "ses_00000000000000000000000004"],
+    );
+    assert.equal(
+      listed.value.sessions[1]?.last_active_at,
+      "2026-12-10T00:01:00.000Z",
     );
   } finally {
     db.close();

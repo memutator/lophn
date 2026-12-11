@@ -1,4 +1,3 @@
-import type { TurnFailure } from "../../../protocol/lophn-agent/turn-failure.ts";
 import type {
   AcpChildState,
   AcpCliSession,
@@ -44,6 +43,7 @@ import type {
   SignInRequestView,
 } from "../../../protocol/lophn-agent/input-request.ts";
 import type { RewindReason } from "../../../protocol/lophn-agent/session-rewinds.ts";
+import type { TurnFailure } from "../../../protocol/lophn-agent/turn-failure.ts";
 import type { AgentId } from "../../../protocol/lophn-agent/workspaces.ts";
 import type { EventClient } from "../desktop/connection/events/client.ts";
 import type { SignInProgress } from "../desktop/settings/sign-in.ts";
@@ -94,7 +94,7 @@ export interface SessionEntry {
   /** useSessions가 아는 session은 hook이 그 상태로 덮는다. */
   readonly status: SessionStatus;
   /** 마지막 활동 시각(ISO). */
-  readonly activeAt: string;
+  readonly activeAt: string | null;
   readonly archived: boolean;
   readonly actions?: AcpCliSession["actions"];
 }

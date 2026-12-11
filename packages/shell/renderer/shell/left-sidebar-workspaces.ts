@@ -331,7 +331,7 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
     const tabs = owned.get(entry.session);
     if (place === "current") {
       add(current, workspace, tabs === undefined ? item : { ...item, tabs });
-    } else if (place === "recent" && workspace === here)
+    } else if (place === "recent" && workspace === here && read !== undefined)
       add(recent, here, item);
   }
 

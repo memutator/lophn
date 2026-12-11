@@ -173,7 +173,7 @@ export function workspacesOf(input: {
       const groups = current.get(key) ?? new Map<string | null, SessionRow[]>();
       groups.set(desk, [...(groups.get(desk) ?? []), row]);
       current.set(key, groups);
-    } else if (place === "recent") {
+    } else if (place === "recent" && input.known.titles.has(row.id)) {
       recent.set(key, [...(recent.get(key) ?? []), row]);
     }
   }

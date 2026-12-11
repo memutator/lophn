@@ -9,6 +9,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { manualClock } from "../../base/clock.ts";
 import { ok } from "../../base/mod.ts";
@@ -30,7 +31,11 @@ import { createMemoryAgentSessions } from "../agent-sessions/testing.ts";
 import { testHarnessRegistry } from "../harness-registry/testing.ts";
 import type { Terminals } from "../terminals/ports.ts";
 import { createAcp } from "./acp.ts";
-import { codexTitlesFromIndex, type ReadCodexTitles } from "./codex-title.ts";
+import {
+  codexTitlesFromIndex,
+  codexTitlesFromState,
+  type ReadCodexTitles,
+} from "./codex-title.ts";
 import { createCodingSessions } from "./coding-sessions.ts";
 import {
   attachBatched,
@@ -1322,6 +1327,17 @@ test("unified terminal-agent state uses native Codex and ACP titles without wait
   try {
     const sessions = createMemoryAgentSessions(() => 2000);
     const codexId = "codex-saved";
+    const unnamedId = "codex-desktop";
+    const statePath = join(root, "state_5.sqlite");
+    {
+      using state = new DatabaseSync(statePath);
+      state.exec(
+        "create table threads (id text primary key, name text, title text, preview text)",
+      );
+      state
+        .prepare("insert into threads values (?, null, '', ?)")
+        .run(unnamedId, "Find why the build stopped\nMore detail");
+    }
     let index = [
       JSON.stringify({ id: codexId, thread_name: "Earlier name" }),
       JSON.stringify({
@@ -1332,7 +1348,12 @@ test("unified terminal-agent state uses native Codex and ACP titles without wait
     ].join("\n");
     const readCodexTitles: ReadCodexTitles = async (account, ids) => {
       assert.equal(account, "hac_test");
-      return codexTitlesFromIndex(index, ids);
+      return new Map([
+        ...codexTitlesFromState(statePath, ids, (text) => text),
+        ...[...codexTitlesFromIndex(index, ids)].map(
+          ([id, name]) => [id, { name, prompt: null }] as const,
+        ),
+      ]);
     };
     const store = createSavedSessions({
       sessions,
@@ -1420,9 +1441,27 @@ test("unified terminal-agent state uses native Codex and ACP titles without wait
       title: "The full first prompt about agent profiles",
     });
     assert.ok(codexSaved.ok);
-    const recent = (await agents.savedSessions(prj)).sessions[0];
+    const unnamed = await sessions.adopt({
+      harness: "codex",
+      harness_id: unnamedId,
+      project: prj,
+      worktree_id: null,
+      account: "hac_test",
+      cwd: "/work",
+      folder_ref: rt.folder_ref,
+    });
+    assert.ok(unnamed.ok);
+    const recentOf = async (id: string) =>
+      (await agents.savedSessions(prj)).sessions.find(
+        (row) => row.external_session === id,
+      );
+    const recent = await recentOf(codexId);
     assert.equal(recent?.name, "Agent profile and runtimes");
     assert.equal(recent?.title, "The full first prompt about agent profiles");
+    assert.equal(
+      (await recentOf(unnamedId))?.title,
+      "Find why the build stopped",
+    );
     foreground({
       terminal_ref: terminalRef,
       generation: 1,
@@ -1443,10 +1482,7 @@ test("unified terminal-agent state uses native Codex and ACP titles without wait
     ]);
     await new Promise<void>((resolve) => setImmediate(resolve));
     assert.equal(agents.coding.list(prj)[0]?.title, "Renamed thread");
-    assert.equal(
-      (await agents.savedSessions(prj)).sessions[0]?.name,
-      "Renamed thread",
-    );
+    assert.equal((await recentOf(codexId))?.name, "Renamed thread");
     foreground({ terminal_ref: terminalRef, generation: 1, argv: null });
 
     const pinned = await agents.renameSaved({
@@ -1456,10 +1492,7 @@ test("unified terminal-agent state uses native Codex and ACP titles without wait
       name: "My saved name",
     });
     assert.ok(pinned.ok);
-    assert.equal(
-      (await agents.savedSessions(prj)).sessions[0]?.name,
-      "My saved name",
-    );
+    assert.equal((await recentOf(codexId))?.name, "My saved name");
 
     const saved = await sessions.adopt({
       harness: runtimeOfHarness("antigravity"),
@@ -1549,7 +1582,7 @@ test("unified terminal-agent state uses native Codex and ACP titles without wait
 
     // Wait for store note and confirm saved session + StateChanged notification.
     await new Promise((resolve) => setTimeout(resolve, 20));
-    assert.equal((await store.list(prj)).length, 3);
+    assert.equal((await store.list(prj)).length, 4);
     assert.ok(
       events.some(
         (e) =>

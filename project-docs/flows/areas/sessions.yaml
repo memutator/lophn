@@ -485,6 +485,7 @@ flows:
     steps:
       - "session 하나는 보이는 범위(agent는 자기 session만)에서 찾는다. 없거나 보이지 않거나 다른 컴퓨터에서 도는 팀원의 자리(runs_on)면 not_found다."
       - "목록은 agent와 workspace로 거르고 archived 기본값은 exclude다. agent는 자기 session만 보고, 50개씩 cursor로 나눈다. 탭에서 도는 coding 대화(in_tab)는 그 탭이 자리라 이 목록에 한 번 더 서지 않고, 다른 컴퓨터에서 도는 팀원의 자리는 이 컴퓨터의 session이 아니라 목록에 없다."
+      - "사람이 열기만 한 session은 제목·fork 이력·메시지·turn이 하나도 없으면 목록에 없다. 마지막 활동 시각은 turn과 메시지 기록에서 구한다."
       - "archive된 session도 원문 그대로 읽힌다."
     outcomes:
       - id: ok

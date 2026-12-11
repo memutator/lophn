@@ -270,7 +270,7 @@ export async function readSessions(
         id: session.id,
         title: session.title,
         status: statusOf(states.get(session.id)),
-        activeAt: session.last_active_at ?? env.nowIso(),
+        activeAt: session.last_active_at,
         archived: session.lifecycle === "archived",
       }),
     ),

@@ -76,7 +76,7 @@ export function createSavedSessions(options: {
       }
       ids.add(card.harness_id);
     }
-    const names = new Map(
+    const titles = new Map(
       await Promise.all(
         [...accounts].map(
           async ([account, ids]) =>
@@ -86,10 +86,13 @@ export function createSavedSessions(options: {
     );
     return recent.value.map((card) => {
       const row = view(card);
-      const name = names.get(card.account)?.get(row.external_session);
-      return !card.pinned && row.harness === "codex" && name !== undefined
-        ? { ...row, name }
-        : row;
+      if (card.pinned || row.harness !== "codex") return row;
+      const native = titles.get(card.account)?.get(row.external_session);
+      return {
+        ...row,
+        name: native?.name ?? row.name,
+        title: row.title ?? native?.prompt ?? null,
+      };
     });
   };
   return {

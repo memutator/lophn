@@ -12,8 +12,8 @@ import type {
   Workspace,
 } from "../../../protocol/lophn-agent/workspaces.ts";
 import type { CoreReply } from "../../ipc/core-api.ts";
-import type { CoreSource } from "../desktop/connection/connection.ts";
 import { type CommandBody, commandBody } from "../command-call.ts";
+import type { CoreSource } from "../desktop/connection/connection.ts";
 import type { SourceResult } from "./agent-tab-source.ts";
 
 /** 이 source가 묶인 agent. factory가 받는 인자 그대로다. */
@@ -133,7 +133,6 @@ export interface Env {
     input: Omit<In<R>, "cursor">,
     pick: (output: Out<R>) => readonly T[],
   ): Promise<SourceResult<T[]>>;
-  nowIso(): string;
 }
 
 export function createEnv(
@@ -193,7 +192,6 @@ export function createEnv(
         if (cursor === null) return { ok: true, value: found };
       }
     },
-    nowIso: () => new Date(now()).toISOString(),
   };
   return env;
 }

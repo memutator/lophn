@@ -1,10 +1,10 @@
 import { err, ok, type Result } from "../../../base/mod.ts";
 import {
+  receivedMessageList,
+  receivedMessageRead,
   workspaceSessionCompactRequests,
   workspaceSessionList,
   workspaceSessionRead,
-  receivedMessageList,
-  receivedMessageRead,
 } from "../../../protocol/lophn-agent/mod.ts";
 import type { ReadDefinition, SqlRow } from "../../../protocol/server/mod.ts";
 import { sessionVisible, visibleSessions } from "./guards.ts";
@@ -14,12 +14,12 @@ import {
   loadSession,
   MESSAGE_COLUMNS,
   messageRowOf,
-  workspaceOf,
-  workspaceSessionOf,
   receivedMessageOf,
   SESSION_COLUMNS,
   sessionClause,
   sessionRowOf,
+  workspaceOf,
+  workspaceSessionOf,
 } from "./model.ts";
 
 // read는 pool read다. handler는 동기 Result를 돌려준다. 보이는 범위는 guards.ts가 정한다.
@@ -101,6 +101,12 @@ export function createConversationReads(): {
           "in_tab = 0",
           "runs_on is null",
         ];
+        if (scope === null) {
+          clauses.push(`(opener <> 'person' or title is not null
+            or forked_from_session is not null
+            or exists (select 1 from turns t where t.session = sessions.id)
+            or exists (select 1 from messages m where m.session = sessions.id))`);
+        }
         const params: (string | bigint | null)[] = [
           after.value ?? 0n,
           ...which.params,
@@ -115,11 +121,15 @@ export function createConversationReads(): {
           clauses.push("lifecycle = ?");
           params.push(archived === "only" ? "archived" : "open");
         }
-        // 마지막 활동은 turn 표에서 한 번에 구한다. 화면이 session마다 turn을 읽지 않게 한다.
+        // 아직 turn이 없는 session에도 접수된 메시지가 있을 수 있다.
         const raw = snapshot.sql.all(
           `select ${SESSION_COLUMNS},
-             (select max(coalesce(t.finished_at, t.started_at)) from turns t
-              where t.session = sessions.id) as last_active_at
+             nullif(max(
+               coalesce((select max(coalesce(t.finished_at, t.started_at)) from turns t
+                         where t.session = sessions.id), ''),
+               coalesce((select m.created_at from messages m where m.session = sessions.id
+                         order by m.created_seq desc limit 1), '')
+             ), '') as last_active_at
            from sessions
            where ${clauses.join(" and ")} order by created_seq limit ?`,
           [...params, PAGE + 1],

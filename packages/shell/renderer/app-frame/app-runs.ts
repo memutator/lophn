@@ -96,7 +96,7 @@ export function useAppRuns(
           for (const entry of sessionsRead.value) {
             found.set(entry.id, {
               title: entry.title,
-              at: Date.parse(entry.activeAt) || 0,
+              at: Date.parse(entry.activeAt ?? "") || 0,
             });
           }
         }),

@@ -87,7 +87,6 @@ import {
   isCodingBuiltin,
 } from "../../../../protocol/lophn-agent/workspaces.ts";
 import type { Output } from "../../../../protocol/server/mod.ts";
-import { loadRun as loadCoordinatorRun } from "../../../coordinator/store.ts";
 import {
   currentHarnessId,
   importSavedSessions,
@@ -95,6 +94,7 @@ import {
 } from "../../../agent-sessions/mod.ts";
 import { BUNDLED_SKILLS_ROOT } from "../../../agent-workspaces/skills/root.ts";
 import { codingAgentsSetting, shellSettings } from "../../../config/mod.ts";
+import { loadRun as loadCoordinatorRun } from "../../../coordinator/store.ts";
 import { HARNESS_GUI_ADAPTERS } from "../../../harness-gui/index.ts";
 import {
   createHarnessRegistry,
@@ -115,6 +115,7 @@ import {
 import type { DataStep } from "../../../storage/migration/mod.ts";
 import {
   codexTitlesFromIndex,
+  codexTitlesFromState,
   type ReadCodexTitles,
 } from "../../../terminal-agents/codex-title.ts";
 import {
@@ -416,7 +417,25 @@ export const terminalAgentsWiring: WiringFactory = () => {
           join(home, "session_index.jsonl"),
           "utf8",
         ).catch(() => "");
-        return codexTitlesFromIndex(index, ids);
+        const indexed = codexTitlesFromIndex(index, ids);
+        const state = codexTitlesFromState(
+          join(home, "state_5.sqlite"),
+          ids,
+          redact,
+        );
+        return new Map(
+          [...ids].flatMap((id) => {
+            const title = state.get(id);
+            const indexedName = indexed.get(id);
+            const name =
+              title?.name ??
+              (indexedName === undefined ? null : redact(indexedName));
+            const prompt = title?.prompt ?? null;
+            return name === null && prompt === null
+              ? []
+              : [[id, { name, prompt }] as const];
+          }),
+        );
       };
       // 터미널이 알아보고 hook을 놓고 신호를 읽는 harness의 목록이다(내장과 켜진 plugin의 것). plugin wiring이 뒤에 서므로 처음 쓸 때 읽는다.
       const registry = createHarnessRegistry({

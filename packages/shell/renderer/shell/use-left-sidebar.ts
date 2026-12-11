@@ -234,7 +234,7 @@ function useSessionTitles(
           (entry): TitleRow => ({
             id: entry.id,
             title: entry.title,
-            at: Date.parse(entry.activeAt) || 0,
+            at: Date.parse(entry.activeAt ?? "") || 0,
           }),
         ),
       };

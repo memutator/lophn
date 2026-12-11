@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { CliSessionAction } from "../../../../protocol/acp/mod.ts";
 import {
   actionIcons,
   commonIcons,
@@ -22,7 +23,6 @@ import {
   homeIcons,
   paletteIcons,
 } from "../../icons/mod.ts";
-import type { CliSessionAction } from "../../../../protocol/acp/mod.ts";
 import { Avatar } from "../../parts/avatar/avatar.tsx";
 import { TabStateDot } from "../../parts/tab-state-dot/tab-state-dot.tsx";
 
@@ -52,7 +52,8 @@ const UNITS: readonly [Intl.RelativeTimeFormatUnit, number][] = [
 const relative = new Intl.RelativeTimeFormat("en", { numeric: "always" });
 
 /** `now` 기준 상대 시각("2 minutes ago"). 1분이 안 되면 "now". */
-function sinceLabel(activeAt: string, now: Date): string {
+function sinceLabel(activeAt: string | null, now: Date): string | null {
+  if (activeAt === null) return null;
   const elapsed = now.getTime() - new Date(activeAt).getTime();
   for (const [unit, size] of UNITS) {
     if (elapsed >= size) {
@@ -63,7 +64,8 @@ function sinceLabel(activeAt: string, now: Date): string {
 }
 
 /** 사용자 달력으로 오늘이면 Today, 아니면 Earlier다. */
-function groupOf(activeAt: string, now: Date): "today" | "earlier" {
+function groupOf(activeAt: string | null, now: Date): "today" | "earlier" {
+  if (activeAt === null) return "earlier";
   const day = (value: Date) =>
     `${value.getFullYear()}-${value.getMonth()}-${value.getDate()}`;
   return day(new Date(activeAt)) === day(now) ? "today" : "earlier";
@@ -254,7 +256,7 @@ function Switcher(
   });
 
   const byRecent = [...props.sessions].sort((a, b) =>
-    b.activeAt.localeCompare(a.activeAt),
+    (b.activeAt ?? "").localeCompare(a.activeAt ?? ""),
   );
   const needle = query.trim().toLowerCase();
   const live = byRecent.filter(

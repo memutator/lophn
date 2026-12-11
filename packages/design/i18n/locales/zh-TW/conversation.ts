@@ -435,10 +435,6 @@ export const conversation: Partial<Record<MessageKey, string>> = {
   "conversation.label.usage-loading": "正在檢查方案用量…",
   "conversation.label.usage-no-limits": "此工作階段沒有可用的方案用量上限。",
   "conversation.label.context-unavailable": "目前尚無上下文用量資訊。",
-  "conversation.label.status-slow":
-    "耗時較平常久 · 大型回合或忙碌的電腦需要更多時間",
-  "conversation.label.status-still-working":
-    "回應較慢 · 提供者或網路可能正處於壅塞狀態",
   "conversation.label.status-stopped": "已停止",
   "conversation.label.status-thinking": "思考中",
   "conversation.label.status-activity": "· {activity}",

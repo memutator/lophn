@@ -459,10 +459,6 @@ export const conversation: Partial<Record<MessageKey, string>> = {
     "このセッションで利用できるプランの使用制限情報はありません。",
   "conversation.label.context-unavailable":
     "コンテキスト使用量はまだ利用できません。",
-  "conversation.label.status-slow":
-    "通常より時間がかかっています · 大きなターンや負荷の高いマシンでは時間がかかります",
-  "conversation.label.status-still-working":
-    "応答が遅れています · プロバイダーまたはネットワークが不安定な可能性があります",
   "conversation.label.status-stopped": "停止中",
   "conversation.label.status-thinking": "思考中",
   "conversation.label.status-activity": "· {activity}",

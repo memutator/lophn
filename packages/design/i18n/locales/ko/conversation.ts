@@ -458,10 +458,6 @@ export const conversation: Partial<Record<MessageKey, string>> = {
     "이 세션에서 사용할 수 있는 요금제 사용량 한도가 없습니다.",
   "conversation.label.context-unavailable":
     "컨텍스트 사용량을 아직 확인할 수 없습니다.",
-  "conversation.label.status-slow":
-    "평소보다 오래 걸리는 중 · 작업량이 큰 턴이거나 컴퓨터가 바쁘면 시간이 걸립니다",
-  "conversation.label.status-still-working":
-    "응답 지연 · 프로바이더 또는 네트워크가 불안정할 수 있습니다",
   "conversation.label.status-stopped": "중지됨",
   "conversation.label.status-thinking": "생각 중",
   "conversation.label.status-activity": "· {activity}",

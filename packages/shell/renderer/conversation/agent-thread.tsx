@@ -342,7 +342,6 @@ function AgentThreadView(props: AgentThreadProps): ReactElement {
         {...(props.working.waiting === undefined
           ? {}
           : { waiting: props.working.waiting })}
-        streaming={live !== null && live.text !== ""}
         activity={activityOf(entries, live)}
       />,
     );

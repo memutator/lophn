@@ -56,7 +56,7 @@ export const leftSidebar: Partial<Record<MessageKey, string>> = {
   "left-sidebar.label.member-running": "{computer} 上のチームメンバー",
   "left-sidebar.label.nav": "サイドバー",
   "left-sidebar.label.new-session": "新しいセッション",
-  "left-sidebar.label.recent": "最近の項目",
+  "left-sidebar.label.recent": "最近のセッション",
   "left-sidebar.label.session-name": "セッション名",
   "left-sidebar.label.recent-page": "{total} 件中 {start}–{end}",
   "left-sidebar.label.untitled": "無題のセッション",

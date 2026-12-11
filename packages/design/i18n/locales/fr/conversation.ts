@@ -471,10 +471,6 @@ export const conversation: Partial<Record<MessageKey, string>> = {
     "Aucune limite d'utilisation du forfait disponible pour cette session.",
   "conversation.label.context-unavailable":
     "L'utilisation du contexte n'est pas encore disponible.",
-  "conversation.label.status-slow":
-    "Plus long que d'habitude · un tour volumineux ou une machine occupée prend du temps",
-  "conversation.label.status-still-working":
-    "Réponse lente · le fournisseur ou le réseau rencontre peut-être des difficultés",
   "conversation.label.status-stopped": "Arrêté",
   "conversation.label.status-thinking": "Réflexion",
   "conversation.label.status-activity": "· {activity}",

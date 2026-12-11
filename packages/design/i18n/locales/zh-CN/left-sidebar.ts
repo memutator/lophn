@@ -53,7 +53,7 @@ export const leftSidebar: Partial<Record<MessageKey, string>> = {
   "left-sidebar.label.member-running": "{computer} 上的团队成员",
   "left-sidebar.label.nav": "侧边栏",
   "left-sidebar.label.new-session": "新建会话",
-  "left-sidebar.label.recent": "最近",
+  "left-sidebar.label.recent": "最近会话",
   "left-sidebar.label.session-name": "会话名称",
   "left-sidebar.label.recent-page": "第 {start}–{end} 项，共 {total} 项",
   "left-sidebar.label.untitled": "未命名会话",

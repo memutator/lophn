@@ -19,31 +19,24 @@ import styles from "./turns.module.css";
 // 일하는 중 줄에 걸린 시간을 붙이기 시작하는 때. 1~2초짜리 일에 숫자가 깜빡이지 않을 만큼 기다리되, omp의 5초처럼
 // 오래 침묵하지 않고 ChatGPT처럼 1초부터 숫자가 튀지도 않게 3초를 고른다.
 const ELAPSED_AFTER_MS = 3_000;
-// 답이 더디면 한 줄로 이유를 짐작하게 한다. 30초는 느린 편, 90초는 큰 turn이나 붐비는 기계를 말한다.
-const SLOW_AFTER_MS = 30_000;
-const LONG_AFTER_MS = 90_000;
 
 /**
  * agent가 일하는 동안 대화 끝에 서는 한 줄. 300ms 안에 끝나는 일에는 보이지 않고, 3초가 넘으면 걸린 시간을
  * 붙인다. `clock`은 core가 센 active와 그 기준 시각이고, 모르면 이 줄이 처음 선 때부터 잰다.
  *
  * 사람이 답할 것(허락·질문)을 기다리는 동안에는 일하는 중이 아니라 그 사실을 말한다. 걸린 시간은 사람을
- * 기다린 시간을 빼고 센 값이라 그때는 붙이지 않는다. 글을 쓰는 중이면 그 글 자체가 진행 표시라 30초 줄은
- * 생략하고, 90초가 넘으면 쓰는 중이어도 오래 걸린다고 말한다.
+ * 기다린 시간을 빼고 센 값이라 그때는 붙이지 않는다.
  */
 export function WorkingRow({
   clock,
   now,
   waiting,
-  streaming = false,
   activity,
 }: {
   clock: { activeMs: number; at: number } | null;
   now: () => number;
   /** 사람의 답을 기다리는 종류. 없으면 agent가 일하는 중이다. */
   waiting?: "approval" | "answer";
-  /** 쓰는 중인 글이 보이고 있다. */
-  streaming?: boolean;
   /**
    * 지금 하는 일 한 줄(도는 tool의 제목, 또는 reasoning 중이면 "Thinking"). Messages 보기는 tool 줄과 reasoning을 숨겨
    * 오래 걸리는 turn이 멈춘 것처럼 보이므로 이 줄이 진행을 말한다. 모든 보기에서 같은 한 줄을 보인다.
@@ -75,12 +68,6 @@ export function WorkingRow({
     clock === null
       ? Math.max(0, now() - start)
       : Math.max(0, clock.activeMs + now() - clock.at);
-  const hint =
-    elapsed >= LONG_AFTER_MS
-      ? t("conversation.label.status-slow")
-      : elapsed >= SLOW_AFTER_MS && !streaming
-        ? t("conversation.label.status-still-working")
-        : null;
   return (
     <div className={styles.working} data-working="" role="status">
       <Shimmer>{t("conversation.label.status-working")}</Shimmer>
@@ -92,14 +79,6 @@ export function WorkingRow({
       {activity === undefined ? null : (
         <span className={styles.activity} data-activity="">
           {t("conversation.label.status-activity", { activity })}
-        </span>
-      )}
-      {hint === null ? null : (
-        <span
-          className={styles.hint}
-          data-long={elapsed >= LONG_AFTER_MS ? "" : undefined}
-        >
-          {hint}
         </span>
       )}
     </div>

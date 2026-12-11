@@ -56,7 +56,7 @@ export const leftSidebar: Partial<Record<MessageKey, string>> = {
   "left-sidebar.label.member-running": "{computer}의 팀원",
   "left-sidebar.label.nav": "사이드바",
   "left-sidebar.label.new-session": "새 세션",
-  "left-sidebar.label.recent": "최근",
+  "left-sidebar.label.recent": "최근 세션",
   "left-sidebar.label.session-name": "세션 이름",
   "left-sidebar.label.recent-page": "{total}개 중 {start}–{end}",
   "left-sidebar.label.untitled": "제목 없는 세션",

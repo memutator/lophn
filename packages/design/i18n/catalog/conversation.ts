@@ -451,10 +451,6 @@ export const conversation = {
     "No plan usage limits available for this session.",
   "conversation.label.context-unavailable":
     "Context usage is not available yet.",
-  "conversation.label.status-slow":
-    "Taking longer than usual · a large turn or a busy machine takes time",
-  "conversation.label.status-still-working":
-    "Slow response · the provider or network may be struggling",
   "conversation.label.status-stopped": "Stopped",
   "conversation.label.status-thinking": "Thinking",
   "conversation.label.status-activity": "· {activity}",

@@ -53,7 +53,7 @@ export const leftSidebar = {
   "left-sidebar.label.member-running": "Team member on {computer}",
   "left-sidebar.label.nav": "Sidebar",
   "left-sidebar.label.new-session": "New session",
-  "left-sidebar.label.recent": "Recent",
+  "left-sidebar.label.recent": "Recent sessions",
   "left-sidebar.label.session-name": "Session name",
   "left-sidebar.label.recent-page": "{start}–{end} of {total}",
   "left-sidebar.label.untitled": "Untitled session",

@@ -57,7 +57,7 @@ export const leftSidebar: Partial<Record<MessageKey, string>> = {
   "left-sidebar.label.member-running": "Teammitglied auf {computer}",
   "left-sidebar.label.nav": "Seitenleiste",
   "left-sidebar.label.new-session": "Neue Session",
-  "left-sidebar.label.recent": "Zuletzt",
+  "left-sidebar.label.recent": "Letzte Sessions",
   "left-sidebar.label.session-name": "Session-Name",
   "left-sidebar.label.recent-page": "{start}–{end} von {total}",
   "left-sidebar.label.untitled": "Unbenannte Session",

@@ -54,7 +54,7 @@ export const leftSidebar: Partial<Record<MessageKey, string>> = {
   "left-sidebar.label.member-running": "位於 {computer} 的團隊成員",
   "left-sidebar.label.nav": "側邊欄",
   "left-sidebar.label.new-session": "新工作階段",
-  "left-sidebar.label.recent": "最近",
+  "left-sidebar.label.recent": "近期工作階段",
   "left-sidebar.label.session-name": "工作階段名稱",
   "left-sidebar.label.recent-page": "第 {start}–{end} 項，共 {total} 項",
   "left-sidebar.label.untitled": "未命名工作階段",

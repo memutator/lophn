@@ -1,5 +1,5 @@
 id: workspace-agent-names
-version: 0.23.323
+version: 0.23.324
 title: Use workspace names for default agents and capitalize Lophn
 modules: [packages/base, packages/core/apps, packages/core/lophn-agent, packages/core/main, packages/design, packages/protocol, packages/shell/main, packages/shell/renderer]
 platform_note: none

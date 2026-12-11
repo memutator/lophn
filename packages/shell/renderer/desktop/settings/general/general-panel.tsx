@@ -2,7 +2,7 @@
 // 사람이 정한 값만 저장하고 기본값과 나눠 보인다. 틀린 값은 거절 이유를 줄 아래에 보이고 저장된 값은
 // 그대로다. 필수 설정이 비어 있으면 panel 위쪽 toast가 알린다.
 
-import { t } from "@lophn/i18n";
+import { LOCALE_LABELS, SUPPORTED_LOCALES, t } from "@lophn/i18n";
 import { ErrorState, Loading, Skeleton } from "@lophn/ui/feedback";
 import { Input, Select, Switch } from "@lophn/ui/input";
 import { Toast, Tooltip } from "@lophn/ui/overlay";
@@ -122,12 +122,10 @@ export function GeneralPanel({ source, onPane }: GeneralPanelProps) {
                     <div className={styles.controlRow}>
                       {provide(
                         <Select
-                          options={[
-                            {
-                              value: "en",
-                              label: t("settings.label.language-en"),
-                            },
-                          ]}
+                          options={SUPPORTED_LOCALES.map((code) => ({
+                            value: code,
+                            label: LOCALE_LABELS[code],
+                          }))}
                           value={prefs.language}
                           onValueChange={(next) =>
                             setPrefs("language", next as ShellLanguage)

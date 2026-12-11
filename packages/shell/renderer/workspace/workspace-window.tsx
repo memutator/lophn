@@ -759,6 +759,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   >({});
   const positionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveSeq = useRef(0);
   // 배치를 읽기 전에는 저장하지 않는다. 처음 state인 기본 layout이 저장된 파일을 덮지 않게 한다.
   const loadedLayout = useRef(false);
 
@@ -795,9 +796,11 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
 
   const persist = (next: WorkspaceLayout) => {
     if (!loadedLayout.current) return;
+    const seq = ++saveSeq.current;
     void source.layout
       .saveWorkspaceLayout(workspace, mapLayoutTabs(next, withPosition))
       .then((saved) => {
+        if (seq !== saveSeq.current) return;
         if (saved.ok) {
           setLayoutNotice((now) => (now === "failed" ? null : now));
           return;

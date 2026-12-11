@@ -32,8 +32,8 @@
 
 .toastSlot {
   position: absolute;
-  top: var(--space-4);
   right: var(--layout-pane-padding-wide);
+  bottom: var(--space-5);
   z-index: var(--z-sticky);
 }
 

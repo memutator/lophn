@@ -663,7 +663,7 @@ export const chatRunningSendSetting = declareSetting({
 
 export const languageSetting = declareSetting({
   key: "shell.language",
-  type: z.enum(["en"]),
+  type: z.enum(["en", "ko", "ja", "zh-CN", "zh-TW", "es", "fr", "de", "pt-BR"]),
   default: "en",
   description: "Display language for the desktop shell UI.",
 });

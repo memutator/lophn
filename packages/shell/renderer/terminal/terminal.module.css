@@ -189,12 +189,11 @@
   line-height: var(--type-small-line);
 }
 
-/* 그 기계가 입력을 거절했을 때 탭 위쪽에 뜨는 알림. */
+/* 그 기계가 입력을 거절했을 때 탭 오른쪽 아래에 뜨는 알림. */
 .toast {
   position: absolute;
-  top: var(--space-5);
-  left: 50%;
+  right: var(--space-6);
+  bottom: var(--space-5);
   max-width: calc(100% - var(--space-6) - var(--space-6));
-  transform: translateX(-50%);
   z-index: var(--z-toast);
 }

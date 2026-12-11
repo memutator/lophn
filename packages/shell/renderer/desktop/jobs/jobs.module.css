@@ -23,11 +23,11 @@
   color: var(--color-text-secondary);
 }
 
-/* 탭 위쪽에 뜨는 toast. 본문 흐름을 밀지 않는다. */
+/* 탭 오른쪽 아래에 뜨는 toast. 본문 흐름을 밀지 않는다. */
 .toastSlot {
   position: absolute;
-  top: var(--space-4);
   right: var(--layout-pane-padding-wide);
+  bottom: var(--space-5);
   z-index: var(--z-sticky);
 }
 

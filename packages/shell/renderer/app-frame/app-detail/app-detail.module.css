@@ -475,13 +475,12 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* app-detail 위쪽 가운데 toast. 탭 줄 아래에 띄워 탭을 가리지 않는다. */
+/* app-detail 오른쪽 아래 toast. */
 .paneToast {
   position: absolute;
-  top: var(--control-lg-height);
-  left: 50%;
-  max-width: 100%;
-  transform: translateX(-50%);
+  right: var(--space-6);
+  bottom: var(--space-5);
+  max-width: calc(100% - var(--space-6) - var(--space-6));
   z-index: var(--z-toast);
 }
 

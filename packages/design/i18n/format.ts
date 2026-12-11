@@ -57,8 +57,63 @@ export function translator(locale: string): Translate {
   return found;
 }
 
-/** lophn 화면의 언어. 앱 view의 `@lophn/app-ui`도 이 값을 받는다(`data-lophn-locale`). */
-export const LOPHN_LOCALE = "en";
+/** 지원하는 화면 표시 언어. */
+export const SUPPORTED_LOCALES = [
+  "en",
+  "ko",
+  "ja",
+  "zh-CN",
+  "zh-TW",
+  "es",
+  "fr",
+  "de",
+  "pt-BR",
+] as const;
 
-/** lophn 화면의 `t`. */
-export const t: Translate = translator(LOPHN_LOCALE);
+export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
+
+/** 언어 선택 메뉴에 보이는 각 언어의 원어 이름. */
+export const LOCALE_LABELS: Readonly<Record<SupportedLocale, string>> = {
+  en: "English",
+  ko: "한국어",
+  ja: "日本語",
+  "zh-CN": "简体中文",
+  "zh-TW": "繁體中文",
+  es: "Español",
+  fr: "Français",
+  de: "Deutsch",
+  "pt-BR": "Português (Brasil)",
+};
+
+const SUPPORTED_SET: ReadonlySet<string> = new Set(SUPPORTED_LOCALES);
+
+/** 지원하는 언어 코드면 돌려주고, 아니면 null이다. */
+export function parseLocale(value: unknown): SupportedLocale | null {
+  return typeof value === "string" && SUPPORTED_SET.has(value)
+    ? (value as SupportedLocale)
+    : null;
+}
+
+/** lophn 화면의 기본 언어. */
+export const LOPHN_LOCALE: SupportedLocale = "en";
+
+let activeLocale: SupportedLocale = LOPHN_LOCALE;
+let activeTranslator: Translate = translator(activeLocale);
+
+/** 현재 활성 화면 표시 언어. */
+export function getLocale(): SupportedLocale {
+  return activeLocale;
+}
+
+/** 현재 활성 화면 표시 언어를 바꾼다. 지원하지 않는 값은 기본 언어(`en`)로 돌린다. */
+export function setLocale(locale: unknown): SupportedLocale {
+  const next = parseLocale(locale) ?? LOPHN_LOCALE;
+  if (next !== activeLocale) {
+    activeLocale = next;
+    activeTranslator = translator(next);
+  }
+  return next;
+}
+
+/** lophn 화면의 `t`. `setLocale()`이 고른 현재 언어의 번역기를 따른다. */
+export const t: Translate = (key, values) => activeTranslator(key, values);

@@ -1,6 +1,7 @@
 // 창마다 하나인 shell 설정. Settings 화면과 workspace 창이 같이 읽고 쓴다. 쓰기는 먼저 화면에 반영하고
 // core에 보낸 뒤 거절되면 다시 읽는다. 처음 값과 밖에서 바꾼 값(다른 창, `lophn settings set`, agent)은 연결 ready와
 // 설정이 바뀌었다는 event에 다시 읽는다.
+import { setLocale } from "@lophn/i18n";
 import {
   createContext,
   type ReactNode,
@@ -77,6 +78,12 @@ export function ShellPrefsProvider({
     () => createShellPrefsStore(source, initial),
     [source, initial],
   );
+  const prefs = useSyncExternalStore(store.subscribe, store.snapshot);
+  // 렌더 직전에 현재 언어를 맞춰 하위 컴포넌트의 `t(...)`가 즉시 새 언어를 읽게 한다.
+  const activeLocale = setLocale(prefs.language);
+  useEffect(() => {
+    document.documentElement.lang = activeLocale;
+  }, [activeLocale]);
   useEffect(() => {
     store.reload();
   }, [store]);

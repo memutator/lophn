@@ -73,6 +73,7 @@ import {
 import { applyAppearance } from "./settings/appearance/model.ts";
 import type { SettingsPane } from "./settings/model.ts";
 import { ConnectProviderHost } from "./settings/providers/connect-host.tsx";
+import { useShellPrefs } from "./settings/shell/store.tsx";
 import { currentPlatform } from "./top-bar/platform.ts";
 import { HomeGate } from "./workspaces/home-gate.tsx";
 
@@ -157,6 +158,8 @@ export function Desktop({
   overlay,
   detached,
 }: DesktopProps) {
+  // 언어 설정이 바뀌면 최상위 Desktop 트리부터 다시 그려 열린 탭을 unmount하지 않고 번역 문구를 반영한다.
+  useShellPrefs();
   // 이 컴퓨터(root 범위) 묶음. Settings, 팔레트, 전역 float, toast는 이 기계의 것이다.
   const root = useMachineData();
   const {

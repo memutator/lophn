@@ -83,12 +83,11 @@
   min-height: var(--space-0);
 }
 
-/* overlay가 없는 창(gallery)에서 위쪽 가운데에 뜨는 알림. */
+/* overlay가 없는 창(gallery)에서 오른쪽 아래에 뜨는 알림. */
 .toasts {
   position: absolute;
-  top: calc(var(--window-top-bar) + var(--space-5));
-  left: 50%;
+  right: var(--space-6);
+  bottom: var(--space-5);
   max-width: calc(100% - var(--space-6) - var(--space-6));
-  transform: translateX(-50%);
   z-index: var(--z-toast);
 }

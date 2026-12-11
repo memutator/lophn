@@ -672,3 +672,35 @@ test("leaf 하나의 bundle group은 label·group_id·collapsed와 함께 쓴 �
     ]);
   });
 });
+
+test("같은 workspace에 동시에 여러 번 저장해도 파일이 깨지거나 실패하지 않고 마지막 값이 남는다", async () => {
+  await withRoot(async (root) => {
+    const store = createWorkspaceLayoutStore(root);
+    const writes = Array.from({ length: 20 }, (_, index) => {
+      const tabs = Array.from(
+        { length: (index % 2 === 0 ? 12 : 2) + 1 },
+        (_, j) => tab(`/doc-${index}-${j}.md`),
+      );
+      return store.write("home", {
+        active_desk: "_default",
+        desks: {
+          _default: {
+            label: "Main",
+            tabs,
+            selected_tab: tabs[0]!.key,
+            groups: [],
+            detached: [],
+          },
+        },
+      });
+    });
+    const results = await Promise.all(writes);
+    assert.ok(results.every((res) => res.ok));
+    const read = await store.read("home");
+    assert.ok(read.ok && read.value?.ok);
+    assert.equal(
+      read.value.layout.desks._default?.selected_tab,
+      "/doc-19-0.md",
+    );
+  });
+});

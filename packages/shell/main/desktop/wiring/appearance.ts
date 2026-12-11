@@ -22,7 +22,7 @@ import {
   appearanceCss,
   parseAppearance,
 } from "../../../../design/appearance.ts";
-import { LOPHN_LOCALE } from "../../../../design/i18n/format.ts";
+import { LOPHN_LOCALE, parseLocale } from "../../../../design/i18n/format.ts";
 import { type ColorTheme, loadThemes } from "../../../../design/themes.ts";
 import {
   LINUX_GLASS_SETTING_KEY,
@@ -52,8 +52,9 @@ const SHELL_DOCUMENT = /^lophn-shell:\/\//;
 // Guest pages paint over the themed host card. The same app CSS can still
 // use its normal opaque canvas when opened outside that card.
 const APP_SURFACE_CSS = "\nhtml:root { --surface-app-canvas: transparent; }";
-// `@lophn/app-ui`의 locale.ts가 읽는 속성. 값은 고정 상수라 script에 그대로 넣어도 된다.
-const STAMP_LOCALE = `document.documentElement.setAttribute("data-lophn-locale", ${JSON.stringify(LOPHN_LOCALE)})`;
+// `@lophn/app-ui`의 locale.ts가 읽는 속성.
+const stampLocaleScript = (locale: string) =>
+  `document.documentElement.setAttribute("data-lophn-locale", ${JSON.stringify(locale)})`;
 
 export function register(ctx: ShellContext): Registered {
   const { ipc, overlays, settings } = ctx;
@@ -62,6 +63,8 @@ export function register(ctx: ShellContext): Registered {
   const initial = readInitialAppearance(ctx.dataRoot);
   let currentAppearance: Appearance = initial.appearance;
   let currentThemes: readonly ColorTheme[] = initial.themes;
+  let currentLocale =
+    parseLocale(settings.get("shell.language")) ?? LOPHN_LOCALE;
   let linuxGlass = initial.linuxGlass;
   let css = initial.css;
   let shellCss = initial.shellCss;
@@ -159,7 +162,9 @@ export function register(ctx: ShellContext): Registered {
     contents.on("dom-ready", () => {
       apply(contents, true);
       if (contents.getURL().startsWith(`${APP_SCHEME}://`)) {
-        void contents.executeJavaScript(STAMP_LOCALE).catch(() => {});
+        void contents
+          .executeJavaScript(stampLocaleScript(currentLocale))
+          .catch(() => {});
       }
     });
   };
@@ -185,6 +190,20 @@ export function register(ctx: ShellContext): Registered {
     );
     currentAppearance = appearance;
     currentThemes = themes.list;
+    const nextLocale =
+      parseLocale(settings.get("shell.language")) ?? LOPHN_LOCALE;
+    if (nextLocale !== currentLocale) {
+      currentLocale = nextLocale;
+      const script = stampLocaleScript(currentLocale);
+      for (const contents of allContents.getAllWebContents()) {
+        if (
+          !contents.isDestroyed() &&
+          contents.getURL().startsWith(`${APP_SCHEME}://`)
+        ) {
+          void contents.executeJavaScript(script).catch(() => {});
+        }
+      }
+    }
     linuxGlass = settings.get(LINUX_GLASS_SETTING_KEY) === true;
     if (nativeTheme.themeSource !== appearance.mode) {
       nativeTheme.themeSource = appearance.mode;

@@ -1,9 +1,10 @@
+import { parseLocale, type SupportedLocale } from "@lophn/i18n";
 import type { FloatRect } from "../../../shell/desk-model.ts";
 import type { SourceResult } from "../source.ts";
 
 export type ChatDetail = "messages" | "compact" | "everything";
 export type ChatRunningSend = "queue" | "steer";
-export type ShellLanguage = "en";
+export type ShellLanguage = SupportedLocale;
 
 export interface ShellPrefs {
   /** 사람이 마지막으로 옮기거나 크기를 바꾼 앱 panel float 자리. */
@@ -153,5 +154,5 @@ export function chatRunningSendFromValue(value: unknown): ChatRunningSend {
 }
 
 export function languageFromValue(value: unknown): ShellLanguage {
-  return value === "en" ? value : DEFAULT_SHELL_PREFS.language;
+  return parseLocale(value) ?? DEFAULT_SHELL_PREFS.language;
 }

@@ -1,0 +1,11 @@
+id: layout-atomic-save-and-language
+version: 0.23.326
+title: 탭 layout 동시 저장 충돌을 막고 General 언어 전환을 연결한다
+modules: [packages/core/config, packages/design, packages/shell/main, packages/shell/renderer]
+platform_note: none
+change: |
+  atomic-file 저장을 파일 경로별로 직렬화하고 쓰기마다 고유한 임시 파일 이름을 쓰며 Windows 일시적 rename 오류를 짧게 재시도한다. workspace-window에서는 순서가 뒤바뀐 이전 저장 실패가 최신 저장 결과를 덮지 않는다.
+  shell.language 설정과 General 언어 선택에 9개 언어(en, ko, ja, zh-CN, zh-TW, es, fr, de, pt-BR)를 열고, @lophn/i18n의 t와 Intl 포맷터·앱 view의 data-lophn-locale이 선택한 언어를 즉시 따르도록 연결한다.
+  workspace·terminal·editor·artifact·app·settings·jobs 탭 안의 떠 있는 토스트/안내 카드 위치를 오른쪽 아래로 통일한다.
+why: |
+  같은 .tmp 파일에 동시 쓰기가 겹쳐 탭 layout 저장 실패 토스트가 뜨고 파일이 손상되는 문제를 막고, 번역된 8개 언어를 데스크톱 설정에서 실제로 선택·적용할 수 있게 한다.

@@ -14,7 +14,7 @@
   pointer-events: auto;
 }
 
-/* card를 감싸는 칸. float 층의 기준 크기를 재고 떠 있는 안내가 이 칸 왼쪽 아래에 선다. */
+/* card를 감싸는 칸. float 층의 기준 크기를 재고 떠 있는 안내가 이 칸 오른쪽 아래에 선다. */
 .stage {
   position: relative;
   display: flex;
@@ -32,14 +32,15 @@
   z-index: var(--z-toast);
 }
 
-/* 떠 있는 안내 층: 읽기 실패. 본문 높이를 쓰지 않고 왼쪽 아래에 뜬다. */
+/* 떠 있는 안내 층: 읽기·저장 실패. 본문 높이를 쓰지 않고 오른쪽 아래에 뜬다. */
 .notices {
   position: absolute;
+  right: var(--space-6);
   bottom: var(--space-6);
-  left: var(--space-6);
   z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: var(--space-4);
   max-width: calc(100% - var(--space-6) - var(--space-6));
   pointer-events: none;

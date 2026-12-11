@@ -1,15 +1,20 @@
+import { getLocale } from "./format.ts";
+
 // 날짜·숫자·상대 시각은 Intl로만 만든다. 시각은 인자로 받아 테스트가 고정한다.
 const COMPACT_FROM = 100_000;
 
 export function formatDate(
   value: Date,
-  locale = "en",
+  locale: string = getLocale(),
   options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" },
 ): string {
   return new Intl.DateTimeFormat(locale, options).format(value);
 }
 
-export function formatDateTooltip(value: Date, locale = "en"): string {
+export function formatDateTooltip(
+  value: Date,
+  locale: string = getLocale(),
+): string {
   return new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "numeric",
@@ -27,7 +32,7 @@ export interface NumberStyle {
 
 export function formatNumber(
   value: number,
-  locale = "en",
+  locale: string = getLocale(),
   { notation = "auto", sign = false }: NumberStyle = {},
 ): string {
   const options: Intl.NumberFormatOptions = {};
@@ -50,7 +55,7 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 export function formatRelativeTime(
   value: Date,
   now: Date,
-  locale = "en",
+  locale: string = getLocale(),
 ): string {
   const seconds = Math.round((value.getTime() - now.getTime()) / 1000);
   const abs = Math.abs(seconds);

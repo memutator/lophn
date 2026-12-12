@@ -136,17 +136,17 @@ export const overlaysArea: Area = {
       id: "inbox-tab",
       title: "Inbox tab",
       description:
-        "Inbox 탭의 Needs you. 탭 셋(Needs you, Notifications, History)이 큰 주제를 가르고 이름 옆 수가 그 탭의 개수다(History는 안 읽은 기록 수이고 sidebar 배지에도 더한다). Needs you에는 overlay와 같은 카드(권한 요청, 질문, 앱 업데이트 동의, 놓친 차례)가 종류별 묶음으로 선다. 묶음 머리는 탭과 같은 바탕의 작은 이름과 수이고 줄들은 테두리 한 겹 안에 있다. 카드의 단추는 오른쪽 끝에 모이고 주 행동만 채운 단추다. 탭을 떠나면 방금 결정한 줄은 치운다.",
+        "Inbox 탭의 Needs you. 탭 셋(Needs you, Follow-ups, History)이 큰 주제를 가르고 이름 옆 수가 그 탭의 개수다(Needs you는 막힌 결정과 안 읽은 알림을 함께 세어 sidebar 배지와 1:1로 맞는다). Needs you에는 결정 카드(권한 요청, 질문, 앱 업데이트 동의, job, mail) 아래에 안 읽은 알림 묶음이 선다. 카드의 단추는 오른쪽 끝에 모이고 주 행동만 채운 단추다. 탭을 떠나면 방금 결정한 줄은 치운다.",
       render: () => <MockDesktop homeTabs={[INBOX_TAB]} />,
     },
     {
       id: "inbox-notifications",
-      title: "Inbox tab · Notifications",
+      title: "Inbox tab · Follow-ups",
       description:
-        "Inbox 탭의 Notifications. 끝난 탭과 휘발 알림이 한 묶음에 줄로 선다. 줄 어디를 눌러도 그 탭이나 앱이 열리고(따로 [Show] 단추가 없다) 오른쪽 끝 [x]로 지우면 끝이다. 답할 것이 없고 알림만 있으면 Inbox가 이 탭으로 열린다.",
+        "Inbox 탭의 Follow-ups. 지금 당장 막히지 않은 SDK 업데이트·정리 같은 후속 작업을 따로 모아 둔다. origin 칩과 workspace, 작업 열기·완료·건너뛰기 단추가 카드마다 선다.",
       render: () =>
         driven(
-          [() => press('[role="tab"]', /^Notifications/)],
+          [() => press('[role="tab"]', /^Follow-ups/)],
           <MockDesktop homeTabs={[INBOX_TAB]} />,
         ),
     },
@@ -154,7 +154,7 @@ export const overlaysArea: Area = {
       id: "inbox-history",
       title: "Inbox tab · History",
       description:
-        "Inbox 탭의 History. 영구 기록(release 켜짐·실패·되돌림, 앱 멈춤, lophn 업데이트, SDK 업데이트 필요, 앱이 영구로 남긴 알림)이 최근 것부터 있고 안 읽은 줄은 앞에 점이 있다. 위에 기간·앱·project·종류 거르기와 글 검색, 오른쪽 끝에 [Mark all read]가 있다. 줄 오른쪽 끝에 action 단추([Ask lophn])와 읽음 표시 단추가 같은 열에 서고, 앱이 있는 줄을 누르면 그 앱이 열린다. 많으면 [Show more]로 잇는다.",
+        "Inbox 탭의 History. 영구 기록을 오늘·어제·이전 날짜별 타임라인으로 최근 것부터 보인다. 위에 검색 칸과 All·Important·Unread 빠른 보기, 기간·앱·종류 거르기와 [Mark all read]가 있다. 줄 왼쪽에 종류·상태 아이콘, 가운데에 제목·본문·앱/기계 칩, 오른쪽에 시각과 action 단추([Ask lophn])·읽음 표시 단추가 선다.",
       render: () =>
         driven(
           [() => press('[role="tab"]', /^History/)],

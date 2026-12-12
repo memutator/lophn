@@ -221,7 +221,7 @@ export const project: Partial<Record<MessageKey, string>> = {
   "project-workspace.label.kind-app-detail": "앱 상세",
   "project-workspace.label.kind-app-panel": "앱 패널",
   "project-workspace.label.kind-document-editor": "문서 편집기",
-  "project-workspace.label.kind-inbox": "수신함",
+  "project-workspace.label.kind-inbox": "인박스",
   "project-workspace.label.kind-jobs": "작업",
   "project-workspace.label.kind-plugin": "플러그인",
   "project-workspace.label.kind-project-settings": "프로젝트 설정",

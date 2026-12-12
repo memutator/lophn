@@ -4,7 +4,13 @@
 import { t } from "@lophn/i18n";
 import { Tooltip } from "@lophn/ui/overlay";
 import { IconButton } from "@lophn/ui/primitives";
-import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { notificationsIcon } from "../../../icons/mod.ts";
 import {
   type OverlayAlign,
@@ -13,6 +19,7 @@ import {
 import { createValueStore } from "../events/store.ts";
 import { runToastAction } from "../toasts/toast-actions.ts";
 import type { FinishedRow } from "./finished.ts";
+import { createHistoryCache } from "./history.ts";
 import { useInbox } from "./inbox.ts";
 import type { SettledRow } from "./settled.ts";
 import { useSettled } from "./settled.ts";
@@ -64,6 +71,8 @@ export function WaitingLayer({
   const count = entries.length + notices.length + historyUnread;
   const { open, setOpen } = useWaitingPanel();
   const settled = useSettled(inbox, initial?.settled);
+  // popover를 닫았다 다시 열어도 History가 0ms에 뜨도록 열린 동안과 닫힌 사이를 넘어 캐시를 유지한다.
+  const [historyCache] = useState(() => createHistoryCache());
   const initialOpen = initial?.open;
   useEffect(() => {
     if (initialOpen !== undefined) setOpen(initialOpen);
@@ -109,6 +118,7 @@ export function WaitingLayer({
         inbox={inbox}
         settled={settled}
         initial={initial}
+        historyCache={historyCache}
         onOpenTab={
           onOpenTab === undefined
             ? undefined

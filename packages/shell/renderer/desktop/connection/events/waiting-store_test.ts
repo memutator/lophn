@@ -23,7 +23,13 @@ import {
 import {
   type Notice,
   noticeDismiss,
+  noticesList,
 } from "../../../../../protocol/apps/notice.ts";
+import {
+  loadHistoryProgressively,
+  NO_FILTER,
+  type ProgressiveHistoryUpdate,
+} from "../waiting/history-model.ts";
 import type { FollowUpItem } from "../../../../../protocol/base/follow-ups.ts";
 import { followUpReport } from "../../../../../protocol/lophn-agent/follow-ups.ts";
 
@@ -733,8 +739,10 @@ test("buildInbox coalesces multi-machine system notices and follow-ups, drops fi
   assert.equal(inbox.notices[1]?.machineName, undefined);
   assert.equal(inbox.notices[2]?.machineName, "VM");
 
-  // 안 읽은 영구 program 기록(release_failed)도 기계 간 중복이 1로 합쳐진다.
+  // 안 읽은 영구 program 기록(release_failed)도 기계 간 중복이 1로 합쳐지고 unreadHistory에 노출된다.
   assert.equal(inbox.historyUnread, 1);
+  assert.equal(inbox.unreadHistory.length, 1);
+  assert.equal(inbox.unreadHistory[0]?.machineName, "Desktop, VM");
 
   // 같은 origin + workspace + (source_ref | title) follow-up은 한 줄로 합쳐진다.
   assert.equal(inbox.followUps.length, 2);
@@ -823,6 +831,124 @@ test("already-read NoticePosted events do not inflate waitingStore historyUnread
     );
     await settle();
     assert.equal(store.get().historyUnread, 0);
+  } finally {
+    stop();
+  }
+});
+
+test("EventClient subsumes narrower type subscriptions without sending extra watches", async () => {
+  const listeners = new Set<(message: { kind: "ready" | "closed" }) => void>();
+  let watches = 0;
+  const client = createEventClient({
+    subscribe: () => () => {},
+    call: () => Promise.resolve({ ok: true, value: {} }),
+    watch: () => {
+      watches += 1;
+      return Promise.resolve();
+    },
+    onEvent: (fn) => {
+      const wrapped = fn as (message: { kind: "ready" | "closed" }) => void;
+      listeners.add(wrapped);
+      return () => {
+        listeners.delete(wrapped);
+      };
+    },
+  });
+
+  const stopWide = client.subscribe(
+    { types: ["NoticePosted", "NoticeClosed", "NoticeRead", "StateChanged"] },
+    () => {},
+  );
+  await settle();
+  assert.equal(watches, 1);
+  for (const fn of listeners) fn({ kind: "ready" });
+
+  let narrowReady = 0;
+  const stopNarrow = client.subscribe(
+    { types: ["NoticePosted", "NoticeRead"] },
+    (msg) => {
+      if (msg.kind === "ready") narrowReady += 1;
+    },
+  );
+  await settle();
+  // 상위 조건이 이미 확인됐으므로 새 watch round-trip 없이 즉시 ready를 받는다.
+  assert.equal(narrowReady, 1);
+  assert.equal(watches, 1);
+
+  stopNarrow();
+  await settle();
+  assert.equal(watches, 1);
+  stopWide();
+});
+
+test("loadHistoryProgressively renders fast local rows immediately and times out hung remote machines", async () => {
+  const localNotice: Notice = {
+    id: id("ntc", 71),
+    source: "program",
+    app: null,
+    app_name: null,
+    project: null,
+    kind: "lophn_updated",
+    key: null,
+    title: "lophn was updated to 0.24.0",
+    body: "",
+    persistent: true,
+    action: null,
+    created_at: "2026-12-10T10:00:00.000Z",
+    read_at: "2026-12-10T10:00:00.000Z",
+  };
+  const localCore = {
+    subscribe: () => () => {},
+    call: async (req: { resource: string; method: string }) => {
+      if (
+        req.resource === noticesList.resource &&
+        req.method === noticesList.method
+      ) {
+        return {
+          ok: true as const,
+          value: {
+            notices: [localNotice],
+            as_of_seq: "1",
+            next_cursor: null,
+          },
+        };
+      }
+      return {
+        ok: false as const,
+        error: { code: "not_found", message: "no" },
+      };
+    },
+  };
+  const hungRemoteCore = {
+    subscribe: () => () => {},
+    call: () => new Promise<never>(() => {}),
+  };
+
+  const updates: ProgressiveHistoryUpdate[] = [];
+  const stop = loadHistoryProgressively(
+    [
+      { machine: null, name: undefined, core: localCore },
+      { machine: "mch_vps", name: "VPS", core: hungRemoteCore },
+    ],
+    NO_FILTER,
+    (update) => updates.push(update),
+    { remoteTimeoutMs: 40 },
+  );
+  try {
+    await settle();
+    assert.equal(updates.length, 1);
+    assert.equal(updates[0]?.status, "ready");
+    assert.equal(updates[0]?.rows.length, 1);
+    assert.deepStrictEqual(updates[0]?.syncingMachines, ["VPS"]);
+    assert.equal(updates[0]?.done, false);
+
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(updates.length, 2);
+    assert.equal(updates[1]?.status, "ready");
+    assert.equal(updates[1]?.rows.length, 1);
+    assert.deepStrictEqual(updates[1]?.syncingMachines, []);
+    assert.deepStrictEqual(updates[1]?.failedMachines, ["VPS"]);
+    assert.equal(updates[1]?.done, true);
   } finally {
     stop();
   }

@@ -19,6 +19,7 @@ export { commonIcons } from "./common.ts";
 export { conversationIcons } from "./conversation.ts";
 export { editorIcons } from "./editor.ts";
 export { homeIcons } from "./home.ts";
+export { inboxIcons } from "./inbox.ts";
 export { modalityIcons, modelIcons } from "./model.ts";
 export { paletteIcons } from "./palette.ts";
 export { pluginIcon, pluginIconOf } from "./plugin.ts";

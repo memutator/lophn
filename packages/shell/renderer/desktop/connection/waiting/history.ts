@@ -1,71 +1,47 @@
-// History(영구 기록) 읽기. 정본은 기계마다의 core `notices.list`다. 이 컴퓨터와 연결된 다른 컴퓨터에서 각각 첫 page를 읽어
-// 시각순으로 합치고, [Show more]는 비어 가는 기계의 cursor만 이어 읽어 순서를 지킨다.
-// 새 영구 줄(NoticePosted)과 (다시) 붙음(ready)은 첫 page를 다시 읽고, 읽음(NoticeRead)은 있는 줄만 고친다.
+// History(영구 기록) React hook. 순수 모델·캐시·점진 읽기는 `history-model.ts`에 두고 여기서는 구독과 상태만 잇는다.
 import { type DateRange, parseDay, resolveRange } from "@lophn/ui/input";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  type Notice,
-  type NoticeKind,
-  noticeMarkRead,
-  noticesList,
-  PROGRAM_NOTICE_KINDS,
-} from "../../../../../protocol/apps/notice.ts";
-import { commandCall } from "../../../command-call.ts";
-import { newId } from "../../../prefixed-id.ts";
 import type { CoreSource } from "../connection.ts";
-import type { EventClient } from "../events/client.ts";
 import { useEventClient } from "../events/hooks.tsx";
 import { inboxKey } from "../events/waiting-store.ts";
+import {
+  drainHistoryPage,
+  HISTORY_PAGE_SIZE,
+  type HistoryCache,
+  type HistoryFilter,
+  type HistoryNotice,
+  type HistorySource,
+  historyCacheKey,
+  historySourceKey,
+  loadHistoryProgressively,
+  mergeBuffered,
+  REMOTE_HISTORY_TIMEOUT_MS,
+  readHistoryPageWithTimeout,
+  type SourceCursor,
+  tagHistoryNotice,
+} from "./history-model.ts";
 
-const PAGE = 30;
-
-/** 종류 거르기. all은 거르지 않고, app·program은 출처, 나머지는 program 종류 하나다. core `kind`가 하나만 받아 묶음은 출처까지다. */
-export type TypeFilter = "all" | "app" | "program" | NoticeKind;
-
-export interface HistoryFilter {
-  readonly app: string | null;
-  readonly project: string | null;
-  readonly type: TypeFilter;
-  readonly query: string;
-  // null은 기간을 거르지 않는다.
-  readonly range: DateRange | null;
-}
-
-export const NO_FILTER: HistoryFilter = {
-  app: null,
-  project: null,
-  type: "all",
-  query: "",
-  range: null,
-};
-
-/** 거르기 선택지 순서(전체 말고). 사람이 찾는 것(release)을 앞에 둔다. */
-export const TYPE_OPTIONS: readonly Exclude<TypeFilter, "all">[] = [
-  "app",
-  "program",
-  ...PROGRAM_NOTICE_KINDS,
-];
-
-export interface HistorySource {
-  readonly machine: string | null;
-  readonly name: string | undefined;
-  readonly core: CoreSource;
-  readonly client: EventClient;
-}
-
-export type HistoryNotice = Notice & {
-  readonly machine: string | null;
-  readonly key: string;
-  readonly machineName: string | undefined;
-};
-
-export interface SourceCursor {
-  readonly machine: string | null;
-  readonly name: string | undefined;
-  readonly buffered: readonly HistoryNotice[];
-  /** null이면 이 기계는 끝까지 읽었다. */
-  readonly next: string | null;
-}
+export {
+  type CachedHistoryPage,
+  compareHistoryNotice,
+  createHistoryCache,
+  drainHistoryPage,
+  type HistoryCache,
+  type HistoryFilter,
+  type HistoryNotice,
+  type HistorySource,
+  isRoutineHistoryNotice,
+  loadHistoryProgressively,
+  markNoticesRead,
+  mergeBuffered,
+  NO_FILTER,
+  type ProgressiveHistoryUpdate,
+  REMOTE_HISTORY_TIMEOUT_MS,
+  type SourceCursor,
+  TYPE_OPTIONS,
+  type TypeFilter,
+  tagHistoryNotice,
+} from "./history-model.ts";
 
 // 기간은 사람이 있는 곳의 달력 날짜라 그 지역 자정에서 다음 날 자정 앞까지(until 미포함)로 푼다.
 function periodOf(range: DateRange | null): { since?: string; until?: string } {
@@ -84,155 +60,6 @@ function periodOf(range: DateRange | null): { since?: string; until?: string } {
   };
 }
 
-function inputOf(filter: HistoryFilter, cursor: string | null) {
-  return {
-    persistent: true,
-    ...(filter.app === null ? {} : { app: filter.app }),
-    ...(filter.project === null ? {} : { project: filter.project }),
-    ...(filter.type === "app" || filter.type === "program"
-      ? { source: filter.type }
-      : filter.type === "all"
-        ? {}
-        : { kind: filter.type }),
-    ...(filter.query.trim() === "" ? {} : { query: filter.query.trim() }),
-    ...periodOf(filter.range),
-    ...(cursor === null ? {} : { cursor }),
-    limit: PAGE,
-  };
-}
-
-async function readPage(
-  core: CoreSource,
-  filter: HistoryFilter,
-  cursor: string | null,
-): Promise<{ notices: Notice[]; next: string | null } | null> {
-  const reply = await core
-    .call({
-      kind: "read",
-      resource: noticesList.resource,
-      method: noticesList.method,
-      body: inputOf(filter, cursor),
-    })
-    .catch(() => null);
-  if (!reply?.ok) return null;
-  const parsed = noticesList.output.safeParse(reply.value);
-  return parsed.success
-    ? { notices: parsed.data.notices, next: parsed.data.next_cursor }
-    : null;
-}
-
-/** 줄 여럿을 읽음으로 바꾼다. 줄은 NoticeRead가 고친다. */
-export async function markNoticesRead(
-  core: CoreSource,
-  ids: readonly string[],
-): Promise<boolean> {
-  if (ids.length === 0) return true;
-  const reply = await core
-    .call(
-      commandCall(noticeMarkRead, {
-        input: { ids: [...ids] },
-        compare: {},
-        key: newId("nmr"),
-      }),
-    )
-    .catch(() => null);
-  return reply?.ok === true;
-}
-
-/** 최근 것이 먼저다(`created_at desc, id desc`). 같은 값이면 기계 키로 순서를 고정한다. */
-export function compareHistoryNotice(
-  a: HistoryNotice,
-  b: HistoryNotice,
-): number {
-  const ta = Date.parse(a.created_at);
-  const tb = Date.parse(b.created_at);
-  if (!Number.isNaN(ta) && !Number.isNaN(tb) && tb !== ta) return tb - ta;
-  if (a.created_at !== b.created_at) {
-    return b.created_at > a.created_at ? 1 : -1;
-  }
-  if (a.id !== b.id) return b.id > a.id ? 1 : -1;
-  const ma = a.machine ?? "";
-  const mb = b.machine ?? "";
-  return ma < mb ? -1 : ma > mb ? 1 : 0;
-}
-
-export function tagHistoryNotice(
-  source: Pick<HistorySource, "machine" | "name">,
-  notice: Notice,
-): HistoryNotice {
-  return {
-    ...notice,
-    machine: source.machine,
-    key: inboxKey(source.machine, notice.id),
-    machineName: source.name,
-  };
-}
-
-/** 한 기계의 대기 줄에 다음 page를 겹치지 않게 이어 붙이고 최근 순을 맞춘다. */
-export function mergeBuffered(
-  existing: readonly HistoryNotice[],
-  incoming: readonly HistoryNotice[],
-): HistoryNotice[] {
-  const seen = new Set(existing.map((row) => row.key));
-  const merged = [...existing];
-  for (const row of incoming) {
-    if (!seen.has(row.key)) {
-      seen.add(row.key);
-      merged.push(row);
-    }
-  }
-  return merged.sort(compareHistoryNotice);
-}
-
-/**
- * 기계별 대기 줄에서 최대 `limit`건을 시각순으로 뽑는다. 더 읽을 page(`next !== null`)가 남은 기계의 대기 줄이 바닥나면
- * 거기서 멈춰, 아직 안 읽은 그 기계의 새 줄보다 다른 기계의 옛 줄이 먼저 나오지 않게 한다.
- */
-export function drainHistoryPage(
-  cursors: readonly SourceCursor[],
-  existingKeys: ReadonlySet<string>,
-  limit = PAGE,
-): {
-  readonly emitted: HistoryNotice[];
-  readonly cursors: SourceCursor[];
-  readonly hasMore: boolean;
-} {
-  const queues = cursors.map((cursor) => ({
-    ...cursor,
-    buffered: [...cursor.buffered],
-  }));
-  const seen = new Set(existingKeys);
-  const emitted: HistoryNotice[] = [];
-
-  while (emitted.length < limit) {
-    let best = -1;
-    for (let i = 0; i < queues.length; i++) {
-      const head = queues[i]!.buffered[0];
-      if (head === undefined) continue;
-      if (
-        best === -1 ||
-        compareHistoryNotice(head, queues[best]!.buffered[0]!) < 0
-      ) {
-        best = i;
-      }
-    }
-    if (best === -1) break;
-    const picked = queues[best]!.buffered.shift()!;
-    if (!seen.has(picked.key)) {
-      seen.add(picked.key);
-      emitted.push(picked);
-    }
-    if (queues[best]!.buffered.length === 0 && queues[best]!.next !== null) {
-      break;
-    }
-  }
-
-  const hasMore = queues.some(
-    (queue) => queue.buffered.length > 0 || queue.next !== null,
-  );
-  return { emitted, cursors: queues, hasMore };
-}
-
 type InternalState =
   | { readonly status: "loading" }
   | { readonly status: "failed" }
@@ -243,6 +70,8 @@ type InternalState =
       readonly cursors: readonly SourceCursor[];
       readonly hasMore: boolean;
       readonly loadingMore: boolean;
+      readonly syncingMachines: readonly string[];
+      readonly failedMachines: readonly string[];
     };
 
 export type HistoryState =
@@ -253,6 +82,10 @@ export type HistoryState =
       readonly rows: readonly HistoryNotice[];
       readonly hasMore: boolean;
       readonly loadingMore: boolean;
+      /** 아직 첫 page 응답을 기다리는 다른 컴퓨터 이름. */
+      readonly syncingMachines?: readonly string[];
+      /** 응답에 실패했거나 시간이 초과된 다른 컴퓨터 이름. */
+      readonly failedMachines?: readonly string[];
     };
 
 export interface History {
@@ -263,10 +96,11 @@ export interface History {
   readonly reload: () => void;
 }
 
-// desktop은 여러 컴퓨터의 sources를 넘기고, 폰·gallery는 범위의 기계 하나를 쓴다.
+// desktop은 여러 컴퓨터의 sources와 캐시를 넘기고, 폰·gallery는 범위의 기계 하나를 쓴다.
 export function useHistory(
   filter: HistoryFilter,
   explicitSources?: readonly HistorySource[],
+  cache?: HistoryCache,
 ): History {
   const scopeClient = useEventClient();
   const fallbackSources = useMemo(
@@ -281,77 +115,168 @@ export function useHistory(
     [scopeClient],
   );
   const sources = explicitSources ?? fallbackSources;
-  const [state, setState] = useState<InternalState>({ status: "loading" });
-  const [tick, setTick] = useState(0);
-  const genRef = useRef(0);
-  const { app, project, type, query, range } = filter;
+  const { app, project, type, query, range, unread } = filter;
+  const filterKey = historyCacheKey(sources, {
+    app,
+    project,
+    type,
+    query,
+    range,
+    unread,
+  });
 
-  // 첫 읽기는 구독의 첫 ready(mount 때 온다)가 연다. 그 뒤로는 거르기나 연결된 기계 목록이 바뀌거나 tick이 오를 때 읽는다.
+  const [state, setState] = useState<InternalState>(() => {
+    const hit = cache?.get(filterKey);
+    if (hit !== undefined) {
+      return {
+        status: "ready",
+        generation: 0,
+        rows: hit.rows,
+        cursors: hit.cursors,
+        hasMore: hit.hasMore,
+        loadingMore: false,
+        syncingMachines: sources
+          .filter(
+            (source): source is HistorySource & { name: string } =>
+              source.machine !== null && source.name !== undefined,
+          )
+          .map((source) => source.name),
+        failedMachines: [],
+      };
+    }
+    return { status: "loading" };
+  });
+
+  // reload는 명시적 다시 읽기(로딩 표시 포함), silentTick은 백그라운드 갱신(화면 유지).
+  const [reloadTick, setReloadTick] = useState(0);
+  const [silentTick, setSilentTick] = useState(0);
+  const genRef = useRef(0);
+  const lastReloadTick = useRef(0);
+  const failedSourcesRef = useRef<Set<string>>(new Set());
+
+  // watch ready를 기다리지 않고 mount·필터 변경 즉시 읽는다.
   useEffect(() => {
-    if (tick === 0) return;
-    let live = true;
     const generation = ++genRef.current;
-    const currentFilter: HistoryFilter = { app, project, type, query, range };
-    setState({ status: "loading" });
-    void Promise.all(
-      sources.map(async (source) => ({
-        source,
-        page: await readPage(source.core, currentFilter, null),
-      })),
-    ).then((results) => {
-      if (!live) return;
-      const okResults = results.filter(
-        (
-          entry,
-        ): entry is {
-          source: HistorySource;
-          page: NonNullable<Awaited<ReturnType<typeof readPage>>>;
-        } => entry.page !== null,
-      );
-      if (okResults.length === 0) {
-        setState({ status: "failed" });
-        return;
-      }
-      const initialCursors: SourceCursor[] = okResults.map(
-        ({ source, page }) => ({
-          machine: source.machine,
-          name: source.name,
-          buffered: mergeBuffered(
-            [],
-            page.notices.map((notice) => tagHistoryNotice(source, notice)),
-          ),
-          next: page.next,
-        }),
-      );
-      const drained = drainHistoryPage(initialCursors, new Set(), PAGE);
+    const explicitReload = reloadTick !== lastReloadTick.current;
+    lastReloadTick.current = reloadTick;
+    const currentFilter: HistoryFilter = {
+      app,
+      project,
+      type,
+      query,
+      range,
+      unread,
+    };
+    const cached = explicitReload ? undefined : cache?.get(filterKey);
+    const remoteNames = sources
+      .filter(
+        (source): source is HistorySource & { name: string } =>
+          source.machine !== null && source.name !== undefined,
+      )
+      .map((source) => source.name);
+
+    if (cached !== undefined) {
       setState({
         status: "ready",
         generation,
-        rows: drained.emitted,
-        cursors: drained.cursors,
-        hasMore: drained.hasMore,
+        rows: cached.rows,
+        cursors: cached.cursors,
+        hasMore: cached.hasMore,
         loadingMore: false,
+        syncingMachines: remoteNames,
+        failedMachines: [],
       });
-    });
-    return () => {
-      live = false;
-    };
-  }, [sources, app, project, type, query, range, tick]);
+    } else if (explicitReload) {
+      setState({ status: "loading" });
+    } else {
+      setState((now) =>
+        now.status === "failed" ? { status: "loading" } : now,
+      );
+    }
+
+    return loadHistoryProgressively(
+      sources,
+      currentFilter,
+      (update) => {
+        if (genRef.current !== generation) return;
+        failedSourcesRef.current = new Set(update.failedSourceKeys);
+        if (update.status === "failed") {
+          setState((now) =>
+            now.status === "ready" && cached !== undefined
+              ? {
+                  ...now,
+                  syncingMachines: [],
+                  failedMachines: update.failedMachines,
+                }
+              : { status: "failed" },
+          );
+          return;
+        }
+        setState({
+          status: "ready",
+          generation,
+          rows: update.rows,
+          cursors: update.cursors,
+          hasMore: update.hasMore,
+          loadingMore: false,
+          syncingMachines: update.syncingMachines,
+          failedMachines: update.failedMachines,
+        });
+        if (update.done) {
+          cache?.set(filterKey, {
+            rows: update.rows,
+            cursors: update.cursors,
+            hasMore: update.hasMore,
+          });
+        }
+      },
+      { cached, resolvePeriod: periodOf },
+    );
+  }, [
+    sources,
+    app,
+    project,
+    type,
+    query,
+    range,
+    unread,
+    filterKey,
+    reloadTick,
+    silentTick,
+    cache,
+  ]);
 
   useEffect(() => {
-    const stops = sources.map((source) =>
-      source.client.subscribe(
+    const disconnected = new Set<string>();
+    const stops = sources.map((source) => {
+      const sKey = historySourceKey(source.machine);
+      return source.client.subscribe(
         { types: ["NoticePosted", "NoticeRead"] },
         (message) => {
-          // 다시 붙었다. 끊긴 동안 놓친 줄이 있을 수 있어 첫 page부터 다시 읽는다.
-          if (message.kind === "ready") setTick((n) => n + 1);
-          if (message.kind !== "event") return;
+          if (message.kind === "disconnected") {
+            disconnected.add(sKey);
+            return;
+          }
+          // 초기 mount의 ready는 무시한다(이미 즉시 읽었다). 끊겼다가 다시 붙었거나 직전 읽기에 실패한 기계가 ready될 때만 조용히 다시 읽는다.
+          if (message.kind === "ready") {
+            if (
+              disconnected.delete(sKey) ||
+              failedSourcesRef.current.has(sKey)
+            ) {
+              setSilentTick((n) => n + 1);
+            }
+            return;
+          }
           const event = message.event;
           if (event.type === "NoticePosted") {
-            if (event.payload.persistent) setTick((n) => n + 1);
+            if (event.payload.persistent) {
+              cache?.clear();
+              setSilentTick((n) => n + 1);
+            }
           } else if (event.type === "NoticeRead") {
             const { id, read_at } = event.payload;
             const key = inboxKey(source.machine, id);
+            cache?.patchRead(key, read_at);
             setState((now) =>
               now.status === "ready"
                 ? {
@@ -374,16 +299,17 @@ export function useHistory(
             );
           }
         },
-      ),
-    );
+      );
+    });
     return () => stops.forEach((stop) => stop());
-  }, [sources]);
+  }, [sources, cache]);
 
   const loadMore = useCallback(() => {
     if (state.status !== "ready" || !state.hasMore || state.loadingMore) return;
     const { generation, cursors } = state;
     const toFetch = cursors.filter(
-      (cursor) => cursor.buffered.length < PAGE && cursor.next !== null,
+      (cursor) =>
+        cursor.buffered.length < HISTORY_PAGE_SIZE && cursor.next !== null,
     );
     if (toFetch.length === 0) {
       // 남은 줄이 모두 대기 줄에 있어 추가 읽기 없이 바로 꺼낸다.
@@ -392,7 +318,7 @@ export function useHistory(
         const drained = drainHistoryPage(
           now.cursors,
           new Set(now.rows.map((row) => row.key)),
-          PAGE,
+          HISTORY_PAGE_SIZE,
         );
         return {
           ...now,
@@ -411,7 +337,14 @@ export function useHistory(
         : now,
     );
 
-    const currentFilter: HistoryFilter = { app, project, type, query, range };
+    const currentFilter: HistoryFilter = {
+      app,
+      project,
+      type,
+      query,
+      range,
+      unread,
+    };
     const sourceMap = new Map(sources.map((s) => [s.machine, s]));
     void Promise.all(
       toFetch.map(async (cursor) => {
@@ -422,7 +355,13 @@ export function useHistory(
         return {
           machine: cursor.machine,
           source,
-          page: await readPage(source.core, currentFilter, cursor.next),
+          page: await readHistoryPageWithTimeout(
+            source,
+            currentFilter,
+            cursor.next,
+            REMOTE_HISTORY_TIMEOUT_MS,
+            periodOf,
+          ),
         };
       }),
     ).then((fetched) => {
@@ -456,7 +395,7 @@ export function useHistory(
         const drained = drainHistoryPage(
           refilled,
           new Set(now.rows.map((row) => row.key)),
-          PAGE,
+          HISTORY_PAGE_SIZE,
         );
         return {
           ...now,
@@ -467,7 +406,7 @@ export function useHistory(
         };
       });
     });
-  }, [sources, app, project, type, query, range, state]);
+  }, [sources, app, project, type, query, range, unread, state]);
 
   const coreOf = useCallback(
     (machine: string | null): CoreSource =>
@@ -476,7 +415,10 @@ export function useHistory(
     [sources],
   );
 
-  const reload = useCallback(() => setTick((n) => n + 1), []);
+  const reload = useCallback(() => {
+    cache?.clear();
+    setReloadTick((n) => n + 1);
+  }, [cache]);
 
   const publicState: HistoryState =
     state.status === "ready"
@@ -485,6 +427,8 @@ export function useHistory(
           rows: state.rows,
           hasMore: state.hasMore,
           loadingMore: state.loadingMore,
+          syncingMachines: state.syncingMachines,
+          failedMachines: state.failedMachines,
         }
       : state;
 

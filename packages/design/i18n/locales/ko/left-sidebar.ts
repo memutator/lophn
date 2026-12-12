@@ -8,7 +8,7 @@ export const leftSidebar: Partial<Record<MessageKey, string>> = {
   "left-sidebar.button.create-app": "앱 만들기",
   "left-sidebar.button.dismiss-handoff": "닫기",
   "left-sidebar.button.end-member": "팀원 종료",
-  "left-sidebar.button.inbox": "수신함",
+  "left-sidebar.button.inbox": "인박스",
   "left-sidebar.button.jobs": "작업",
   "left-sidebar.button.new-session-in": "{workspace}에서 새 세션",
   "left-sidebar.button.next-page": "다음 페이지",
@@ -52,7 +52,7 @@ export const leftSidebar: Partial<Record<MessageKey, string>> = {
     "{computer} 대기 중: 꺼져 있거나 호출이 아직 도착하지 않았습니다",
   "left-sidebar.label.member-held": "승인",
   "left-sidebar.label.member-held-hint":
-    "{computer}의 수신함에서 승인을 기다리는 중입니다",
+    "{computer}의 인박스에서 승인을 기다리는 중입니다",
   "left-sidebar.label.member-running": "{computer}의 팀원",
   "left-sidebar.label.nav": "사이드바",
   "left-sidebar.label.new-session": "새 세션",

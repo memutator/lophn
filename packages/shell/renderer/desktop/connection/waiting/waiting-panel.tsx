@@ -1,18 +1,21 @@
-// 펼친 Inbox. 탭 넷이 큰 주제를 가른다: Needs you(지금 막힌 결정과 결정 직후 남는 줄),
-// Follow-ups(급하지 않은 후속 정리 backlog), Notifications(휘발 알림), History(영구 기록).
+// 펼친 Inbox. 탭 셋이 큰 주제를 가른다:
+// Needs you(지금 막힌 결정 + 안 읽은 휘발·영구 알림 + 결정 직후 남는 줄),
+// Follow-ups(급하지 않은 후속 정리 backlog), History(전체 영구 기록 타임라인).
 
 import { formatRelativeTime, type MessageKey, t } from "@lophn/i18n";
 import { StatusMark } from "@lophn/ui/feedback";
 import { Tab, TabList, TabPanel, Tabs } from "@lophn/ui/navigation";
 import { Tooltip } from "@lophn/ui/overlay";
-import { Button, IconButton } from "@lophn/ui/primitives";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Button, Icon, IconButton } from "@lophn/ui/primitives";
+import { iconPixels } from "@lophn/ui/shared";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import type { Notice } from "../../../../../protocol/apps/notice.ts";
 import {
   type ReleaseRecord,
   releasesListRecords,
 } from "../../../../../protocol/apps/activation/activation.ts";
 import type { FollowUpOrigin } from "../../../../../protocol/base/follow-ups.ts";
-import { actionIcons } from "../../../icons/mod.ts";
+import { actionIcons, inboxIcons } from "../../../icons/mod.ts";
 import { followCoreRead } from "../core-read.ts";
 import type { EventClient } from "../events/client.ts";
 import { ActivationCard } from "./cards/activation-card.tsx";
@@ -26,6 +29,11 @@ import {
 } from "./cards/permission-card.tsx";
 import { QuestionCard } from "./cards/question-card.tsx";
 import { decideWaiting, type SettledState } from "./decide.ts";
+import {
+  compareHistoryNotice,
+  createHistoryCache,
+  type HistoryCache,
+} from "./history.ts";
 import { HistoryView } from "./history-view.tsx";
 import {
   decideInboxFollowUp,
@@ -37,7 +45,7 @@ import {
 } from "./inbox.ts";
 import { cardOf } from "./model.ts";
 import { type InboxNames, useInboxNamesOf } from "./names.ts";
-import { openFollowUpSession } from "./notice-action.ts";
+import { openFollowUpSession, runNoticeAction } from "./notice-action.ts";
 import { NoticeRow } from "./notice-row.tsx";
 import type { Settled, SettledRow } from "./settled.ts";
 import styles from "./waiting.module.css";
@@ -74,34 +82,52 @@ const SETTLED_MARK = {
   { tone: string; label: string; note: string }
 >;
 
-/** 묶음 하나: 작은 이름과 개수, 그 아래 줄들. */
+/** 묶음 하나: 작은 이름과 개수, 선택적 오른쪽 액션, 그 아래 줄들. */
 function Group({
   title,
   count,
+  action,
   children,
   ...data
 }: {
   title: string;
   count?: number;
+  action?: ReactNode;
   children: ReactNode;
   [key: `data-${string}`]: string | undefined;
 }) {
   return (
     <section className={styles.group} aria-label={title} {...data}>
-      <h3 className={styles.groupHead}>
-        <span>{title}</span>
-        {count === undefined ? null : (
-          <span className={styles.count}>{count}</span>
+      <div className={styles.groupBar}>
+        <h3 className={styles.groupHead}>
+          <span>{title}</span>
+          {count === undefined ? null : (
+            <span className={styles.countPill}>{count}</span>
+          )}
+        </h3>
+        {action === undefined ? null : (
+          <div className={styles.groupAction}>{action}</div>
         )}
-      </h3>
+      </div>
       <div className={styles.rows}>{children}</div>
     </section>
   );
 }
 
 /** 탭 이름 옆의 개수. 0이면 그리지 않는다. */
-function TabCount({ count }: { count: number }) {
-  return count > 0 ? <span className={styles.count}>{count}</span> : null;
+function TabCount({
+  count,
+  accent = false,
+}: {
+  count: number;
+  accent?: boolean;
+}) {
+  if (count <= 0) return null;
+  return (
+    <span className={accent ? styles.tabBadgeAccent : styles.tabBadge}>
+      {count}
+    </span>
+  );
 }
 
 /** 방금 결정한 줄. 허락, 거절, cancelled를 구별한다. */
@@ -112,9 +138,11 @@ function SettledList({ rows }: { rows: readonly SettledRow[] }) {
         const mark = SETTLED_MARK[row.state];
         return (
           <div key={row.id} className={styles.settled}>
-            <p className={styles.title}>{row.title}</p>
+            <div className={styles.settledTop}>
+              <p className={styles.title}>{row.title}</p>
+              <StatusMark tone={mark.tone} label={t(mark.label)} />
+            </div>
             <span className={styles.meta}>{row.who}</span>
-            <StatusMark tone={mark.tone} label={t(mark.label)} />
             <span className={styles.settledNote}>
               {row.state === "denied" && row.agent !== undefined
                 ? t("waiting.notice.settled-denied-reason", {
@@ -126,31 +154,6 @@ function SettledList({ rows }: { rows: readonly SettledRow[] }) {
         );
       })}
     </Group>
-  );
-}
-
-/** 알림(휘발): 앱·program이 보낸 휘발 알림. 답할 것이 아니라 지우면 끝이다. */
-function NotificationList({
-  notices,
-  onOpenApp,
-  onDismissNotice,
-}: {
-  notices: readonly InboxNotice[];
-  onOpenApp: (app: string, machine: string | null) => void;
-  onDismissNotice: (notice: InboxNotice) => void;
-}) {
-  return (
-    <div className={styles.rows} data-notifications="">
-      {notices.map((row) => (
-        <NoticeRow
-          key={row.key}
-          row={row}
-          machineName={row.machineName}
-          onOpen={(app) => onOpenApp(app, row.machine)}
-          onDismiss={() => onDismissNotice(row)}
-        />
-      ))}
-    </div>
   );
 }
 
@@ -215,9 +218,12 @@ function FollowUpRelease({
     return null;
   }
   return (
-    <span className={styles.meta}>
-      {t("waiting.label.follow-up-release-active")}
-    </span>
+    <div className={styles.followUpStatus}>
+      <StatusMark
+        tone="good"
+        label={t("waiting.label.follow-up-release-active")}
+      />
+    </div>
   );
 }
 
@@ -240,6 +246,7 @@ function FollowUpCard({
       (target) => inbox.sourceOf(target.machine)?.live === true,
     ) || source?.live === true;
   const preview = item.body.split("\n").find((line) => line.trim() !== "");
+  const age = formatRelativeTime(new Date(item.created_at), new Date());
 
   async function act(action: "open" | "done" | "skipped") {
     if (busy || !live) return;
@@ -264,45 +271,45 @@ function FollowUpCard({
 
   return (
     <article
-      className={live ? `${styles.request} ${styles.finished}` : styles.request}
+      className={styles.followUpCard}
       data-kind="follow-up"
       data-follow-up={item.id}
-      onClick={() => void act("open")}
     >
-      <div className={styles.whoText}>
+      <div className={styles.followUpTop}>
         <p className={styles.title}>{item.title}</p>
-        {preview === undefined ? null : (
-          <span className={styles.meta}>{preview}</span>
-        )}
-        <span className={styles.meta}>
-          {[
-            followUpWorkspaceLabel(item, names),
-            item.machineName ?? null,
-            t(FOLLOW_UP_ORIGIN_LABEL[item.origin]),
-            formatRelativeTime(new Date(item.created_at), new Date()),
-          ]
-            .filter((part) => part !== null)
-            .join(" · ")}
-        </span>
-        {source?.live &&
-        item.origin === "app_sdk" &&
-        item.workspace?.kind === "app" ? (
-          <FollowUpRelease
-            app={item.workspace.id}
-            createdAt={item.created_at}
-            client={source.client}
-          />
-        ) : null}
+        <span className={styles.age}>{age}</span>
       </div>
+      {preview === undefined ? null : (
+        <p className={styles.noticeBody}>{preview}</p>
+      )}
+      <div className={styles.noticeMeta}>
+        <span className={styles.originChip}>
+          {t(FOLLOW_UP_ORIGIN_LABEL[item.origin])}
+        </span>
+        <span className={styles.meta}>
+          {followUpWorkspaceLabel(item, names)}
+        </span>
+        {item.machineName === undefined ? null : (
+          <span className={styles.machine} data-machine-tag="">
+            {item.machineName}
+          </span>
+        )}
+      </div>
+      {source?.live &&
+      item.origin === "app_sdk" &&
+      item.workspace?.kind === "app" ? (
+        <FollowUpRelease
+          app={item.workspace.id}
+          createdAt={item.created_at}
+          client={source.client}
+        />
+      ) : null}
       {failure === null ? null : (
         <p className={styles.error} role="alert">
           {t(failure)}
         </p>
       )}
-      <div
-        className={styles.actions}
-        onClick={(event) => event.stopPropagation()}
-      >
+      <div className={styles.actions}>
         <Button
           size="sm"
           variant="ghost"
@@ -313,6 +320,8 @@ function FollowUpCard({
         </Button>
         <Button
           size="sm"
+          variant="ghost"
+          icon={actionIcons.confirm}
           disabled={busy || !live}
           onClick={() => void act("done")}
         >
@@ -320,6 +329,7 @@ function FollowUpCard({
         </Button>
         <Button
           size="sm"
+          variant="primary"
           icon={actionIcons.send}
           disabled={busy || !live}
           data-open-follow-up=""
@@ -332,15 +342,20 @@ function FollowUpCard({
   );
 }
 
-type View = "todo" | "follow-ups" | "notifications" | "history";
+type View = "todo" | "follow-ups" | "history";
 
 export interface PanelInitial {
-  /** 처음 보일 탭. 안 주면 긴급 결정이 있을 때 Needs you, 휘발 알림이 있을 때 Notifications, follow-up만 있을 때 Follow-ups다. */
-  readonly view?: View;
+  /** 처음 보일 탭. 안 주면 긴급 결정·안 읽은 알림이 있으면 Needs you, follow-up만 있으면 Follow-ups다. */
+  readonly view?: View | "notifications";
   /** 세부를 펼친 채 시작할 요청. 나머지는 접혀 있다. */
   readonly expanded?: readonly string[];
   /** 거절 이유 칸을 연 채 시작할 요청. */
   readonly denying?: { readonly id: string; readonly reason?: string };
+}
+
+function normalizeView(view: PanelInitial["view"]): View | null {
+  if (view === undefined) return null;
+  return view === "notifications" ? "todo" : view;
 }
 
 export function WaitingPanel({
@@ -348,6 +363,7 @@ export function WaitingPanel({
   settled,
   initial,
   page = false,
+  historyCache,
   onOpenTab,
   onOpenSession,
   onOpenApp,
@@ -359,28 +375,56 @@ export function WaitingPanel({
   initial?: PanelInitial;
   /** true면 탭 본문으로 그린다(떠 있는 panel의 폭·그림자·높이 제한이 없다). */
   page?: boolean;
+  /** 탭 전환·popover 재오픈 시 즉시 이전 히스토리를 그리기 위한 캐시. */
+  historyCache?: HistoryCache;
   /** 머리의 [Open in tab]. 탭 안에서는 주지 않는다. */
   onOpenTab?: () => void;
   /** 질문 카드의 [Open session]. 다른 기계의 session이면 그 기계(null이 이 컴퓨터)를 준다. */
   onOpenSession: (session: string, machine: string | null) => void;
   /** 앱 알림 줄을 누르면 그 앱 공간을 연다. 다른 기계의 앱이면 그 기계(null이 이 컴퓨터)를 준다. */
   onOpenApp: (app: string, machine: string | null) => void;
-  /** follow-up item을 열어 lophn 대화로 이동한 뒤 호출된다(overlay 닫기용). */
+  /** follow-up 또는 notice action으로 대화를 연 뒤 호출된다(overlay 닫기용). */
   onFollowUpOpened?: () => void;
 }) {
-  const { entries, notices, followUps, historyUnread } = inbox;
+  const { entries, notices, unreadHistory, followUps, historyUnread, sources } =
+    inbox;
   const namesOf = useInboxNamesOf();
-  const todoCount = entries.length;
+  const [fallbackCache] = useState(() => createHistoryCache());
+  const cache = historyCache ?? fallbackCache;
+
+  // Needs you 탭의 알림 섹션: 휘발 알림 + 안 읽은 영구 알림을 최신순으로 합쳐, 배지 숫자와 1:1로 맞춘다.
+  const activeNotices = useMemo(() => {
+    const seen = new Set<string>();
+    const combined: InboxNotice[] = [];
+    for (const row of [...notices, ...unreadHistory]) {
+      if (seen.has(row.key)) continue;
+      seen.add(row.key);
+      combined.push(row);
+    }
+    return combined.sort(compareHistoryNotice);
+  }, [notices, unreadHistory]);
+
+  const todoCount = entries.length + activeNotices.length;
   const followUpCount = followUps.length;
-  const noteCount = notices.length;
+  const liveMachineCount = sources.filter((source) => source.live).length;
+
   // 사람이 고르기 전에는 처음 내용이 생긴 때의 탭에 머문다: 그 뒤 목록이 바뀌어도 보던 탭을 옮기지 않는다.
-  const [picked, setView] = useState<View | null>(initial?.view ?? null);
+  const [picked, setView] = useState<View | null>(() =>
+    normalizeView(initial?.view),
+  );
   const first = useRef<View | null>(null);
-  if (first.current === null && todoCount + noteCount + followUpCount > 0) {
-    first.current =
-      todoCount > 0 ? "todo" : noteCount > 0 ? "notifications" : "follow-ups";
+  if (first.current === null && todoCount + followUpCount > 0) {
+    first.current = todoCount > 0 ? "todo" : "follow-ups";
   }
   const view = picked ?? first.current ?? "todo";
+
+  // Needs you 알림 섹션의 action 실행 중복 방지.
+  const runningNoticeKeys = useRef(new Set<string>());
+  const [runningNotices, setRunningNotices] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
+  const [noticeActionFailed, setNoticeActionFailed] = useState(false);
+
   async function openFollowUp(item: InboxFollowUp) {
     const opened = await openFollowUpSession(
       inbox.coreOf(item.machine),
@@ -389,6 +433,38 @@ export function WaitingPanel({
     ).catch(() => false);
     if (opened) onFollowUpOpened?.();
     return opened;
+  }
+
+  async function handleNoticeAction(
+    row: InboxNotice,
+    action: NonNullable<Notice["action"]>,
+  ) {
+    if (runningNoticeKeys.current.has(row.key)) return;
+    runningNoticeKeys.current.add(row.key);
+    setRunningNotices(new Set(runningNoticeKeys.current));
+    setNoticeActionFailed(false);
+    try {
+      const started = await runNoticeAction(
+        inbox.coreOf(row.machine),
+        action,
+        row.machine,
+      );
+      if (started) {
+        await dismissInboxNotice(inbox, row);
+        onFollowUpOpened?.();
+      } else {
+        setNoticeActionFailed(true);
+      }
+    } finally {
+      runningNoticeKeys.current.delete(row.key);
+      setRunningNotices(new Set(runningNoticeKeys.current));
+    }
+  }
+
+  async function clearAllActiveNotices() {
+    await Promise.all(
+      activeNotices.map((notice) => dismissInboxNotice(inbox, notice)),
+    );
   }
 
   function decider(entry: InboxEntry): OnDecide {
@@ -407,11 +483,11 @@ export function WaitingPanel({
   }
 
   function cardBody(entry: InboxEntry) {
-    const view = cardOf(entry, namesOf(entry.machine));
+    const cardView = cardOf(entry, namesOf(entry.machine));
     const core = inbox.coreOf(entry.machine);
     const props: DecideCardProps = {
       entry,
-      view,
+      view: cardView,
       onDecide: decider(entry),
       denying: initial?.denying?.id === entry.id,
       reason:
@@ -426,7 +502,7 @@ export function WaitingPanel({
           <QuestionCard
             key={entry.key}
             entry={entry}
-            view={view}
+            view={cardView}
             core={core}
             onOpenSession={(session) => onOpenSession(session, entry.machine)}
           />
@@ -435,18 +511,28 @@ export function WaitingPanel({
         return <ActivationCard key={entry.key} {...props} />;
       case "job_hold":
         return (
-          <JobHoldCard key={entry.key} entry={entry} view={view} core={core} />
+          <JobHoldCard
+            key={entry.key}
+            entry={entry}
+            view={cardView}
+            core={core}
+          />
         );
       case "mail_hold":
         return (
-          <MailHoldCard key={entry.key} entry={entry} view={view} core={core} />
+          <MailHoldCard
+            key={entry.key}
+            entry={entry}
+            view={cardView}
+            core={core}
+          />
         );
       case "job_approval":
         return (
           <JobApprovalCard
             key={entry.key}
             entry={entry}
-            view={view}
+            view={cardView}
             core={core}
           />
         );
@@ -475,10 +561,14 @@ export function WaitingPanel({
       aria-label={t("waiting.label.panel")}
     >
       <header className={styles.panelHead}>
-        <h2 className={styles.panelTitle}>{t("waiting.label.panel")}</h2>
-        <span className={styles.panelSub}>
-          {t("waiting.label.panel-scope")}
-        </span>
+        <div className={styles.panelHeadMain}>
+          <h2 className={styles.panelTitle}>{t("waiting.label.panel")}</h2>
+          {liveMachineCount > 1 ? (
+            <span className={styles.scopeChip}>
+              {t("waiting.label.panel-machines", { count: liveMachineCount })}
+            </span>
+          ) : null}
+        </div>
         {onOpenTab === undefined ? null : (
           <Tooltip content={t("waiting.button.open-tab")}>
             <IconButton
@@ -491,21 +581,18 @@ export function WaitingPanel({
           </Tooltip>
         )}
       </header>
-      <div className={styles.panelBody}>
+
+      <div className={styles.tabsShell}>
         <Tabs value={view} onValueChange={(next) => setView(next as View)}>
           <div className={styles.tabBar}>
             <TabList>
               <Tab value="todo">
                 {t("waiting.label.tab-todo")}
-                <TabCount count={todoCount} />
+                <TabCount count={todoCount} accent />
               </Tab>
               <Tab value="follow-ups">
                 {t("waiting.label.tab-follow-ups")}
                 <TabCount count={followUpCount} />
-              </Tab>
-              <Tab value="notifications">
-                {t("waiting.label.group-notifications")}
-                <TabCount count={noteCount} />
               </Tab>
               <Tab value="history">
                 {t("waiting.label.tab-history")}
@@ -513,67 +600,136 @@ export function WaitingPanel({
               </Tab>
             </TabList>
           </div>
+
           <TabPanel value="todo">
-            {todoCount === 0 && settled.rows.length === 0 ? (
-              <p className={styles.empty}>{t("waiting.notice.empty")}</p>
-            ) : null}
-            {GROUPS.map((group) => {
-              const rows = entries.filter((entry) =>
-                (group.kinds as readonly string[]).includes(entry.kind),
-              );
-              if (rows.length === 0) {
-                return null;
-              }
-              return (
+            <div className={styles.tabScroll}>
+              {todoCount === 0 && settled.rows.length === 0 ? (
+                <div className={styles.emptyBox}>
+                  <span className={styles.emptyIcon} aria-hidden="true">
+                    <Icon
+                      icon={inboxIcons.allCaughtUp}
+                      pixels={iconPixels("large")}
+                    />
+                  </span>
+                  <p className={styles.emptyTitle}>
+                    {t("waiting.notice.empty")}
+                  </p>
+                  <p className={styles.emptyHint}>
+                    {t("waiting.notice.empty-hint")}
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={inboxIcons.history}
+                    onClick={() => setView("history")}
+                  >
+                    {t("waiting.button.view-history")}
+                  </Button>
+                </div>
+              ) : null}
+
+              {GROUPS.map((group) => {
+                const rows = entries.filter((entry) =>
+                  (group.kinds as readonly string[]).includes(entry.kind),
+                );
+                if (rows.length === 0) return null;
+                return (
+                  <Group
+                    key={group.title}
+                    title={t(group.title)}
+                    count={rows.length}
+                  >
+                    {rows.map(card)}
+                  </Group>
+                );
+              })}
+
+              {activeNotices.length > 0 ? (
                 <Group
-                  key={group.title}
-                  title={t(group.title)}
-                  count={rows.length}
+                  title={t("waiting.label.group-notifications")}
+                  count={activeNotices.length}
+                  data-notifications=""
+                  action={
+                    activeNotices.length > 1 ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon={actionIcons.confirm}
+                        onClick={() => void clearAllActiveNotices()}
+                      >
+                        {t("waiting.button.clear-notifications")}
+                      </Button>
+                    ) : undefined
+                  }
                 >
-                  {rows.map(card)}
+                  {noticeActionFailed ? (
+                    <p className={styles.errorRow} role="alert">
+                      {t("waiting.notice.action-failed")}
+                    </p>
+                  ) : null}
+                  {activeNotices.map((row) => (
+                    <NoticeRow
+                      key={row.key}
+                      row={row}
+                      machine={row.machine}
+                      machineName={row.machineName}
+                      onOpen={(app) => onOpenApp(app, row.machine)}
+                      onDismiss={() => void dismissInboxNotice(inbox, row)}
+                      onAction={(_one, action) =>
+                        void handleNoticeAction(row, action)
+                      }
+                      busy={runningNotices.has(row.key)}
+                    />
+                  ))}
                 </Group>
-              );
-            })}
-            {settled.rows.length > 0 ? (
-              <SettledList rows={settled.rows} />
-            ) : null}
+              ) : null}
+
+              {settled.rows.length > 0 ? (
+                <SettledList rows={settled.rows} />
+              ) : null}
+            </div>
           </TabPanel>
+
           <TabPanel value="follow-ups">
-            {followUpCount === 0 ? (
-              <p className={styles.empty}>
-                {t("waiting.notice.empty-follow-ups")}
-              </p>
-            ) : (
-              <div className={styles.rows} data-follow-ups="">
-                {followUps.map((item) => (
-                  <FollowUpCard
-                    key={item.key}
-                    item={item}
-                    names={namesOf(item.machine)}
-                    inbox={inbox}
-                    onOpen={openFollowUp}
-                  />
-                ))}
-              </div>
-            )}
+            <div className={styles.tabScroll}>
+              {followUpCount === 0 ? (
+                <div className={styles.emptyBox}>
+                  <span className={styles.emptyIcon} aria-hidden="true">
+                    <Icon
+                      icon={inboxIcons.inbox}
+                      pixels={iconPixels("large")}
+                    />
+                  </span>
+                  <p className={styles.emptyTitle}>
+                    {t("waiting.notice.empty-follow-ups")}
+                  </p>
+                </div>
+              ) : (
+                <div className={styles.group} data-follow-ups="">
+                  <div className={styles.rows}>
+                    {followUps.map((item) => (
+                      <FollowUpCard
+                        key={item.key}
+                        item={item}
+                        names={namesOf(item.machine)}
+                        inbox={inbox}
+                        onOpen={openFollowUp}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           </TabPanel>
-          <TabPanel value="notifications">
-            {noteCount === 0 ? (
-              <p className={styles.empty}>
-                {t("waiting.notice.empty-notifications")}
-              </p>
-            ) : (
-              <NotificationList
-                notices={notices}
-                onOpenApp={onOpenApp}
-                onDismissNotice={(notice) =>
-                  void dismissInboxNotice(inbox, notice)
-                }
-              />
-            )}
-          </TabPanel>
+
           <TabPanel value="history">
-            <HistoryView onOpenApp={onOpenApp} />
+            <div className={styles.tabScroll}>
+              <HistoryView
+                cache={cache}
+                onOpenApp={onOpenApp}
+                onActionStarted={onFollowUpOpened}
+              />
+            </div>
           </TabPanel>
         </Tabs>
       </div>

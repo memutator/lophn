@@ -9,7 +9,7 @@ export const mobileInbox: Partial<Record<MessageKey, string>> = {
     "컴퓨터에 연결하지 못했습니다. 다시 시도하세요.",
   "mobile.inbox.filter.all": "전체",
   "mobile.inbox.group.yesterday": "어제",
-  "mobile.inbox.history.failed": "기록을 불러오지 못했습니다.",
+  "mobile.inbox.history.failed": "히스토리를 불러오지 못했습니다.",
   "mobile.inbox.offline.text":
     "마지막으로 확인했을 때 대기 중이던 항목입니다. 다시 연결되면 응답할 수 있습니다.",
   "mobile.inbox.update.asked": "요청됨 · {age}",

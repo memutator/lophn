@@ -1,4 +1,4 @@
-/* 대기 목록: 창 위 알림 단추, 펼친 panel, 요청 카드. 같은 token만 쓴다. */
+/* Inbox: 알림 단추 배지, 떠 있는 panel과 탭 페이지, 결정 카드·알림 줄·히스토리 타임라인. 같은 token만 쓴다. */
 
 /* 알림 단추 오른쪽 위의 개수. 단추를 가리지 않게 클릭은 통과시킨다. */
 .badge {
@@ -24,11 +24,12 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  width: calc(var(--dialog-width-wide) - var(--space-11) - var(--space-8));
+  width: var(--page-reading-default);
   max-width: 100%;
-  max-height: calc(var(--space-12) * 10);
+  max-height: var(--dialog-height-large);
   min-height: var(--space-0);
-  border-radius: var(--radius-md);
+  border: var(--border-width) solid var(--color-border-base);
+  border-radius: var(--radius-lg);
   background: var(--role-panel-background);
   background-blend-mode: var(--role-panel-blend), normal;
   backdrop-filter: var(--role-panel-backdrop);
@@ -43,39 +44,56 @@
 .panelHead {
   display: flex;
   flex: none;
-  align-items: baseline;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--space-4);
-  padding: var(--space-5) var(--space-6) var(--space-2);
+  padding: var(--space-5) var(--space-6) var(--space-3);
+}
+
+.panelHeadMain {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: var(--space-0);
 }
 
 .panelTitle {
   margin: var(--space-0);
-  font-size: var(--type-body-size);
-  line-height: var(--type-body-line);
+  font-size: var(--type-title-small-size);
+  line-height: var(--type-title-small-line);
   font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--type-tracking-title);
 }
 
-.panelSub {
-  flex: 1;
-  color: var(--color-text-muted);
+.scopeChip {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--role-chip-background);
+  background-blend-mode: var(--role-chip-blend), normal;
+  color: var(--color-text-secondary);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
+  font-variant-numeric: var(--font-numeric);
+  white-space: nowrap;
 }
 
-/* [Open in tab]은 글 기준선이 아니라 줄 가운데에 선다. */
-.panelHead > button {
-  align-self: center;
-}
-
-/* 탭 본문의 Inbox. 떠 있는 panel의 바탕·폭·그림자를 벗고 최대 폭 기둥으로 선다. */
+/* 탭 본문의 Inbox. 떠 있는 panel의 테두리·바탕·그림자를 벗고 넓은 읽기 칼럼으로 선다. */
 .panel[data-page] {
   width: 100%;
   max-width: var(--page-overview);
   max-height: none;
   margin: var(--space-0) auto;
+  border: none;
+  border-radius: var(--space-0);
   background: transparent;
   box-shadow: none;
   overflow: visible;
+}
+
+.panel[data-page] .panelHead {
+  padding: var(--space-0) var(--space-0) var(--space-4);
 }
 
 .panel[data-page] .panelTitle {
@@ -83,43 +101,154 @@
   line-height: var(--type-title-line);
 }
 
-.panelBody {
+/* 탭 헤더는 고정하고 본문만 스크롤되도록 flex 컨테이너로 묶는다. */
+.tabsShell {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-height: var(--space-0);
-  padding-bottom: var(--space-6);
-  overflow: auto;
 }
 
-.empty {
-  margin: var(--space-0);
-  padding: var(--space-9) var(--space-6);
-  color: var(--color-text-muted);
+.tabsShell > [data-component="Tabs"] {
+  flex: 1;
+  min-height: var(--space-0);
+}
+
+.tabsShell [data-component="TabPanel"][data-state="active"] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: var(--space-0);
+  margin-top: var(--space-0);
+}
+
+.tabBar {
+  flex: none;
+  padding: var(--space-0) var(--space-6);
+}
+
+.panel[data-page] .tabBar {
+  padding: var(--space-0);
+}
+
+.tabScroll {
+  flex: 1;
+  min-height: var(--space-0);
+  padding: var(--space-5) var(--space-0) var(--space-6);
+  overflow-y: auto;
+}
+
+.panel[data-page] .tabScroll {
+  padding: var(--space-6) var(--space-0) var(--space-8);
+  overflow-y: visible;
+}
+
+/* 탭 이름 옆의 개수 배지. */
+.tabBadge,
+.tabBadgeAccent {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--space-6);
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: var(--font-numeric);
+}
+
+.tabBadge {
+  background: var(--role-chip-background);
+  color: var(--color-text-secondary);
+}
+
+.tabBadgeAccent {
+  background: var(--color-ink-background);
+  color: var(--color-ink-text);
+}
+
+/* 빈 상태 */
+.emptyBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-10) var(--space-6);
   text-align: center;
 }
 
-/* 묶음: 본문과 같은 바탕 위의 작은 이름과 개수, 그 아래 테두리 한 겹 안의 줄들. */
+.emptyIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-10);
+  height: var(--space-10);
+  border-radius: var(--radius-full);
+  background: var(--role-chip-background);
+  color: var(--color-text-muted);
+}
+
+.emptyTitle {
+  margin: var(--space-0);
+  color: var(--color-text-primary);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--font-weight-medium);
+}
+
+.emptyHint {
+  max-width: var(--page-list);
+  margin: var(--space-0) var(--space-0) var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+/* 묶음: 작은 섹션 제목과 개수, 선택적 오른쪽 액션, 그 아래 테두리 한 겹 안의 줄들. */
 .group {
   margin: var(--space-0);
   padding: var(--space-0) var(--space-6);
 }
 
+.panel[data-page] .group {
+  padding: var(--space-0);
+}
+
 .group + .group {
-  margin-top: var(--space-8);
+  margin-top: var(--space-7);
+}
+
+.groupBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-0) var(--space-0) var(--space-3);
 }
 
 .groupHead {
   display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
-  margin: var(--space-0) var(--space-0) var(--space-3);
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-0);
   color: var(--color-text-secondary);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-semibold);
 }
 
-/* 묶음 이름과 탭 이름 옆의 개수. */
-.count {
+.groupAction {
+  display: flex;
+  align-items: center;
+}
+
+.countPill {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--role-chip-background);
   color: var(--color-text-muted);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
@@ -130,12 +259,9 @@
 .rows {
   border: var(--border-width) solid var(--color-border-subtle);
   border-radius: var(--radius-md);
+  background: var(--role-card-background);
+  background-blend-mode: var(--role-card-blend), normal;
   overflow: hidden;
-}
-
-/* 묶음 밖에 바로 선 줄 묶음(Notifications, History)도 묶음과 같은 안쪽 여백에 선다. */
-:not(.group) > .rows {
-  margin: var(--space-0) var(--space-6);
 }
 
 .rows > * + * {
@@ -151,42 +277,197 @@
   padding: var(--space-5) var(--space-6);
 }
 
-/* 끝난 줄은 어디를 눌러도 열린다. */
-.finished {
-  cursor: pointer;
+/* Follow-up 카드 */
+.followUpCard {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6);
 }
 
-.finished .who {
+.followUpTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.followUpStatus {
+  display: flex;
   align-items: center;
 }
 
-.finished:hover {
+.originChip {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--radius-xs);
+  background: var(--role-chip-background);
+  color: var(--color-text-secondary);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+/* 알림 줄(Needs you 알림 섹션 + History 타임라인 공통) */
+.noticeRow {
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  transition: background var(--motion-duration-short) var(--motion-ease);
+}
+
+.noticeRow[data-persistent][data-unread] {
+  background: var(--state-selected-accent-layer);
+}
+
+.noticeRow[data-routine] {
+  padding: var(--space-3) var(--space-5);
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+.noticeRow.clickable:hover,
+.noticeRow[data-persistent][data-unread].clickable:hover {
   background: var(--state-hover-layer);
 }
 
-/* 끝난 줄의 얼굴과 글. 줄 전체가 눌리므로 이 단추는 모양 없이 키보드 focus만 받는다. */
-.open {
+.noticeGlyph {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-sm-height);
+  height: var(--control-sm-height);
+  margin-top: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--role-chip-background);
+  color: var(--color-text-secondary);
+}
+
+.noticeGlyph[data-tone="good"] {
+  color: var(--status-good-text);
+}
+
+.noticeGlyph[data-tone="warning"] {
+  color: var(--status-warning-text);
+}
+
+.noticeGlyph[data-tone="critical"] {
+  color: var(--status-critical-text);
+}
+
+.noticeGlyph[data-tone="info"] {
+  color: var(--color-ink-background);
+}
+
+.noticeGlyph[data-tone="neutral"] {
+  color: var(--color-text-muted);
+}
+
+.noticeMain {
   display: flex;
   flex: 1;
-  align-items: center;
-  gap: var(--space-4);
+  flex-direction: column;
+  gap: var(--space-1);
   min-width: var(--space-0);
+}
+
+.noticeTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.noticeTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin: var(--space-0);
-  padding: var(--space-0);
-  border: none;
+  min-width: var(--space-0);
+  color: var(--color-text-primary);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--font-weight-medium);
+}
+
+.noticeRow[data-unread] .noticeTitle {
+  font-weight: var(--font-weight-semibold);
+}
+
+.noticeRow[data-routine] .noticeTitle {
+  color: var(--color-text-secondary);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  font-weight: var(--font-weight-regular);
+}
+
+.noticeBody {
+  margin: var(--space-0);
+  color: var(--color-text-secondary);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  overflow-wrap: anywhere;
+}
+
+.noticeRow[data-routine] .noticeBody {
+  color: var(--color-text-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+.noticeMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.appChip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0) var(--space-2);
   border-radius: var(--radius-xs);
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  background: var(--role-chip-background);
+  color: var(--color-text-secondary);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
 }
 
-.open:focus-visible {
-  outline: var(--border-focus-width) solid var(--color-focus);
-  outline-offset: var(--border-focus-offset);
+.kindTag {
+  color: var(--color-text-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
 }
 
+.noticeControls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* 안 읽은 영구 줄 표시 점 */
+.unreadDot {
+  flex: none;
+  width: var(--space-3);
+  height: var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--color-ink-background);
+}
+
+/* 결정 카드 머리 */
 .who {
   display: flex;
   align-items: flex-start;
@@ -197,6 +478,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
+  gap: var(--space-1);
   min-width: var(--space-0);
 }
 
@@ -205,7 +487,7 @@
   margin: var(--space-0);
   font-size: var(--type-body-size);
   line-height: var(--type-body-line);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-semibold);
 }
 
 .meta {
@@ -253,8 +535,8 @@
   min-width: var(--space-0);
   max-width: calc(var(--space-12) * 2);
   overflow: hidden;
-  padding: 0 var(--space-1);
-  border-radius: var(--radius-sm);
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--radius-xs);
   background: var(--role-chip-background);
   box-shadow: var(--role-chip-elevation);
   background-blend-mode: var(--role-chip-blend), normal;
@@ -293,6 +575,7 @@
   color: var(--color-text-muted);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
+  font-variant-numeric: var(--font-numeric);
   white-space: nowrap;
 }
 
@@ -341,7 +624,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 /* 거절 이유 */
@@ -356,7 +639,8 @@
   gap: var(--space-4);
   margin-left: calc(var(--space-7) + var(--space-4));
   padding: var(--space-4) var(--space-5);
-  border: var(--border-width) solid var(--role-inset-border, var(--color-border-base));
+  border: var(--border-width) solid
+    var(--role-inset-border, var(--color-border-base));
   border-radius: var(--radius-sm);
   background: var(--role-inset-background);
   box-shadow: var(--role-inset-elevation);
@@ -397,10 +681,6 @@
   overflow-wrap: anywhere;
 }
 
-.lineNote {
-  color: var(--color-text-muted);
-}
-
 .fine {
   margin: var(--space-0);
   color: var(--color-text-muted);
@@ -412,12 +692,21 @@
 .settled {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-5) var(--space-6);
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-6);
+}
+
+.settledTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
 .settledNote {
   color: var(--color-text-secondary);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
 }
 
 /* 결정이 접수되지 않았을 때 */
@@ -427,44 +716,155 @@
   text-align: right;
 }
 
-/* History의 거르기 줄과 그 아래 오른쪽 끝의 [Mark all read]. */
-.filters {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-0) var(--space-6) var(--space-6);
+.errorRow {
+  margin: var(--space-0) var(--space-6) var(--space-3);
+  color: var(--status-serious-text);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
 }
 
-/* [Mark all read]는 거르기 줄 아래 오른쪽 끝에 둔다. [Reset filters]가 거르기 줄 안에 붙어 자리가 흔들리지 않는다. */
-.filterActions {
+.panel[data-page] .errorRow {
+  margin: var(--space-0) var(--space-0) var(--space-3);
+}
+
+/* History 상단 컨트롤: 1줄 검색+보기 전환, 2줄 필터+[모두 읽음]. */
+.historyRoot {
   display: flex;
-  justify-content: flex-end;
+  flex-direction: column;
+}
+
+.historyControls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-0) var(--space-6) var(--space-5);
+}
+
+.panel[data-page] .historyControls {
+  padding: var(--space-0) var(--space-0) var(--space-5);
+}
+
+.historyToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.searchWrap {
+  position: relative;
+  display: flex;
+  flex: 1 1 var(--layout-container-card);
+  align-items: center;
+  min-width: var(--space-0);
+}
+
+.searchIcon {
+  position: absolute;
+  left: var(--space-4);
+  display: inline-flex;
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+.searchInput {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--control-sm-height);
+  min-width: var(--space-0);
+  margin: var(--space-0);
+  padding: var(--space-0) var(--control-sm-pad-x) var(--space-0) var(--space-9);
+  border: var(--border-width) solid
+    var(--role-field-border, var(--color-border-strong));
+  border-radius: var(--radius-md);
+  background: var(--role-field-background);
+  background-blend-mode: var(--role-field-blend), normal;
+  backdrop-filter: var(--role-field-backdrop);
+  box-shadow: var(--role-field-elevation, var(--shadow-inset, none));
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  font-weight: var(--font-weight-regular);
+}
+
+.searchInput::placeholder {
+  color: var(--color-text-muted);
+}
+
+.searchInput:focus-visible {
+  outline: none;
+  border-color: var(--color-focus);
+}
+
+.historyFilterRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.historyFiltersLeft {
+  flex: 1;
+  min-width: var(--space-0);
+}
+
+/* 원격 컴퓨터 동기화 / 일부 실패 상태 줄 */
+.syncStrip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--role-inset-background);
+  color: var(--color-text-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+.syncStatus,
+.syncFailed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.syncDot {
+  width: var(--space-3);
+  height: var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--color-ink-background);
+  animation: syncPulse var(--motion-pulse) var(--motion-ease) infinite;
+}
+
+@keyframes syncPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* 첫 로딩 skeleton 줄 */
+.skeletonRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+}
+
+.skeletonLines {
+  flex: 1;
+  min-width: var(--space-0);
 }
 
 .more {
   display: flex;
   justify-content: center;
-  padding: var(--space-4) var(--space-6);
-}
-
-/* 안 읽은 영구 줄 표시. 켜진 것의 표시라 ink 색이다. 읽은 줄도 같은 폭을 비워 제목이 맞는다. */
-.unreadSlot {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-5);
-  height: var(--type-body-line);
-}
-
-.unreadDot {
-  width: var(--space-3);
-  height: var(--space-3);
-  border-radius: var(--radius-full);
-  background: var(--color-ink-background);
-}
-
-/* Inbox 탭 줄. 탭 줄의 아래선이 panel 머리 줄과 같은 안쪽 여백에 선다. */
-.tabBar {
-  padding: var(--space-0) var(--space-6);
+  padding: var(--space-5) var(--space-6) var(--space-2);
 }

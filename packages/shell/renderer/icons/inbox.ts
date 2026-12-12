@@ -1,0 +1,37 @@
+import {
+  Bell,
+  CheckCheck,
+  CircleCheck,
+  CircleStop,
+  CircleX,
+  CloudOff,
+  Database,
+  Download,
+  History,
+  Inbox,
+  type LucideIcon,
+  RotateCcw,
+  SlidersHorizontal,
+  Smartphone,
+  Sparkles,
+  TriangleAlert,
+} from "lucide-react";
+
+// Inbox(Needs you, Follow-ups, History)가 알림 종류·상태·빈 화면에 쓰는 아이콘.
+export const inboxIcons = {
+  inbox: Inbox,
+  history: History,
+  appNotice: Bell,
+  releaseLive: CircleCheck,
+  releaseFailed: CircleX,
+  releaseRolledBack: RotateCcw,
+  warning: TriangleAlert,
+  appStopped: CircleStop,
+  dataMigrated: Database,
+  updateAvailable: Sparkles,
+  filesReceived: Download,
+  phoneChanged: Smartphone,
+  syncAway: CloudOff,
+  filters: SlidersHorizontal,
+  allCaughtUp: CheckCheck,
+} as const satisfies Record<string, LucideIcon>;

@@ -1,4 +1,4 @@
-// 기록 종류의 사람 말 이름. Inbox(Notifications, History)와 앱 상세 Activity가 같이 쓴다.
+// 기록 종류의 사람 말 이름. Inbox(Needs you, History)와 앱 상세 Activity, 모바일 Inbox가 같이 쓴다.
 import type { MessageKey } from "@lophn/i18n";
 import type { NoticeKind } from "../../../../../protocol/apps/notice.ts";
 

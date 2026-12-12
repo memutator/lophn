@@ -2,7 +2,7 @@
 import type { MessageKey } from "../../en.ts";
 
 export const mobileHome: Partial<Record<MessageKey, string>> = {
-  "mobile.home.button.inbox-count": "수신함 · {count}",
+  "mobile.home.button.inbox-count": "인박스 · {count}",
   "mobile.home.empty.caption":
     "무언가를 시작하려면 아래에서 lophn에게 요청하세요.",
   "mobile.home.heading.last-known": "마지막 확인 상태",

@@ -14,7 +14,7 @@ import {
   type WaitingState,
 } from "../events/waiting-store.ts";
 import { decideFollowUp, dismissNotice } from "./decide.ts";
-import type { HistoryNotice } from "./history.ts";
+import { compareHistoryNotice, type HistoryNotice } from "./history-model.ts";
 
 /** 합쳐진 줄이 품은 기계별 원본 항목. 지우기·읽음·결정을 모든 기계에 전파할 때 쓴다. */
 export interface CoalescedTarget {
@@ -61,6 +61,8 @@ export interface Inbox {
   readonly entries: readonly InboxEntry[];
   /** 휘발 알림. */
   readonly notices: readonly InboxNotice[];
+  /** 안 읽은 영구 알림 목록(기계 간 중복 합침 뒤, 최근 순). Needs you 탭의 알림 섹션에 함께 보인다. */
+  readonly unreadHistory: readonly InboxNotice[];
   /** 열린 follow-up item(`[Delete only]`·업데이트 backlog). */
   readonly followUps: readonly InboxFollowUp[];
   /** 안 읽은 영구 기록 수. History 탭이 보이는 이 컴퓨터와 연결된 다른 컴퓨터의 합(중복 합침 뒤)이다. */
@@ -208,6 +210,20 @@ export function buildInbox(sources: readonly InboxSource[]): Inbox {
     .flatMap((source) =>
       source.waiting.unreadHistory!.map((item) => ({ source, item })),
     );
+  const unreadHistory = coalesceAcrossMachines(
+    unreadHistoryPairs,
+    systemNoticeSignature,
+  )
+    .map(
+      ({ primary, machineName, targets }): InboxNotice => ({
+        ...primary.item,
+        machine: primary.source.machine,
+        key: inboxKey(primary.source.machine, primary.item.id),
+        machineName,
+        targets,
+      }),
+    )
+    .sort(compareHistoryNotice);
   const fallbackHistoryUnread = sources.reduce(
     (sum, source) =>
       sum +
@@ -216,15 +232,14 @@ export function buildInbox(sources: readonly InboxSource[]): Inbox {
         : 0),
     0,
   );
-  const historyUnread =
-    coalesceAcrossMachines(unreadHistoryPairs, systemNoticeSignature).length +
-    fallbackHistoryUnread;
+  const historyUnread = unreadHistory.length + fallbackHistoryUnread;
   const sourceOf = (machine: MachineRef) =>
     sources.find((source) => source.machine === machine);
   return {
     sources,
     entries,
     notices,
+    unreadHistory,
     followUps,
     historyUnread,
     finishedCount: 0,

@@ -1,7 +1,8 @@
 // Inbox 탭 본문. 떠 있는 panel(`WaitingLayer`)과 같은 목록·카드를 탭 한 쪽 전체로 보인다.
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { runToastAction } from "../toasts/toast-actions.ts";
+import { createHistoryCache } from "./history.ts";
 import { useInbox } from "./inbox.ts";
 import { useSettled } from "./settled.ts";
 import { WaitingPanel } from "./waiting-panel.tsx";
@@ -17,6 +18,7 @@ export function WaitingPage({
 }) {
   const inbox = useInbox();
   const settled = useSettled(inbox);
+  const [historyCache] = useState(() => createHistoryCache());
   const { clear } = settled;
   useEffect(() => {
     if (!active) clear();
@@ -26,6 +28,7 @@ export function WaitingPage({
       page
       inbox={inbox}
       settled={settled}
+      historyCache={historyCache}
       onOpenSession={(session, machine) =>
         machine === null
           ? onOpenSession(session)

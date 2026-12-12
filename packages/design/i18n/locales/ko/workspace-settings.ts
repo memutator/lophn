@@ -3,10 +3,10 @@ import type { MessageKey } from "../../en.ts";
 
 export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "jobs.button.delete": "삭제",
-  "jobs.button.hide-history": "기록 숨기기",
+  "jobs.button.hide-history": "히스토리 숨기기",
   "jobs.button.open-all": "모든 작업 열기",
   "jobs.button.open-tab": "탭에서 열기",
-  "jobs.button.show-history": "기록 보기",
+  "jobs.button.show-history": "히스토리 보기",
   "jobs.button.take-over": "이 컴퓨터에서 실행",
   "jobs.empty.all": "아직 작업이 없습니다.",
   "jobs.empty.list":
@@ -14,7 +14,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "jobs.empty.sidebar": "이 프로젝트에 작업이 없습니다.",
   "jobs.empty.sidebar-ask": "에이전트에게 설정해 달라고 요청하세요.",
   "jobs.error.delete": "작업을 삭제하지 못했습니다.",
-  "jobs.error.history": "기록을 읽지 못했습니다.",
+  "jobs.error.history": "히스토리를 읽지 못했습니다.",
   "jobs.error.save": "변경 내용을 저장하지 못했습니다.",
   "jobs.error.take-over": "작업을 이 컴퓨터로 옮기지 못했습니다.",
   "jobs.heading.delete": "{title}을(를) 삭제할까요?",
@@ -50,7 +50,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "jobs.label.trigger-field": "실행 조건",
   "jobs.label.event-stats":
     "실행 {fired, plural, other {#회}} · 건너뜀 {skipped, plural, other {#회}}",
-  "jobs.label.history": "기록",
+  "jobs.label.history": "히스토리",
   "jobs.label.interval-days": "{n, plural, other {#일}}",
   "jobs.label.interval-hours": "{n, plural, other {#시간}}",
   "jobs.label.interval-minutes": "{n, plural, other {#분}}",
@@ -691,7 +691,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
   "settings.label.key-files-quick-open": "파일 열기",
   "settings.label.key-float-dock": "플로팅 패널 도킹",
   "settings.label.key-float-minimize": "플로팅 패널 접기",
-  "settings.label.key-inbox-open": "수신함 열기",
+  "settings.label.key-inbox-open": "인박스 열기",
   "settings.label.key-jobs-open": "작업 열기",
   "settings.label.key-agents-save": "에이전트 저장",
   "settings.label.key-agents-back": "에이전트에서 뒤로",
@@ -888,7 +888,7 @@ export const workspaceSettings: Partial<Record<MessageKey, string>> = {
     "맨 위의 플로팅 패널을 데스크의 카드로 다시 넣습니다.",
   "settings.note.key-float-minimize":
     "고정되지 않은 모든 플로팅 패널을 접습니다.",
-  "settings.note.key-inbox-open": "수신함을 엽니다.",
+  "settings.note.key-inbox-open": "인박스를 엽니다.",
   "settings.note.key-jobs-open": "작업을 엽니다.",
   "settings.note.key-nav-back": "이 창에서 이전에 있던 위치로 돌아갑니다.",
   "settings.note.key-agents-save":

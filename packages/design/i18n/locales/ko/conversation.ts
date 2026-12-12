@@ -502,7 +502,7 @@ export const conversation: Partial<Record<MessageKey, string>> = {
     "취소하지 못했습니다. 다시 시도하세요.",
   "conversation.notice.call-cancelled": "완료되기 전에 취소되었습니다.",
   "conversation.notice.call-delivery-held":
-    "{computer}의 수신함에서 사용자가 시작하기를 기다리는 중입니다.",
+    "{computer}의 인박스에서 사용자가 시작하기를 기다리는 중입니다.",
   "conversation.notice.call-held-stopped":
     "보류됨: 상대방이 해당 세션을 중지했습니다. 계속할 때까지 그곳에서 대기합니다.",
   "conversation.notice.call-delivery-pending":

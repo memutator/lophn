@@ -62,15 +62,34 @@ function conditionKey(condition: EventCondition): string {
   });
 }
 
+/** `existing` 조건이 `wanted` 조건의 모든 event를 이미 받아 주는가(같은 scope, types가 상위 집합). */
+export function conditionSubsumes(
+  existing: EventCondition,
+  wanted: EventCondition,
+): boolean {
+  if ((existing.session ?? null) !== (wanted.session ?? null)) return false;
+  if ((existing.terminal ?? null) !== (wanted.terminal ?? null)) return false;
+  if (existing.types === undefined) return true;
+  if (wanted.types === undefined) return false;
+  return wanted.types.every((type) => existing.types!.includes(type));
+}
+
+function isConditionCovered(
+  wanted: EventCondition,
+  confirmed: readonly EventCondition[],
+): boolean {
+  return confirmed.some((existing) => conditionSubsumes(existing, wanted));
+}
+
 export function createEventClient(core: CoreSource): EventClient {
   const subscribers = new Set<Subscriber>();
   let connected = false;
   let sentKey: string | null = null;
-  // 서버의 ready로 확인된 조건 key. 이미 확인된 조건으로 새로 붙는 구독자는 다른 watch의 ready를 기다리지 않고 바로 읽는다.
-  let confirmedKeys = new Set<string>();
+  // 서버의 ready로 확인된 조건 목록. 이미 확인된 조건(또는 상위 조건)으로 새로 붙는 구독자는 다른 watch의 ready를 기다리지 않고 바로 읽는다.
+  let confirmedConditions: EventCondition[] = [];
   let watchQueued = false;
-  // 연결된 상태에서 보낸 watch마다 그 조건 key 묶음. 서버가 watch 순서대로 ready를 답한다.
-  let pendingWatches: Set<string>[] = [];
+  // 연결된 상태에서 보낸 watch마다 그 조건 목록. 서버가 watch 순서대로 ready를 답한다.
+  let pendingWatches: EventCondition[][] = [];
   let stopCore: (() => void) | null = null;
 
   function mergedConditions(): EventCondition[] {
@@ -78,9 +97,18 @@ export function createEventClient(core: CoreSource): EventClient {
     for (const { condition } of subscribers) {
       byKey.set(conditionKey(condition), condition);
     }
-    return [...byKey.entries()]
+    const unique = [...byKey.entries()]
       .sort(([a], [b]) => (a < b ? -1 : 1))
       .map(([, condition]) => condition);
+    // 같은 scope에서 더 넓은 조건에 이미 포함되는 좁은 조건(예: WaitingStore가 NoticePosted·NoticeRead를 이미 구독 중일 때 History의 부분 구독)은
+    // 중복 watch를 보내지 않는다.
+    return unique.filter(
+      (candidate, index) =>
+        !unique.some(
+          (other, otherIndex) =>
+            otherIndex !== index && conditionSubsumes(other, candidate),
+        ),
+    );
   }
 
   function send(subscriber: Subscriber, message: EventMessage) {
@@ -91,7 +119,7 @@ export function createEventClient(core: CoreSource): EventClient {
     if (!connected) return;
     connected = false;
     sentKey = null;
-    confirmedKeys.clear();
+    confirmedConditions = [];
     pendingWatches = [];
     for (const subscriber of [...subscribers]) {
       subscriber.synced = false;
@@ -110,7 +138,7 @@ export function createEventClient(core: CoreSource): EventClient {
       const first = !connected;
       connected = true;
       if (first) {
-        confirmedKeys = new Set(mergedConditions().map(conditionKey));
+        confirmedConditions = mergedConditions();
         pendingWatches = [];
         for (const subscriber of [...subscribers]) {
           if (subscribers.has(subscriber)) ready(subscriber);
@@ -118,13 +146,12 @@ export function createEventClient(core: CoreSource): EventClient {
         return;
       }
       const confirmed = pendingWatches.shift();
-      confirmedKeys =
-        confirmed ?? new Set(mergedConditions().map(conditionKey));
+      confirmedConditions = confirmed ?? mergedConditions();
       for (const subscriber of [...subscribers]) {
         if (
           subscribers.has(subscriber) &&
           !subscriber.synced &&
-          confirmedKeys.has(conditionKey(subscriber.condition))
+          isConditionCovered(subscriber.condition, confirmedConditions)
         ) {
           ready(subscriber);
         }
@@ -153,11 +180,10 @@ export function createEventClient(core: CoreSource): EventClient {
     queueMicrotask(() => {
       watchQueued = false;
       const conditions = mergedConditions();
-      const keys = new Set(conditions.map(conditionKey));
-      const nextKey = JSON.stringify([...keys]);
+      const nextKey = JSON.stringify(conditions.map(conditionKey));
       if (conditions.length > 0 && nextKey === sentKey) return;
       sentKey = conditions.length === 0 ? null : nextKey;
-      const tracked = connected && conditions.length > 0 ? keys : null;
+      const tracked = connected && conditions.length > 0 ? conditions : null;
       if (tracked !== null) pendingWatches.push(tracked);
       core.watch?.(conditions)?.catch(() => {
         // watch 호출이 실패하면 대기열에서 빼서 다음 구독자를 막지 않고 sentKey도 풀어 다시 걸 수 있게 한다.
@@ -188,13 +214,12 @@ export function createEventClient(core: CoreSource): EventClient {
       const subscriber: Subscriber = { condition, onMessage, synced: false };
       if (subscribers.size === 0) start();
       subscribers.add(subscriber);
-      const condKey = conditionKey(condition);
       const nextKey = JSON.stringify(mergedConditions().map(conditionKey));
       if (nextKey !== sentKey) {
         queueWatch();
       }
-      // 이미 서버가 확인한 조건(예: 다른 구독자가 이미 걸어 둔 StateChanged)이면 다른 watch의 ready를 기다리지 않고 바로 읽는다.
-      if (connected && confirmedKeys.has(condKey)) {
+      // 이미 서버가 확인한 조건(또는 상위 조건)이면 다른 watch의 ready를 기다리지 않고 바로 읽는다.
+      if (connected && isConditionCovered(condition, confirmedConditions)) {
         queueMicrotask(() => {
           if (subscribers.has(subscriber) && !subscriber.synced) {
             ready(subscriber);
@@ -208,7 +233,7 @@ export function createEventClient(core: CoreSource): EventClient {
           stopCore = null;
           connected = false;
           sentKey = null;
-          confirmedKeys.clear();
+          confirmedConditions = [];
           pendingWatches = [];
           queueWatch();
           return;

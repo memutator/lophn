@@ -1,27 +1,30 @@
-// History 탭: 이 컴퓨터와 연결된 다른 컴퓨터의 영구 기록(release 결과, 앱이 남긴 알림 등)을 최근 것부터 합쳐 보이고
-// 앱·project·종류로 거르고 글로 찾는다. 지워도 읽음으로만 바뀌어 남는다. 정본은 기계마다의 core `notices.list`다.
+// History 탭: 이 컴퓨터와 연결된 다른 컴퓨터의 영구 기록(release 결과, 앱이 남긴 알림 등)을 날짜별 타임라인으로 합쳐 보이고
+// 빠른 보기(전체·중요·안 읽음), 검색, 기간·앱·종류로 거른다. 정본은 기계마다의 core `notices.list`다.
 
-import { t } from "@lophn/i18n";
-import { ErrorState } from "@lophn/ui/feedback";
+import { type MessageKey, t } from "@lophn/i18n";
+import { ErrorState, Skeleton } from "@lophn/ui/feedback";
 import {
   DateRangeFilter,
   FilterBar,
-  SearchFilter,
+  SegmentedControl,
   SelectFilter,
   type SelectFilterOption,
 } from "@lophn/ui/input";
-import { Button } from "@lophn/ui/primitives";
+import { Button, Icon } from "@lophn/ui/primitives";
+import { iconPixels } from "@lophn/ui/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Notice } from "../../../../../protocol/apps/notice.ts";
 import { AppTabIcon } from "../../../app-frame/app-icon.tsx";
-import { actionIcons } from "../../../icons/mod.ts";
+import { actionIcons, commonIcons, inboxIcons } from "../../../icons/mod.ts";
 import { useMachinesView } from "../../machines/context.tsx";
 import { type MachineRef, useMachineHub } from "../../machines/scope.tsx";
 import { useEventClient } from "../events/hooks.tsx";
 import { dismissNotice } from "./decide.ts";
 import {
+  type HistoryCache,
   type HistoryFilter,
   type HistorySource,
+  isRoutineHistoryNotice,
   markNoticesRead,
   NO_FILTER,
   TYPE_OPTIONS,
@@ -39,6 +42,28 @@ import { NoticeRow } from "./notice-row.tsx";
 import styles from "./waiting.module.css";
 
 const MARK_READ_BATCH = 200;
+
+type HistoryScope = "all" | "important" | "unread";
+type DayBucket = "today" | "yesterday" | "earlier";
+
+const DAY_LABEL: Record<DayBucket, MessageKey> = {
+  today: "waiting.label.history-group-today",
+  yesterday: "waiting.label.history-group-yesterday",
+  earlier: "waiting.label.history-group-earlier",
+};
+
+function dayBucketOf(iso: string, now: Date): DayBucket {
+  const day = new Date(iso);
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  );
+  if (day >= startOfToday) return "today";
+  const startOfYesterday = new Date(startOfToday);
+  startOfYesterday.setDate(startOfYesterday.getDate() - 1);
+  return day >= startOfYesterday ? "yesterday" : "earlier";
+}
 
 function typeLabel(type: Exclude<TypeFilter, "all">): string {
   if (type === "app") return t("waiting.label.type-app");
@@ -106,17 +131,38 @@ function useHistorySources(): readonly HistorySource[] {
   }, [hub, connectedKey, scopeClient]);
 }
 
+function HistorySkeleton() {
+  return (
+    <div className={styles.group} aria-busy="true">
+      <div className={styles.rows}>
+        {[0, 1, 2, 3].map((item) => (
+          <div key={item} className={styles.skeletonRow}>
+            <Skeleton shape="icon" />
+            <div className={styles.skeletonLines}>
+              <Skeleton shape="line" lines={2} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function HistoryView({
+  cache,
   onOpenApp,
+  onActionStarted,
 }: {
+  cache?: HistoryCache;
   onOpenApp: (app: string, machine: string | null) => void;
+  onActionStarted?: () => void;
 }) {
   const view = useMachinesView();
   const namesOf = useInboxNamesOf();
   const desktopSources = useHistorySources();
+  const [scope, setScope] = useState<HistoryScope>("all");
   const [filter, setFilter] = useState<HistoryFilter>(NO_FILTER);
-  // action을 시작한 줄(row.key). 대화가 열릴 때까지 그 줄의 단추를 막는다: 다른 기계에서는 여는 데 몇 초 걸리고,
-  // 그동안 다시 누르면 누를 때마다 새 대화가 열렸다. 같은 틀에서 두 번 눌러도 막도록 ref로 판정한다.
+  // action을 시작한 줄(row.key). 대화가 열릴 때까지 그 줄의 단추를 막는다.
   const runningKeys = useRef(new Set<string>());
   const [running, setRunning] = useState<ReadonlySet<string>>(new Set());
   // 글자마다 읽지 않게 멈춘 뒤 거른다.
@@ -124,19 +170,36 @@ export function HistoryView({
   useEffect(() => {
     const timer = setTimeout(
       () => setFilter((now) => ({ ...now, query: typed })),
-      250,
+      200,
     );
     return () => clearTimeout(timer);
   }, [typed]);
+
+  const effectiveFilter = useMemo<HistoryFilter>(
+    () => ({
+      ...filter,
+      unread: scope === "unread" ? true : undefined,
+    }),
+    [filter, scope],
+  );
+
   const { state, sources, coreOf, loadMore, reload } = useHistory(
-    filter,
+    effectiveFilter,
     desktopSources,
+    cache,
   );
   const rawRows = state.status === "ready" ? state.rows : [];
   const selfName = view?.thisComputer?.name;
-  const rows = useMemo(
+  const coalescedRows = useMemo(
     () => coalesceHistoryNotices(rawRows, selfName),
     [rawRows, selfName],
+  );
+  const rows = useMemo(
+    () =>
+      scope === "important"
+        ? coalescedRows.filter((row) => !isRoutineHistoryNotice(row))
+        : coalescedRows,
+    [coalescedRows, scope],
   );
   const [failed, setFailed] = useState(false);
 
@@ -149,6 +212,7 @@ export function HistoryView({
     string,
     { label: string; machineName: string | undefined }
   >();
+  const hasProjectRow = coalescedRows.some((row) => row.project !== null);
   for (const source of sources) {
     const names = namesOf(source.machine);
     for (const [id, label] of names.apps) {
@@ -160,13 +224,15 @@ export function HistoryView({
         });
       }
     }
-    for (const [id, label] of names.projects) {
-      if (!projects.has(id)) {
-        projects.set(id, { label, machineName: source.name });
+    if (hasProjectRow || filter.project !== null) {
+      for (const [id, label] of names.projects) {
+        if (!projects.has(id)) {
+          projects.set(id, { label, machineName: source.name });
+        }
       }
     }
   }
-  for (const row of rows) {
+  for (const row of coalescedRows) {
     if (row.app !== null && row.app_name !== null && !apps.has(row.app)) {
       apps.set(row.app, {
         label: row.app_name,
@@ -196,15 +262,38 @@ export function HistoryView({
 
   const unread = rows.filter((row) => row.read_at === null);
   const dirty =
+    scope !== "all" ||
     filter.app !== null ||
     filter.project !== null ||
     filter.type !== "all" ||
     filter.range !== null ||
     typed !== "";
-  const filtered = dirty;
+
+  const now = new Date();
+  const grouped = useMemo(() => {
+    const buckets: { bucket: DayBucket; items: CoalescedHistoryNotice[] }[] =
+      [];
+    for (const row of rows) {
+      const bucket = dayBucketOf(row.created_at, now);
+      const last = buckets.at(-1);
+      if (last !== undefined && last.bucket === bucket) {
+        last.items.push(row);
+      } else {
+        buckets.push({ bucket, items: [row] });
+      }
+    }
+    return buckets;
+  }, [rows]);
+
+  const syncingMachines =
+    state.status === "ready" ? (state.syncingMachines ?? []) : [];
+  const failedMachines =
+    state.status === "ready" ? (state.failedMachines ?? []) : [];
 
   async function dismissRow(row: CoalescedHistoryNotice) {
-    const unreadTargets = row.targets.filter((t) => t.read_at === null);
+    const unreadTargets = row.targets.filter(
+      (target) => target.read_at === null,
+    );
     const targets = unreadTargets.length > 0 ? unreadTargets : row.targets;
     await Promise.all(
       targets.map((target) => dismissNotice(coreOf(target.machine), target.id)),
@@ -237,6 +326,7 @@ export function HistoryView({
             markNoticesRead(coreOf(machine), ids),
           ),
         );
+        onActionStarted?.();
       }
       setFailed(!started);
     } finally {
@@ -266,99 +356,190 @@ export function HistoryView({
   }
 
   return (
-    <div data-history="">
-      <div className={styles.filters}>
-        <SearchFilter value={typed} onChange={setTyped} />
-        <FilterBar
-          dirty={dirty}
-          onReset={() => {
-            setTyped("");
-            setFilter(NO_FILTER);
-          }}
-        >
-          <DateRangeFilter
-            value={filter.range}
-            now={new Date()}
-            onChange={(range) => setFilter((now) => ({ ...now, range }))}
-          />
-          <SelectFilter
-            allLabel={t("waiting.label.filter-all-apps")}
-            options={appOptions}
-            value={filter.app}
-            onChange={(app) => setFilter((now) => ({ ...now, app }))}
-          />
-          {projectOptions.length === 0 ? null : (
-            <SelectFilter
-              allLabel={t("waiting.label.filter-all-projects")}
-              options={projectOptions}
-              value={filter.project}
-              onChange={(project) => setFilter((now) => ({ ...now, project }))}
+    <div className={styles.historyRoot} data-history="">
+      <div className={styles.historyControls}>
+        <div className={styles.historyToolbar}>
+          <div className={styles.searchWrap} data-filter="search">
+            <span className={styles.searchIcon} aria-hidden="true">
+              <Icon icon={commonIcons.search} pixels={iconPixels("small")} />
+            </span>
+            <input
+              type="search"
+              className={styles.searchInput}
+              value={typed}
+              placeholder={t("common.label.search")}
+              aria-label={t("common.label.search")}
+              onChange={(event) => setTyped(event.currentTarget.value)}
             />
-          )}
-          <SelectFilter
-            allLabel={t("waiting.label.type-all")}
-            options={typeOptions}
-            value={filter.type === "all" ? null : filter.type}
-            onChange={(type) =>
-              setFilter((now) => ({
-                ...now,
-                type: (type ?? "all") as TypeFilter,
-              }))
-            }
-          />
-        </FilterBar>
-        <div className={styles.filterActions}>
-          <Button
+          </div>
+          <SegmentedControl
             size="sm"
-            icon={actionIcons.confirm}
-            disabled={unread.length === 0}
-            data-mark-all-read=""
-            onClick={() => void markAllRead()}
-          >
-            {t("waiting.button.mark-all-read")}
-          </Button>
+            label={t("waiting.label.history-scope")}
+            value={scope}
+            onValueChange={(next) => setScope(next as HistoryScope)}
+            options={[
+              { value: "all", label: t("waiting.label.history-scope-all") },
+              {
+                value: "important",
+                label: t("waiting.label.history-scope-important"),
+              },
+              {
+                value: "unread",
+                label: t("waiting.label.history-scope-unread"),
+              },
+            ]}
+          />
         </div>
+
+        <div className={styles.historyFilterRow}>
+          <div className={styles.historyFiltersLeft}>
+            <FilterBar
+              dirty={dirty}
+              onReset={() => {
+                setTyped("");
+                setScope("all");
+                setFilter(NO_FILTER);
+              }}
+            >
+              <DateRangeFilter
+                value={filter.range}
+                now={now}
+                onChange={(range) => setFilter((prev) => ({ ...prev, range }))}
+              />
+              <SelectFilter
+                allLabel={t("waiting.label.filter-all-apps")}
+                options={appOptions}
+                value={filter.app}
+                onChange={(app) => setFilter((prev) => ({ ...prev, app }))}
+              />
+              {projectOptions.length === 0 ? null : (
+                <SelectFilter
+                  allLabel={t("waiting.label.filter-all-projects")}
+                  options={projectOptions}
+                  value={filter.project}
+                  onChange={(project) =>
+                    setFilter((prev) => ({ ...prev, project }))
+                  }
+                />
+              )}
+              <SelectFilter
+                allLabel={t("waiting.label.type-all")}
+                options={typeOptions}
+                value={filter.type === "all" ? null : filter.type}
+                onChange={(type) =>
+                  setFilter((prev) => ({
+                    ...prev,
+                    type: (type ?? "all") as TypeFilter,
+                  }))
+                }
+              />
+            </FilterBar>
+          </div>
+          {unread.length > 0 ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={actionIcons.confirm}
+              data-mark-all-read=""
+              onClick={() => void markAllRead()}
+            >
+              {t("waiting.button.mark-all-read")}
+            </Button>
+          ) : null}
+        </div>
+
+        {syncingMachines.length > 0 || failedMachines.length > 0 ? (
+          <div className={styles.syncStrip} role="status">
+            {syncingMachines.length > 0 ? (
+              <span className={styles.syncStatus}>
+                <span className={styles.syncDot} aria-hidden="true" />
+                {t("waiting.notice.history-syncing", {
+                  machines: syncingMachines.join(", "),
+                })}
+              </span>
+            ) : null}
+            {failedMachines.length > 0 ? (
+              <span className={styles.syncFailed}>
+                <span>
+                  {t("waiting.notice.history-partial-failed", {
+                    machines: failedMachines.join(", "),
+                  })}
+                </span>
+                <Button size="sm" variant="ghost" onClick={reload}>
+                  {t("common.button.retry")}
+                </Button>
+              </span>
+            ) : null}
+          </div>
+        ) : null}
       </div>
+
       {failed ? (
-        <p className={styles.error}>{t("waiting.notice.action-failed")}</p>
-      ) : null}
-      {state.status === "failed" ? (
-        <ErrorState
-          target={t("waiting.label.history-target")}
-          onRetry={reload}
-        />
-      ) : null}
-      {state.status === "loading" ? (
-        <p className={styles.empty}>{t("waiting.notice.history-loading")}</p>
-      ) : null}
-      {state.status === "ready" && rows.length === 0 ? (
-        <p className={styles.empty} data-history-empty="">
-          {t(
-            filtered
-              ? "waiting.notice.history-empty-filtered"
-              : "waiting.notice.history-empty",
-          )}
+        <p className={styles.errorRow} role="alert">
+          {t("waiting.notice.action-failed")}
         </p>
       ) : null}
-      {rows.length === 0 ? null : (
-        <div className={styles.rows}>
-          {rows.map((row) => (
-            <NoticeRow
-              key={row.key}
-              row={row}
-              machineName={row.machineName}
-              onOpen={(app) => onOpenApp(app, row.machine)}
-              onDismiss={() => void dismissRow(row)}
-              onAction={(_one, action) => void runAction(row, action)}
-              busy={running.has(row.key)}
-            />
-          ))}
+
+      {state.status === "failed" ? (
+        <div className={styles.group}>
+          <ErrorState
+            target={t("waiting.label.history-target")}
+            onRetry={reload}
+          />
         </div>
-      )}
+      ) : null}
+
+      {state.status === "loading" ? <HistorySkeleton /> : null}
+
+      {state.status === "ready" && rows.length === 0 ? (
+        <div className={styles.emptyBox} data-history-empty="">
+          <span className={styles.emptyIcon} aria-hidden="true">
+            <Icon icon={inboxIcons.history} pixels={iconPixels("large")} />
+          </span>
+          <p className={styles.emptyTitle}>
+            {t(
+              dirty
+                ? "waiting.notice.history-empty-filtered"
+                : "waiting.notice.history-empty",
+            )}
+          </p>
+        </div>
+      ) : null}
+
+      {grouped.map(({ bucket, items }) => (
+        <section
+          key={bucket}
+          className={styles.group}
+          aria-label={t(DAY_LABEL[bucket])}
+        >
+          <div className={styles.groupBar}>
+            <h3 className={styles.groupHead}>
+              <span>{t(DAY_LABEL[bucket])}</span>
+              <span className={styles.countPill}>{items.length}</span>
+            </h3>
+          </div>
+          <div className={styles.rows}>
+            {items.map((row) => (
+              <NoticeRow
+                key={row.key}
+                row={row}
+                machine={row.machine}
+                machineName={row.machineName}
+                onOpen={(app) => onOpenApp(app, row.machine)}
+                onDismiss={() => void dismissRow(row)}
+                onAction={(_one, action) => void runAction(row, action)}
+                busy={running.has(row.key)}
+              />
+            ))}
+          </div>
+        </section>
+      ))}
+
       {state.status === "ready" && state.hasMore ? (
         <div className={styles.more}>
           <Button
             size="sm"
+            variant="secondary"
             icon={actionIcons.moveDown}
             disabled={state.loadingMore}
             data-history-more=""

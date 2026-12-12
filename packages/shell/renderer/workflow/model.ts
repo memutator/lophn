@@ -5,10 +5,11 @@ import type { HarnessRuntime } from "../../../protocol/lophn-agent/agent-values.
 import type { AvatarLook } from "../parts/avatar/avatar.tsx";
 
 /** run 줄이 보이는 상태. run은 coordinator의 session 하나라 그 session의 상태다. */
-export type RunShown = "running" | "human" | "blocked" | "ended";
+export type RunShown = "running" | "human" | "idle" | "blocked" | "ended";
 
 export const RUN_STATE_KEY: Record<RunShown, MessageKey> = {
   running: "workflow.label.state-running",
+  idle: "workflow.label.state-idle",
   human: "workflow.label.state-human",
   blocked: "workflow.label.state-blocked",
   ended: "workflow.label.state-ended",
@@ -22,7 +23,10 @@ export interface WorkflowFace {
   readonly name: string;
   readonly avatar: AvatarLook;
 }
-export type FaceOf = (handleOrId: string) => WorkflowFace | undefined;
+export type FaceOf = (
+  handleOrId: string,
+  harness?: string | null,
+) => WorkflowFace | undefined;
 
 export type OpenWorkflowSession = (
   session: string,

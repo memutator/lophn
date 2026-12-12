@@ -21,6 +21,7 @@ export interface PanelTerminal {
   /** live면 탭 key, saved면 그 대화의 기록(`ses_…`). */
   readonly key: string;
   readonly harness: string;
+  readonly agent?: string;
   /** harness의 제품 이름. */
   readonly label: string;
   readonly title: string;

@@ -763,6 +763,7 @@ export function TerminalGui({
                 drafts={drafts ?? own}
                 session={feed.terminal}
                 codingTitle={{
+                  agent: coding.agent,
                   id: coding.harness_session,
                   title: coding.title,
                   label: coding.label,

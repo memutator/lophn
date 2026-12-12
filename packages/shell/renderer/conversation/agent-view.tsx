@@ -35,6 +35,8 @@ import type { SlotSession } from "../../../protocol/plugins/mod.ts";
 import { useKeyLabel, useWindowCommands } from "../commands/react.tsx";
 import { useStateChanged } from "../desktop/connection/core-read.ts";
 import { useSessions } from "../desktop/connection/events/hooks.tsx";
+import { useMachineSidebar } from "../shell/use-left-sidebar.ts";
+import { sessionAvatar } from "../workspace/agents/coding-face.ts";
 import { useScopeMachine } from "../desktop/machines/scope.tsx";
 import { useShellPrefs } from "../desktop/settings/shell/store.tsx";
 import { actionIcons } from "../icons/mod.ts";
@@ -206,7 +208,12 @@ interface AgentViewProps {
   /** 지금 보는 session의 제목. 새 session이거나 제목이 없으면 null이다. 탭 제목이 따라간다. */
   onSessionTitle?: (title: string | null) => void;
   /** 탭과 사이드바가 쓰는 coding session 제목. */
-  codingTitle?: { id: string | null; title: string | null; label: string };
+  codingTitle?: {
+    agent?: string;
+    id: string | null;
+    title: string | null;
+    label: string;
+  };
   /** composer 자리 chip의 기계(꼬리표와 기계 고르기). 기계를 알 수 없는 창은 주지 않는다. */
   machine?: ComposerMachine;
   /** header 오른쪽 끝(Compact 우측)에 놓을 조각. */
@@ -592,12 +599,26 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
   const claimFocus = useFocusRoutes(routes);
   const scroller = useRef<ThreadScrollHandle>(null);
 
-  const { agent, thread, refresh } = data;
+  const { agent: baseAgent, thread, refresh } = data;
   const entry = data.sessions.find((item) => item.id === session) ?? null;
   // 부모가 있는 session의 첫 항목이 다른 컴퓨터의 메시지면 그 컴퓨터의 `spawn --on`이 연 팀원이다(AgentThread가 첫 항목을 본다).
-  const memberOpened = useSessions().sessions.some(
-    (known) => known.session === session && known.spawnedBy !== null,
+  const live = useSessions().sessions.find(
+    (known) => known.session === session,
   );
+  const memberOpened = live?.spawnedBy != null;
+  const scopeMachine = useScopeMachine();
+  const profiles = useMachineSidebar()(scopeMachine)?.profiles;
+  const profile = profiles?.find(
+    (row) =>
+      row.assignment ===
+      (props.harness ? props.codingTitle?.agent : baseAgent?.agent),
+  );
+  const runtime = props.harness ?? live?.harness ?? entry?.harness;
+  const agent = useMemo(() => {
+    if (!baseAgent || (props.harness && !profile)) return baseAgent;
+    const avatar = sessionAvatar(profile, runtime);
+    return avatar ? { ...baseAgent, avatar } : baseAgent;
+  }, [baseAgent, profile, runtime, props.harness]);
   // 열린 대화는 제목이 바뀐 것을 갱신(`session_changed`)으로 바로 안다: 이름 바꾸기, 첫 말의 자동 제목, 조금 뒤에 오는
   // AI 제목. session 목록은 다시 읽어야 따라오므로 갱신이 준 제목이 먼저다.
   const sessionTitle =
@@ -654,7 +675,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
   const caps = capabilitiesOf(meta);
   const failedProvider = providerOfModel(meta);
   const authKind = useProviderAuthKind(source, failedProvider?.id ?? null);
-  const scopeMachine = useScopeMachine();
   const providerKey = useMemo(
     () =>
       providerKeyFix(

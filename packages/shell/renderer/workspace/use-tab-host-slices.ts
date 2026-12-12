@@ -19,6 +19,7 @@ import { fileExistsIn } from "../terminal/path-links.ts";
 import type { TerminalStore } from "../terminal/store.ts";
 import type { MachineProjects } from "./agent/machine-copies.ts";
 import { lophnIdAt } from "./agents/agent-key.ts";
+import { customAvatarOf, sessionAvatar } from "./agents/coding-face.ts";
 import { useSidebarAgents } from "./agents/sidebar-agents.ts";
 import { AgentsTabs } from "./agents/tab-state.ts";
 import { openAgent } from "./kinds/agent.tsx";
@@ -130,12 +131,26 @@ export function useTabHostSlices(input: TabHostSlicesInput) {
             terminalStore === undefined || input.floats === false
               ? null
               : (command) => openTerminal(hostRef.current(), { command }),
-          avatarOf: (agent, targetMachine) => {
+          avatarOf: (agent, targetMachine, target) => {
             const profiles =
               targetMachine === machine
                 ? sidebarAgents.profiles
                 : sidebarOf(targetMachine)?.profiles;
-            return profiles?.find((row) => row.assignment === agent)?.avatar;
+            const profile = profiles?.find((row) => row.assignment === agent);
+            if (target === "custom") return customAvatarOf(profile);
+            const { session } = target;
+            if (session === null) return profile?.avatar;
+            const states =
+              targetMachine === machine
+                ? sessionStates
+                : hostRef
+                    .current()
+                    .machineData(targetMachine)
+                    .stores.sessions.get().sessions;
+            return sessionAvatar(
+              profile,
+              states.find((item) => item.session === session)?.harness,
+            );
           },
           dotOf: (session) => lophnSessionDot(sessionStates, session),
           openSettings: (target) =>

@@ -13,6 +13,7 @@ import {
 } from "../../../../protocol/lophn-agent/mod.ts";
 import { activityState } from "../../../../protocol/lophn-agent/session-activity.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
+import { runOrigin } from "../../../coordinator/store.ts";
 import { readActivity } from "../../../agent-sessions/activity.ts";
 import {
   createLiveTurns,
@@ -146,6 +147,8 @@ export const sessionSnapshotsWiring: WiringFactory = () => {
             agent: row.agent,
             workspace: workspaceOf(row),
             spawned_by: row.spawned_by as SessionSnapshot["spawned_by"],
+            workflow_id: runOrigin(sql, row.id)?.workflow,
+            ...(row.harness === null ? {} : { harness: row.harness }),
             worktree_id: row.worktree_id as SessionSnapshot["worktree_id"],
             runs_on: null,
             state: activityState(

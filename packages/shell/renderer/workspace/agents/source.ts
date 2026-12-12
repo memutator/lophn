@@ -69,6 +69,7 @@ export interface AgentListRow {
   /** 보이는 이름이다. 겹쳐도 되고 바꿀 수 있다. */
   readonly name: string;
   readonly avatar: AgentAvatar;
+  readonly avatar_custom?: boolean;
   readonly runtime?: AgentRuntime;
   readonly harness_launches?: readonly HarnessLaunch[];
   readonly default_harness_choice?: string;

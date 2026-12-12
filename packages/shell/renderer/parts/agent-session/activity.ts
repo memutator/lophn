@@ -50,6 +50,8 @@ export function recentVisible(
  * 경계 안이면 recent, 그 밖은 줄이 없다. 탭이 없는 폰은 open이 늘 false다.
  */
 export function sessionPlace(input: {
+  readonly workflow?: string;
+  readonly harness?: string;
   readonly dot: SessionDot | null;
   readonly open: boolean;
   readonly unseen: boolean;
@@ -57,6 +59,8 @@ export function sessionPlace(input: {
   readonly now: number;
   readonly hiddenAt?: number;
 }): "current" | "recent" | null {
+  // GUI 팀원은 터미널 목록에 있다. 여기 오는 workflow harness는 사람이 직접 연 동안만 줄을 둔다.
+  if (input.workflow && input.harness && !input.open) return null;
   if (
     input.open ||
     input.dot === "working" ||

@@ -1,0 +1,10 @@
+id: session-harness-avatar
+version: 0.23.326
+platform_note: none
+title: Agent 프로필과 실행 중인 harness에 맞춰 아이콘을 표시한다
+modules: [packages/protocol, packages/core/lophn-agent, packages/core/main, packages/shell/renderer]
+change: |
+  직접 고른 이미지나 캐릭터를 우선한다. 별도 avatar가 없으면 탭과 대화, sidebar, workflow run에서 session의 실제 harness 아이콘을 쓴다.
+  SessionStarted와 snapshot에 harness를 싣고 agent 목록에는 avatar를 직접 지정했는지 표시한다.
+why: |
+  같은 agent가 여러 runtime으로 실행되면 Claude Code로 일하는 session에도 기본 설정인 Codex 아이콘이 보였다.

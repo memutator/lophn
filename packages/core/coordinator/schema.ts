@@ -21,3 +21,7 @@ export const COORDINATOR_AGENT_RUNTIMES_SCHEMA_STEP: SchemaStep = {
   id: "coordinator.agent-runtimes",
   sql: `ALTER TABLE coordinator_runs ADD COLUMN agent_runtimes TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(agent_runtimes));`,
 };
+export const COORDINATOR_START_OPTIONS_STEP: SchemaStep = {
+  id: "coordinator.start-options",
+  sql: `ALTER TABLE coordinator_runs ADD COLUMN start_options TEXT CHECK (start_options IS NULL OR json_valid(start_options));`,
+};

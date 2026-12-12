@@ -11,6 +11,7 @@ const STATE_ICON = {
   running: commonIcons.stateRunning,
   human: commonIcons.stateYourTurn,
   blocked: editorIcons.problem,
+  idle: commonIcons.stateEnded,
   ended: commonIcons.stateEnded,
 } as const;
 

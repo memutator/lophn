@@ -33,7 +33,7 @@ import {
 const HOST_KEY = "host:";
 
 // agent가 연 탭의 자리와 주인. source의 agent 탭이 이 창에 있으면 그 옆이고, 없으면 desk 끝이다(session 탭은 Main desk 끝).
-// `desk`가 주어지면 그 desk에 놓는다(coordinator run의 탭은 그 workflow의 desk). 창에 없는 desk면 보는 desk에 놓인다.
+// `desk`가 주어지면 그 desk에 놓는다(coordinator run의 탭은 그 workflow의 desk). 아직 없는 workflow desk는 탭과 같이 만든다.
 function placementOf(
   host: () => TabHost,
   key: string | undefined,

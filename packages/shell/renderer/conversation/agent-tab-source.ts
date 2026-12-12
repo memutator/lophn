@@ -88,6 +88,7 @@ export type SessionStatus = "waiting" | "working" | "failed" | "idle";
 
 /** session 목록의 한 줄. Today·Earlier 묶음은 부르는 쪽(화면)이 사용자 달력으로 가른다. */
 export interface SessionEntry {
+  readonly harness?: string | null;
   readonly id: string;
   /** 첫 말이 오기 전의 session은 제목이 없다. 그 자리의 말은 화면이 정한다. */
   readonly title: string | null;

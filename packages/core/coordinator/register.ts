@@ -15,11 +15,13 @@ export function createLedgerRegistration(
 ): LedgerRegistration {
   return {
     commands: [recordCommand],
-    reads: [runsRead],
+    reads: [runsRead(() => null)],
     memoryRoutes: [coordinatorStart],
   };
 }
 
-export function createReaderRegistration(): ReaderRegistration {
-  return { reads: [runsRead], ports: new Map<unknown, unknown>() };
+export function createReaderRegistration(
+  answer: Parameters<typeof runsRead>[0],
+): ReaderRegistration {
+  return { reads: [runsRead(answer)], ports: new Map<unknown, unknown>() };
 }

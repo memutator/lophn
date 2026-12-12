@@ -1,10 +1,9 @@
-// coordinator workflow의 시작 폼과 run 목록이다. run은 coordinator agent의 session 하나라 step·task 표가 없다: 줄마다 그 session의 상태와
-// 그 아래 일하는 자식 session을 보이고, 대화는 탭으로 연다. 상태와 자식은 session store에서 읽는다(run 행은 "어느 session이 run인가"만 안다).
+// run을 펼쳤을 때만 지난 답변과 종료된 session을 읽는다. 지금 도는 turn은 session store를 따른다.
 
 import { type MessageKey, t } from "@lophn/i18n";
 import { Field, Select, type SelectOption, Textarea } from "@lophn/ui/input";
 import { Button } from "@lophn/ui/primitives";
-import { type ReactElement, useMemo, useState } from "react";
+import { type ReactElement, useEffect, useMemo, useState } from "react";
 import type { Id } from "../../../protocol/base/ids.ts";
 import {
   type CodingSession,
@@ -63,8 +62,11 @@ function shownOf(entry: SessionEntry | undefined): RunShown {
     return "ended";
   }
   if (entry.failed === true) return "blocked";
-  // 쉬는 coordinator는 사람의 다음 말을 기다린다.
-  return entry.state === "running" ? "running" : "human";
+  return entry.state === "running"
+    ? "running"
+    : entry.state === "waiting"
+      ? "human"
+      : "idle";
 }
 
 function startFailure(code?: string): MessageKey {
@@ -106,109 +108,212 @@ function descendantsOf(
   return found.sort((a, b) => a.index - b.index).map(({ entry }) => entry);
 }
 
-function RunRow({
-  run,
-  root,
-  members,
-  coding,
-  faceOf,
-  onOpenSession,
-}: {
+type RunProps = {
   run: ListedCoordinatorRun;
-  root: SessionEntry | undefined;
-  members: ReadonlyMap<string, readonly RunMember[]>;
-  coding: CodingSession | undefined;
+  byId: ReadonlyMap<string, SessionEntry>;
+  codingById: ReadonlyMap<string | null, CodingSession>;
   faceOf: FaceOf | undefined;
   onOpenSession: OpenWorkflowSession | null;
-}) {
-  const [open, setOpen] = useState(false);
-  const shown: RunShown =
-    run.coding_tab === undefined
-      ? shownOf(root)
-      : !run.coding_tab.open
-        ? "ended"
-        : coding?.state === "running"
-          ? "running"
-          : "human";
-  const codingTab =
-    run.coding_tab?.open === true
-      ? { harness: run.coding_tab.harness, terminal: coding?.terminal }
-      : undefined;
+};
+
+function runValue(value: unknown): string {
+  return typeof value === "string" && value !== ""
+    ? value
+    : JSON.stringify(value);
+}
+
+function RunDetail({ run, byId, codingById, faceOf, onOpenSession }: RunProps) {
+  const { loaded, reload } = useCoreRead(coordinatorRuns, {
+    project: run.project,
+    workflow_id: run.workflow_id,
+    session: run.session,
+  });
+  const harnesses = useHarnesses();
+  const activity =
+    loaded.state === "ready" ? (loaded.value.runs[0]?.activity ?? []) : [];
+  const client = useEventClient();
+  useEffect(
+    () =>
+      client.subscribe({ types: ["TurnEnded"] }, (msg) => {
+        if (msg.kind === "event" && msg.event.type === "TurnEnded") {
+          const { session } = msg.event;
+          if (
+            session === run.session ||
+            activity.some((item) => item.session === session)
+          )
+            reload();
+        }
+      }),
+    [client, activity, reload, run.session],
+  );
+  const options = run.start_options;
+  const rows = [
+    ...(options
+      ? [[t("workflow.coordinator.label"), options.coordinator]]
+      : []),
+    ...Object.entries(run.inputs).map(([key, value]) => [key, runValue(value)]),
+    ...Object.entries(options?.runtimes ?? run.agent_runtimes ?? {}).map(
+      ([agent, choice]) => [
+        `${faceOf?.(agent)?.name ?? agent} · ${t("agents.label.runtime")}`,
+        choice ?? t("workflow.coordinator.choose-runtime"),
+      ],
+    ),
+    ...(options?.text
+      ? [[t("workflow.coordinator.note-label"), options.text]]
+      : []),
+  ];
+  return (
+    <div className={listStyles.detail} data-coordinator-detail="">
+      <strong>{t("workflow.heading.progress")}</strong>
+      {loaded.state === "failed" ? (
+        <Button size="sm" onClick={reload}>
+          {t("workflow.button.refresh")}
+        </Button>
+      ) : null}
+      <ol className={listStyles.list}>
+        {activity.map((item) => {
+          const root = item.session === run.session;
+          const coding = codingById.get(item.session);
+          const live = byId.get(item.session);
+          const state = coding?.state ?? live?.state;
+          const shown: RunShown = !item.open
+            ? "ended"
+            : state === "running"
+              ? "running"
+              : state === "waiting"
+                ? "human"
+                : (live?.failed ?? item.failed)
+                  ? "blocked"
+                  : "idle";
+          const runtime = [
+            item.harness && runtimeLabel(item.harness, harnesses),
+            item.harness &&
+              !item.in_tab &&
+              t("agents.label.session-open-background"),
+            item.launch?.key,
+            formatHarnessModel(item.launch?.config),
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          const face = faceOf?.(item.agent, item.harness);
+          return (
+            <li className={listStyles.rowWrap} key={item.session}>
+              <button
+                type="button"
+                className={listStyles.row}
+                disabled={onOpenSession === null}
+                onClick={() =>
+                  onOpenSession?.(
+                    item.session,
+                    item.in_tab && item.open && item.harness
+                      ? { harness: item.harness, terminal: coding?.terminal }
+                      : undefined,
+                  )
+                }
+              >
+                {face && <Avatar look={face.avatar} size="sm" />}
+                <span className={listStyles.main}>
+                  <span className={listStyles.meta}>
+                    <StateMark shown={shown} />
+                    <strong>
+                      {root ? t("workflow.coordinator.label") : null}
+                      {root ? " · " : ""}
+                      {face?.name ??
+                        (root ? options?.coordinator : undefined) ??
+                        item.agent}
+                    </strong>
+                    {runtime}
+                  </span>
+                  {!root && item.title && (
+                    <span className={listStyles.title}>{item.title}</span>
+                  )}
+                  {item.last_answer && (
+                    <span className={listStyles.answer}>
+                      {item.last_answer}
+                    </span>
+                  )}
+                </span>
+                <span className={listStyles.meta}>
+                  {t("workflow.coordinator.open")}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      {rows.length > 0 && (
+        <details className={listStyles.options} open>
+          <summary>{t("workflow.label.run-options")}</summary>
+          <dl>
+            {rows.map(([key, value], i) => (
+              <div key={i}>
+                <dt>{key}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function RunRow(
+  props: RunProps & {
+    expanded: boolean;
+    toggle: () => void;
+    members: ReadonlyMap<string, readonly RunMember[]>;
+  },
+) {
+  const { run, byId, codingById, expanded, toggle, members, faceOf } = props;
+  const coding = codingById.get(run.session);
   const children = useMemo(
     () => descendantsOf(run.session, members),
     [run.session, members],
   );
-  const summary = Object.entries(run.inputs)
-    .filter(([, value]) => typeof value !== "object" || Array.isArray(value))
-    .map(([key, value]) => `${key}: ${String(value)}`)
-    .join(" · ");
+  const working = children.filter((child) => child.state === "running");
+  const root = byId.get(run.session);
+  const shown: RunShown =
+    working.length > 0 || coding?.state === "running"
+      ? "running"
+      : children.some((child) => child.state === "waiting") ||
+          coding?.state === "waiting"
+        ? "human"
+        : run.coding_tab
+          ? run.coding_tab.open
+            ? "idle"
+            : "ended"
+          : shownOf(root);
+  const summary =
+    Object.values(run.inputs).map(runValue).join(" · ") ||
+    run.start_options?.text;
   return (
     <li className={listStyles.rowWrap} data-coordinator-run={run.session}>
       <button
         type="button"
         className={listStyles.row}
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        aria-expanded={expanded}
+        onClick={toggle}
       >
         <span className={listStyles.main}>
-          <span className={listStyles.title}>
-            {summary === "" ? run.workflow : summary}
-          </span>
+          <span className={listStyles.title}>{summary || run.workflow}</span>
           <span className={listStyles.meta}>
             <StateMark shown={shown} />
+            {working
+              .map(
+                (child) =>
+                  child.agent && (faceOf?.(child.agent)?.name ?? child.agent),
+              )
+              .filter(Boolean)
+              .join(", ")}
             <span>
-              {t("workflow.label.started-at", {
-                when: whenOf(run.started_at),
-              })}
+              {t("workflow.label.started-at", { when: whenOf(run.started_at) })}
             </span>
-            {children.length === 0 ? null : (
-              <span>
-                {t("workflow.coordinator.children", {
-                  count: children.length,
-                })}
-              </span>
-            )}
           </span>
         </span>
+        <span aria-hidden="true">{expanded ? "−" : "+"}</span>
       </button>
-      {open ? (
-        <div className={listStyles.detail} data-coordinator-detail="">
-          {onOpenSession === null ? null : (
-            <Button
-              size="sm"
-              onClick={() => onOpenSession(run.session, codingTab)}
-            >
-              {t("workflow.coordinator.open")}
-            </Button>
-          )}
-          {children.length === 0 ? null : (
-            <ul className={listStyles.list}>
-              {children.map((child) => (
-                <li key={child.session} className={listStyles.rowWrap}>
-                  <button
-                    type="button"
-                    className={listStyles.row}
-                    data-coordinator-child={child.session}
-                    disabled={onOpenSession === null}
-                    onClick={() => onOpenSession?.(child.session)}
-                  >
-                    <span className={listStyles.main}>
-                      <span className={listStyles.title}>
-                        {(child.agent === null
-                          ? undefined
-                          : faceOf?.(child.agent)?.name) ?? child.session}
-                      </span>
-                      <span className={listStyles.meta}>
-                        <StateMark shown={shownOf(child)} />
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ) : null}
+      {expanded && <RunDetail {...props} />}
     </li>
   );
 }
@@ -260,6 +365,8 @@ export function CoordinatorRuns({
       ),
     [coding],
   );
+  const [expanded, setExpanded] = useState<string | null>();
+  const [newRun, setNewRun] = useState(false);
   const declarations = entry.inputs ?? {};
   const [values, setValues] = useState<Readonly<Record<string, unknown>>>(() =>
     resolveInputDefaults(declarations),
@@ -298,8 +405,12 @@ export function CoordinatorRuns({
   );
   const runtimeFields = callableAgents.flatMap((agent) => {
     const launches = agent.harness_launches ?? [];
-    if (launches.length < 2 || !participants.has(agent.name)) return [];
-    const chosen = runtimeChoices.get(agent.name);
+    if (!participants.has(agent.name)) return [];
+    const chosen =
+      runtimeChoices.get(agent.name) ??
+      agent.default_harness_choice ??
+      DEFAULT_HARNESS_CHOICE;
+    if (launches.length < 2 && !runtimeChoices.has(agent.name)) return [];
     const options = launches.map(
       (launch): SelectOption => ({
         value: launch.key,
@@ -330,11 +441,10 @@ export function CoordinatorRuns({
           },
           ...options,
         ],
-        value:
-          chosen !== undefined &&
-          launches.some((launch) => launch.key === chosen)
-            ? chosen
-            : COORDINATOR_CHOOSES,
+        value: chosen,
+        missing:
+          chosen !== COORDINATOR_CHOOSES &&
+          !launches.some((launch) => launch.key === chosen),
       },
     ];
   });
@@ -412,8 +522,9 @@ export function CoordinatorRuns({
     setBusy(true);
     setFailure(null);
     try {
-      const overrides = runtimeFields.flatMap(({ agent, value }) =>
-        value === COORDINATOR_CHOOSES ? [] : [[agent.name, value] as const],
+      const overrides = runtimeFields.map(
+        ({ agent, value }) =>
+          [agent.name, value === COORDINATOR_CHOOSES ? null : value] as const,
       );
       const reply = await client.core.call({
         kind: coordinatorStart.kind,
@@ -429,10 +540,16 @@ export function CoordinatorRuns({
         },
       });
       if (!reply.ok) {
-        setFailure(startFailure(reply.error?.code));
+        setFailure(
+          reply.error?.code === "invalid_input"
+            ? "workflow.coordinator.runtime-missing"
+            : startFailure(reply.error?.code),
+        );
         return;
       }
       setText("");
+      setExpanded((reply.value as { run: ListedCoordinatorRun }).run.session);
+      setNewRun(false);
       runs.reload();
     } catch {
       setFailure(startFailure());
@@ -442,90 +559,127 @@ export function CoordinatorRuns({
   };
 
   const listed = runs.loaded.state === "ready" ? runs.loaded.value : [];
+  const showForm = listed.length === 0 || newRun;
+  const current = expanded === undefined ? listed[0]?.session : expanded;
   return (
     <>
-      <section className={pageStyles.section} data-coordinator-start="">
-        {canSetCoordinator ? (
-          <Field label={t("workflow.coordinator.label")} error={saveError}>
-            <Select
-              value={saving ?? coordinator ?? ""}
-              options={coordinatorOptions}
-              placeholder={t("workflow.placeholder.input-select-agent")}
-              disabled={busy || saving !== null || callableAgents.length === 0}
-              onValueChange={(next) => void saveCoordinator(next)}
-            />
-          </Field>
-        ) : null}
-        <InputsForm
-          declarations={declarations}
-          values={shown}
-          errors={errors}
-          callableAgents={callableAgents}
-          disabled={busy || !entry.startable}
-          onChange={(key, value) => setValues({ ...values, [key]: value })}
-        />
-        {runtimeFields.map(({ agent, options, value }) => (
-          <Field
-            key={agent.name}
-            label={`${agent.label ?? agent.name} · ${t("agents.label.runtime")}`}
-          >
-            <Select
-              value={value}
-              options={options}
-              disabled={busy || !entry.startable}
-              onValueChange={(next) =>
-                setRuntimeChoices((current) =>
-                  new Map(current).set(agent.name, next),
-                )
-              }
-            />
-          </Field>
-        ))}
-        <Field label={t("workflow.coordinator.note-label")}>
-          <Textarea
-            rows={2}
-            value={text}
-            disabled={busy || !entry.startable}
-            onChange={(event) => setText(event.target.value)}
-          />
-        </Field>
-        {coordinator === null ? null : (
-          <p className={pageStyles.empty}>
-            {t("workflow.coordinator.note", { agent: coordinator })}
-          </p>
+      <div className={listStyles.toolbar}>
+        <strong>
+          {showForm ? t("workflow.label.new-run") : t("workflow.heading.runs")}
+        </strong>
+        {listed.length > 0 && (
+          <Button size="sm" onClick={() => setNewRun(!showForm)}>
+            {showForm
+              ? t("workflow.heading.runs")
+              : t("workflow.label.new-run")}
+          </Button>
         )}
-        {failure === null ? null : (
-          <p className={pageStyles.empty} data-coordinator-failure="">
-            {t(failure)}
-          </p>
-        )}
-        <Button
-          variant="primary"
-          disabled={busy || saving !== null || !entry.startable}
-          onClick={() => void start()}
-        >
-          {t("workflow.coordinator.start")}
-        </Button>
-      </section>
-      <section className={pageStyles.section} data-coordinator-runs="">
-        {listed.length === 0 ? (
-          <p className={pageStyles.empty}>{t("workflow.empty.instances")}</p>
-        ) : (
-          <ul className={listStyles.list}>
-            {listed.map((run) => (
-              <RunRow
-                key={run.session}
-                run={run}
-                root={byId.get(run.session)}
-                members={members}
-                coding={codingById.get(run.session)}
-                faceOf={faceOf}
-                onOpenSession={onOpenSession}
+      </div>
+      <div hidden={!showForm}>
+        <section className={pageStyles.section} data-coordinator-start="">
+          {canSetCoordinator ? (
+            <Field label={t("workflow.coordinator.label")} error={saveError}>
+              <Select
+                value={saving ?? coordinator ?? ""}
+                options={coordinatorOptions}
+                placeholder={t("workflow.placeholder.input-select-agent")}
+                disabled={
+                  busy || saving !== null || callableAgents.length === 0
+                }
+                onValueChange={(next) => void saveCoordinator(next)}
               />
-            ))}
-          </ul>
+            </Field>
+          ) : null}
+          <InputsForm
+            declarations={declarations}
+            values={shown}
+            errors={errors}
+            callableAgents={callableAgents}
+            disabled={busy || !entry.startable}
+            onChange={(key, value) => setValues({ ...values, [key]: value })}
+          />
+          {runtimeFields.map(({ agent, options, value, missing }) => (
+            <Field
+              key={agent.name}
+              error={
+                missing ? t("workflow.coordinator.runtime-missing") : undefined
+              }
+              label={`${agent.label ?? agent.name} · ${t("agents.label.runtime")}`}
+            >
+              <Select
+                value={value}
+                options={options}
+                disabled={busy || !entry.startable}
+                onValueChange={(next) =>
+                  setRuntimeChoices((current) =>
+                    new Map(current).set(agent.name, next),
+                  )
+                }
+              />
+            </Field>
+          ))}
+          <Field label={t("workflow.coordinator.note-label")}>
+            <Textarea
+              rows={2}
+              value={text}
+              disabled={busy || !entry.startable}
+              onChange={(event) => setText(event.target.value)}
+            />
+          </Field>
+          {coordinator === null ? null : (
+            <p className={pageStyles.empty}>
+              {t("workflow.coordinator.note", { agent: coordinator })}
+            </p>
+          )}
+          {failure === null ? null : (
+            <p className={pageStyles.empty} data-coordinator-failure="">
+              {t(failure)}
+            </p>
+          )}
+          <Button
+            variant="primary"
+            disabled={
+              busy ||
+              saving !== null ||
+              !entry.startable ||
+              runtimeFields.some((field) => field.missing)
+            }
+            onClick={() => void start()}
+          >
+            {t("workflow.coordinator.start")}
+          </Button>
+        </section>
+      </div>
+      <div hidden={showForm && listed.length > 0}>
+        {runs.loaded.state === "failed" && (
+          <Button size="sm" onClick={runs.reload}>
+            {t("workflow.button.refresh")}
+          </Button>
         )}
-      </section>
+        <section className={pageStyles.section} data-coordinator-runs="">
+          {runs.loaded.state !== "ready" ? null : listed.length === 0 ? (
+            <p className={pageStyles.empty}>{t("workflow.empty.instances")}</p>
+          ) : (
+            <ul className={listStyles.list}>
+              {listed.map((run) => (
+                <RunRow
+                  key={run.session}
+                  run={run}
+                  expanded={current === run.session}
+                  toggle={() =>
+                    setExpanded(current === run.session ? null : run.session)
+                  }
+                  byId={byId}
+                  members={members}
+                  codingById={codingById}
+                  faceOf={faceOf}
+                  onOpenSession={onOpenSession}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
     </>
   );
 }

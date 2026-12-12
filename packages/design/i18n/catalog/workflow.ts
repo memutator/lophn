@@ -69,6 +69,11 @@ export const workflow = {
   "workflow.button.resume": "Resume",
   "workflow.button.resume-latest": "Resume with updated code",
   "workflow.button.retry": "Retry",
+  "workflow.heading.runs": "Runs",
+  "workflow.heading.progress": "Progress",
+  "workflow.label.state-idle": "Idle",
+  "workflow.coordinator.runtime-missing":
+    "Selected runtime unavailable. Choose another.",
   "workflow.coordinator.start": "Start",
   "workflow.coordinator.label": "Coordinator",
   "workflow.coordinator.choose-runtime": "Let coordinator choose",

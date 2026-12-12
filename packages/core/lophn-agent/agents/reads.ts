@@ -112,6 +112,7 @@ function rowOf(
     name: nameOf(loaded),
     workspace,
     avatar: avatarOf(loaded),
+    ...(definition?.avatar === undefined ? {} : { avatar_custom: true }),
     runtime: launch?.harness ?? definition?.runtime ?? "lophn",
     ...(definition?.harness_choices === undefined
       ? {}

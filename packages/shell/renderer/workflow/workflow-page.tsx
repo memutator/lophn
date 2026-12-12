@@ -134,7 +134,7 @@ export const WorkflowPage = memo(function WorkflowPage(
       {/* 선언을 읽지 못한 폴더는 id가 없어 시작도 run 목록도 없다. */}
       {entry.id === null ? null : (
         <CoordinatorRuns
-          key={entry.key}
+          key={entry.id}
           project={project}
           entry={entry}
           callableAgents={callableAgents}

@@ -16,7 +16,7 @@
 // - 줄의 연필·x(actions)는 lophn session과 터미널은 어느 workspace든 있다. draft는 x만 있다.
 // - current 줄의 순서는 고정이다: lophn session은 id 순(만든 순), draft, 그 뒤에 터미널은 key 순. 상태가 바뀌어도 자리를 지킨다.
 //   draft는 첫 메시지 뒤 session 줄의 끝(가장 새 id)이 되어 자리가 거의 그대로다.
-// - current는 그 탭이 있는 desk로 나눈다(layout의 desk 순서). 탭 없이 도는 줄은 Main desk 묶음에 둔다.
+// - current는 그 탭이 있는 desk로 나눈다(layout의 desk 순서). 탭 없는 workflow session도 그 workflow desk에 둔다.
 // - 팀(spawn tree): desk 묶음마다 부모(`spawnedBy`)가 같은 묶음에 있는 session 줄은 그 부모 줄 아래(`children`)로 간다. 부모가 다른
 //   desk·workspace에 있거나 끝났으면 자기 묶음의 맨 위 단계다. 순서 규칙은 단계마다 그대로다. 묶음을 건너 옮기면 desk 묶음의 뜻이 흐려진다.
 // - 탭 group 묶음: 팀 tree를 적용한 뒤, 같은 탭 group(`desk.groups`)에 속한 맨 위 줄이 2개
@@ -51,7 +51,11 @@ import {
 import { codingFace } from "../parts/agent-session/coding.ts";
 import { lophnSessionDot } from "../parts/agent-session/lophn.ts";
 import { sessionOf } from "../workspace/agent/tab-fields.ts";
-import { codingFaceOf } from "../workspace/agents/coding-face.ts";
+import {
+  codingFaceOf,
+  customAvatarOf,
+  sessionAvatar,
+} from "../workspace/agents/coding-face.ts";
 import type { PanelTerminal } from "../workspace/sidebar/panel-types.ts";
 import {
   defaultLophn,
@@ -262,6 +266,9 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
       },
     ]);
   }
+  const workflowOf = new Map(
+    input.entries.map((entry) => [entry.session, entry.workflow]),
+  );
   const spawnedBy = new Map(
     input.entries.map((entry) => [entry.session, entry.spawnedBy]),
   );
@@ -312,7 +319,10 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
         agentName: agent.name,
         untitled: t("left-sidebar.label.untitled"),
       }),
-      agent: { kind: "lophn", avatar: agent.avatar },
+      agent: {
+        kind: "lophn",
+        avatar: sessionAvatar(agent, entry.harness) ?? agent.avatar,
+      },
       agentId: entry.agent,
       dot,
       actions: offline.offline === undefined,
@@ -321,6 +331,8 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
       ...offline,
     };
     const place = sessionPlace({
+      workflow: entry.workflow,
+      harness: entry.harness,
       dot,
       open: tabTitle !== undefined,
       unseen: entry.ended === null && entry.unseen,
@@ -358,6 +370,18 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
     return rowOf.get(copyKey(machine, terminal.project))?.ref ?? layout;
   }
 
+  const terminalFace = (
+    terminal: Pick<PanelTerminal, "harness" | "agent">,
+    machine: string | null,
+  ) => {
+    const profile = terminal.agent
+      ? profiles.get(machine)?.get(terminal.agent)
+      : undefined;
+    const avatar = customAvatarOf(profile);
+    return avatar
+      ? { kind: "lophn" as const, avatar }
+      : codingFace(terminal.harness);
+  };
   for (const terminal of input.terminals) {
     const workspace = terminalWorkspace(terminal, input.current);
     const key = workspaceKey(workspace);
@@ -365,7 +389,10 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
       kind: "terminal",
       ref: terminal.key,
       title: terminal.title,
-      agent: codingFace(terminal.harness),
+      agent: terminalFace(
+        terminal,
+        terminal.machine ?? workspace.machine ?? null,
+      ),
       harness: terminal.harness,
       dot: terminal.dot,
       actions: true,
@@ -395,7 +422,10 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
         kind: "terminal",
         ref: terminal.key,
         title: terminal.title,
-        agent: codingFace(terminal.harness),
+        agent: terminalFace(
+          terminal,
+          terminal.machine ?? layout?.machine ?? null,
+        ),
         harness: terminal.harness,
         dot: terminal.dot,
         actions: true,
@@ -434,7 +464,7 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
       kind: "terminal",
       ref,
       title: terminal.title ?? terminal.label,
-      agent: codingFace(terminal.harness),
+      agent: terminalFace(terminal, terminal.machine),
       harness: terminal.harness,
       dot: activityDot({
         state: terminal.state,
@@ -524,10 +554,14 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
     const key = workspaceKey(ref);
     const items = (current.get(key) ?? []).sort(stable);
     const desks = input.desks.get(key);
-    // 탭이 없는 줄(host 요청을 잃었거나 사람이 안 보고 닫은 것)은 Main desk에 둔다.
-    const main = desks?.list.find((desk) => desk.key === MAIN_DESK);
-    const deskOf = (item: SidebarSession) =>
-      desks?.at.get(item.ref) ?? main?.key ?? null;
+    const deskKeys = new Set(desks?.list.map((desk) => desk.key));
+    const deskOf = (item: SidebarSession) => {
+      const workflow = workflowOf.get(item.ref);
+      return (
+        desks?.at.get(item.ref) ??
+        (workflow && deskKeys.has(workflow) ? workflow : MAIN_DESK)
+      );
+    };
     // layout을 아직 못 읽은 workspace는 desk 이름 없는 묶음 하나다(묶음이 하나면 이름 줄을 그리지 않는다).
     const groups: {
       desk: { readonly key: string; readonly label: string } | null;

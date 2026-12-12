@@ -19,7 +19,7 @@ import { useSkillCatalog } from "../../parts/skills/catalog.ts";
 import { useOpenHandoffSession } from "../../shell/cascade-delete-confirm.tsx";
 import styles from "./agents-tab.module.css";
 import { AgentsTab } from "./agents-tab.tsx";
-import { codingFaceOf } from "./coding-face.ts";
+import { profileAvatar } from "./coding-face.ts";
 import { DeleteAgentDialog } from "./delete-agent-dialog.tsx";
 import { AgentEditor } from "./editor/agent-editor.tsx";
 import type { Ready } from "./editor/editor-model.ts";
@@ -191,20 +191,13 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
         ? null
         : {
             name: row.name,
-            avatar:
-              (row.avatar.kind === "character"
-                ? codingFaceOf(assignment, row.runtime)
-                : codingFaceOf(assignment)) ??
-              (row.avatar.kind === "character"
-                ? row.avatar
-                : {
-                    kind: "image",
-                    src: source.imageSrc(
-                      row.workspace?.id ?? workspace,
-                      assignment,
-                      row.avatar.image,
-                    ),
-                  }),
+            avatar: profileAvatar(row, (image) =>
+              source.imageSrc(
+                row.workspace?.id ?? workspace,
+                assignment,
+                image,
+              ),
+            ),
           },
     );
   };

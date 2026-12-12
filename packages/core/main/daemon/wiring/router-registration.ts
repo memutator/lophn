@@ -3,7 +3,7 @@
 
 import { err, ok } from "../../../../base/mod.ts";
 import type { Tx } from "../../../../protocol/server/mod.ts";
-import { runHarnessChoice } from "../../../coordinator/store.ts";
+import { runHarnessChoice, runOrigin } from "../../../coordinator/store.ts";
 import { dataRootOf } from "../../../lophn-agent/agents/store.ts";
 import {
   createLophnInputTransport,
@@ -48,8 +48,21 @@ const environment: RouterEnvironment = {
       ...createSessionDirectory({
         ...workspaces,
         // 새 session의 SessionStarted는 commit 뒤에 Bus로 낸다.
-        publish: (event) =>
-          view.port(afterCommit).push(AGENT_EVENT_TOPIC, event),
+        publish: (event) => {
+          // GUI coordinator는 session 목록에 없어 창에서 부모를 따라가면 첫 화면에 background 줄이 샌다.
+          const workflow =
+            event.type === "SessionStarted" && event.payload.spawned_by
+              ? runOrigin(view.sql, event.session)?.workflow
+              : undefined;
+          const message =
+            workflow === undefined
+              ? event
+              : {
+                  ...event,
+                  payload: { ...event.payload, workflow_id: workflow },
+                };
+          view.port(afterCommit).push(AGENT_EVENT_TOPIC, message);
+        },
         sql: () => view.sql,
         // 다른 컴퓨터가 팀원을 끝내면(연 기계의 `session end`, 팀원이 도는 기계의 보관) 사람의 archive처럼 닫는다.
         end: SESSION_END_DEPS,

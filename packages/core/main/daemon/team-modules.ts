@@ -5,6 +5,7 @@
 import * as approvals from "../../approvals/registration.ts";
 import * as annotations from "../../apps/annotations/register.ts";
 import * as apps from "../../apps/register.ts";
+import { lastAnswerOf } from "./wiring/last-answer.ts";
 import * as coordinator from "../../coordinator/register.ts";
 import * as harnessAccounts from "../../harness-accounts/register.ts";
 import * as hostQueue from "../../host-queue/register.ts";
@@ -36,7 +37,11 @@ export const BUNDLED_TEAM_MODULES: readonly unknown[] = [
   projects,
   apps,
   runs,
-  coordinator,
+  {
+    ...coordinator,
+    createReaderRegistration: () =>
+      coordinator.createReaderRegistration(lastAnswerOf),
+  },
   workflows,
   jobs,
   jobsRegistration,

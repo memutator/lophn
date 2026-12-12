@@ -212,11 +212,10 @@ export async function readFace(
   const face: AgentFace = {
     agent: env.agent,
     name,
-    // 내장 coding agent와 기본 character avatar의 harness runtime agent는 그 제품 아이콘이다. 올린 이미지는 renderer가 읽을 수 있는 주소가 없어 이름 첫 글자로 그린다.
     avatar:
-      (avatar.kind === "character"
-        ? codingFaceOf(env.agent, runtime)
-        : codingFaceOf(env.agent)) ??
+      (effective.avatar.source === "agent"
+        ? undefined
+        : codingFaceOf(env.agent, runtime)) ??
       (avatar.kind === "character"
         ? avatar
         : { kind: "initial", text: name.slice(0, 1) }),
@@ -268,6 +267,7 @@ export async function readSessions(
     value: listed.value.map(
       (session): SessionEntry => ({
         id: session.id,
+        harness: session.harness,
         title: session.title,
         status: statusOf(states.get(session.id)),
         activeAt: session.last_active_at,

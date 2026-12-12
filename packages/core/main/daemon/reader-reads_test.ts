@@ -13,6 +13,7 @@ import type { ReadSnapshot } from "../../../protocol/server/mod.ts";
 import { appsSchemaSteps } from "../../apps/registration/schema.ts";
 import {
   COORDINATOR_AGENT_RUNTIMES_SCHEMA_STEP,
+  COORDINATOR_START_OPTIONS_STEP,
   COORDINATOR_RUNS_SCHEMA_STEP,
 } from "../../coordinator/schema.ts";
 import { modelSchemaSteps } from "../../lophn-agent/models/schema.ts";
@@ -53,9 +54,11 @@ test("ledger Worker의 팀 등록으로 coordinator run을 기록하고 읽는�
     const connection = opened.value;
     connection.exec(COORDINATOR_RUNS_SCHEMA_STEP.sql);
     connection.exec(COORDINATOR_AGENT_RUNTIMES_SCHEMA_STEP.sql);
+    connection.exec(COORDINATOR_START_OPTIONS_STEP.sql);
     connection.exec(`
-      CREATE TABLE sessions (id TEXT PRIMARY KEY, harness TEXT, in_tab INTEGER, lifecycle TEXT);
-      INSERT INTO sessions VALUES ('${PARENT}', 'codex', 1, 'open');
+      CREATE TABLE sessions (id TEXT PRIMARY KEY, harness TEXT, in_tab INTEGER, lifecycle TEXT, spawned_by TEXT, agent TEXT, title TEXT, harness_launch TEXT, last_turn TEXT, created_seq INTEGER);
+      INSERT INTO sessions VALUES ('${PARENT}', 'codex', 1, 'open', NULL, 'lead', NULL, NULL, NULL, 1),
+      ('${CHILD}', 'codex', 0, 'archived', '${PARENT}', 'builder', 'Build', '{"key":"deep","harness":"codex"}', NULL, 2);
     `);
     const writer = await assembleWriter(
       { path, modules: TEAM_MODULES, clock: 0, seed: 1 },
@@ -98,6 +101,26 @@ test("ledger Worker의 팀 등록으로 coordinator run을 기록하고 읽는�
       { actor: "user" } as never,
       { project: PRJ, workflow_id: input.workflow_id },
     );
+    const detail = read.read.handle(
+      { sql: connection.sql, as_of_seq: "0" } as never,
+      { actor: "user" } as never,
+      { project: PRJ, session: PARENT },
+    );
+    assert.ok(detail.ok);
+    const activity = coordinatorRuns.output.parse(detail.value).runs[0]
+      ?.activity;
+    assert.deepEqual(
+      activity?.map((item) => [
+        item.session,
+        item.open,
+        item.in_tab,
+        item.launch?.key,
+      ]),
+      [
+        [PARENT, true, true, undefined],
+        [CHILD, false, false, "deep"],
+      ],
+    );
     assert.deepEqual(listed, {
       ok: true,
       value: {
@@ -122,9 +145,11 @@ test("ledger Worker의 팀 등록으로 coordinator run을 기록하고 읽는�
 // 부모와 형제를 잃었던 것은 reader에 workspace 환경이 없어 project session이 모두 닫힌 것으로 읽혔기 때문이다.
 test("reader에서 project의 팀원은 session list에서 부모와 형제를 handle로 본다", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "lophn-reader-reads-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
   const db = new DatabaseSync(join(root, "lophn.db"));
-  t.after(() => db.close());
+  t.after(() => {
+    db.close();
+    rmSync(root, { recursive: true, force: true });
+  });
   for (const step of [
     ...projectsSchemaSteps,
     ...PROJECTS_IDENTITY_STEPS,

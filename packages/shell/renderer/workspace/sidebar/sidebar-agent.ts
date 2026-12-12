@@ -13,6 +13,7 @@ export interface SidebarAgent {
   /** 줄에 보이는 이름(고정 글자가 아니라 사람이 지은 이름일 수 있다). */
   readonly name: string;
   readonly avatar: AvatarLook;
+  readonly customAvatar?: boolean;
   /** 정의의 runtime. 없으면 lophn이다. */
   readonly runtime?: AgentRuntime;
   /** 이 agent에 답을 기다리는 session이 하나라도 있다. 점은 저장하지 않는 표시 상태다. */

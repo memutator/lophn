@@ -16,6 +16,7 @@ import type { CodingSession } from "../../../../protocol/coding-agent/relay.ts";
 import { HOME_TERMINAL_PROJECT } from "../../../../protocol/coding-agent/terminals.ts";
 import { workspaceIcons } from "../../icons/mod.ts";
 import type { SessionDot } from "../../parts/agent-session/activity.ts";
+import { AgentFaceIcon } from "../../parts/agent-session/agent-session.tsx";
 import { codingDot } from "../../parts/agent-session/coding.ts";
 import { HarnessIcon } from "../../parts/harnesses/harness-icon.tsx";
 import { harnessLabel } from "../../parts/harnesses/harnesses.ts";
@@ -385,9 +386,18 @@ export function pinAgentSessionName(
 function agentTabIcon(tab: TabItem, host: TabHost): ReactNode | null {
   const deps = terminalOf(tab, host);
   const store = deps?.store;
+  const coding = store?.codingOf(tab.key);
+  const custom =
+    coding?.agent &&
+    host.agentView?.avatarOf(
+      coding.agent,
+      tab.machine ?? host.machine,
+      "custom",
+    );
+  if (custom) return <AgentFaceIcon face={{ kind: "lophn", avatar: custom }} />;
   const harness =
     store?.agentOf(tab.key)?.harness ??
-    store?.codingOf(tab.key)?.harness ??
+    coding?.harness ??
     harnessOf(tab) ??
     undefined;
   if (harness === undefined) return null;

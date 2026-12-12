@@ -75,6 +75,11 @@ export const workflow: Partial<Record<MessageKey, string>> = {
   "workflow.button.resume": "재개",
   "workflow.button.resume-latest": "업데이트된 코드로 재개",
   "workflow.button.retry": "다시 시도",
+  "workflow.heading.runs": "실행 기록",
+  "workflow.heading.progress": "진행 상황",
+  "workflow.label.state-idle": "대기 중",
+  "workflow.coordinator.runtime-missing":
+    "선택한 런타임을 사용할 수 없습니다. 다시 선택해 주세요.",
   "workflow.coordinator.start": "시작",
   "workflow.coordinator.label": "코디네이터",
   "workflow.coordinator.choose-runtime": "코디네이터가 선택",

@@ -308,6 +308,7 @@ export function startSession(
     payload: {
       agent: row.agent,
       workspace: workspaceOf(row),
+      ...(row.harness === null ? {} : { harness: row.harness }),
       spawned_by: row.spawned_by as Id<"ses"> | null,
       revived: false,
     },

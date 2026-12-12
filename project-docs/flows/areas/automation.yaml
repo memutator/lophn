@@ -10,7 +10,7 @@ flows:
     code: [packages/core/coordinator/service.ts, packages/core/coordinator/ledger.ts, packages/core/main/daemon/wiring/coordinator.ts]
     steps:
       - "`<project>/<name>`으로 project와 정의 폴더를 풀고 workflow.yaml과 workflow.md를 읽는다"
-      - "선언의 inputs로 입력을 검사하고 coordinator handle을 그 project의 agent로 푼다. runtime을 고른 agent가 선언의 agents나 보이는 agent 입력에 있으며 그 runtime이 정의에 있는지 검사한다"
+      - "선언의 inputs로 입력을 검사하고 coordinator handle을 그 project의 agent로 푼다. runtime을 고른 agent가 선언의 agents나 보이는 agent 입력에 있으며 그 runtime이 정의에 있는지 검사한다. 선택지가 여럿이면 runtime key나 명시적 위임(null)이 있어야 한다"
       - "lophn agent는 일반 session으로 열고 harness agent는 foreground coding session으로 연다. 첫 입력을 보내기 전에 run 행을 적는다"
       - "지침, 입력 값, runtime을 사람이 고른 참여 agent와 coordinator에게 맡긴 참여 agent, 정의 폴더 경로와 시작 메모를 사람 메시지로 넣는다. foreground coding session은 queue가 GUI 탭을 열고, lophn session은 Agent 탭을 요청한다. 두 탭 모두 workflow desk에 놓인다"
     outcomes:
@@ -44,7 +44,7 @@ flows:
     code: [packages/core/coordinator/ledger.ts, packages/core/coordinator/store.ts]
     steps:
       - "machine 자격만 받는다. 그 session이 이미 run이면 conflict"
-      - "run 행(session, project, 정의 id와 이름, 입력, 참여 agent id별 runtime key, 시작 시각)을 쓰고 돌려준다. 적은 행은 바뀌지 않는다"
+      - "run 행(session, project, 정의 id와 이름, 입력, coordinator, 메모, 참여 agent별 선택과 위임 여부, agent id별 runtime key, 시작 시각)을 쓰고 돌려준다. 적은 행은 바뀌지 않는다"
     outcomes:
       - id: recorded
         observe: [ledger:coordinator_runs, response]
@@ -66,7 +66,7 @@ flows:
     boundary: [core-api, coordinator]
     code: [packages/core/coordinator/ledger.ts, packages/core/coordinator/store.ts, packages/shell/renderer/workflow/coordinator-runs.tsx]
     steps:
-      - "project(와 정의 id)의 run 행을 시작 시각의 역순으로 200개까지 읽는다. foreground coding run에는 session의 harness와 열림 여부를 싣고 화면은 coding session의 상태와 탭을 찾는다. 자식은 session store에서 읽는다"
+      - "project(와 정의 id)의 run 행을 시작 시각의 역순으로 200개까지 읽는다. foreground coding run에는 session의 harness와 열림 여부를 싣고 화면은 coding session의 상태와 탭을 찾는다. session을 지정하면 종료된 자식까지 읽는다. 시작 옵션과 실제 runtime, 마지막 답변을 함께 보이고 실행 상태는 session store에서 읽는다. background harness 자식은 run에 표시하고 직접 탭으로 연 동안만 sidebar에도 표시한다"
     outcomes:
       - id: listed
         observe: [response, screen:workflow-home]

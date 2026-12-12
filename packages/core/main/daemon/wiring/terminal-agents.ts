@@ -94,7 +94,7 @@ import {
 } from "../../../agent-sessions/mod.ts";
 import { BUNDLED_SKILLS_ROOT } from "../../../agent-workspaces/skills/root.ts";
 import { codingAgentsSetting, shellSettings } from "../../../config/mod.ts";
-import { loadRun as loadCoordinatorRun } from "../../../coordinator/store.ts";
+import { runOrigin } from "../../../coordinator/store.ts";
 import { HARNESS_GUI_ADAPTERS } from "../../../harness-gui/index.ts";
 import {
   createHarnessRegistry,
@@ -1044,7 +1044,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
                   row,
                   cli: currentHarnessId(lookup.sql, session),
                   desk: row.in_tab
-                    ? loadCoordinatorRun(lookup.sql, session)?.workflow_id
+                    ? runOrigin(lookup.sql, session)?.desk
                     : undefined,
                 };
           });

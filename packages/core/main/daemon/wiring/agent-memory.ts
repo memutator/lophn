@@ -8,6 +8,7 @@ import { GRANTS_ERASE_WINDOW_STEP } from "../../../apps/permissions/schema.ts";
 import { DECLARATION_ONE_SCREEN_STEP } from "../../../apps/releases/schema.ts";
 import {
   COORDINATOR_AGENT_RUNTIMES_SCHEMA_STEP,
+  COORDINATOR_START_OPTIONS_STEP,
   COORDINATOR_RUNS_SCHEMA_STEP,
 } from "../../../coordinator/schema.ts";
 import {
@@ -108,6 +109,7 @@ export const agentMemoryWiring: WiringFactory = () => ({
     JOBS_DROP_WORKFLOW_START_STEP,
     WORKFLOW_ORIGIN_DROP_SCHEMA_STEP,
     COORDINATOR_AGENT_RUNTIMES_SCHEMA_STEP,
+    COORDINATOR_START_OPTIONS_STEP,
   ],
   dataSteps: [memoryFilesToEntriesStep],
 });

@@ -6,7 +6,7 @@ import { useOptionalEventClient } from "../../desktop/connection/events/hooks.ts
 import type { WorkspaceRef } from "../../shell/desk-model.ts";
 import { defaultLophn, type SidebarAgent } from "../sidebar/sidebar-agent.ts";
 import { lophnIdAt } from "./agent-key.ts";
-import { codingFaceOf } from "./coding-face.ts";
+import { profileAvatar } from "./coding-face.ts";
 import type { AgentListRow, AgentsSource } from "./source.ts";
 
 export interface SidebarAgentProfile extends SidebarAgent {
@@ -50,27 +50,18 @@ export function useSidebarAgentProfiles(source: AgentsSource | undefined) {
         setRead({
           source,
           profiles: loaded.value.map((row) => {
-            const avatar = row.avatar;
-            const face = codingFaceOf(
-              row.assignment,
-              avatar.kind === "character" ? row.runtime : undefined,
-            );
             return {
               assignment: row.assignment,
               workspace: row.workspace,
               name: row.name,
-              avatar:
-                face ??
-                (avatar.kind === "character"
-                  ? avatar
-                  : {
-                      kind: "image",
-                      src: source.imageSrc(
-                        row.workspace?.id ?? null,
-                        row.assignment,
-                        avatar.image,
-                      ),
-                    }),
+              customAvatar: row.avatar_custom,
+              avatar: profileAvatar(row, (image) =>
+                source.imageSrc(
+                  row.workspace?.id ?? null,
+                  row.assignment,
+                  image,
+                ),
+              ),
               ...(row.runtime === undefined ? {} : { runtime: row.runtime }),
               waiting: false,
             };

@@ -98,6 +98,7 @@ export const agentRowSchema = z.object({
   // 범위가 없으면 전역이다.
   workspace: agentWorkspaceOutputSchema.nullable(),
   avatar: avatarOutputSchema,
+  avatar_custom: z.boolean().optional(),
   runtime: agentRuntimeSchema.optional(),
   harness_launches: z.array(harnessLaunchSchema).optional(),
   default_harness_choice: z.string().optional(),

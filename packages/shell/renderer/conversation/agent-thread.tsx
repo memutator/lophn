@@ -70,6 +70,7 @@ import {
 import turns from "./message-list/turns.module.css";
 import type { ThreadPosition } from "./message-list/virtual-rows.ts";
 import { QuestionSummary } from "./question-card/question-card.tsx";
+import { useMachineSidebar } from "../shell/use-left-sidebar.ts";
 import {
   createSenderProfileReader,
   type SenderProfileReader,
@@ -211,10 +212,15 @@ function AgentThreadView(props: AgentThreadProps): ReactElement {
     replies,
   });
   const session = useSlotSession();
-  const core = useMachineEventClient(useScopeMachine())?.core;
+  const machine = useScopeMachine();
+  const core = useMachineEventClient(machine)?.core;
+  const profiles = useMachineSidebar()(machine)?.profiles;
   const readSenderProfile = useMemo(
-    () => (core === undefined ? undefined : createSenderProfileReader(core)),
-    [core],
+    () =>
+      core === undefined
+        ? undefined
+        : createSenderProfileReader(core, profiles),
+    [core, profiles],
   );
   const registry = useSlotRegistry();
   // plugin을 다시 싣거나 등록이 넘어지면 tool 묶음에서 뗄 call이 달라지므로 줄을 다시 고른다.

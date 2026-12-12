@@ -31,6 +31,8 @@ export interface SessionEntry {
   readonly workspace: Workspace | null;
   /** 팀(spawn tree)의 부모 session. 팀 밖이거나 모르면 null. */
   readonly spawnedBy: string | null;
+  readonly workflow?: string;
+  readonly harness?: string;
   /** 사람이 보지 않는 사이 turn이 끝났다(Agent 탭의 finished 점). core가 정한다(`unseen`). */
   readonly unseen: boolean;
   /** 마지막 turn이 실패했다. 다시 일하기 시작하면 지운다. */
@@ -87,6 +89,8 @@ interface Record_ {
   agent: AgentId | null;
   workspace: Workspace | null;
   spawnedBy: string | null;
+  workflow?: string;
+  harness?: string;
   worktree: string | null;
 }
 
@@ -121,6 +125,8 @@ export function createSessionsStore(
         agent: record.agent,
         workspace: record.workspace,
         spawnedBy: record.spawnedBy,
+        ...(record.harness === undefined ? {} : { harness: record.harness }),
+        ...(record.workflow === undefined ? {} : { workflow: record.workflow }),
         unseen: unseen?.get().marks.has(session) ?? false,
         failed:
           record.failed || unseen?.get().marks.get(session)?.kind === "failed",
@@ -168,6 +174,8 @@ export function createSessionsStore(
       agent: snapshot.agent,
       workspace: snapshot.workspace,
       spawnedBy: snapshot.spawned_by,
+      workflow: snapshot.workflow_id,
+      harness: snapshot.harness,
       worktree: snapshot.worktree_id ?? null,
     };
   }
@@ -180,6 +188,10 @@ export function createSessionsStore(
       snapshots?.map((snapshot) => [snapshot.session, snapshot]),
     );
     for (const id of ids) {
+      // run 소속은 바뀌지 않는다. TurnStarted가 먼저 와도 이 값은 잃지 않는다.
+      const workflow = found.get(id)?.workflow_id;
+      const record = records.get(id);
+      if (workflow && record) record.workflow = workflow;
       if (pendingReads.get(id) !== request) continue;
       pendingReads.delete(id);
       if (snapshots === null) continue;
@@ -200,7 +212,10 @@ export function createSessionsStore(
     const ids = new Set<string>();
     for (const change of event.payload.changes) {
       // 줄의 수, 보류처럼 event가 따로 없는 바뀜도 `sessions`로 온다. 그 session의 snapshot을 다시 읽는다.
-      if (change.name === "sessions" && change.id !== null) {
+      if (
+        (change.name === "sessions" || change.name === "coordinator_runs") &&
+        change.id !== null
+      ) {
         ids.add(change.id);
       } else if (change.name === "agent_calls") {
         for (const id of members.keys()) ids.add(id);
@@ -245,6 +260,8 @@ export function createSessionsStore(
           agent,
           workspace,
           spawnedBy: spawned_by,
+          harness: event.payload.harness,
+          workflow: event.payload.workflow_id,
           worktree: records.get(event.session)?.worktree ?? null,
         });
         break;

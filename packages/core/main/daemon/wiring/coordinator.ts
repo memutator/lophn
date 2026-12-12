@@ -120,8 +120,14 @@ export const coordinatorWiring: WiringFactory = () => ({
               publish: () => {},
               sql: () => lookup.sql,
             }).resolveAddress({ agent: handle, workspace: { project } });
-            if (!agent.ok || runtimeChoice === undefined) return agent;
+            if (!agent.ok) return agent;
             const definition = workspaces.agents.agent(agent.value.agent);
+            if (runtimeChoice === undefined)
+              return ok({
+                ...agent.value,
+                multipleRuntimes:
+                  Object.keys(definition?.harnessChoices ?? {}).length > 0,
+              });
             return definition !== null &&
               launchOfAgent(definition, runtimeChoice) !== undefined
               ? agent

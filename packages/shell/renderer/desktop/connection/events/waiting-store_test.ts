@@ -10,6 +10,7 @@ import {
 import { createEventClient } from "./client.ts";
 import { createFakeSource, fakeAnswer } from "./fake-source.ts";
 import { reactionsOf } from "./reactions.ts";
+import { sessionPlace } from "../../../parts/agent-session/activity.ts";
 import { createSessionsStore } from "./sessions-store.ts";
 import { createWaitingStore, inboxKey } from "./waiting-store.ts";
 import {
@@ -197,6 +198,71 @@ test("a session activity change refreshes the running state without TurnEnded", 
     );
     await settle();
     assert.equal(store.get().sessions[0]?.state, "idle");
+  } finally {
+    stop();
+  }
+});
+
+test("GUI coordinator가 목록에 없어도 background 자식은 첫 event부터 재연결까지 직접 연 동안만 sidebar에 남는다", async () => {
+  const child = id("ses", 2);
+  const payload = {
+    workspace: { kind: "project" as const, id: id("prj", 1) },
+    agent: id("agt", 2),
+    spawned_by: SES,
+    harness: "codex",
+    workflow_id: id("wfl", 1),
+  };
+  const source = createFakeSource({ snapshots: [], consents: [] });
+  const store = createSessionsStore(createEventClient(source));
+  const stop = store.start();
+  try {
+    await settle();
+    source.emitEvent(
+      busEventSchema.parse({
+        type: "SessionStarted",
+        session: child,
+        at: AT,
+        payload: { ...payload, revived: false },
+      }),
+    );
+    const entry = store.get().sessions.find((item) => item.session === child);
+    assert.equal(entry?.workflow, payload.workflow_id);
+    const running = {
+      ...entry,
+      open: false,
+      dot: "working" as const,
+      unseen: false,
+      at: 0,
+      now: 1,
+    };
+    assert.equal(sessionPlace(running), null);
+    assert.equal(sessionPlace({ ...running, open: true }), "current");
+    assert.equal(sessionPlace({ ...running, harness: undefined }), "current");
+    assert.equal(sessionPlace({ ...running, workflow: undefined }), "current");
+    source.disconnect();
+    source.reconnect({
+      snapshots: [
+        {
+          session: child,
+          ...payload,
+          runs_on: null,
+          state: "idle",
+          last_turn: null,
+          queued: 0,
+          turn_requests: [],
+          questions: [],
+        },
+      ],
+      consents: [],
+    });
+    await settle();
+    const restored = store
+      .get()
+      .sessions.find((item) => item.session === child);
+    assert.ok(restored);
+    const closed = { ...restored, open: false, dot: null, at: 0, now: 1 };
+    assert.equal(sessionPlace(closed), null);
+    assert.equal(sessionPlace({ ...closed, unseen: true }), null);
   } finally {
     stop();
   }

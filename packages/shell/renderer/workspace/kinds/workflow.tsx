@@ -7,7 +7,7 @@ import { runToastAction } from "../../desktop/connection/toasts/toast-actions.ts
 import { commonIcons } from "../../icons/mod.ts";
 import type { FaceOf, OpenWorkflowSession } from "../../workflow/model.ts";
 import { WorkflowPage } from "../../workflow/workflow-page.tsx";
-import { codingFaceOf } from "../agents/coding-face.ts";
+import { profileAvatar } from "../agents/coding-face.ts";
 import type { TabItem } from "../model.ts";
 import { PaddedTab } from "../padded-tab.tsx";
 import { findTerminalTabByRef } from "../sidebar/panel-sessions.ts";
@@ -89,30 +89,24 @@ function useFaces(host: TabHost, project: string): FaceOf | undefined {
     // session을 돌리는 agent는 id(assignment)로, 선언에 적힌 agent는 handle로 찾는다.
     const faces = new Map(
       loaded.value.flatMap((row) => {
-        const face = {
-          name: row.name,
-          avatar:
-            (row.avatar.kind === "character"
-              ? codingFaceOf(row.assignment, row.runtime)
-              : codingFaceOf(row.assignment)) ??
-            (row.avatar.kind === "character"
-              ? row.avatar
-              : {
-                  kind: "image" as const,
-                  src: source.imageSrc(
-                    project,
-                    row.assignment,
-                    row.avatar.image,
-                  ),
-                }),
-        };
         return [
-          [row.assignment, face],
-          [row.handle, face],
+          [row.assignment, row],
+          [row.handle, row],
         ] as const;
       }),
     );
-    return (handleOrId: string) => faces.get(handleOrId);
+    return (handleOrId: string, harness?: string | null) => {
+      const row = faces.get(handleOrId);
+      if (row === undefined) return undefined;
+      return {
+        name: row.name,
+        avatar: profileAvatar(
+          row,
+          (image) => source.imageSrc(project, row.assignment, image),
+          harness,
+        ),
+      };
+    };
   }, [loaded, source, project]);
 }
 

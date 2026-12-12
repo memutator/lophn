@@ -55,7 +55,11 @@ export interface AgentViewSlice {
   /** 대화의 shell 코드 블록을 floated 새 터미널에서 실행한다. 터미널 통로가 없으면 null이다. */
   readonly runCommand: ((command: string) => void) | null;
   /** 탭 줄이 그리는 agent의 avatar 아이콘. 목록에 없으면 undefined. */
-  avatarOf(agent: string, machine: MachineRef): AvatarLook | undefined;
+  avatarOf(
+    agent: string,
+    machine: MachineRef,
+    target: { session: string | null } | "custom",
+  ): AvatarLook | undefined;
   /** 탭 줄의 상태 점. session이 없거나 쉬는 중이면 null이다. */
   dotOf(session: string | null): SessionDot | null;
   /** `/skills`·`/mcp`·권한 규칙이 Settings의 해당 화면으로 간다. */

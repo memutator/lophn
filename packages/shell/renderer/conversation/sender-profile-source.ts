@@ -10,7 +10,11 @@ import { codingBuiltinOf } from "../../../protocol/lophn-agent/workspaces.ts";
 import type { SlotSession } from "../../../protocol/plugins/mod.ts";
 import type { CoreSource } from "../desktop/connection/connection.ts";
 import { readRoute } from "../desktop/connection/core-read.ts";
-import { codingFaceOf } from "../workspace/agents/coding-face.ts";
+import type { SidebarAgent } from "../workspace/sidebar/sidebar-agent.ts";
+import {
+  codingFaceOf,
+  sessionAvatar,
+} from "../workspace/agents/coding-face.ts";
 import { createGate } from "./agent-tab-core-source-env.ts";
 import type { AgentFace } from "./agent-tab-source.ts";
 
@@ -27,6 +31,7 @@ export type SenderProfileReader = (
 async function readSenderProfile(
   core: CoreSource,
   session: string,
+  profiles?: readonly SidebarAgent[],
 ): Promise<SenderProfile | null> {
   const record = await readRoute(core, workspaceSessionRead, { session });
   if (!record.ok) return null;
@@ -72,6 +77,10 @@ async function readSenderProfile(
       agent,
       name,
       avatar:
+        sessionAvatar(
+          profiles?.find((row) => row.assignment === agent),
+          harness,
+        ) ??
         codingFaceOf(agent, harness ?? undefined) ??
         (avatar?.kind === "character"
           ? avatar
@@ -90,6 +99,7 @@ async function readSenderProfile(
 
 export function createSenderProfileReader(
   core: CoreSource,
+  profiles?: readonly SidebarAgent[],
 ): SenderProfileReader {
   // 같은 보낸 session의 메시지가 함께 화면에 들어오면 한 번만 읽는다.
   const gate = createGate();
@@ -99,7 +109,7 @@ export function createSenderProfileReader(
     if (found !== undefined) return found;
     const next = gate.enter().then(async () => {
       try {
-        return await readSenderProfile(core, session);
+        return await readSenderProfile(core, session, profiles);
       } catch {
         return null;
       } finally {

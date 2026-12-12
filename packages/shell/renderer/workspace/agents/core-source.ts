@@ -199,6 +199,7 @@ function toRow(row: AgentRow): AgentListRow {
     workspace: row.workspace,
     name: row.name,
     avatar: row.avatar,
+    avatar_custom: row.avatar_custom,
     ...(row.runtime === undefined ? {} : { runtime: row.runtime }),
     ...(row.harness_launches === undefined
       ? {}

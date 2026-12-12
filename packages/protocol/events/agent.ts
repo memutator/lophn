@@ -1,5 +1,6 @@
 import { turnFailureOutputSchema } from "../lophn-agent/turn-failure.ts";
 import { z } from "zod";
+import { harnessRuntimeSchema } from "../lophn-agent/agent-values.ts";
 import { permissionDenialSchema, turnRequestSchema } from "../approvals/mod.ts";
 import { eventTypeSchema } from "../base/event.ts";
 import { idSchema } from "../base/ids.ts";
@@ -58,6 +59,8 @@ const sessionStarted = defineAgentEvent(
     agent: agentIdSchema,
     workspace: workspaceOutputSchema.nullable(),
     spawned_by: idSchema("ses").nullable(),
+    harness: harnessRuntimeSchema.optional(),
+    workflow_id: idSchema("wfl").optional(),
     revived: z.boolean(),
   }),
 );

@@ -1,3 +1,4 @@
+import { runOrigin } from "../../../coordinator/store.ts";
 import { heldSessions } from "../../../lophn-agent/run-loop/hold.ts";
 import { turnFailureSchema } from "../../../../protocol/lophn-agent/turn-failure.ts";
 import { realpath } from "node:fs/promises";
@@ -411,6 +412,7 @@ export const routerWiring: WiringFactory = () => {
         const rows = ledgerSnapshot(ctx.ledgerPath, (lookup) => ({
           opener: loadSession(lookup, data.opener),
           session: loadSession(lookup, data.session),
+          desk: runOrigin(lookup.sql, data.session)?.desk,
         }));
         if (!rows.ok || !rows.value.opener || !rows.value.session) return;
         // foreground harness의 탭은 입력이 들어올 때 GUI 연결이 연다.
@@ -424,6 +426,7 @@ export const routerWiring: WiringFactory = () => {
           target: { session: data.session },
           relation: same ? data.relation : null,
           source: same ? data.opener : null,
+          desk: rows.value.desk,
         });
       };
       // 앱이 보낸 call이 끝났다. 앱에는 queue가 없어 `call.settled` event(발행자 lophn)로 그 앱에만 알린다.

@@ -9,6 +9,7 @@ import { atSchema } from "../base/values.ts";
 import {
   agentHandleSchema,
   harnessChoiceKeySchema,
+  harnessLaunchSchema,
   harnessRuntimeSchema,
 } from "../lophn-agent/agent-values.ts";
 import { agentIdSchema } from "../lophn-agent/workspaces.ts";
@@ -24,11 +25,32 @@ export const coordinatorRunSchema = z.object({
   workflow: workflowNameSchema,
   inputs: workflowInputValuesSchema,
   agent_runtimes: z.record(agentIdSchema, harnessChoiceKeySchema).optional(),
+  start_options: z
+    .object({
+      coordinator: agentHandleSchema,
+      text: z.string(),
+      runtimes: z.record(agentHandleSchema, harnessChoiceKeySchema.nullable()),
+    })
+    .optional(),
   started_at: atSchema,
 });
 export type CoordinatorRun = z.infer<typeof coordinatorRunSchema>;
 
+const activitySchema = z.object({
+  session: idSchema("ses"),
+  agent: z.string(),
+  title: z.string().nullable(),
+  open: z.boolean(),
+  harness: harnessRuntimeSchema.nullable(),
+  launch: harnessLaunchSchema.nullable(),
+  in_tab: z.boolean(),
+  last_answer: z.string().nullable(),
+  failed: z.boolean(),
+});
+export type CoordinatorActivity = z.infer<typeof activitySchema>;
+
 const listedCoordinatorRunSchema = coordinatorRunSchema.extend({
+  activity: z.array(activitySchema).optional(),
   coding_tab: z
     .object({ harness: harnessRuntimeSchema, open: z.boolean() })
     .optional(),
@@ -46,7 +68,7 @@ export const coordinatorStart = defineMemory({
     workflow: workflowKeySchema,
     inputs: workflowInputValuesSchema.optional(),
     agent_runtimes: z
-      .record(agentHandleSchema, harnessChoiceKeySchema)
+      .record(agentHandleSchema, harnessChoiceKeySchema.nullable())
       .optional(),
     // 사람이 시작하며 덧붙인 말.
     text: z.string().max(20_000).default(""),
@@ -82,6 +104,7 @@ export const coordinatorRuns = defineRead({
   input: z.strictObject({
     project: idSchema("prj"),
     workflow_id: idSchema("wfl").optional(),
+    session: idSchema("ses").optional(),
   }),
   output: withReadCommon(
     z.object({ runs: z.array(listedCoordinatorRunSchema) }),

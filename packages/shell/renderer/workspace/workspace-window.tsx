@@ -1269,7 +1269,31 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   // (탭 key는 작업대 안에서 유일하다). preview 탭은 그 desk의 preview 자리를 바꿔 쓴다.
   // `select: false`면 붙이기만 하고 보던 탭을 그대로 둔다.
   const openTab: TabHost["openTab"] = (tab, options) => {
-    const all = latestLayout.current;
+    const session = tab.kind === "agent" ? sessionOf(tab) : null;
+    const workflow =
+      session === null
+        ? undefined
+        : sessionStates.find(
+            (item) =>
+              item.session === session && item.workspace?.id === projectId,
+          )?.workflow;
+    const destination = workflow ?? options?.desk;
+    let all = latestLayout.current;
+    if (
+      destination?.startsWith("wfl_") &&
+      !Object.hasOwn(all.desks, destination)
+    ) {
+      const definition = workflowList?.ok
+        ? workflowList.value.find((item) => item.id === destination)
+        : undefined;
+      if (definition || !workflowList?.ok)
+        all = addDesk(
+          all,
+          destination,
+          definition?.name ?? destination,
+          destination,
+        );
+    }
     const found = findTab(all, tab.key);
     const select = options?.select !== false;
     if (!select) {
@@ -1295,9 +1319,9 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         options?.after === undefined
           ? undefined
           : findTab(all, options.after)?.desk;
-      const requested = options?.desk;
+      const requested = destination;
       if (requested !== undefined && Object.hasOwn(all.desks, requested)) {
-        updateAt(requested, open);
+        commit(updateDesk(all, requested, open));
         return;
       }
       if (at !== undefined) updateAt(at, open);
@@ -1305,8 +1329,8 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       return;
     }
     const requested =
-      options?.desk !== undefined && Object.hasOwn(all.desks, options.desk)
-        ? options.desk
+      destination !== undefined && Object.hasOwn(all.desks, destination)
+        ? destination
         : undefined;
     if (
       options?.moveExisting === true &&

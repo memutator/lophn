@@ -26,7 +26,7 @@ import { scopeLabel } from "./agent-card.tsx";
 import { CardGlance } from "./agent-glance.tsx";
 import { kindOfWorkspace } from "./agent-key.ts";
 import styles from "./agents-tab.module.css";
-import { codingFaceOf } from "./coding-face.ts";
+import { profileAvatar } from "./coding-face.ts";
 import { ContactsPanel } from "./contacts-panel.tsx";
 import { DeployedList, DeploySkillMenu } from "./editor/deployed-skills.tsx";
 import {
@@ -83,14 +83,7 @@ interface AgentsTabProps {
 const PREVIEW_LINES = 3;
 
 function avatarLook(row: AgentListRow, imageSrc: ImageSrc): AvatarLook {
-  return (
-    (row.avatar.kind === "character"
-      ? codingFaceOf(row.assignment, row.runtime)
-      : codingFaceOf(row.assignment)) ??
-    (row.avatar.kind === "character"
-      ? row.avatar
-      : { kind: "image", src: imageSrc(row.assignment, row.avatar.image) })
-  );
+  return profileAvatar(row, (image) => imageSrc(row.assignment, image));
 }
 
 function AgentCardView({

@@ -8,13 +8,14 @@ import { createSql } from "../storage/ledger/sqlite.ts";
 import { parseDeclaration } from "../workflows/declaration.ts";
 import {
   COORDINATOR_AGENT_RUNTIMES_SCHEMA_STEP,
+  COORDINATOR_START_OPTIONS_STEP,
   COORDINATOR_RUNS_SCHEMA_STEP,
 } from "./schema.ts";
 import {
   type CoordinatorDefinition,
   createCoordinatorService,
 } from "./service.ts";
-import { insertRun, loadRun, runHarnessChoice } from "./store.ts";
+import { insertRun, loadRun, runOrigin, runHarnessChoice } from "./store.ts";
 
 const PROJECT = "prj_01hzzzzzzzzzzzzzzzzzzzzzz1" as Id<"prj">;
 const AGENT = {
@@ -42,8 +43,12 @@ function setup(definition: Partial<CoordinatorDefinition>) {
         }),
       agent: async (_project, handle, choice) => {
         if (handle === "reviewer") {
-          return choice === "deep"
-            ? ok({ ...AGENT, agent: "agt_review" as AgentAtWorkspace["agent"] })
+          return choice === "deep" || choice === undefined
+            ? ok({
+                ...AGENT,
+                multipleRuntimes: true,
+                agent: "agt_review" as AgentAtWorkspace["agent"],
+              })
             : err({ code: "invalid_input", message: "unknown runtime choice" });
         }
         return handle === "claude"
@@ -126,6 +131,7 @@ inputs:
   const rejected: Record<string, string>[] = [
     { "reviewer-home": "deep" },
     { reviewer: "missing" },
+    {},
   ];
   for (const agent_runtimes of rejected) {
     const result = await service.start({
@@ -146,6 +152,7 @@ inputs:
   assert.match(sent(), /selected by the person: \{"reviewer":"deep"\}/);
   assert.doesNotMatch(sent(), /--harness-choice/);
   const delegated = await service.start({
+    agent_runtimes: { reviewer: null },
     workflow: "docs/translate",
     text: "",
   });
@@ -157,16 +164,23 @@ inputs:
   const db = new DatabaseSync(":memory:");
   try {
     db.exec(COORDINATOR_RUNS_SCHEMA_STEP.sql);
-    db.exec(`CREATE TABLE sessions (id TEXT PRIMARY KEY, spawned_by TEXT);
+    db.exec(`CREATE TABLE sessions (id TEXT PRIMARY KEY, spawned_by TEXT, project TEXT);
       INSERT INTO coordinator_runs VALUES ('old', 'old-project', 'old-workflow', 'translate', '{}', '2026-12-08T00:00:00Z');`);
     db.exec(COORDINATOR_AGENT_RUNTIMES_SCHEMA_STEP.sql);
+    db.exec(COORDINATOR_START_OPTIONS_STEP.sql);
     const sql = createSql(db, () => true);
     assert.equal(loadRun(sql, "old")?.agent_runtimes, undefined);
     insertRun(sql, result.value);
-    sql.run("INSERT INTO sessions VALUES (?, ?)", [
-      "child",
-      result.value.session,
-    ]);
+    sql.run(
+      "INSERT INTO sessions VALUES (?, NULL, ?), ('child', ?, ?), ('grandchild', 'child', ?), ('other', 'child', 'elsewhere')",
+      [result.value.session, PROJECT, result.value.session, PROJECT, PROJECT],
+    );
+    assert.deepEqual(loadRun(sql, result.value.session), result.value);
+    assert.equal(runOrigin(sql, "grandchild")?.desk, result.value.workflow_id);
+    assert.deepEqual(runOrigin(sql, "other"), {
+      workflow: result.value.workflow_id,
+      desk: undefined,
+    });
     assert.equal(runHarnessChoice(sql, "child", PROJECT, "agt_review"), "deep");
     assert.equal(
       runHarnessChoice(sql, "child", "other-project", "agt_review"),

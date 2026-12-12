@@ -626,5 +626,9 @@
   {
     "id": "coordinator.agent-runtimes",
     "sha256": "498bab5731edd9d5c30c2a094dbfac1d6436dea06b1d29225c6033fdcdb83d88"
+  },
+  {
+    "id": "coordinator.start-options",
+    "sha256": "f0a154ab9d394f02a5c82b10b0b9a4737d11e9fc0264645b37b310e083e0d57c"
   }
 ]

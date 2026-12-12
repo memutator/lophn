@@ -7,8 +7,9 @@ import {
 import type {
   CommandDefinition,
   ReadDefinition,
+  ReadSnapshot,
 } from "../../protocol/server/mod.ts";
-import { insertRun, listRuns, loadRun } from "./store.ts";
+import { insertRun, listRuns, loadRun, runActivity } from "./store.ts";
 
 export const recordCommand: CommandDefinition<typeof coordinatorRecord> = {
   route: coordinatorRecord,
@@ -25,13 +26,31 @@ export const recordCommand: CommandDefinition<typeof coordinatorRecord> = {
   },
 };
 
-export const runsRead: ReadDefinition<typeof coordinatorRuns> = {
-  route: coordinatorRuns,
-  handle(snapshot, _ctx, input) {
-    return ok({
-      runs: listRuns(snapshot.sql, input.project, input.workflow_id),
-      as_of_seq: snapshot.as_of_seq,
-      next_cursor: null,
-    });
-  },
-};
+export function runsRead(
+  answer: (view: ReadSnapshot, session: string) => string | null,
+): ReadDefinition<typeof coordinatorRuns> {
+  return {
+    route: coordinatorRuns,
+    handle(snapshot, _ctx, input) {
+      return ok({
+        runs: listRuns(
+          snapshot.sql,
+          input.project,
+          input.workflow_id,
+          input.session,
+        ).map((run) =>
+          input.session === undefined
+            ? run
+            : {
+                ...run,
+                activity: runActivity(snapshot.sql, run.session, (id) =>
+                  answer(snapshot, id),
+                ),
+              },
+        ),
+        as_of_seq: snapshot.as_of_seq,
+        next_cursor: null,
+      });
+    },
+  };
+}

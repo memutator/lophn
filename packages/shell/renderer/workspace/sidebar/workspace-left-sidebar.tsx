@@ -426,6 +426,7 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
                   terminalRef: session.terminal,
                   project: session.project,
                   harness: session.harness,
+                  agent: session.agent,
                   label: session.label,
                   title: session.title ?? session.label,
                   dot: codingDot({

@@ -321,7 +321,9 @@ export const agentKind: TabKindDef = {
     const avatar =
       agent === null
         ? undefined
-        : host.agentView?.avatarOf(agent, tab.machine ?? host.machine);
+        : host.agentView?.avatarOf(agent, tab.machine ?? host.machine, {
+            session: sessionOf(tab),
+          });
     return avatar === undefined ? null : (
       <AgentFaceIcon face={{ kind: "lophn", avatar }} />
     );

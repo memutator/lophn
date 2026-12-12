@@ -136,6 +136,11 @@ export const agents = {
     "Start with a lowercase letter and use letters, numbers, or hyphens.",
   "agents.button.add-harness-choice": "Add runtime",
   "agents.button.remove-harness-choice": "Remove runtime",
+  "agents.button.set-default-runtime": "Set as default",
+  "agents.button.rename-harness-choice": "Rename runtime ID",
+  "agents.notice.multi-runtime-help":
+    "Workflows and the coordinator can pick any runtime here. The one marked Default runs otherwise.",
+  "agents.error.harness-choice-duplicate": "That runtime ID is already used.",
   "agents.heading.session-open": "Open sessions in",
   "agents.label.field-session-open": "Sessions",
   "agents.label.session-open": "Open sessions in",

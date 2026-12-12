@@ -62,6 +62,7 @@ import type {
   MentionContent,
   MentionSourceContext,
 } from "../mentions/source.ts";
+import { ManageModelsContext } from "../model-picker/manage-context.ts";
 import { ModelPicker } from "../model-picker/model-picker.tsx";
 import type { SlashEntryView } from "../slash-menu/types.ts";
 import { useSlotOpenUrl, useSlotSession } from "../slot-session.ts";
@@ -456,7 +457,14 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
     builtins: {
       [FRAME_BUILTIN.model]:
         capabilities.model && props.meta !== null ? (
-          <ModelPicker {...picker.props} />
+          props.meta.harness === null ? (
+            <ModelPicker {...picker.props} />
+          ) : (
+            // 서드파티 harness GUI의 model은 각 CLI가 정하므로 lophn model 관리 줄을 숨긴다.
+            <ManageModelsContext.Provider value={null}>
+              <ModelPicker {...picker.props} />
+            </ManageModelsContext.Provider>
+          )
         ) : null,
       [FRAME_BUILTIN.toggles]:
         props.toggles === undefined ? null : (
@@ -739,10 +747,35 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
     currentInput()?.focus(true);
   }, [props.focusSignal]);
 
+  const inputPlaceholder =
+    working && !shellMode
+      ? capabilities.steer
+        ? runningSend === "steer"
+          ? props.alternateShortcut
+            ? t("conversation.notice.working-steer-queue", {
+                agent: props.agentName,
+                shortcut: props.alternateShortcut,
+              })
+            : t("conversation.notice.working-steer", {
+                agent: props.agentName,
+              })
+          : props.alternateShortcut
+            ? t("conversation.notice.working-queue-steer", {
+                agent: props.agentName,
+                shortcut: props.alternateShortcut,
+              })
+            : t("conversation.notice.working-next-turn", {
+                agent: props.agentName,
+              })
+        : t("conversation.notice.working-next-turn", {
+            agent: props.agentName,
+          })
+      : props.hint;
+
   const textareaProps = {
     ...COMPOSER_ATTRS,
     value: draft.text,
-    placeholder: props.hint ?? "",
+    placeholder: inputPlaceholder ?? "",
     readOnly: locked,
     "aria-label": t("conversation.label.composer-message"),
     ref: textarea.bind,
@@ -823,7 +856,7 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
               text={draft.text}
               mentions={draft.mentions}
               selection={draft.selection}
-              placeholder={props.hint}
+              placeholder={inputPlaceholder}
               readOnly={locked}
               ariaLabel={t("conversation.label.composer-message")}
               contentAttributes={COMPOSER_ATTRS}
@@ -870,31 +903,6 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
         {picker.noModel && !shellMode ? (
           <p className={styles.problem} data-no-model="" role="status">
             {t("conversation.error.no-model")}
-          </p>
-        ) : null}
-        {working && !menuOpen && !shellMode ? (
-          <p className={styles.working} data-working-note="">
-            {capabilities.steer
-              ? runningSend === "steer"
-                ? props.alternateShortcut
-                  ? t("conversation.notice.working-steer-queue", {
-                      agent: props.agentName,
-                      shortcut: props.alternateShortcut,
-                    })
-                  : t("conversation.notice.working-steer", {
-                      agent: props.agentName,
-                    })
-                : props.alternateShortcut
-                  ? t("conversation.notice.working-queue-steer", {
-                      agent: props.agentName,
-                      shortcut: props.alternateShortcut,
-                    })
-                  : t("conversation.notice.working-next-turn", {
-                      agent: props.agentName,
-                    })
-              : t("conversation.notice.working-next-turn", {
-                  agent: props.agentName,
-                })}
           </p>
         ) : null}
       </>
@@ -1019,8 +1027,8 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
                   <span className={styles.spacer} />
                   <div className={styles.actions} data-composer-actions="">
                     {parts.options}
-                    {parts.stop}
                     {parts.send}
+                    {parts.stop}
                   </div>
                 </div>
               </>

@@ -9,9 +9,8 @@ import { iconPixels, systemClipboard } from "@lophn/ui/shared";
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
 import { conversationIcons, editorIcons } from "../../icons/mod.ts";
 import { Avatar } from "../../parts/avatar/avatar.tsx";
-import { AgentProfileSlot } from "../agent-profile-slot.tsx";
-
 import { duration, startSecondTick } from "../activity/elapsed.ts";
+import { AgentProfileSlot } from "../agent-profile-slot.tsx";
 import type { AgentFace } from "../agent-tab-source.ts";
 import { useSlotSession } from "../slot-session.ts";
 import styles from "./turns.module.css";
@@ -70,7 +69,9 @@ export function WorkingRow({
       : Math.max(0, clock.activeMs + now() - clock.at);
   return (
     <div className={styles.working} data-working="" role="status">
-      <Shimmer>{t("conversation.label.status-working")}</Shimmer>
+      <span className={styles.workingLabel}>
+        <Shimmer>{t("conversation.label.status-working")}</Shimmer>
+      </span>
       {elapsed >= ELAPSED_AFTER_MS ? (
         <span className={styles.elapsed} aria-hidden="true">
           {duration(elapsed)}

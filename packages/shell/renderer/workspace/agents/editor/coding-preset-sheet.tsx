@@ -1,4 +1,4 @@
-// Coding Preset 단일 시트: Identity · CLI Harness · Model & Effort · Default Account · Additional runtimes · When to use (+ Open in).
+// Coding Preset 단일 시트: Identity · Runtimes (CLI Harness · Model & Effort · Default Account) · When to use (+ Open in).
 // 외부 CLI에 효력이 없는 Instructions · Memory · Permission mode · Skills · MCP · Modality는 두지 않는다.
 import { t } from "@lophn/i18n";
 import {
@@ -8,7 +8,9 @@ import {
   Select,
   type SelectOption,
 } from "@lophn/ui/input";
-import { Button } from "@lophn/ui/primitives";
+import { Tooltip } from "@lophn/ui/overlay";
+import { Button, Icon, IconButton } from "@lophn/ui/primitives";
+import { iconPixels } from "@lophn/ui/shared";
 import { useState } from "react";
 
 import type { CleanUpMode } from "../../../../../protocol/base/follow-ups.ts";
@@ -17,7 +19,6 @@ import {
   DEFAULT_HARNESS_CHOICE,
   HARNESS_RUNTIMES,
   type HarnessRuntime,
-  harnessChoiceKeySchema,
   isHarnessRuntime,
 } from "../../../../../protocol/lophn-agent/agent-values.ts";
 import { useFollowedRead } from "../../../desktop/connection/core-read.ts";
@@ -41,7 +42,7 @@ import { useHarnesses } from "../../../parts/harnesses/use-harnesses.tsx";
 import { scopeLabel } from "../agent-card.tsx";
 import { runtimeLabel } from "../agent-glance.tsx";
 import { DeleteAgentDialog } from "../delete-agent-dialog.tsx";
-import type { AgentDraft, AgentsSource, CodingChoices } from "../source.ts";
+import type { AgentsSource, CodingChoices } from "../source.ts";
 import styles from "./agent-editor.module.css";
 import {
   type AgentFacts,
@@ -56,6 +57,15 @@ import {
   type HarnessModelFieldSource,
 } from "./model-field.tsx";
 import { AvatarField } from "./parts.tsx";
+import {
+  addRuntimeChoice,
+  changeChoiceHarness,
+  changePrimaryRuntime,
+  removeRuntimeChoice,
+  renameChoiceKey,
+  setDefaultRuntimeChoice,
+  updateChoiceConfig,
+} from "./runtime-choices.ts";
 
 const FOLLOW_ACTIVE_ACCOUNT = "__active__";
 
@@ -113,14 +123,17 @@ export function CodingPresetSheet(props: CodingPresetSheetProps) {
   const { detail, definition, facts, workspace, onChange } = props;
   const { fresh, coding } = facts;
   const [askingDelete, setAskingDelete] = useState(false);
-  const [newChoice, setNewChoice] = useState("");
+  const [editingKey, setEditingKey] = useState<{
+    readonly target: string;
+    readonly draft: string;
+    readonly error: "invalid" | "duplicate" | null;
+  } | null>(null);
   const savedChoices = definition.harness_choices ?? {};
   const savedChoiceEntries = Object.entries(savedChoices);
-  const choiceKey = newChoice.trim();
-  const canAddChoice =
-    harnessChoiceKeySchema.safeParse(choiceKey).success &&
-    choiceKey !== DEFAULT_HARNESS_CHOICE &&
-    !Object.hasOwn(savedChoices, choiceKey);
+  const totalRuntimes = 1 + savedChoiceEntries.length;
+  const hasMultipleRuntimes = totalRuntimes > 1;
+  const activeDefault =
+    definition.default_harness_choice ?? DEFAULT_HARNESS_CHOICE;
 
   const choicesRead = useFollowedRead(
     () => props.source.codingChoices(),
@@ -164,16 +177,37 @@ export function CodingPresetSheet(props: CodingPresetSheetProps) {
           id: detail.workspace.id,
         } as AgentWorkspace);
 
-  // 기본 CLI harness를 바꾸면 이전 기본 CLI의 model과 계정만 비우고, 추가 런타임(`harness_choices`)은 유지한다.
   const selectRuntime = (picked: string) => {
-    if (picked === runtime) return;
-    const next: Record<string, unknown> = {
-      ...definition,
-      runtime: picked,
-    };
-    delete next.harness_config;
-    delete next.harness_account;
-    onChange(next as unknown as AgentDraft);
+    onChange(changePrimaryRuntime(definition, picked));
+  };
+
+  const addRuntime = () => {
+    const added = addRuntimeChoice(definition, runtime, runtimes);
+    onChange(added.definition);
+  };
+
+  const setDefaultRuntime = (key: string) => {
+    onChange(setDefaultRuntimeChoice(definition, key));
+  };
+
+  const removeRuntime = (key: string) => {
+    if (editingKey?.target === key) setEditingKey(null);
+    onChange(removeRuntimeChoice(definition, key));
+  };
+
+  const commitRename = () => {
+    if (editingKey === null) return;
+    const result = renameChoiceKey(
+      definition,
+      editingKey.target,
+      editingKey.draft,
+    );
+    if (!result.ok) {
+      setEditingKey({ ...editingKey, error: result.reason });
+      return;
+    }
+    onChange(result.definition);
+    setEditingKey(null);
   };
 
   // Claude Code·Codex처럼 다중 계정을 지원하는 harness의 기본 계정 선택지.
@@ -337,198 +371,321 @@ export function CodingPresetSheet(props: CodingPresetSheetProps) {
           </div>
         )}
 
-        {/* 2. CLI Harness */}
-        <div data-field="runtime">
-          <Field
-            label={t("agents.label.cli-harness")}
-            help={coding ? t("agents.notice.fixed-coding") : undefined}
-          >
-            <Select
-              value={runtime}
-              disabled={coding}
-              options={runtimes.map((one) => runtimeOption(one))}
-              onValueChange={selectRuntime}
-            />
-          </Field>
-          <Issues issues={issues("runtime")} />
-        </div>
-
-        {/* 3. Model & Effort */}
-        <div data-field="model">
-          <HarnessModelField
-            runtime={runtime}
-            harness={harness}
-            workspace={workspace}
-            source={props.source}
-            value={definition.harness_config}
-            onChange={(next) => set("harness_config", next)}
-          />
-          <Issues issues={issues("model")} />
-        </div>
-
-        {/* 4. Default Account */}
-        {accountOptions === null ? null : (
-          <div data-field="harness_account">
-            <Field
-              label={t("agents.label.default-account")}
-              help={t("agents.notice.default-account-help")}
-            >
-              <Select
-                value={savedAccount ?? FOLLOW_ACTIVE_ACCOUNT}
-                options={accountOptions}
-                onValueChange={(picked) =>
-                  set(
-                    "harness_account",
-                    picked === FOLLOW_ACTIVE_ACCOUNT ? undefined : picked,
-                  )
-                }
-              />
-            </Field>
-            <Issues issues={issues("harness_account")} />
+        {/* 2. Runtimes (CLI Harness · Model & Effort · Default Account) */}
+        <div
+          className={styles.runtimeSection}
+          data-field="runtime"
+          data-harness-choices={coding ? undefined : ""}
+        >
+          <div className={styles.runtimeSectionHead}>
+            <h2 className={styles.sheetHeading}>
+              {hasMultipleRuntimes
+                ? `${t("agents.heading.runtime")} (${totalRuntimes})`
+                : t("agents.heading.runtime")}
+            </h2>
+            {coding ? null : (
+              <Button
+                size="sm"
+                icon={actionIcons.add}
+                onClick={addRuntime}
+                data-action="add-runtime"
+              >
+                {t("agents.button.add-harness-choice")}
+              </Button>
+            )}
           </div>
-        )}
+          {hasMultipleRuntimes ? (
+            <p className={styles.note}>
+              {t("agents.notice.multi-runtime-help")}
+            </p>
+          ) : null}
 
-        {/* 4b. Additional runtimes (harness_choices) — 기본 1개만 쓰면 접혀 있고, 복수 런타임이 있으면 펼친다. */}
-        {coding ? null : (
-          <details
-            className={styles.advanced}
-            open={savedChoiceEntries.length > 0 || undefined}
-            data-harness-choices=""
-          >
-            <summary className={styles.advancedSummary}>
-              {savedChoiceEntries.length > 0
-                ? `${t("agents.heading.harness-choices")} (${savedChoiceEntries.length})`
-                : t("agents.heading.harness-choices")}
-            </summary>
-            <div className={styles.advancedBody}>
-              {savedChoiceEntries.map(([key, choice]) => (
-                <Group key={key} name="runtime" heading={key}>
-                  <Field label={t("agents.label.harness")}>
-                    <Select
-                      value={choice.harness}
-                      options={[...new Set([choice.harness, ...runtimes])].map(
-                        (one) => runtimeOption(one),
-                      )}
-                      onValueChange={(picked) =>
-                        onChange(
-                          withField(definition, "harness_choices", {
-                            ...savedChoices,
-                            [key]: { harness: picked },
-                          }),
-                        )
-                      }
-                    />
-                  </Field>
-                  <HarnessModelField
-                    runtime={choice.harness}
-                    harness={harnessOfRuntime(list, choice.harness)}
-                    workspace={workspace}
-                    source={props.source}
-                    value={choice.config}
-                    onChange={(config) =>
-                      onChange(
-                        withField(definition, "harness_choices", {
-                          ...savedChoices,
-                          [key]: { ...choice, config },
-                        }),
-                      )
-                    }
-                  />
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      const remaining = { ...savedChoices };
-                      delete remaining[key];
-                      const updated = withField(
-                        definition,
-                        "harness_choices",
-                        Object.keys(remaining).length === 0
-                          ? undefined
-                          : remaining,
-                      );
-                      onChange(
-                        definition.default_harness_choice === key
-                          ? withField(
-                              updated,
-                              "default_harness_choice",
-                              undefined,
-                            )
-                          : updated,
-                      );
-                    }}
-                  >
-                    {t("agents.button.remove-harness-choice")}
-                  </Button>
-                </Group>
-              ))}
-              {savedChoiceEntries.length === 0 ? null : (
-                <Field label={t("agents.label.default-harness-choice")}>
+          <div className={styles.runtimeList}>
+            {/* 첫 번째(기본 위치) 런타임 카드 */}
+            <div
+              className={styles.runtimeCard}
+              data-runtime-card={DEFAULT_HARNESS_CHOICE}
+              data-default-runtime={
+                hasMultipleRuntimes && activeDefault === DEFAULT_HARNESS_CHOICE
+                  ? ""
+                  : undefined
+              }
+            >
+              {hasMultipleRuntimes ? (
+                <div className={styles.runtimeCardHead}>
+                  <div className={styles.runtimeCardIdentity}>
+                    <HarnessIcon harness={harness} list={list} size={16} />
+                    <span className={styles.runtimeCardTitle}>
+                      {runtimeLabel(runtime, list)}
+                    </span>
+                  </div>
+                  <div className={styles.runtimeCardActions}>
+                    {activeDefault === DEFAULT_HARNESS_CHOICE ? (
+                      <span
+                        className={styles.runtimeDefaultChip}
+                        data-runtime-default=""
+                      >
+                        {t("settings.label.default")}
+                      </span>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          setDefaultRuntime(DEFAULT_HARNESS_CHOICE)
+                        }
+                        data-action="set-default-runtime"
+                      >
+                        {t("agents.button.set-default-runtime")}
+                      </Button>
+                    )}
+                    {coding ? null : (
+                      <Tooltip
+                        content={t("agents.button.remove-harness-choice")}
+                      >
+                        <IconButton
+                          icon={actionIcons.remove}
+                          label={t("agents.button.remove-harness-choice")}
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => removeRuntime(DEFAULT_HARNESS_CHOICE)}
+                          data-action="remove-runtime"
+                        />
+                      </Tooltip>
+                    )}
+                  </div>
+                </div>
+              ) : null}
+
+              <div className={styles.runtimeCardBody}>
+                <Field
+                  label={t("agents.label.cli-harness")}
+                  help={coding ? t("agents.notice.fixed-coding") : undefined}
+                >
                   <Select
-                    value={
-                      definition.default_harness_choice ??
-                      DEFAULT_HARNESS_CHOICE
-                    }
-                    options={[
-                      runtimeOption(
-                        runtime,
-                        DEFAULT_HARNESS_CHOICE,
-                        t("agents.label.primary-harness-choice"),
-                      ),
-                      ...savedChoiceEntries.map(([key, choice]) =>
-                        runtimeOption(choice.harness, key, key),
-                      ),
-                    ]}
-                    onValueChange={(picked) =>
-                      onChange(
-                        withField(
-                          definition,
-                          "default_harness_choice",
-                          picked === DEFAULT_HARNESS_CHOICE
-                            ? undefined
-                            : picked,
-                        ),
-                      )
-                    }
+                    value={runtime}
+                    disabled={coding}
+                    options={runtimes.map((one) => runtimeOption(one))}
+                    onValueChange={selectRuntime}
                   />
                 </Field>
-              )}
-              <Field
-                label={t("agents.label.harness-choice-name")}
-                help={t("agents.notice.harness-choice-name")}
-              >
-                <div className={styles.runtimeMoreRow}>
-                  <Input
-                    value={newChoice}
-                    maxLength={48}
-                    onChange={(event) =>
-                      setNewChoice(event.currentTarget.value)
-                    }
+
+                <div data-field="model">
+                  <HarnessModelField
+                    runtime={runtime}
+                    harness={harness}
+                    workspace={workspace}
+                    source={props.source}
+                    value={definition.harness_config}
+                    onChange={(next) => set("harness_config", next)}
                   />
-                  <Button
-                    size="sm"
-                    disabled={!canAddChoice}
-                    onClick={() => {
-                      if (!canAddChoice) return;
-                      onChange(
-                        withField(definition, "harness_choices", {
-                          ...savedChoices,
-                          [choiceKey]: {
-                            harness: runtime,
-                            config: definition.harness_config,
-                          },
-                        }),
-                      );
-                      setNewChoice("");
-                    }}
-                  >
-                    {t("agents.button.add-harness-choice")}
-                  </Button>
+                  <Issues issues={issues("model")} />
                 </div>
-              </Field>
+
+                {accountOptions === null ? null : (
+                  <div data-field="harness_account">
+                    <Field
+                      label={t("agents.label.default-account")}
+                      help={t("agents.notice.default-account-help")}
+                    >
+                      <Select
+                        value={savedAccount ?? FOLLOW_ACTIVE_ACCOUNT}
+                        options={accountOptions}
+                        onValueChange={(picked) =>
+                          set(
+                            "harness_account",
+                            picked === FOLLOW_ACTIVE_ACCOUNT
+                              ? undefined
+                              : picked,
+                          )
+                        }
+                      />
+                    </Field>
+                    <Issues issues={issues("harness_account")} />
+                  </div>
+                )}
+              </div>
             </div>
-          </details>
-        )}
+
+            {/* 추가 런타임 카드들 */}
+            {coding
+              ? null
+              : savedChoiceEntries.map(([key, choice]) => {
+                  const isDefault = activeDefault === key;
+                  const renaming =
+                    editingKey !== null && editingKey.target === key;
+                  const choiceHarness = harnessOfRuntime(list, choice.harness);
+                  return (
+                    <div
+                      key={key}
+                      className={styles.runtimeCard}
+                      data-runtime-card={key}
+                      data-default-runtime={isDefault ? "" : undefined}
+                    >
+                      <div className={styles.runtimeCardHead}>
+                        <div className={styles.runtimeCardIdentity}>
+                          <HarnessIcon
+                            harness={choiceHarness}
+                            list={list}
+                            size={16}
+                          />
+                          <span className={styles.runtimeCardTitle}>
+                            {runtimeLabel(choice.harness, list)}
+                          </span>
+                          {renaming ? (
+                            <div className={styles.runtimeKeyEdit}>
+                              <span className={styles.runtimeKeyInput}>
+                                <Input
+                                  size="sm"
+                                  value={editingKey.draft}
+                                  maxLength={48}
+                                  autoFocus
+                                  aria-label={t(
+                                    "agents.label.harness-choice-name",
+                                  )}
+                                  aria-invalid={
+                                    editingKey.error !== null || undefined
+                                  }
+                                  onChange={(event) =>
+                                    setEditingKey({
+                                      ...editingKey,
+                                      draft: event.currentTarget.value,
+                                      error: null,
+                                    })
+                                  }
+                                  onKeyDown={(event) => {
+                                    if (event.key === "Enter") {
+                                      event.preventDefault();
+                                      commitRename();
+                                    } else if (event.key === "Escape") {
+                                      event.preventDefault();
+                                      setEditingKey(null);
+                                    }
+                                  }}
+                                />
+                              </span>
+                              <Tooltip content={t("common.button.apply")}>
+                                <IconButton
+                                  icon={actionIcons.confirm}
+                                  label={t("common.button.apply")}
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={commitRename}
+                                />
+                              </Tooltip>
+                              <Tooltip content={t("common.button.cancel")}>
+                                <IconButton
+                                  icon={actionIcons.deny}
+                                  label={t("common.button.cancel")}
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => setEditingKey(null)}
+                                />
+                              </Tooltip>
+                            </div>
+                          ) : (
+                            <Tooltip
+                              content={t("agents.button.rename-harness-choice")}
+                            >
+                              <button
+                                type="button"
+                                className={styles.runtimeKeyButton}
+                                onClick={() =>
+                                  setEditingKey({
+                                    target: key,
+                                    draft: key,
+                                    error: null,
+                                  })
+                                }
+                                data-action="rename-runtime"
+                              >
+                                <span>{key}</span>
+                                <Icon
+                                  icon={actionIcons.edit}
+                                  pixels={iconPixels("small")}
+                                />
+                              </button>
+                            </Tooltip>
+                          )}
+                        </div>
+                        <div className={styles.runtimeCardActions}>
+                          {isDefault ? (
+                            <span
+                              className={styles.runtimeDefaultChip}
+                              data-runtime-default=""
+                            >
+                              {t("settings.label.default")}
+                            </span>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setDefaultRuntime(key)}
+                              data-action="set-default-runtime"
+                            >
+                              {t("agents.button.set-default-runtime")}
+                            </Button>
+                          )}
+                          <Tooltip
+                            content={t("agents.button.remove-harness-choice")}
+                          >
+                            <IconButton
+                              icon={actionIcons.remove}
+                              label={t("agents.button.remove-harness-choice")}
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => removeRuntime(key)}
+                              data-action="remove-runtime"
+                            />
+                          </Tooltip>
+                        </div>
+                      </div>
+
+                      {renaming && editingKey.error !== null ? (
+                        <p className={styles.issue}>
+                          {editingKey.error === "duplicate"
+                            ? t("agents.error.harness-choice-duplicate")
+                            : t("agents.notice.harness-choice-name")}
+                        </p>
+                      ) : null}
+
+                      <div className={styles.runtimeCardBody}>
+                        <Field label={t("agents.label.cli-harness")}>
+                          <Select
+                            value={choice.harness}
+                            options={[
+                              ...new Set([choice.harness, ...runtimes]),
+                            ].map((one) => runtimeOption(one))}
+                            onValueChange={(picked) => {
+                              const changed = changeChoiceHarness(
+                                definition,
+                                key,
+                                picked,
+                              );
+                              if (renaming) setEditingKey(null);
+                              onChange(changed.definition);
+                            }}
+                          />
+                        </Field>
+                        <HarnessModelField
+                          runtime={choice.harness}
+                          harness={choiceHarness}
+                          workspace={workspace}
+                          source={props.source}
+                          value={choice.config}
+                          onChange={(config) =>
+                            onChange(
+                              updateChoiceConfig(definition, key, config),
+                            )
+                          }
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+          </div>
+          <Issues issues={issues("runtime")} />
+        </div>
 
         {/* 5. When to use / Description + Open in */}
         <div data-field="description">

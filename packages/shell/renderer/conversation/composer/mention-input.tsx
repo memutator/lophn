@@ -60,6 +60,63 @@ import styles from "./mention-input.module.css";
 
 const externalSync = Annotation.define<boolean>();
 
+/**
+ * 줄바꿈 직후 빈 줄(`<br>`)이나 끝줄의 실제 `.cm-line` 상자가 `.cm-scroller` 아래로 밀렸을 때
+ * 다음 글자를 치기 전에 바로 보이도록 보정한다. 이미 보이면 건드리지 않는다.
+ */
+function ensureCaretVisible(editor: EditorView): void {
+  const scroller = editor.scrollDOM;
+  if (scroller.scrollHeight <= scroller.clientHeight) return;
+  const head = editor.state.selection.main.head;
+  const line = editor.state.doc.lineAt(head);
+  const scrollerRect = scroller.getBoundingClientRect();
+  const viewTop = scrollerRect.top;
+  const viewBottom = scrollerRect.top + scroller.clientHeight;
+  const dom = editor.domAtPos(head).node;
+  const lineEl =
+    dom instanceof Element
+      ? dom.closest(".cm-line")
+      : (dom.parentElement?.closest(".cm-line") ?? null);
+  const lineRect = lineEl?.getBoundingClientRect() ?? null;
+
+  let top: number | null = null;
+  let bottom: number | null = null;
+  if (line.length === 0) {
+    if (lineRect !== null && lineRect.height > 0) {
+      top = lineRect.top;
+      bottom = lineRect.bottom;
+    }
+  } else {
+    const coords = editor.coordsAtPos(head, 1) ?? editor.coordsAtPos(head, -1);
+    if (coords !== null) {
+      top = coords.top;
+      bottom = coords.bottom;
+    }
+    if (head === line.to && lineRect !== null && lineRect.height > 0) {
+      bottom =
+        bottom === null ? lineRect.bottom : Math.max(bottom, lineRect.bottom);
+      if (top === null) top = lineRect.top;
+    }
+  }
+
+  if (bottom !== null && bottom > viewBottom + 1) {
+    scroller.scrollTop += bottom - viewBottom;
+    return;
+  }
+  if (top !== null && top < viewTop - 1) {
+    scroller.scrollTop -= viewTop - top;
+    return;
+  }
+  if (top === null && bottom === null) {
+    const block = editor.lineBlockAt(head);
+    if (block.bottom > scroller.scrollTop + scroller.clientHeight + 1) {
+      scroller.scrollTop = block.bottom - scroller.clientHeight;
+    } else if (block.top < scroller.scrollTop - 1) {
+      scroller.scrollTop = block.top;
+    }
+  }
+}
+
 const iconMarkupCache = new Map<string, string>();
 
 function cachedMarkup(key: string, render: () => ReactNode): string {
@@ -383,6 +440,7 @@ interface MentionInputProps {
 export function MentionInput(props: MentionInputProps): ReactNode {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
+  const scrollFrame = useRef<{ win: Window; id: number } | null>(null);
   const pendingDrops = useRef(new Set<{ position: number }>());
   const latest = useRef(props);
   latest.current = props;
@@ -390,6 +448,24 @@ export function MentionInput(props: MentionInputProps): ReactNode {
   const placeholderSlot = useRef(new Compartment());
   const attrsSlot = useRef(new Compartment());
   const iconsSlot = useRef(new Compartment());
+
+  const cancelCaretScroll = () => {
+    const pending = scrollFrame.current;
+    if (pending === null) return;
+    pending.win.cancelAnimationFrame(pending.id);
+    scrollFrame.current = null;
+  };
+
+  const scheduleCaretScroll = (editor: EditorView) => {
+    cancelCaretScroll();
+    const win = editor.dom.ownerDocument.defaultView ?? window;
+    const id = win.requestAnimationFrame(() => {
+      scrollFrame.current = null;
+      if (view.current !== editor) return;
+      ensureCaretVisible(editor);
+    });
+    scrollFrame.current = { win, id };
+  };
 
   // CodeMirror의 widget 안에서도 plugin은 창의 registry와 React context를 쓴다.
   const [chipPortals, setChipPortals] = useState<ChipPortal[]>([]);
@@ -503,12 +579,16 @@ export function MentionInput(props: MentionInputProps): ReactNode {
       attrsSlot.current.of(attrsOf(latest.current)),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
-          if (update.transactions.some((tr) => tr.annotation(externalSync))) {
+          const isExternal = update.transactions.some((tr) =>
+            tr.annotation(externalSync),
+          );
+          if (isExternal) {
             pendingDrops.current.clear();
           } else {
             for (const anchor of pendingDrops.current) {
               anchor.position = update.changes.mapPos(anchor.position, -1);
             }
+            scheduleCaretScroll(update.view);
           }
         }
         if (
@@ -603,6 +683,7 @@ export function MentionInput(props: MentionInputProps): ReactNode {
     created.contentDOM.addEventListener("keydown", blockComposingEnter);
 
     return () => {
+      cancelCaretScroll();
       pendingDrops.current.clear();
       created.contentDOM.removeEventListener("keydown", blockComposingEnter);
       created.destroy();
@@ -678,7 +759,11 @@ export function MentionInput(props: MentionInputProps): ReactNode {
       if (editor === null) return;
       editor.focus();
       if (end) {
-        editor.dispatch({ selection: { anchor: editor.state.doc.length } });
+        editor.dispatch({
+          selection: { anchor: editor.state.doc.length },
+          scrollIntoView: true,
+        });
+        scheduleCaretScroll(editor);
       }
     },
     focused: () => view.current?.hasFocus === true,
@@ -708,6 +793,7 @@ export function MentionInput(props: MentionInputProps): ReactNode {
         scrollIntoView: true,
         userEvent: "input",
       });
+      scheduleCaretScroll(editor);
     },
     insertMention(mention) {
       const editor = view.current;

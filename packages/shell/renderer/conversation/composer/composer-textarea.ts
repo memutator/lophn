@@ -95,6 +95,7 @@ export function textareaMenuKey(event: KeyboardEvent): MentionKey | null {
 export function useComposerTextarea(options: TextareaOptions) {
   const node = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
+  const scrollToEnd = useRef(false);
   const latest = useRef(options);
   latest.current = options;
 
@@ -107,6 +108,12 @@ export function useComposerTextarea(options: TextareaOptions) {
       (from !== field.selectionStart || to !== field.selectionEnd)
     ) {
       field.setSelectionRange(from, to);
+    }
+    if (field !== null && scrollToEnd.current) {
+      scrollToEnd.current = false;
+      if (to === field.value.length) {
+        field.scrollTop = field.scrollHeight;
+      }
     }
   }, [options.draft.text, options.draft.selection]);
 
@@ -148,6 +155,7 @@ export function useComposerTextarea(options: TextareaOptions) {
         if (end) {
           const position = field.value.length;
           field.setSelectionRange(position, position);
+          field.scrollTop = field.scrollHeight;
           publish({ ...latest.current.draft, selection: [position, position] });
         }
       },
@@ -168,7 +176,11 @@ export function useComposerTextarea(options: TextareaOptions) {
       newline() {
         if (!editable()) return;
         const state = stateOf();
-        publishState(state.update(state.replaceSelection("\n")).state);
+        const next = state.update(state.replaceSelection("\n")).state;
+        if (next.selection.main.head === next.doc.length) {
+          scrollToEnd.current = true;
+        }
+        publishState(next);
       },
       insertMention(mention) {
         const [from, to] = latest.current.draft.selection;

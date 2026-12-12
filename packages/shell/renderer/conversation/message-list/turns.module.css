@@ -71,9 +71,15 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  min-width: 0;
   min-height: var(--type-body-line);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
+}
+
+.workingLabel {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .elapsed {
@@ -85,7 +91,7 @@
 
 /* 지금 하는 일 한 줄. 긴 제목은 줄여 일하는 중 줄이 한 줄로 남는다. */
 .activity {
-  flex-shrink: 100;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   color: var(--color-text-muted);

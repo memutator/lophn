@@ -8,7 +8,10 @@ import { Toast } from "@lophn/ui/overlay";
 import { Button } from "@lophn/ui/primitives";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import type { CleanUpMode } from "../../../../../protocol/base/follow-ups.ts";
-import { isHarnessRuntime } from "../../../../../protocol/lophn-agent/agent-values.ts";
+import {
+  harnessLaunchOf,
+  isHarnessRuntime,
+} from "../../../../../protocol/lophn-agent/agent-values.ts";
 import {
   isLophn,
   workspaceOfLophn,
@@ -275,7 +278,9 @@ export function AgentEditor(props: AgentEditorProps): ReactElement {
     const avatar =
       ready.definition.avatar ?? ready.detail.effective.avatar.value;
     const runtime =
-      ready.definition.runtime ?? ready.detail.definition?.runtime;
+      harnessLaunchOf(ready.definition)?.harness ??
+      ready.definition.runtime ??
+      ready.detail.definition?.runtime;
     const hasExplicitAvatar = ready.definition.avatar !== undefined;
     const coding =
       ready.detail.assignment !== null

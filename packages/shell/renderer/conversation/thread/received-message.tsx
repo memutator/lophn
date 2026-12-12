@@ -1,7 +1,6 @@
 // 받은 메시지 한 개. 왼쪽에 놓이고(내 메시지는 오른쪽 bubble) 위에 보낸 쪽 chip이 붙는다. chip을 누르면 그 아래로
-// panel이 열린다. `replyTo`는 어느 부탁에 대한 답인지 한 줄로 잇는 글이다.
+// panel이 열린다. `replyTo`는 어느 부탁에 대한 답인지 panel 안에 보인다.
 
-import { t } from "@lophn/i18n";
 import {
   type ReactElement,
   type ReactNode,
@@ -109,12 +108,14 @@ export function ReceivedMessage({
       live = false;
     };
   }, [client, senderSession, readSenderProfile]);
-  // 근거도 보낸 session도 없는 봉투: 펼칠 것이 없다.
+  // 답장 대상도 근거도 보낸 session도 없는 봉투: 펼칠 것이 없다.
   const [empty, setEmpty] = useState(false);
   const closeEmpty = useCallback(() => {
     setEmpty(true);
     setOpen(false);
   }, []);
+  const canOpen =
+    (source.envelope !== undefined && !empty) || replyTo !== undefined;
   return (
     <div
       className={styles.received}
@@ -127,28 +128,20 @@ export function ReceivedMessage({
           profile={profile}
           member={member}
           open={open}
-          onToggle={
-            source.envelope === undefined || empty
-              ? undefined
-              : () => setOpen(!open)
-          }
+          onToggle={canOpen ? () => setOpen(!open) : undefined}
         />
         <span className={styles.time}>{time}</span>
       </div>
       {open ? (
         <SenderPanel
           message={message}
+          replyTo={replyTo}
           source={source}
           onOpenRef={onOpenRef}
           onOpenSession={onOpenSession}
           onEmpty={closeEmpty}
         />
       ) : null}
-      {replyTo === undefined ? null : (
-        <p className={styles.replyTo} data-reply-to="">
-          {t("conversation.label.reply-to", { task: replyTo })}
-        </p>
-      )}
       <div className={styles.receivedBody}>{children}</div>
     </div>
   );

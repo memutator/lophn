@@ -507,7 +507,7 @@ files:
 
   - path: packages/shell/renderer/workspace/agents/editor/duplicate_test.ts
     covers: []
-    note: "복제 정의를 짓는 순수 함수. handle이 쓰인 handle과 겹치지 않고 40자 안이며, 이미지 avatar를 빼고 agent 층 MCP server의 secret 이름을 새 id로 바꾼다. agent-create의 화면 쪽 규칙이지만 flow outcome에 없다"
+    note: "복제 정의와 Coding Preset 복수 런타임(harness_choices·default_harness_choice) 추가·이름 바꾸기·기본 승격 제거를 다루는 순수 함수. agent-create/update의 화면 쪽 규칙"
 
   - path: packages/shell/renderer/workspace/open-policy_test.ts
     covers:

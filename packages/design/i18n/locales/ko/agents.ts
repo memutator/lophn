@@ -141,6 +141,11 @@ export const agents: Partial<Record<MessageKey, string>> = {
     "영문 소문자로 시작하고 문자, 숫자 또는 하이픈(-)만 사용하세요.",
   "agents.button.add-harness-choice": "런타임 추가",
   "agents.button.remove-harness-choice": "런타임 제거",
+  "agents.button.set-default-runtime": "기본으로 설정",
+  "agents.button.rename-harness-choice": "런타임 ID 변경",
+  "agents.notice.multi-runtime-help":
+    "워크플로우나 코디네이터가 실행 시 런타임을 고를 수 있습니다. 기본으로 표시된 런타임이 기본값으로 실행됩니다.",
+  "agents.error.harness-choice-duplicate": "이미 사용 중인 런타임 ID입니다.",
   "agents.heading.session-open": "세션 열기",
   "agents.label.field-session-open": "세션",
   "agents.label.session-open": "세션 열기",

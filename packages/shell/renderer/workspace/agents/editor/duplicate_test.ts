@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { DEFAULT_HARNESS_CHOICE } from "../../../../../protocol/lophn-agent/agent-values.ts";
+import type { AgentDraft } from "../source.ts";
 import { copyDefinition, copyHandle } from "./duplicate.ts";
+import {
+  addRuntimeChoice,
+  changeChoiceHarness,
+  removeRuntimeChoice,
+  renameChoiceKey,
+  setDefaultRuntimeChoice,
+} from "./runtime-choices.ts";
 
 // 겹치는 handle로 만들면 core가 거절한다. 복제는 겹치지 않는 handle을 먼저 지어야 사람이 고치지 않고 만든다.
 test("복제 handle은 쓰인 handle과 겹치지 않고 40자를 넘지 않는다", () => {
@@ -95,5 +104,112 @@ test("복제는 harness runtime의 harness_config·harness_account·harness_choi
   assert.notEqual(
     definition.harness_config?.options,
     original.harness_config.options,
+  );
+});
+
+const RUNTIME_BASE: AgentDraft = {
+  handle: "builder",
+  name: "Builder",
+  runtime: "codex",
+  harness_config: { model: "gpt-5.4", options: { effort: "high" } },
+  harness_account: "hac_work",
+  body: "",
+};
+
+test("addRuntimeChoice picks the first unused harness and auto-syncs key when its harness changes", () => {
+  const first = addRuntimeChoice(RUNTIME_BASE, "codex", [
+    "codex",
+    "claude-code",
+    "antigravity",
+  ]);
+  assert.equal(first.key, "claude-code");
+  assert.deepStrictEqual(first.definition.harness_choices, {
+    "claude-code": { harness: "claude-code" },
+  });
+
+  const asDefault = setDefaultRuntimeChoice(first.definition, "claude-code");
+  const changed = changeChoiceHarness(asDefault, "claude-code", "antigravity");
+  assert.equal(changed.key, "antigravity");
+  assert.deepStrictEqual(changed.definition.harness_choices, {
+    antigravity: { harness: "antigravity" },
+  });
+  assert.equal(changed.definition.default_harness_choice, "antigravity");
+
+  const second = addRuntimeChoice(changed.definition, "codex", [
+    "codex",
+    "antigravity",
+  ]);
+  assert.equal(second.key, "codex");
+  const third = addRuntimeChoice(second.definition, "codex", [
+    "codex",
+    "antigravity",
+  ]);
+  assert.equal(third.key, "codex-2");
+});
+
+test("renameChoiceKey keeps order, updates default_harness_choice, and preserves custom key on harness change", () => {
+  const start: AgentDraft = {
+    ...RUNTIME_BASE,
+    harness_choices: {
+      "claude-code": { harness: "claude-code", config: { model: "opus" } },
+      antigravity: { harness: "antigravity" },
+    },
+    default_harness_choice: "claude-code",
+  };
+  assert.deepStrictEqual(renameChoiceKey(start, "claude-code", "default"), {
+    ok: false,
+    reason: "invalid",
+  });
+  assert.deepStrictEqual(renameChoiceKey(start, "claude-code", "antigravity"), {
+    ok: false,
+    reason: "duplicate",
+  });
+
+  const renamed = renameChoiceKey(start, "claude-code", "fast");
+  assert.equal(renamed.ok, true);
+  assert.deepStrictEqual(
+    Object.keys(renamed.definition.harness_choices ?? {}),
+    ["fast", "antigravity"],
+  );
+  assert.equal(renamed.definition.default_harness_choice, "fast");
+
+  const switched = changeChoiceHarness(renamed.definition, "fast", "codex");
+  assert.equal(switched.key, "fast");
+  assert.equal(switched.definition.harness_choices?.fast?.harness, "codex");
+  assert.equal(switched.definition.harness_choices?.fast?.config, undefined);
+});
+
+test("removeRuntimeChoice promotes the next runtime when removing primary and preserves unaffected default", () => {
+  const three: AgentDraft = {
+    ...RUNTIME_BASE,
+    harness_choices: {
+      "claude-code": { harness: "claude-code", config: { model: "opus" } },
+      antigravity: { harness: "antigravity" },
+    },
+    default_harness_choice: "antigravity",
+  };
+  const afterPrimaryRemoved = removeRuntimeChoice(
+    three,
+    DEFAULT_HARNESS_CHOICE,
+  );
+  assert.equal(afterPrimaryRemoved.runtime, "claude-code");
+  assert.deepStrictEqual(afterPrimaryRemoved.harness_config, { model: "opus" });
+  assert.equal(afterPrimaryRemoved.harness_account, undefined);
+  assert.deepStrictEqual(afterPrimaryRemoved.harness_choices, {
+    antigravity: { harness: "antigravity" },
+  });
+  assert.equal(afterPrimaryRemoved.default_harness_choice, "antigravity");
+
+  const lastOne = removeRuntimeChoice(
+    afterPrimaryRemoved,
+    DEFAULT_HARNESS_CHOICE,
+  );
+  assert.equal(lastOne.runtime, "antigravity");
+  assert.equal(lastOne.harness_choices, undefined);
+  assert.equal(lastOne.default_harness_choice, undefined);
+
+  assert.strictEqual(
+    removeRuntimeChoice(lastOne, DEFAULT_HARNESS_CHOICE),
+    lastOne,
   );
 });

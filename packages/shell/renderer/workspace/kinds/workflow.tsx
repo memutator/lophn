@@ -162,17 +162,25 @@ function WorkflowTabBody({
           selectTerminal(ref);
           return;
         }
-        void terminal.core
-          ?.openCoding?.({
+        if (terminal.core?.openCoding === undefined) {
+          return Promise.resolve(
+            "Chat view is not ready on this computer yet.",
+          );
+        }
+        return terminal.core
+          .openCoding({
             project,
             harness: harnessOfRuntime(codingTab.harness),
             resume: { session },
             key: `open-${crypto.randomUUID()}`,
           })
           .then((opened) => {
-            if (opened.ok) selectTerminal(opened.value.terminal);
+            if (opened.ok) {
+              selectTerminal(opened.value.terminal);
+              return undefined;
+            }
+            return opened.message ?? opened.code;
           });
-        return;
       }
       if (
         current.agentView?.openSession(session, {

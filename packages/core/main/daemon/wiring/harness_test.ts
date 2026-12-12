@@ -12,17 +12,24 @@ import { cryptoRandom, manualClock, ok } from "../../../../base/mod.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
 import type { BusEvent } from "../../../../protocol/events/bus.ts";
 import { a2aAskAnswer as callReply } from "../../../../protocol/lophn-agent/a2a.ts";
+import { failHarnessMemberCall } from "../../../../protocol/lophn-agent/mod.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
 import { createSessionActivities } from "../../../agent-sessions/activity.ts";
 import { harnessRoutes } from "../../../agent-workspaces/credentials.ts";
+import {
+  COORDINATOR_AGENT_RUNTIMES_SCHEMA_STEP,
+  COORDINATOR_RUNS_SCHEMA_STEP,
+} from "../../../coordinator/schema.ts";
 import type { HarnessHold } from "../../../host-queue/mod.ts";
 import { HARNESS_QUEUE_PUT_TOPIC } from "../../../lophn-agent/session/mod.ts";
 import { conversationHarnessTestSteps } from "../../../lophn-agent/session/test-steps.ts";
 import { installWorkspaceEnvironment } from "../../../lophn-agent/workspaces/environment.ts";
 import { UNWIRED_WORKSPACE_DEPS } from "../../../lophn-agent/workspaces/unwired.ts";
+import { FAILURE_TEXTS } from "../../../router/mod.ts";
 import { CredentialRegistry } from "../../../server/identity/registry.ts";
 import type { HarnessMembers } from "../../../terminal-agents/member.ts";
 import { harnessWiring } from "./harness.ts";
+import { createCallBodyPreparer } from "./router.ts";
 
 const id = (prefix: string, n: number) =>
   `${prefix}_${String(n).padStart(26, "0")}`;
@@ -354,6 +361,66 @@ test("only a GUI member is described for opening a tab, and forgetting a coding 
     });
     assert.deepEqual(forgot, ok(1));
     assert.deepEqual(kit.archived, [PROJECT_MEMBER]);
+  } finally {
+    kit.cleanup();
+  }
+});
+
+test("describe routes a coordinator-spawned GUI member to its workflow desk, and FailHarnessMemberCall prepares its failure body", async () => {
+  const kit = await setup();
+  try {
+    installWorkspaceEnvironment({
+      deps: () => ({
+        ...UNWIRED_WORKSPACE_DEPS,
+        graph: { state: () => "active" },
+        projects: {
+          project: (prj) => ({ id: prj, archived: false }) as never,
+          projectByName: () => null,
+        },
+      }),
+    });
+    const coordinator = id("ses", 10);
+    const worker = id("ses", 11);
+    const workflow = id("wfl", 1);
+    const db = new DatabaseSync(kit.ledgerPath);
+    db.exec(COORDINATOR_RUNS_SCHEMA_STEP.sql);
+    db.exec(COORDINATOR_AGENT_RUNTIMES_SCHEMA_STEP.sql);
+    db.exec(`
+      insert into sessions (id, agent, harness, in_tab, project, workspace_kind, workspace_id, spawned_by, lifecycle, created_seq, state_seq)
+        values ('${coordinator}', 'lophn', null, 0, '${PROJECT}', 'project', '${PROJECT}', null, 'open', 10, 10),
+               ('${worker}', 'agt_worker', 'codex', 1, '${PROJECT}', 'project', '${PROJECT}', '${coordinator}', 'open', 11, 11);
+      insert into coordinator_runs (session, project, workflow_id, workflow, inputs, agent_runtimes, started_at)
+        values ('${coordinator}', '${PROJECT}', '${workflow}', 'wf', '{}', '{}', '2026-11-21T00:00:00Z');
+    `);
+    db.close();
+
+    assert.equal(kit.members.describe(worker)?.desk, workflow);
+
+    const prepared: string[] = [];
+    const preparer = createCallBodyPreparer({
+      relay: () => ({
+        live: () => false,
+        prepare: async (call) => {
+          const text = await new Response(call.bytes).text();
+          prepared.push(text);
+          return ok({
+            hash: call.expectedHash ?? "h",
+            bytes: Buffer.byteLength(text),
+          } as never);
+        },
+      }),
+    });
+    const checked = await preparer(PERSON, {
+      command: failHarnessMemberCall.name,
+      input: { session: worker, call: id("cal", 1) },
+      idempotency_key: "idk_1",
+      compare: {},
+      prepared: [],
+    });
+    assert.ok(checked.ok);
+    assert.ok(
+      prepared.some((body) => body.includes(FAILURE_TEXTS.receiver_ended)),
+    );
   } finally {
     kit.cleanup();
   }

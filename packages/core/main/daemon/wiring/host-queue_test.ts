@@ -1272,6 +1272,7 @@ test("다른 컴퓨터에서 도는 팀원의 자리는 tab open --session의 �
     );
   assert.equal(await opening(21), "not_found");
   assert.equal(await handing(21), "not_found");
+  assert.equal(await opening(9), "conflict");
   assert.equal(await opening(6), "ok");
   assert.equal(await handing(6), "ok");
 });

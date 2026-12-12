@@ -651,6 +651,13 @@ export function createTabHandlers(deps: TabDeps) {
       ) {
         return err({ code: "not_found", message: "session not found" });
       }
+      if ("session" in input.target && target.in_tab) {
+        return err({
+          code: "conflict",
+          message:
+            "That session runs in its own coding agent tab; it cannot be opened as a session tab.",
+        });
+      }
       if ("tui" in input.target) {
         const session = input.target.tui as Id<"ses">;
         const held = deps.harnessHold.open(session);

@@ -128,6 +128,10 @@ function RunDetail({ run, byId, codingById, faceOf, onOpenSession }: RunProps) {
     workflow_id: run.workflow_id,
     session: run.session,
   });
+  const [openError, setOpenError] = useState<{
+    session: string;
+    message: string;
+  } | null>(null);
   const harnesses = useHarnesses();
   const activity =
     loaded.state === "ready" ? (loaded.value.runs[0]?.activity ?? []) : [];
@@ -202,14 +206,21 @@ function RunDetail({ run, byId, codingById, faceOf, onOpenSession }: RunProps) {
                 type="button"
                 className={listStyles.row}
                 disabled={onOpenSession === null}
-                onClick={() =>
-                  onOpenSession?.(
-                    item.session,
-                    item.in_tab && item.open && item.harness
-                      ? { harness: item.harness, terminal: coding?.terminal }
-                      : undefined,
-                  )
-                }
+                onClick={() => {
+                  setOpenError(null);
+                  void Promise.resolve(
+                    onOpenSession?.(
+                      item.session,
+                      item.in_tab && item.open && item.harness
+                        ? { harness: item.harness, terminal: coding?.terminal }
+                        : undefined,
+                    ),
+                  ).then((message) => {
+                    if (typeof message === "string" && message !== "") {
+                      setOpenError({ session: item.session, message });
+                    }
+                  });
+                }}
               >
                 {face && <Avatar look={face.avatar} size="sm" />}
                 <span className={listStyles.main}>
@@ -237,6 +248,11 @@ function RunDetail({ run, byId, codingById, faceOf, onOpenSession }: RunProps) {
                   {t("workflow.coordinator.open")}
                 </span>
               </button>
+              {openError?.session === item.session ? (
+                <p className={listStyles.error} role="alert">
+                  {openError.message}
+                </p>
+              ) : null}
             </li>
           );
         })}

@@ -31,6 +31,7 @@ import {
   contentBlocksSchema,
   contentOfBlocks,
   deleteSession,
+  failHarnessMemberCall,
   finishTurn,
   interruptTurns,
   MESSAGE_CONTENT_MAX_BYTES,
@@ -272,6 +273,7 @@ export function createCallBodyPreparer(deps: {
       );
     } else if (
       name === stopTurn.name ||
+      name === failHarnessMemberCall.name ||
       (name === finishTurn.name &&
         (input as { outcome?: { kind?: unknown } } | null)?.outcome?.kind ===
           "failed")

@@ -37,6 +37,7 @@ export type TerminalReply<T> =
       readonly ok: false;
       readonly code: string;
       readonly reason: TerminalFailure | null;
+      readonly message?: string;
     };
 
 export type TerminalOpenInput = z.input<(typeof terminalsOpen)["input"]>;
@@ -109,10 +110,12 @@ export function terminalCaller(core: CoreSource) {
       const reason = terminalFailureSchema.safeParse(
         reply.error?.details?.reason,
       );
+      const message = reply.error?.message;
       return {
         ok: false,
         code: reply.error?.code ?? "unavailable",
         reason: reason.success ? reason.data : null,
+        ...(typeof message === "string" && message !== "" ? { message } : {}),
       };
     } catch {
       return { ok: false, code: "unavailable", reason: null };

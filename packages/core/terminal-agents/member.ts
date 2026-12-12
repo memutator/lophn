@@ -367,6 +367,14 @@ export function createGuiMembers(deps: {
     };
   }
 
+  // 탭을 열지 못하거나 GUI가 서지 않았을 때 줄에 남은 call을 실패로 돌려준다. 실패가 조용히 삼켜지지 않게 남긴다.
+  async function failQueuedInputs(members: HarnessMembers, session: string) {
+    const failed = await members.failQueued(session);
+    if (!failed.ok) {
+      deps.log(`gui member: queued call not failed: ${failed.error.message}`);
+    }
+  }
+
   // 탭이 없는 팀원에게 입력이 왔다. 사람이 coding agent를 스스로 띄우게 허락했으면 그 project에 터미널을 열어 CLI session을 이어(없으면
   // 새로) GUI로 띄우고, 그 탭이 서면 묶고 넣는다. project에서 일하는 탭이 상한이면 자리가 날 때까지 줄 서고(`drainOpens`), 허락이 없거나,
   // 열지 못하거나, 한도 안에 GUI가 서지 않거나, 자리가 한도 안에 나지 않으면 기다리던 call을 실패로 돌려준다.
@@ -375,7 +383,7 @@ export function createGuiMembers(deps: {
     if (members === null || opening.has(session)) return;
     const waiting = pendingOf(session);
     if (waiting !== undefined) {
-      if (waiting.timedOut) await members.failQueued(session);
+      if (waiting.timedOut) await failQueuedInputs(members, session);
       return;
     }
     if (openQueue.some((one) => one.session === session)) return;
@@ -395,7 +403,7 @@ export function createGuiMembers(deps: {
         if (at < 0) return;
         openQueue.splice(at, 1);
         deps.log("gui member: no tab slot freed up in time, input dropped");
-        void members.failQueued(session);
+        void failQueuedInputs(members, session);
       });
       openQueue.push(wait);
       return;
@@ -418,7 +426,7 @@ export function createGuiMembers(deps: {
     if (hooked?.output.deny !== undefined) {
       opening.delete(session);
       deps.log(`gui member: tab not opened: ${hooked.output.deny}`);
-      await members.failQueued(session);
+      await failQueuedInputs(members, session);
       drainOpens(info.project);
       return;
     }
@@ -437,7 +445,7 @@ export function createGuiMembers(deps: {
     opening.delete(session);
     if (!opened.ok) {
       deps.log(`gui member: tab not opened: ${opened.error.message}`);
-      await members.failQueued(session);
+      await failQueuedInputs(members, session);
       drainOpens(info.project);
       return;
     }
@@ -455,7 +463,7 @@ export function createGuiMembers(deps: {
       if (pending.get(terminal) !== wait) return;
       wait.timedOut = true;
       deps.log("gui member: the opened tab did not start its chat view");
-      void members.failQueued(session);
+      void failQueuedInputs(members, session);
     });
     pending.set(terminal, wait);
     deps.onChanged?.();
@@ -925,7 +933,12 @@ export function createGuiMembers(deps: {
       if (wait !== undefined) {
         pending.delete(terminalRef);
         wait.cancel();
-        if (!wait.timedOut) void deps.members()?.failQueued(wait.session);
+        if (!wait.timedOut) {
+          const currentMembers = deps.members();
+          if (currentMembers !== null) {
+            void failQueuedInputs(currentMembers, wait.session);
+          }
+        }
       }
       const member = byTerminal.get(terminalRef);
       // TUI였던 탭의 기록에도 줄에 남은 입력이 있을 수 있다.

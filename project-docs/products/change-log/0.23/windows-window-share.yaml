@@ -1,5 +1,5 @@
 id: windows-window-share
-version: 0.23.326
+version: 0.23.327
 platform_note: none
 title: Windows에서 한 요청에 창 하나를 공유하고 승인한 버튼 한 번만 실행한다
 modules: [packages/core/agent-workspaces, packages/core/approvals, packages/core/apps, packages/core/lophn-agent, packages/core/main, packages/core/storage, packages/core/terminal-agents, packages/design, packages/mobile, packages/protocol, packages/protocol/plugins, packages/sdk, packages/shell/main, packages/shell/renderer]

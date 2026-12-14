@@ -346,6 +346,15 @@ export function ApprovalCard({
                 </>
               )}
             </>
+          ) : subject.kind === "native_window_action" ? (
+            <>
+              <dt>{t("conversation.label.approval-window-app")}</dt>
+              <dd data-approval-window-app="">{subject.app}</dd>
+              <dt>{t("conversation.label.approval-window-title")}</dt>
+              <dd data-approval-window-title="">{subject.window_title}</dd>
+              <dt>{t("conversation.label.approval-window-button")}</dt>
+              <dd data-approval-window-button="">{subject.button}</dd>
+            </>
           ) : (
             <>
               <dt>{t("conversation.label.approval-target")}</dt>

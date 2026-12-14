@@ -79,6 +79,11 @@ export interface Approvals {
     options?: OpenTurnRequestOptions,
   ): Result<TurnRequest>;
   waitTurnDecision(request: string): Promise<TurnRequestOutcome>;
+  // 특정 대기 request 하나만 취소한다(예: 창 공유 해제).
+  cancelTurnRequest?(
+    request: string,
+    cause: Extract<TurnRequestOutcome, { outcome: "cancelled" }>["cause"],
+  ): boolean;
   // turn 끝, session 닫힘, 시작 때 정리. TurnRequestClosed(cancelled)를 낸다.
   cancelTurnRequests(
     session: string,

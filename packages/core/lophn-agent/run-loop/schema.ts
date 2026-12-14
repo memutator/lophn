@@ -89,3 +89,79 @@ begin
 end;`,
   },
 ];
+
+// 직접 steer와 [지금 보내기]는 같은 순번을 쓴다. 종료할 때는 큐에 남은 입력 뒤에
+// 승격 순서대로 붙인다. created_seq는 rewind와 fork가 참조하므로 이월로 바꾸지 않는다.
+export const CARRY_STEERING_STEP: SchemaStep = {
+  id: "lophn-agent.turns.carry-steering",
+  sql: `
+alter table messages add column queue_seq integer;
+alter table messages add column steer_turn text;
+create unique index messages_queue_seq on messages (queue_seq) where queue_seq is not null;
+update messages set queue_seq = created_seq
+  where turn is null and shell = 0;
+create trigger messages_queue_append
+after insert on messages
+when new.turn is null and new.shell = 0
+begin
+  update messages set queue_seq = (select coalesce(max(queue_seq), 0) + 1 from messages where queue_seq is not null),
+    steer_turn = case when new.delivery = 'steer' then
+      (select id from turns where session = new.session and state = 'running') end
+    where id = new.id;
+end;
+create trigger messages_queue_taken
+after update of turn on messages
+when new.turn is not null and old.queue_seq is not null
+begin
+  update messages set queue_seq = null, steer_turn = null where id = new.id;
+end;
+-- Fork copies have neither a checkpoint nor a non-shell turn of their own.
+create view queued_messages as
+  select m.* from messages m join sessions s on s.id = m.session
+  where s.lifecycle = 'open' and m.turn is null and m.queue_seq is not null
+    and m.delivery = 'next_turn' and m.steer_turn is null
+    and (s.forked_from_session is null
+      or exists (select 1 from checkpoints p where p.message = m.id and p.session = m.session)
+      or exists (select 1 from messages c where c.session = m.session
+        and c.shell = 0 and c.turn is not null and c.created_seq < m.created_seq));
+drop trigger messages_content_immutable;
+create trigger messages_content_immutable
+before update of id, session, from_kind, from_ref, call, reply_to, refs,
+  reply, event, fail_reason, unattended, workflow_instance, workflow_task, shell, origin_app, created_at on messages
+begin
+  select raise(abort, 'a confirmed message is never overwritten');
+end;
+create trigger messages_carried_checkpoint
+after update of delivery on messages
+begin
+  insert into checkpoints (message, session) values (new.id, new.session);
+end;
+-- Old ledgers did not record promotion or carry time. Preserve their recovery order.
+update messages set delivery = 'next_turn'
+  where delivery = 'steer' and turn is null
+    and (exists (select 1 from sessions where id = messages.session and forked_from_session is null)
+      or exists (select 1 from turns t join messages r on r.id = t.input_message
+        where t.session = messages.session and r.created_seq < messages.created_seq));
+create trigger messages_delivery_fixed
+before update of delivery on messages
+when old.delivery != 'steer' or new.delivery != 'next_turn'
+  or old.turn is not null or new.turn is not null
+  or exists (select 1 from turns where session = old.session and state = 'running')
+begin
+  select raise(abort, 'only unconsumed steering can move to the next turn');
+end;
+create trigger turns_carry_steering
+after update of state on turns
+when old.state = 'running' and new.state = 'finished'
+begin
+  update messages set delivery = 'next_turn'
+    where session = new.session and steer_turn = new.id and delivery = 'steer' and turn is null;
+  update messages set steer_turn = null, queue_seq = tail.position
+    from (
+      select id as message, (select coalesce(max(queue_seq), 0) from messages where queue_seq is not null)
+        + row_number() over (order by queue_seq) as position
+      from messages where session = new.session and steer_turn = new.id and turn is null
+    ) as tail
+    where messages.id = tail.message;
+end;`,
+};

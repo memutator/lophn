@@ -88,6 +88,7 @@ function ruleCategoryForCall(call: GateCall): PermissionRuleCategory | null {
     case "project_command_definition":
     case "workflow_run":
     case "worktree_remove":
+    case "native_window_action":
       return null;
   }
 }
@@ -793,6 +794,32 @@ export function evaluatePermission(
         outside_rewind: true,
         allowed_choices: ["once", "reject"],
         categoryOverride: "worktree_remove",
+      },
+      request,
+      context,
+    );
+  }
+
+  // ---------- native_window_action ----------
+  if (call.kind === "native_window_action") {
+    if (mode === "read_only") {
+      return modeDeny(
+        request,
+        "Clicking buttons in a shared native window is blocked in read-only mode.",
+        "native_window_action",
+      );
+    }
+    return finalizeContext(
+      {
+        kind: "ask",
+        reason: `Clicking "${call.button}" in ${call.app} (${call.window_title}) requires one-time local user approval.`,
+        outside_rewind: true,
+        allowed_choices: ["once", "reject"],
+        personOnly: true,
+        categoryOverride: "native_window_action",
+        unattendedRecovery: null,
+        unattendedHint:
+          "Native window button actions require an interactive local user and cannot run unattended.",
       },
       request,
       context,

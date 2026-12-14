@@ -5,11 +5,12 @@
 
 import { err, ok, type Result } from "../../../../base/mod.ts";
 import { ERROR_BODY_MAX_BYTES } from "../failures.ts";
-import type {
-  AuthTransport,
-  Transport,
-  TransportRequest,
-  TransportResponse,
+import {
+  type AuthTransport,
+  resolveTransportBeforeSend,
+  type Transport,
+  type TransportRequest,
+  type TransportResponse,
 } from "./auth-transport.ts";
 
 // 상한까지만 읽고 나머지는 버린다. 읽은 본문은 분류 조각용이고 보존하지 않는다.
@@ -84,18 +85,24 @@ export function createFetchTransport(
   return async (
     request: TransportRequest,
   ): Promise<Result<TransportResponse>> => {
+    let finalRequest = request;
+    if (request.prepareSend !== undefined) {
+      const resolved = await resolveTransportBeforeSend(request);
+      if (!resolved.ok) return resolved;
+      finalRequest = resolved.value;
+    }
     let response: Response;
     try {
-      response = await fetchImpl(request.url, {
-        method: request.method,
-        headers: request.headers,
-        body: request.body,
+      response = await fetchImpl(finalRequest.url, {
+        method: finalRequest.method,
+        headers: finalRequest.headers,
+        body: finalRequest.body,
         redirect: "manual",
-        signal: request.signal,
+        signal: finalRequest.signal,
       });
     } catch (error) {
       // 기한·취소는 호출자가 signal로 안다. 연결 실패는 일시 실패 분류의 근거다.
-      if (request.signal?.aborted) {
+      if (finalRequest.signal?.aborted) {
         return err({
           code: "unavailable",
           message: "request aborted",

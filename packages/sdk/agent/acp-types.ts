@@ -68,6 +68,7 @@ type PermissionCategory =
   | "project_command_definition"
   | "workflow_run"
   | "worktree_remove"
+  | "native_window_action"
   | "web"
   | "other";
 
@@ -183,6 +184,12 @@ type GateCall =
       force: boolean;
       stop_sessions: boolean;
       delete_branch: boolean;
+    }
+  | {
+      kind: "native_window_action";
+      app: string;
+      window_title: string;
+      button: string;
     };
 
 type AcpApprovalSubject =

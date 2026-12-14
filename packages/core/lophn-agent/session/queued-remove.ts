@@ -37,7 +37,7 @@ export function removeQueuedCommand(deps: {
         return err({ code: "forbidden", message: "only core removes input" });
       }
       const row = tx.sql.get(
-        "select delivery, shell, turn from messages where id = ? and session = ?",
+        "select delivery, shell, turn, steer_turn from messages where id = ? and session = ?",
         [input.message, input.session],
       );
       if (row === undefined) {
@@ -46,7 +46,8 @@ export function removeQueuedCommand(deps: {
       if (
         row["delivery"] !== "next_turn" ||
         Number(row["shell"]) !== 0 ||
-        row["turn"] !== null
+        row["turn"] !== null ||
+        row["steer_turn"] !== null
       ) {
         return err({
           code: "conflict",

@@ -373,6 +373,74 @@ test("원격 device:*는 turn_requests/decide로 local_tool 승인과 신뢰 저
   ]);
 });
 
+test("원격 device:*는 turn_requests/decide로 native_window_action을 승인하지 못하고 로컬 user만 가능하다", async () => {
+  const decidedBy: string[] = [];
+  const pendingWindowAction = {
+    id: "apr_0000000000000000000000000b",
+    session: SES,
+    turn: TRN,
+    tool_call: "tcl_0000000000000000000000000b",
+    subject: {
+      kind: "native_window_action" as const,
+      app: "Demo Counter",
+      window_title: "Demo Counter - 0",
+      button: "Increment",
+    },
+    always_patterns: [],
+    allowed_choices: ["once" as const, "reject" as const],
+    reason: null,
+    outside_rewind: true,
+    to_parent: false,
+    created_at: "2026-12-12T00:00:00.000Z",
+  };
+  const handler = turnRequestDecideHandler({
+    pendingOf: (_session, request) =>
+      request === pendingWindowAction.id ? pendingWindowAction : undefined,
+    decide: (who) => {
+      decidedBy.push(who.principal);
+      return Promise.resolve(
+        ok({ outcome: { outcome: "allow" as const, scope: "once" as const } }),
+      );
+    },
+    trustLocalTool: () => {},
+  });
+
+  const remoteAllow = await handler(
+    {
+      principal: "device:dev_00000000000000000000000001",
+      actor: "user",
+      scope: { operations: [], targets: {} },
+      conditions: {},
+      credential_ref: "dev",
+    },
+    {
+      session: SES,
+      request: pendingWindowAction.id,
+      choice: { kind: "once" },
+    },
+  );
+  assert.equal(remoteAllow.ok, false);
+  assert.equal(!remoteAllow.ok && remoteAllow.error.code, "forbidden");
+  assert.deepStrictEqual(decidedBy, []);
+
+  const localAllow = await handler(
+    {
+      principal: "user",
+      actor: "user",
+      scope: { operations: [], targets: {} },
+      conditions: {},
+      credential_ref: "user",
+    },
+    {
+      session: SES,
+      request: pendingWindowAction.id,
+      choice: { kind: "once" },
+    },
+  );
+  assert.equal(localAllow.ok, true);
+  assert.deepStrictEqual(decidedBy, ["user"]);
+});
+
 // 권한 경계다. 닿지 않은 앱을 사람이 허락한 호출만 지나가고, 그 허락은 판정한 앱과 command와 그 tool call과 그 turn에만 묶인다.
 // 지우면 한 번의 허락(또는 `full`·닿은 앱의 기록)이 같은 tool call id로 다른 앱이나 command를 부르는 길이 된다.
 test("Gate가 사람의 허락으로 끝낸 앱 호출만 지나가고, 다른 앱·command·tool call이나 turn이 끝난 뒤는 막히며, always는 부른 session의 workspace에 배포한다", async () => {

@@ -80,6 +80,7 @@ import { lophnSplitWiring } from "./wiring/lophn-split.ts";
 import { machineWiring } from "./wiring/machine.ts";
 import { mailWiring } from "./wiring/mail.ts";
 import { mentionsWiring } from "./wiring/mentions.ts";
+import { nativeWindowsWiring } from "./wiring/native-windows.ts";
 import { noticesWiring } from "./wiring/notices.ts";
 import {
   createCoreRegistration as createObjectGraphRegistration,
@@ -265,6 +266,7 @@ export const WIRINGS: readonly WiringFactory[] = [
   // waits는 jobs 뒤다. event 전달과 다른 컴퓨터 명단, 터미널 route가 선 뒤에 걸린 기다림을 이어 건다.
   waitsWiring,
   lophnAgentExtensionsWiring,
+  nativeWindowsWiring,
   lophnAgentRuntimeWiring,
   sessionSnapshotsWiring,
   sessionLifecycleWiring,

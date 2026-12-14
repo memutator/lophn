@@ -54,6 +54,7 @@ function defaultOutsideRewind(subject: TurnRequest["subject"]): boolean {
     case "project_command_definition":
     case "workflow_run":
     case "worktree_remove":
+    case "native_window_action":
       return true;
     case "file_write":
       return subject.outside_workspace;
@@ -253,6 +254,15 @@ export function createTurnRequests(deps: TurnRequestsDeps) {
           ? { outcome: "allow", scope: "once" }
           : { outcome: "reject", reason },
       );
+    },
+
+    // 특정 대기 request 하나만 즉시 취소한다(예: 창 공유 해제). 늦은 승인은 not_found/conflict로 막힌다.
+    cancelOne(id: string, cause: Cancelled["cause"]): boolean {
+      const entry = entries.get(id);
+      if (entry === undefined) return false;
+      if (entry.outcome === null) resolve(entry, cancelledFor(cause));
+      entries.delete(id);
+      return true;
     },
 
     // turn이 끝나거나 session이 닫히거나 시작 때 정리한다. 기다리던 쪽은 거절과 구별해 cancelled를 받는다.

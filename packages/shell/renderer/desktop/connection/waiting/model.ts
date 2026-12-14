@@ -500,6 +500,34 @@ function permissionView(request: TurnRequest, names: InboxNames) {
         choices,
       };
     }
+    case "native_window_action":
+      return {
+        title: t("conversation.title.approval-native-window", {
+          agent: subject.app,
+        }),
+        description: t("conversation.notice.approval-native-window-waiting"),
+        factsPinned: true,
+        outsideRewind,
+        facts: [
+          {
+            label: t("conversation.label.approval-window-app"),
+            value: subject.app,
+            style: "text" as const,
+          },
+          {
+            label: t("conversation.label.approval-window-title"),
+            value: subject.window_title,
+            style: "text" as const,
+          },
+          {
+            label: t("conversation.label.approval-window-button"),
+            value: subject.button,
+            style: "text" as const,
+          },
+          ...extra,
+        ],
+        choices,
+      };
     case "harness":
       return {
         title: t("waiting.title.coding"),

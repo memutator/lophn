@@ -1176,7 +1176,10 @@ export async function buildAcpState(
           id: row.id,
           seq,
           at: row.at,
-          subject: redactDeep(env, data.subject),
+          subject: redactDeep(
+            env,
+            sanitizePersistedApprovalSubject(data.subject),
+          ),
           outcome: data.outcome,
           choice: data.choice,
           reason: data.reason === null ? null : env.redact(data.reason),
@@ -1214,7 +1217,7 @@ export async function buildAcpState(
           notice: {
             type: "permission_denied",
             tool_call: toolCall,
-            denial: redactDeep(env, denial),
+            denial: redactDeep(env, sanitizePersistedPermissionDenial(denial)),
           },
         }),
       });
@@ -1935,9 +1938,10 @@ export async function acpUpdatesFor(
     }
     case "PermissionDenied": {
       const denial = redactDeep(env, event.payload.denial);
+      const persistedDenial = sanitizePersistedPermissionDenial(denial);
       projected = {
         ...event,
-        payload: { ...event.payload, denial },
+        payload: { ...event.payload, denial: persistedDenial },
       };
       alloc.push({
         id: acpPermissionDeniedId(event.payload.tool_call),
@@ -1947,7 +1951,7 @@ export async function acpUpdatesFor(
         data: JSON.stringify({
           type: "permission_denied",
           tool_call: event.payload.tool_call,
-          denial,
+          denial: persistedDenial,
         }),
       });
       break;
@@ -1971,7 +1975,7 @@ export async function acpUpdatesFor(
           turn: null,
           at: event.at,
           data: JSON.stringify({
-            subject,
+            subject: sanitizePersistedApprovalSubject(subject),
             outcome,
             choice:
               event.payload.outcome === "allow"
@@ -2023,4 +2027,36 @@ export async function acpUpdatesFor(
     body: () => body,
     decision: () => decision,
   });
+}
+
+// 영속 acp_items 저장·복원 시 단일 turn 공유 창의 원본 앱·창 제목·버튼명을 남기지 않는다.
+// 라이브 승인 대기 카드(TurnRequestOpened)에는 사람이 확인할 실제 값을 그대로 보여 준다.
+export function sanitizePersistedApprovalSubject<
+  T extends { readonly kind: string },
+>(subject: T): T {
+  if (subject.kind !== "native_window_action") return subject;
+  return {
+    kind: "native_window_action",
+    app: "Shared Windows app",
+    window_title: "(not persisted)",
+    button: "(not persisted)",
+  } as unknown as T;
+}
+
+// 정책 거부 notice 영속 저장·복원 시 단일 turn 공유 창의 원본 앱·창 제목·버튼명을 남기지 않는다.
+export function sanitizePersistedPermissionDenial(
+  denial: PermissionDenial,
+): PermissionDenial {
+  if (
+    denial.category !== "native_window_action" &&
+    denial.tool !== "window.click_button" &&
+    denial.tool !== "window_click_button"
+  ) {
+    return denial;
+  }
+  return {
+    ...denial,
+    target_summary: "Shared Windows app button action (not persisted)",
+    rule_pattern: null,
+  };
 }

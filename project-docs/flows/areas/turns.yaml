@@ -13,8 +13,8 @@ flows:
       - "그 session이 이전 대화가 커져 Compact가 정해졌으면(compactBefore) 기다리지 않고 compact-summary를 연 뒤 다음 주기로 간다. 한 session의 Compact가 연속 3번 실패하면 그 session은 더 정하지 않는다(메모리에만 둔다)"
       - "prepare가 session 열림, agent 정의, 설정 한도, 지침 층, workspace 정보, model 해석(resolveModel), 쓸 tool 목록(extension 포함)을 읽고 resolved agent를 turn 기준에 고정한다. 바로 앞 turn이 restarted로 끝났고 그 turn에 uncertain tool call이 있으면 어느 호출이 돌았는지 모른다는 [machine] 알림을 대화 끝에 붙인다(읽지 못하면 알리지 않는다). 읽기나 쓰기가 실패하면 Err로 돌아가 입력은 queue에 남는다"
       - "정의 오류, model 없음, harness runtime, 지침 층 차단이면 StartTurn과 FinishTurn(failed)을 보내 그 turn만 닫는다. 입력은 소비된다. 그다음 plugin hook을 묻는다(`plugins/hook`: session마다 한 번 `session.opening`, turn마다 `turn.starting`). 막으면 StartTurn과 FinishTurn(failed configuration_unavailable, `failure_detail`에 막은 까닭)으로 그 turn만 닫는다. 아니면 `system_append`는 workspace 종류 지침(custom은 `custom.system`) 끝에, `append`는 `<lophn-notice kind=\"plugin\">` 하나로 대화 끝에 붙인다. route가 없거나 실패하면 hook이 없는 것과 같다"
-      - "ready면 StartTurn을 보낸다. 거절되면 입력은 queue에 남는다. 확정되면 agent credential을 받고, 못 받으면 closeStarted(credential)로 failed(configuration_unavailable)로 닫는다"
-      - "StartTurn 뒤 queue에서 입력을 꺼낸다. 이미 없으면(사람이 지움) input_gone으로 닫는다. 있으면 session을 도는 중으로 두고 turn-loop에 넘긴다. loop가 finish_failed로 끝나면 driver가 closeStarted(finish_failed)로 failed(internal)로 닫는다. closeStarted는 turn 읽기, 결과 저장, FinishTurn이 unavailable·internal·conflict로 실패하면 1초부터 60초까지 늘려 약 15분 동안 다시 해 보고(그 사이 session은 도는 중이다), 그래도 못 닫으면 core 재시작의 복구가 닫는다"
+      - "ready면 StartTurn을 보낸다. 거절되면 입력은 queue에 남는다. commit되면 queue가 시작 입력을 그 turn에 배정한다. 이때부터 인증을 기다리는 동안에도 이 turn의 steer를 받는다. agent credential을 못 받으면 closeStarted(credential)로 failed(configuration_unavailable)로 닫는다"
+      - "인증 뒤 began이 그 turn의 시작 입력을 한 번만 인계한다. 이미 종료됐거나 입력이 없으면 loop를 시작하지 않는다. 종료 commit은 남은 steer를 저장된 순서대로 이월한다. loop가 finish_failed로 끝나면 driver가 closeStarted(finish_failed)로 failed(internal)로 닫는다. closeStarted는 turn 읽기, 결과 저장, FinishTurn이 unavailable·internal·conflict로 실패하면 1초부터 60초까지 늘려 약 15분 동안 다시 해 보고(그 사이 session은 도는 중이다), 그래도 못 닫으면 core 재시작의 복구가 닫는다"
       - "pump 예외는 log:diagnostics에 남기고 다음 주기에 다시 본다"
     outcomes:
       - id: started
@@ -163,7 +163,7 @@ flows:
       - "같은 session에 running turn이 있으면 conflict다(session마다 하나)"
       - "basis와 resolved blob 참조를 영구 참조로 등록한다(준비 참조가 살아 있지 않으면 invalid_input, 주체가 다르면 forbidden)"
       - "turn 행을 running으로 넣고, 입력 message와 그 session의 ! shell 기록(shell = 1, turn null)에 turn을 붙인다. call 입력이면 Router에 가져갔다고 알린다"
-      - "TurnStarted를 commit 뒤 Bus로 낸다"
+      - "commit 뒤 queue가 시작 입력을 대기열에서 빼고 그 turn이 맡은 입력으로 보관한다. 그 뒤 TurnStarted를 Bus로 낸다"
     outcomes:
       - id: running
         observe: [ledger:turns, ledger:messages, event:TurnStarted, response]

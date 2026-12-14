@@ -1,4 +1,3 @@
-import type { TurnFailure } from "../../../protocol/lophn-agent/turn-failure.ts";
 import type { Clock, Result } from "../../../base/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
 import type { AgentEvent } from "../../../protocol/events/mod.ts";
@@ -8,6 +7,7 @@ import type {
   ToolResult,
   TurnElapsed,
 } from "../../../protocol/lophn-agent/mod.ts";
+import type { TurnFailure } from "../../../protocol/lophn-agent/turn-failure.ts";
 import type { Tx } from "../../../protocol/server/mod.ts";
 import type { ModelOutputMessage } from "../../../protocol/supervision/mod.ts";
 import type { RoutedInput } from "../../router/ports.ts";
@@ -125,6 +125,13 @@ export type ModelCallRequest = {
   prompt: Extract<TurnPromptResult, { status: "ready" }>;
   // 선택한 adapter가 `buildRequest`로 번역한 본문이다.
   body: Record<string, unknown>;
+  // 단일 turn 공유 창 원본이 실린 경우 영속 blob(`model_call_input`)에만 저장할 비원본 본문이다.
+  persistedBody?: Record<string, unknown>;
+  // body에 단일 turn 공유 창 원본이 실린 경우 그 원본이 속한 공유 grant ID(share_id).
+  // 철회되거나 다른 grant로 교체되면 최종 송신 경계에서 원본 본문을 차단한다.
+  windowShareGrantId?: string;
+  // 인증 도중 무효가 된 본문을 다음 retry에서 되살리지 않는다.
+  onWindowShareRevoked?(): void;
   // 이 call에 반영하는 steering message ID.
   applied: readonly string[];
   kind: "initial" | "retry";
@@ -278,6 +285,9 @@ export type TurnPorts = {
   // session 첫 요청의 글로 model이 제목을 짓게 한다. 기다리지 않고, 제목이 아직 자른 자동 제목일 때만 바꾼다.
   // 없으면 자동 제목이 그대로 남는다.
   title?(request: string): void;
+  // 이 turn의 단일 창 공유가 지금도 활성인지 확인해 활성 공유 grant ID(share_id)를 돌려준다.
+  // 비활성·철회·확인 불가 시 fail closed(null).
+  windowShareGrant?(): Promise<string | null>;
 };
 
 export type LoopDeps = {

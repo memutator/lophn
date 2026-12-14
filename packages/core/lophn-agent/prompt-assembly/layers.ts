@@ -22,6 +22,14 @@ export function historyMessages(
     const parts: PromptPart[] = [];
     for (const part of message.parts) {
       if (part.kind === "reasoning") continue;
+      // 이 turn에만 유효한 도구 결과의 출처는 원래 블록의 identity에 묶여 있다.
+      if (
+        (part.kind === "tool_result" || part.kind === "tool_result_image") &&
+        Object.isFrozen(part)
+      ) {
+        parts.push(part);
+        continue;
+      }
       parts.push(
         part.kind === "tool_use"
           ? { ...part, input: canonicalValue(part.input) }

@@ -16,6 +16,8 @@ export const COMMON_TOOLS = [
   "ask",
   "skill.read",
   "agent.memory",
+  "window.observe",
+  "window.click_button",
 ] as const;
 
 // memory 범위 하나의 항목 글 합의 상한(byte)이다. 넘치는 쓰기는 거절한다.

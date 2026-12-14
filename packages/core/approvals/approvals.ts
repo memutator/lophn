@@ -262,6 +262,10 @@ export function createApprovals(deps: ApprovalsDeps): ApprovalsService {
       return true;
     },
 
+    cancelTurnRequest(request, cause) {
+      return turns.cancelOne(request, cause);
+    },
+
     cancelTurnRequests(session, cause) {
       gateRuns.delete(session);
       turns.cancel(session, cause);

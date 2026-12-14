@@ -822,4 +822,34 @@ export const conversation: Partial<Record<MessageKey, string>> = {
     "해당 항목을 불러오지 못했습니다.",
   "conversation.error.mention-source-unavailable":
     "{source}에서 응답하지 않았습니다.",
+  "conversation.title.approval-native-window":
+    "{agent}이(가) 공유된 창의 버튼을 누르려 합니다",
+  "conversation.label.approval-window-app": "대상 앱",
+  "conversation.label.approval-window-title": "창 제목",
+  "conversation.label.approval-window-button": "버튼",
+  "conversation.notice.approval-native-window-waiting":
+    "한 번만 허용하면 공유된 창의 이 접근성 버튼을 실행합니다. 이미 앱에 전달된 동작은 되돌릴 수 없습니다.",
+  "conversation.button.share-window": "창 공유",
+  "conversation.button.share-window-confirm": "다음 요청에만 공유",
+  "conversation.button.share-window-stop": "공유 해제",
+  "conversation.button.share-window-refresh": "새로고침",
+  "conversation.title.share-window": "네이티브 창 공유",
+  "conversation.title.share-window-confirm": "창 공유 확인",
+  "conversation.label.share-window-app": "대상 앱",
+  "conversation.label.share-window-title": "창 제목",
+  "conversation.notice.share-window-disclosure":
+    "이 창의 스크린샷 이미지와 접근성 UI 버튼 정보가 다음 자기 요청(한 turn)에만 응답 모델에 전달됩니다. 다른 turn, 다른 대화, 같은 앱의 다른 창, 새 대화상자는 공유되지 않습니다.",
+  "conversation.label.share-window-staged":
+    "다음 요청에만 공유 · {app} — {title}",
+  "conversation.notice.share-window-staged-detail":
+    "창 이미지와 UI 버튼 정보가 다음 요청(한 turn)에만 모델에 전달됩니다.",
+  "conversation.label.share-window-active":
+    "이번 turn에 공유 중 · {app} — {title}",
+  "conversation.label.share-window-pending":
+    "다음 turn 대기 중 · {app} — {title}",
+  "conversation.notice.share-window-loading": "열린 창을 불러오는 중…",
+  "conversation.notice.share-window-empty":
+    "공유할 수 있는 열린 네이티브 창이 없습니다.",
+  "conversation.error.share-window-failed":
+    "선택한 창을 공유하지 못했습니다. 목록을 새로고침해 다시 시도하세요.",
 };

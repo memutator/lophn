@@ -292,6 +292,19 @@ export function approvalFactsOf(
           : []),
       ];
       break;
+    case "native_window_action":
+      facts = [
+        { label: t("conversation.label.approval-window-app"), value: subject.app },
+        {
+          label: t("conversation.label.approval-window-title"),
+          value: subject.window_title,
+        },
+        {
+          label: t("conversation.label.approval-window-button"),
+          value: subject.button,
+        },
+      ];
+      break;
     case "app_tool":
     case "mcp_tool":
       facts = [

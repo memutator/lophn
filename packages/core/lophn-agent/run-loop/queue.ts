@@ -12,8 +12,11 @@ type Session = Id<"ses">;
 type Entry = { order: number; input: RoutedInput; front?: true };
 
 export type Queue = {
-  // steer이고 도는 turn이 있으면 queue가 아니라 steering 목록에 들어간다.
-  put(session: Session, input: RoutedInput): void;
+  // StartTurn commit과 driver의 입력 인계 사이에도 이 turn에 steer를 붙인다.
+  started(session: Session, turn: string, message: Id<"msg">): void;
+  currentTurn(session: Session): string | undefined;
+  // 실제로 steering 목록에 들어갔으면 true다. MessageReceived도 이 결과를 쓴다.
+  put(session: Session, input: RoutedInput): boolean;
   // 꺼내지 않고 맨 앞 입력을 본다.
   next(session: Session): RoutedInput | undefined;
   // 맨 앞 입력을 꺼낸다. message가 있으면 머리가 아니라 그 message의 입력을 꺼낸다(없으면 undefined).
@@ -21,6 +24,12 @@ export type Queue = {
   // 도는 turn의 다음 model 요청 앞에 붙일 steer 입력. 반영한 만큼 `settleSteering`으로 비운다.
   pendingSteering(session: Session): readonly RoutedInput[];
   settleSteering(session: Session, count: number): void;
+  // 종료 commit의 큐 순서를 반영한다. driver가 풀기 전까지 running은 유지한다.
+  carrySteering(
+    session: Session,
+    turn: string,
+    messages: readonly string[],
+  ): void;
   // turn이 도는 중인지. turn을 시작할 때 true, 끝나면 false로 둔다.
   setRunning(session: Session, running: boolean): void;
   isRunning(session: Session): boolean;
@@ -84,16 +93,28 @@ export function createQueue(options?: {
 }): Queue {
   const queued = new Map<Session, Entry[]>();
   const steering = new Map<Session, RoutedInput[]>();
+  // 인증을 기다리는 동안에도 writer가 소비한 입력은 다시 고르지 않는다.
+  const committed = new Map<Session, { turn: string; first?: RoutedInput }>();
   const running = new Set<Session>();
   const held = new Set<Session>();
   let counter = 0;
   const changed = options?.changed ?? (() => {});
 
   const queue: Queue = {
+    started(session, turn, message) {
+      if (committed.has(session)) return;
+      const first = this.find(session, message);
+      if (!first) return;
+      committed.set(session, { turn, first });
+      this.remove(session, message);
+    },
+    currentTurn(session) {
+      return committed.get(session)?.turn;
+    },
     put(session, input) {
-      if (input.delivery === "steer" && running.has(session)) {
+      if (input.delivery === "steer" && this.isRunning(session)) {
         steering.set(session, [...(steering.get(session) ?? []), input]);
-        return;
+        return true;
       }
       counter += 1;
       queued.set(session, [
@@ -104,6 +125,7 @@ export function createQueue(options?: {
         },
       ]);
       changed(session);
+      return false;
     },
     next(session) {
       if (held.has(session)) return undefined;
@@ -133,6 +155,14 @@ export function createQueue(options?: {
       return held.has(session);
     },
     take(session, message) {
+      const active = committed.get(session);
+      if (active) {
+        if (message === undefined || active.first?.message !== message)
+          return undefined;
+        const first = active.first;
+        delete active.first;
+        return first;
+      }
       const entries = queued.get(session) ?? [];
       const first =
         message === undefined
@@ -146,7 +176,7 @@ export function createQueue(options?: {
       return first.input;
     },
     steerNow(session, message) {
-      if (!running.has(session)) return false;
+      if (!this.isRunning(session)) return false;
       const entries = queued.get(session) ?? [];
       const found = entries.find((entry) => entry.input.message === message);
       if (found === undefined || found.input.kind !== "message") return false;
@@ -253,35 +283,54 @@ export function createQueue(options?: {
       if (rest.length === 0) steering.delete(session);
       else steering.set(session, rest);
     },
+    carrySteering(session, turn, messages) {
+      if (this.currentTurn(session) !== turn) return;
+      committed.delete(session);
+      const left = steering.get(session);
+      if (!left) return;
+      steering.delete(session);
+      const positions = new Map(messages.map((id, index) => [id, index]));
+      const entries = [...(queued.get(session) ?? [])];
+      for (const input of left) {
+        // model 기록 뒤 settled를 받기 전에 중단된 입력은 이미 소비됐다.
+        if (input.message !== null && positions.has(input.message))
+          entries.push({ order: ++counter, input: asNextTurn(input) });
+      }
+      // commit 뒤 먼저 도착한 입력은 snapshot 뒤에 남긴다. 다른 session의 순번은 건드리지 않는다.
+      const slots = entries.map((entry) => entry.order).sort((a, b) => a - b);
+      const position = (entry: Entry) =>
+        positions.get(entry.input.message ?? "") ?? messages.length;
+      entries.sort((a, b) => position(a) - position(b) || a.order - b.order);
+      queued.set(
+        session,
+        entries.map((entry, i) => ({ ...entry, order: slots[i]! })),
+      );
+      changed(session);
+    },
     setRunning(session, value) {
       if (value) {
         running.add(session);
         return;
       }
       running.delete(session);
-      // 끝난 turn에 반영하지 못한 steer는 일반 사람 메시지처럼 다음 turn 입력이 된다.
-      const left = steering.get(session) ?? [];
-      steering.delete(session);
-      for (const input of left) {
-        counter += 1;
-        queued.set(session, [
-          ...(queued.get(session) ?? []),
-          {
-            order: counter,
-            input: asNextTurn(input),
-          },
-        ]);
+      if (committed.has(session)) return;
+      // ledger의 이월을 받지 않는 harness 큐에는 종료 시점에 남은 입력만 있다.
+      const left = steering.get(session);
+      if (left) {
+        steering.delete(session);
+        for (const input of left) this.put(session, input);
       }
-      if (left.length > 0) changed(session);
     },
     isRunning(session) {
-      return running.has(session);
+      return committed.has(session) || running.has(session);
     },
     anyRunning() {
-      return running.size > 0;
+      return committed.size > 0 || running.size > 0;
     },
     endAll() {
-      for (const session of [...running]) this.setRunning(session, false);
+      const sessions = new Set([...running, ...committed.keys()]);
+      committed.clear();
+      for (const session of sessions) this.setRunning(session, false);
     },
     count(session) {
       return queued.get(session)?.length ?? 0;
@@ -303,6 +352,7 @@ export function createQueue(options?: {
     clear(session) {
       const had = queued.has(session);
       queued.delete(session);
+      committed.delete(session);
       steering.delete(session);
       running.delete(session);
       if (had) changed(session);

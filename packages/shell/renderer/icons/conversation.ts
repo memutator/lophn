@@ -1,5 +1,6 @@
 import {
   Activity,
+  AppWindow,
   ArrowDown,
   ArrowLeft,
   ArrowUp,
@@ -104,4 +105,6 @@ export const conversationIcons = {
   pause: Pause,
   // dock의 Waiting card: session이 걸어 둔 기다림(`lophn wake`, `lophn monitor`).
   waiting: Clock,
+  // 로컬 Windows 네이티브 창 단일 turn 공유.
+  shareWindow: AppWindow,
 } as const satisfies Record<string, LucideIcon>;

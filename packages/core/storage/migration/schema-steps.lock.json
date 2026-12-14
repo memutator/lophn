@@ -630,5 +630,9 @@
   {
     "id": "coordinator.start-options",
     "sha256": "f0a154ab9d394f02a5c82b10b0b9a4737d11e9fc0264645b37b310e083e0d57c"
+  },
+  {
+    "id": "lophn-agent.turns.carry-steering",
+    "sha256": "236be3f6e6b845142cf9519d695b5c95c29aa8cfaa8e8684a7c396e50c85c30d"
   }
 ]

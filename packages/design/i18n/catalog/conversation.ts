@@ -803,4 +803,34 @@ export const conversation = {
   "conversation.error.mention-search-timeout": "Search timed out.",
   "conversation.error.mention-resolve-failed": "Couldn't load that item.",
   "conversation.error.mention-source-unavailable": "{source} didn't answer.",
+  "conversation.title.approval-native-window":
+    "{agent} wants to click a button in a shared window",
+  "conversation.label.approval-window-app": "App",
+  "conversation.label.approval-window-title": "Window",
+  "conversation.label.approval-window-button": "Button",
+  "conversation.notice.approval-native-window-waiting":
+    "Approve once to click this accessible button in the shared window. Actions already sent to the app cannot be undone.",
+  "conversation.button.share-window": "Share a window",
+  "conversation.button.share-window-confirm": "Share for next message",
+  "conversation.button.share-window-stop": "Stop sharing",
+  "conversation.button.share-window-refresh": "Refresh",
+  "conversation.title.share-window": "Share a native window",
+  "conversation.title.share-window-confirm": "Confirm window share",
+  "conversation.label.share-window-app": "Target app",
+  "conversation.label.share-window-title": "Window title",
+  "conversation.notice.share-window-disclosure":
+    "This window's screenshot image and accessible UI button information will be sent to the responding model for your next message (one turn) only. Other turns, other conversations, other windows of this app, and new dialogs are not shared.",
+  "conversation.label.share-window-staged":
+    "Next message only · {app} — {title}",
+  "conversation.notice.share-window-staged-detail":
+    "Window screenshot and UI button info will be sent to the model for this next message only.",
+  "conversation.label.share-window-active":
+    "Shared with this turn · {app} — {title}",
+  "conversation.label.share-window-pending":
+    "Queued for next turn · {app} — {title}",
+  "conversation.notice.share-window-loading": "Loading open windows…",
+  "conversation.notice.share-window-empty":
+    "No shareable native windows are open.",
+  "conversation.error.share-window-failed":
+    "Could not share the selected window. Refresh the list and try again.",
 } as const;

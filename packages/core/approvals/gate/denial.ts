@@ -35,6 +35,8 @@ export function defaultToolName(call: GateCall): string {
         : "workflow.run";
     case "worktree_remove":
       return "worktree.remove";
+    case "native_window_action":
+      return "window.click_button";
   }
 }
 
@@ -69,6 +71,8 @@ export function categoryOfCall(
       return "workflow_run";
     case "worktree_remove":
       return "worktree_remove";
+    case "native_window_action":
+      return "native_window_action";
   }
 }
 
@@ -97,6 +101,9 @@ export function targetSummaryOfCall(call: GateCall): string {
       return `${call.mode} ${call.workflow}`;
     case "worktree_remove":
       return call.branch ? `${call.branch} (${call.path})` : call.path;
+    case "native_window_action":
+      // 정책 거부 notice는 영속 저장되므로 단일 turn 공유 창의 원본 앱·창 제목·버튼명을 남기지 않는다.
+      return "Shared Windows app button action";
   }
 }
 

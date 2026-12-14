@@ -59,7 +59,9 @@ import { contextBlock, useAgentSession } from "@lophn/agent";
     `{question, status: "answered" | "unanswered", answer: string[]}`이다.
     승인 카드(`state.pending.approval`)는 이 SDK가 결정하지 않는다. 사람이 lophn의
     채팅 탭에서 결정한다(bridge가 `send`·`stop`·`answer`·`rename` 밖의 입력은
-    `forbidden`으로 막는다).
+    `forbidden`으로 막는다). `4.2.0`부터 `AskedCall`에 로컬 Windows 네이티브 창
+    버튼 실행 승인 대상(`native_window_action`: `{app, window_title, button}`)이
+    더해진다.
   - `rename(title)` — 지금 session의 제목을 바꾼다. `{ok}`나 `{ok: false, error}`다.
   - `reset()` — 지금 session을 잊는다(`session`과 `state`가 `null`이 된다). 도는 turn은
     멈추지 않으니 필요하면 먼저 `stop()`한다. 다음 `send`가 새 session을 열고 `title`을

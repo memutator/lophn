@@ -18,6 +18,7 @@ import {
   type SessionMessage,
 } from "../prompt-assembly/mod.ts";
 import { type CoreCall, readOf } from "../run-loop/core-call.ts";
+import { sanitizeEphemeralWindowHistory } from "../run-loop/history.ts";
 import {
   type ImageReader,
   loadParts,
@@ -130,7 +131,12 @@ async function turnHistories(
       return body;
     }
     const messages = historyMessages(body.value.value);
-    if (messages !== null) out.set(turn, { request, messages });
+    if (messages !== null) {
+      out.set(turn, {
+        request,
+        messages: sanitizeEphemeralWindowHistory(messages),
+      });
+    }
   }
   return ok(out);
 }

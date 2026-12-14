@@ -21,6 +21,18 @@ export type SecretAttachLike = {
 // invoice가 아니다. protocol이 명시하는 인증 header 종류다.
 export type AuthKind = "api_key" | "bearer";
 
+export type TransportSendDecision =
+  | {
+      readonly kind: "send";
+      readonly url?: string;
+      readonly headers?: Record<string, string>;
+      readonly body?: string;
+    }
+  | {
+      readonly kind: "abort";
+      readonly reason: string;
+    };
+
 export type TransportRequest = {
   // endpoint는 API base다. adapter가 표의 path를 붙인다.
   url: string;
@@ -29,7 +41,48 @@ export type TransportRequest = {
   body: string;
   // 사람 취소와 시도 기한이다. 전송과 body 읽기를 함께 끊는다.
   signal?: AbortSignal;
+  // 인증 준비·401 토큰 갱신 등 비동기 대기가 끝난 직후 최종 송신 바로 앞에서
+  // 원본 창 본문 사용 가능 여부를 확정한다. 무공유 요청은 undefined다.
+  prepareSend?: () => Promise<TransportSendDecision>;
 };
+
+// 인증 부착·401 갱신 뒤 실제 wire 송신 직전 경계에서 prepareSend를 평가한다.
+// 호출이 throw하거나 abort를 돌려주면 송신하지 않고 fail closed로 중단한다.
+export async function resolveTransportBeforeSend(
+  request: TransportRequest,
+): Promise<Result<TransportRequest>> {
+  if (request.prepareSend === undefined) return ok(request);
+  let decision: TransportSendDecision;
+  try {
+    decision = await request.prepareSend();
+  } catch {
+    return err({
+      code: "unavailable",
+      message: "pre-send verification failed",
+      details: { transport: "aborted_before_send" },
+    });
+  }
+  if (decision.kind === "abort") {
+    return err({
+      code: "unavailable",
+      message: decision.reason,
+      details: {
+        transport: request.signal?.aborted ? "aborted" : "aborted_before_send",
+      },
+    });
+  }
+  const headers =
+    decision.headers === undefined
+      ? { ...request.headers }
+      : { ...request.headers, ...decision.headers };
+  return ok({
+    ...request,
+    url: decision.url ?? request.url,
+    headers,
+    body: decision.body ?? request.body,
+    prepareSend: undefined,
+  });
+}
 
 // 응답 body는 둘 중 하나다. 성공 SSE는 stream으로 흘려 parser가 읽고, 그 밖의
 // 응답(오류·JSON batch)은 크기 상한 안에서 한 덩어리 json 문자열로 읽는다.
@@ -71,7 +124,16 @@ export function createAuthTransport(options: {
       // 없으면(API key, 거절) 첫 401을 그대로 돌려준다. 401은 stream이 없고 본문을 이미 읽었다.
       if (!first.ok || first.value.status !== 401) return first;
       const second = await sendOnce(request, true);
-      return second.ok ? second : first;
+      if (!second.ok) {
+        if (
+          second.error.details?.transport === "aborted" ||
+          second.error.details?.transport === "aborted_before_send"
+        ) {
+          return second;
+        }
+        return first;
+      }
+      return second;
     },
   };
 
@@ -83,10 +145,13 @@ export function createAuthTransport(options: {
     const transmit = async (
       value: Uint8Array | string,
     ): Promise<Result<{ sent: boolean }>> => {
+      // 인증 준비(최초 또는 401 갱신)가 끝난 직후 최종 송신 경계에서 원본 창 본문 허용 여부를 확정한다.
+      const resolved = await resolveTransportBeforeSend(request);
+      if (!resolved.ok) return resolved;
       // header 값은 이 callback 메모리에서만 산다(Pi식 attach 밖 반출 없음).
-      const headers = { ...request.headers };
+      const headers = { ...resolved.value.headers };
       headers[options.headerName] = kindValue(options.kind, value);
-      const sent = await options.transport({ ...request, headers });
+      const sent = await options.transport({ ...resolved.value, headers });
       if (!sent.ok) return sent;
       response = sent.value;
       return ok({ sent: true });

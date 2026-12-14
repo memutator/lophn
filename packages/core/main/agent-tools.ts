@@ -5,6 +5,7 @@ import { createMemoryTools } from "../lophn-agent/tools/bundles/memory.ts";
 import { SHELL_TOOLS } from "../lophn-agent/tools/bundles/shell.ts";
 import { SKILL_TOOLS } from "../lophn-agent/tools/bundles/skill.ts";
 import { WEB_TOOLS } from "../lophn-agent/tools/bundles/web.ts";
+import { WINDOW_TOOLS } from "../lophn-agent/tools/bundles/window.ts";
 import { LOPHN_TOOLS } from "../lophn-agent/tools/lophn/tool.ts";
 import type { ToolDefinition } from "../lophn-agent/tools/mod.ts";
 import type { FileHooks } from "../lophn-agent/tools/ports.ts";
@@ -23,6 +24,7 @@ export function agentTools(hooks: {
     ...createMemoryTools(),
     ...SHELL_TOOLS,
     ...WEB_TOOLS,
+    ...WINDOW_TOOLS,
     ...LOPHN_TOOLS,
     ...ASK_TOOLS,
     ...SKILL_TOOLS,

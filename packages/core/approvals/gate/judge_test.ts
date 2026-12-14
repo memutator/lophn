@@ -518,6 +518,38 @@ test("worktree_remove는 attended에서 once-only로 묻고, team_child는 부�
   }
 });
 
+test("native_window_action은 full을 포함한 모든 허용 단계에서 attended once-only 사람 전용으로 묻고, read_only·team_child·unattended는 거부한다", () => {
+  const actionCall: GateCall = {
+    kind: "native_window_action",
+    app: "Sample App",
+    window_title: "Counter Window",
+    button: "Increment",
+  };
+
+  const ro = evalReq(actionCall, "read_only", "attended");
+  assert.strictEqual(ro.kind, "deny");
+  assert.strictEqual(ro.denial.reason_kind, "mode");
+  assert.strictEqual(ro.denial.category, "native_window_action");
+  assert.ok(!ro.denial.target_summary.includes("Counter Window"));
+  assert.ok(!ro.denial.target_summary.includes("Increment"));
+  assert.ok(!ro.denial.target_summary.includes("Sample App"));
+
+  for (const mode of ["ask", "workspace", "full"] as const) {
+    const attended = evalReq(actionCall, mode, "attended");
+    assert.strictEqual(attended.kind, "ask");
+    assert.deepStrictEqual(attended.allowed_choices, ["once", "reject"]);
+    assert.strictEqual(attended.outside_rewind, true);
+
+    const child = evalReq(actionCall, mode, "team_child");
+    assert.strictEqual(child.kind, "deny");
+    assert.strictEqual(child.denial.reason_kind, "no_person");
+
+    const unattended = evalReq(actionCall, mode, "unattended");
+    assert.strictEqual(unattended.kind, "deny");
+    assert.strictEqual(unattended.denial.reason_kind, "no_person");
+  }
+});
+
 test("workflow_run은 read_only 단계에서 mode 거부다", () => {
   const wfReadOnly = evalReq(
     {

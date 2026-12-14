@@ -42,6 +42,10 @@ import type {
   InputRequestView,
   SignInRequestView,
 } from "../../../protocol/lophn-agent/input-request.ts";
+import type {
+  NativeWindowShareState,
+  NativeWindowSummary,
+} from "../../../protocol/lophn-agent/native-windows.ts";
 import type { RewindReason } from "../../../protocol/lophn-agent/session-rewinds.ts";
 import type { TurnFailure } from "../../../protocol/lophn-agent/turn-failure.ts";
 import type { AgentId } from "../../../protocol/lophn-agent/workspaces.ts";
@@ -866,11 +870,34 @@ export interface AgentTabSource {
     session: string,
     message: string,
   ): Promise<SourceResult<RewindPreviewView>>;
+  /** 로컬 desktop Lophn 대화에서만 여는 Windows 네이티브 창 단일 turn 공유 통로. 원격·harness·폰은 없다. */
+  readonly nativeWindows?: NativeWindowSource;
   /**
    * 갱신 event 밖에서 바뀐 것을 알린다. core source는 두지 않는다(`AcpUpdated`가 알린다). harness GUI source는
    * snapshot이 상태를 갈아 끼울 때 알리고, 메모리 fake도 쓴다.
    */
   changed?(listener: () => void): () => void;
+}
+
+export interface NativeWindowSource {
+  list(): Promise<
+    SourceResult<{
+      readonly available: boolean;
+      readonly reason?: string;
+      readonly windows: readonly NativeWindowSummary[];
+    }>
+  >;
+  share(input: {
+    readonly session: string;
+    readonly message: string;
+    readonly window_id: string;
+  }): Promise<SourceResult<{ readonly share: NativeWindowShareState }>>;
+  unshare(
+    session: string,
+  ): Promise<SourceResult<{ readonly revoked: boolean }>>;
+  status(
+    session: string,
+  ): Promise<SourceResult<{ readonly share: NativeWindowShareState | null }>>;
 }
 
 /** provider에 등록된 계정 하나. secret은 없다. */

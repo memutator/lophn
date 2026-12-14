@@ -23,6 +23,7 @@ import {
   CODEX_SERVICE_TIERS_SCHEMA_STEP,
   providerCodexModelVersionSchemaSteps,
 } from "../../../lophn-agent/providers/schema.ts";
+import { CARRY_STEERING_STEP } from "../../../lophn-agent/run-loop/schema.ts";
 import {
   SESSION_TURN_STATE_SCHEMA_STEP,
   TURN_FAILURE_SCHEMA_STEP,
@@ -110,6 +111,7 @@ export const agentMemoryWiring: WiringFactory = () => ({
     WORKFLOW_ORIGIN_DROP_SCHEMA_STEP,
     COORDINATOR_AGENT_RUNTIMES_SCHEMA_STEP,
     COORDINATOR_START_OPTIONS_STEP,
+    CARRY_STEERING_STEP,
   ],
   dataSteps: [memoryFilesToEntriesStep],
 });

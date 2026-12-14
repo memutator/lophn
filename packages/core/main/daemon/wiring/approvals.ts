@@ -230,13 +230,17 @@ export function turnRequestDecideHandler(deps: {
       : undefined;
     if (
       isDevicePrincipal(who) &&
-      pending?.subject.kind === "local_tool" &&
+      (pending?.subject.kind === "local_tool" ||
+        pending?.subject.kind === "native_window_action") &&
       parsed.success &&
       parsed.data.choice.kind !== "reject"
     ) {
       return err({
         code: "forbidden",
-        message: "only the local user may approve local tools",
+        message:
+          pending.subject.kind === "native_window_action"
+            ? "only the local user may approve native window actions"
+            : "only the local user may approve local tools",
       });
     }
     const decided = await deps.decide(who, body);
@@ -332,7 +336,9 @@ function approvalText(subject: TurnRequest["subject"]): string {
                 ? `use the tool ${subject.server}/${subject.tool}`
                 : subject.kind === "app_tool"
                   ? `use the tool ${subject.tool}`
-                  : "continue";
+                  : subject.kind === "native_window_action"
+                    ? `click "${subject.button}" in ${subject.app} (${subject.window_title})`
+                    : "continue";
   return `A team member needs approval to ${what}\n\nAnswer with \`lophn ask answer <call> --allow\` or \`lophn ask answer <call> --reject --body <reason>\`. Your final message of this turn is not the answer to this. ${ASK_HELP}`;
 }
 

@@ -175,6 +175,10 @@ const RENDERER_MEMORY_ROUTES: readonly string[] = [
   "memory:source_control/branch_delete",
   "memory:source_control/suggest_message",
   "memory:source_control/suggest_cancel",
+  "memory:native_windows/list",
+  "memory:native_windows/share",
+  "memory:native_windows/unshare",
+  "memory:native_windows/status",
 ];
 
 // renderer가 byte를 주고받는 route. 사람이 고른 agent의 프로필 이미지와 메시지에 붙인 이미지, 터미널 탭 GUI에 붙인 이미지를 올리고 읽는다.

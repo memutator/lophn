@@ -122,6 +122,13 @@ const askedCallOptions = [
     stop_sessions: z.boolean(),
     delete_branch: z.boolean(),
   }),
+  // agent가 공유된 로컬 Windows 네이티브 창의 접근성 버튼 하나를 호출하려 한다. 대상 앱·창 제목·버튼 이름은 core가 OS에서 검증한 값이다. always·session이 없다.
+  z.strictObject({
+    kind: z.literal("native_window_action"),
+    app: z.string().min(1),
+    window_title: z.string().min(1),
+    button: z.string().min(1),
+  }),
 ] as const;
 
 // 사람에게 물을 수 있는 호출이다. 승인 카드(turn request)와 ACP 승인 subject가 이것만 쓴다.

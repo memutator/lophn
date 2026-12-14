@@ -103,15 +103,18 @@ areas:
     entries:
       - packages/core/lophn-agent/tools/
       - packages/core/agent-workspaces/
+      - packages/protocol/lophn-agent/native-windows.ts
     owns:
-      - tool 하나하나의 실행(file 읽기·쓰기, shell 실행, web 등)
+      - tool 하나하나의 실행(file 읽기·쓰기, shell 실행, web, 로컬 Windows 네이티브 창 단일 turn 공유·관찰·버튼 실행 등)
       - workspace 종류마다의 tool 목록 조립, file 범위, file tool hook
       - tool 결과가 클 때의 처리
     read:
       - architecture/approval.md
       - packages/core/lophn-agent/tools/
+      - packages/core/lophn-agent/native-windows/
       - packages/core/agent-workspaces/
       - packages/core/main/agent-tools.ts
+      - packages/core/main/daemon/wiring/native-windows.ts
 
   - id: agents
     title: agent 정의, call, team, 지침, 내장 skill

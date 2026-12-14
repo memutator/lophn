@@ -22,6 +22,7 @@ import {
 import { sessionSnapshotsList } from "./events/snapshot.ts";
 import { FOLDER_ROUTES } from "./folder/mod.ts";
 import { A2A_LIST_ROUTES } from "./lophn-agent/a2a.ts";
+import { NATIVE_WINDOW_ROUTES } from "./lophn-agent/native-windows.ts";
 import { PAGE_VIEW_ROUTES } from "./lophn-agent/page-view.ts";
 import { MACHINE_ROUTES } from "./machine/mod.ts";
 import {
@@ -77,6 +78,7 @@ export const ROUTES = [
   ...TERMINAL_VIEW_ROUTES,
   ...TERMINAL_ROUTES,
   ...PAGE_VIEW_ROUTES,
+  ...NATIVE_WINDOW_ROUTES,
   ...BLOB_ROUTES,
   ...DIAGNOSTIC_ROUTES,
   ...SETTINGS_FILE_ROUTES,

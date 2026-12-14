@@ -100,6 +100,8 @@ export function titleOf(subject: ApprovalSubject, agent: string): string {
         { agent, name: target },
       );
     }
+    case "native_window_action":
+      return t("conversation.title.approval-native-window", { agent });
   }
 }
 
@@ -168,6 +170,8 @@ export function targetOf(
       return subject.branch !== null
         ? `${subject.branch} (${subject.path})`
         : subject.path;
+    case "native_window_action":
+      return `${subject.app} — ${subject.window_title}: ${subject.button}`;
     case "plan":
       return "";
   }

@@ -166,7 +166,10 @@ export const lophnAgentRuntimeWiring: WiringFactory = () => {
         if (!user.ok) return user;
         const input = steerQueuedNow.input.parse(body);
         const session = input.session as Id<"ses">;
-        if (!queue.steerNow(session, input.message)) {
+        if (
+          !queue.isRunning(session) ||
+          queue.find(session, input.message)?.kind !== "message"
+        ) {
           if (!queue.front(session, input.message)) return taken();
           if (queue.isHeld(session)) {
             const released = await ctx.writer.command(who, {
@@ -180,14 +183,16 @@ export const lophnAgentRuntimeWiring: WiringFactory = () => {
           }
           return ok({ message: input.message });
         }
-        // queue는 메모리라 화면이 알 길이 event뿐이다. 다음 turn 줄에서 대화로 옮긴다.
-        ctx.bus.publish({
-          session: input.session as Id<"ses">,
-          type: "MessageSteered",
-          at: ctx.clock.now(),
-          payload: { message: input.message as Id<"msg"> },
+        const turn = queue.currentTurn(session);
+        if (turn === undefined) return taken();
+        const done = await ctx.writer.command(SESSION_INPUTS_CONTEXT, {
+          command: moveQueuedMessage.name,
+          input: { ...input, direction: "steer", turn },
+          idempotency_key: crypto.randomUUID(),
+          compare: {},
+          prepared: [],
         });
-        return ok({ message: input.message });
+        return done.ok ? ok({ message: input.message }) : done;
       };
       // 기록을 먼저 지운다. 이미 turn이 가져간 메시지는 거기서 conflict로 막힌다.
       // 다른 agent·앱이 보낸 call이면 먼저 그 call을 닫는다: 보낸 쪽에는 사람이 뺐다는 이유로 취소된다.

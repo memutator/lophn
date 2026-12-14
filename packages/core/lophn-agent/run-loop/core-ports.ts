@@ -16,6 +16,7 @@ import {
   finishModelCall,
   finishToolCall,
   finishTurn,
+  nativeWindowStatus,
   recordMessage,
   recordToolRequest,
   setSessionAiTitle,
@@ -51,6 +52,12 @@ import {
   storeValue,
 } from "./blobs.ts";
 import { type CoreCall, commandOf, readOf } from "./core-call.ts";
+import {
+  ephemeralWindowPersistedInput,
+  ephemeralWindowPersistedResult,
+  isEphemeralWindowTool,
+  sanitizeEphemeralToolCalls,
+} from "./history.ts";
 import { type ImageReader, inputParts, loadParts } from "./input-text.ts";
 import { createLiveOutput, messageIdOf } from "./live-turns.ts";
 import type {
@@ -230,6 +237,37 @@ export function createCorePorts(deps: CorePortsDeps): TurnPorts {
     return readOf(machine, turnRead, { turn: seat.turn });
   }
 
+  async function checkWindowShareGrant(
+    expectedGrantId?: string,
+  ): Promise<string | null> {
+    try {
+      const agentCore = deps.tools.context(ids.newId("tcl") as Id<"tcl">).core;
+      const checked = await readOf(agentCore, nativeWindowStatus, {
+        session: seat.session,
+        turn: seat.turn,
+      });
+      if (
+        !checked.ok ||
+        checked.value.share === null ||
+        checked.value.share.state !== "active" ||
+        checked.value.share.session !== seat.session ||
+        checked.value.share.turn !== seat.turn
+      ) {
+        return null;
+      }
+      const shareId = checked.value.share.share_id;
+      if (
+        !shareId?.trim() ||
+        (expectedGrantId !== undefined && shareId !== expectedGrantId)
+      ) {
+        return null;
+      }
+      return shareId;
+    } catch {
+      return null;
+    }
+  }
+
   function publish(
     type: "ToolCallStarted" | "ToolCallEnded" | "MessageRecorded",
     payload: Record<string, unknown>,
@@ -330,14 +368,19 @@ export function createCorePorts(deps: CorePortsDeps): TurnPorts {
     // 값이 그 call과 같은 번호가 되어 시작이 거절되고 turn이 model을 부르지 못한 채 실패한다.
     const order = (attempts += 1);
     lastReasoning = null;
-    // 요청은 안전화한 값 하나를 저장하고 그 값을 보낸다. 안전화를 끝내지 못하면 보내지 않고, 저장한
-    // 바이트와 보낸 바이트가 같다. 조립 근거도 전송 전에 저장하며 저장하지 못하면 보내지 않는다.
+    // 요청은 안전화한 값으로 보내고, 단일 turn 공유 창 원본이 실린 경우 영속 blob(`model_call_input`)에는
+    // 공유 이미지·UI·ref를 제거한 별도 본문(`persistedBody`)만 저장한다.
     const safeBody = await redactValue(deps.redact, request.body);
     if (!safeBody.ok) return safeBody;
+    const safePersistedBody =
+      request.persistedBody === undefined
+        ? safeBody
+        : await redactValue(deps.redact, request.persistedBody);
+    if (!safePersistedBody.ok) return safePersistedBody;
     const inputBlob = await storeRedacted(
       deps.blobs,
       TURN_BLOB_PURPOSES.model_call_input,
-      safeBody.value,
+      safePersistedBody.value,
     );
     if (!inputBlob.ok) return inputBlob;
     const basisBlob = await store(TURN_BLOB_PURPOSES.model_call_basis, {
@@ -409,6 +452,43 @@ export function createCorePorts(deps: CorePortsDeps): TurnPorts {
     // reasoning delta)까지다. 읽을 글 없이 암호화만 와도 빈 조각으로 시작·끝이 온다.
     let reasoningFirstMs: number | null = null;
     let reasoningLastMs: number | null = null;
+    // 비동기 준비(redact·blob 저장·startModelCall·steer 반영)를 기다리는 동안 공유가 철회·교체되거나
+    // turn이 취소됐으면 비원본 본문(safePersistedBody)으로 전환한다.
+    // 살아 있더라도 실제 송신(인증 준비·401 토큰 갱신·내부 재전송 뒤) 직전 최종 경계에서
+    // 동일한 share_id grant가 여전히 활성인지 ephemeralBodyGuard로 한 번 더 묶는다.
+    let bodyToInvoke = safeBody.value as Record<string, unknown>;
+    let ephemeralBodyGuard:
+      | {
+          readonly fallbackBody: Record<string, unknown>;
+          readonly allowLiveBody: () => Promise<boolean>;
+        }
+      | undefined;
+    if (
+      request.persistedBody !== undefined &&
+      request.body !== request.persistedBody
+    ) {
+      const expectedGrant = request.windowShareGrantId;
+      const verifiedGrant =
+        expectedGrant !== undefined && !signal.aborted
+          ? await checkWindowShareGrant(expectedGrant)
+          : null;
+      if (verifiedGrant === null || verifiedGrant !== expectedGrant) {
+        request.onWindowShareRevoked?.();
+        bodyToInvoke = safePersistedBody.value as Record<string, unknown>;
+      } else {
+        const pinnedGrant = verifiedGrant;
+        ephemeralBodyGuard = {
+          fallbackBody: safePersistedBody.value as Record<string, unknown>,
+          allowLiveBody: async () => {
+            const allowed =
+              !signal.aborted &&
+              (await checkWindowShareGrant(pinnedGrant)) === pinnedGrant;
+            if (!allowed) request.onWindowShareRevoked?.();
+            return allowed;
+          },
+        };
+      }
+    }
     const invoked = await model.invoke(
       {
         callId: id,
@@ -419,7 +499,8 @@ export function createCorePorts(deps: CorePortsDeps): TurnPorts {
         endpoint: model.endpoint,
         inputHash: inputBlob.value.hash,
         contextBasisHash: basisBlob.value.hash,
-        body: safeBody.value as Record<string, unknown>,
+        body: bodyToInvoke,
+        ...(ephemeralBodyGuard === undefined ? {} : { ephemeralBodyGuard }),
         usageRevision: model.usageRevision,
         onDelta: (delta) => {
           if (delta.kind === "reasoning") {
@@ -475,7 +556,7 @@ export function createCorePorts(deps: CorePortsDeps): TurnPorts {
     if (kept || outcome.kind === "partial") {
       const stored = await store(TURN_BLOB_PURPOSES.model_call_output, {
         text: output?.text ?? "",
-        tools: output?.toolCalls ?? [],
+        tools: sanitizeEphemeralToolCalls(output?.toolCalls ?? []),
       });
       if (stored.ok) {
         outputBlob = stored.value;
@@ -561,10 +642,10 @@ export function createCorePorts(deps: CorePortsDeps): TurnPorts {
     definition: ToolDefinition | undefined,
     revision: string,
   ): Promise<Result<unknown>> {
-    // 인자는 redaction한 바이트를 blob으로 저장한 뒤 그 hash로 기록한다.
+    // 인자는 redaction한 바이트를 blob으로 저장한 뒤 그 hash로 기록한다. window 도구의 ref는 영속 저장하지 않는다.
     const inputBlob = await store(
       TURN_BLOB_PURPOSES.tool_call_input,
-      call.input,
+      ephemeralWindowPersistedInput(definition?.name ?? call.name, call.input),
     );
     if (!inputBlob.ok) return inputBlob;
     return await commandOf(
@@ -835,11 +916,15 @@ export function createCorePorts(deps: CorePortsDeps): TurnPorts {
       return await giveUp("the tool call threw");
     }
     if (bookkeeping !== null) return await giveUp(bookkeeping);
+    // 공유 창 관찰·실행 결과는 이 turn 메모리에서만 쓰고 영속 blob·ledger 기록에는 원본 이미지·버튼 정보를 남기지 않는다.
+    const persistedResult = isEphemeralWindowTool(call.name)
+      ? ephemeralWindowPersistedResult(call.name, executed.result)
+      : executed.result;
     let outputBlob: { hash: string; size: number } | null = null;
     if (executed.outcome.kind === "success") {
       const stored = await store(
         TURN_BLOB_PURPOSES.tool_call_output,
-        executed.result,
+        persistedResult,
       );
       // 결과를 저장하지 못하면 확정 사실이 없다. 불명확으로 닫는다.
       if (!stored.ok) return await giveUp("the result could not be stored");
@@ -847,7 +932,7 @@ export function createCorePorts(deps: CorePortsDeps): TurnPorts {
     }
     if (recorded.ok) {
       // 기록 열의 결과도 blob과 같이 redaction을 거친 값만 남긴다.
-      const safeResult = await redactValue(deps.redact, executed.result);
+      const safeResult = await redactValue(deps.redact, persistedResult);
       if (!safeResult.ok)
         return await giveUp("the result could not be recorded");
       const finishInput = {
@@ -1242,5 +1327,6 @@ export function createCorePorts(deps: CorePortsDeps): TurnPorts {
       return recordReply(lastModelCall!, text);
     },
     finish,
+    windowShareGrant: () => checkWindowShareGrant(),
   };
 }

@@ -121,6 +121,8 @@ function approvalLabel(subject: AcpApprovalSubject): string {
       return `${subject.mode} workflow ${subject.workflow}`;
     case "worktree_remove":
       return `remove worktree ${subject.branch ?? subject.path}`;
+    case "native_window_action":
+      return `click ${subject.button} in ${subject.app} (${subject.window_title})`;
     case "file_change":
       return (
         subject.changes.map((one) => `${one.change} ${one.path}`).join(", ") ||

@@ -1,3 +1,4 @@
+import { afterCommit } from "../../storage/ledger/mod.ts";
 import { setDispatchHold } from "../run-loop/hold.ts";
 import { createHash } from "node:crypto";
 import { err, ok, type Result } from "../../../base/mod.ts";
@@ -137,15 +138,7 @@ function registerBody(
   return registered.ok ? ok(undefined) : registered;
 }
 
-// 이 session에 도는 turn이 있는지. steer가 도는 turn 안으로 들어가는지 가른다.
-function hasRunningTurn(tx: Tx, session: string): boolean {
-  return (
-    tx.sql.get(
-      "select 1 as found from turns where session = ? and state = 'running'",
-      [session],
-    ) !== undefined
-  );
-}
+export const STEER_ACCEPTED_TOPIC = "session.steer-accepted";
 
 // 접수한 메시지의 순서 칸이다. ledger event 없이 쓰므로 표 안에서 이어 센다.
 function nextCreatedSeq(tx: Tx): number {
@@ -341,10 +334,14 @@ function sendWith(
     return reject("conflict", "this session takes no new input");
   }
   // 도는 turn이 없으면 steer도 다음 turn의 입력이다.
-  const delivery: InputDelivery =
-    input.delivery === "steer" && hasRunningTurn(tx, input.session)
-      ? "steer"
-      : "next_turn";
+  const running =
+    input.delivery === "steer"
+      ? tx.sql.get(
+          "select id from turns where session = ? and state = 'running'",
+          [input.session],
+        )
+      : undefined;
+  const delivery: InputDelivery = running === undefined ? "next_turn" : "steer";
   const unattended = input.unattended === true;
   // 앱 화면이 보낸 메시지의 이름표는 그 앱이 있어야 얼린다(slug를 보낼 때의 것으로).
   let via: { app: Id<"app">; slug: string } | null = null;
@@ -404,6 +401,14 @@ function sendWith(
     ...(input.ui_action === undefined ? {} : { ui_action: input.ui_action }),
   });
   if (!routed.ok) return routed;
+  // writer의 key replay와 writeHuman의 message ID replay 모두 새 steer를 만들지 않는다.
+  if (running !== undefined) {
+    tx.port(afterCommit).push(STEER_ACCEPTED_TOPIC, {
+      session: input.session,
+      message: input.id,
+      turn: running["id"],
+    });
+  }
   return ok({ message: input.id, state_seq: written.value.state_seq });
 }
 
@@ -453,21 +458,14 @@ function recordShell(
 }
 
 // core를 켤 때 queue에 되돌려 놓을 입력이다(사람 메시지, agent·앱의 call, 답, reaction). queue는 메모리라 꺼지면 사라지는데, 아직 turn이
-// 가져가지 않은 접수 기록은 남는다. 접수 순서로 돌려준다. Fork 복사본도 turn이 비어 있어서, Fork한 session은 자기 turn이 가져간 마지막
-// 메시지보다 뒤에 접수한 것만 센다. rewind가 숨긴 구간의 메시지는 뺀다. unattended 입력은 run의 입력이고, 켤 때 다시 돌면 이미 실패로
+// 가져가지 않은 접수 기록은 남는다. fork 복사본을 제외하고 이월한 steer까지 실제 큐 순서로 돌려준다.
+// rewind가 숨긴 구간의 메시지는 뺀다. unattended 입력은 run의 입력이고, 켤 때 다시 돌면 이미 실패로
 // 닫힌 run 뒤에 attended turn이 생겨 바깥 효과가 두 번 난다(그 call은 Router가 켤 때 닫는다).
 export function unstartedMessages(
   sql: Pick<Sql, "get" | "all">,
 ): ReceivedMessage[] {
   const rows = sql.all(
-    `select m.*
-     from messages m join sessions s on s.id = m.session
-     where m.turn is null and s.lifecycle = 'open'
-       and m.unattended = 0 and m.shell = 0
-       and (s.forked_from_session is null or m.created_seq > (
-         select max(c.created_seq) from messages c
-         where c.session = s.id and c.turn is not null))
-     order by m.created_seq`,
+    "select * from queued_messages where unattended = 0 order by queue_seq",
     [],
   );
   const hidden = new Map<string, ReturnType<typeof hiddenRanges>>();
@@ -540,13 +538,7 @@ export function hasUnstartedSessionMessages(
       [],
     ) !== undefined;
   const rows = sql.all(
-    `select m.created_seq
-     from messages m join sessions s on s.id = m.session
-     where m.session = ? and m.turn is null and s.lifecycle = 'open'
-       and m.shell = 0
-       and (s.forked_from_session is null or m.created_seq > (
-         select max(c.created_seq) from messages c
-         where c.session = s.id and c.turn is not null))
+    `select m.created_seq from queued_messages m where m.session = ?
        ${
          hasCallsTable
            ? `and not (

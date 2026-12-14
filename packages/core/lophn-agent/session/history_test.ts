@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { err, ok } from "../../../base/mod.ts";
 import type { HistoryMessage } from "../prompt-assembly/mod.ts";
 import type { CoreCall } from "../run-loop/core-call.ts";
+import { EPHEMERAL_WINDOW_RESULT } from "../run-loop/history.ts";
 import { readSessionConversation } from "./history.ts";
 
 const id = (prefix: string, n: number) =>
@@ -316,4 +317,92 @@ test("앞 turn이 남긴 turn 안 이력은 그 turn의 요청 뒤에 그대로 
     rest.map((message) => message.seq),
     [3n, 3n, 3n],
   );
+});
+
+test("이전 turn의 turn_history에 공유 창 관찰 이미지·버튼이 남아 있어도 다음 turn 입력으로 재사용되지 않는다", async () => {
+  const rows: Row[] = [
+    {
+      n: 1,
+      from: { kind: "human" },
+      reply_to: null,
+      reply: null,
+      text: "check shared window",
+    },
+    {
+      n: 2,
+      from: { kind: "agent", session: SELF },
+      reply_to: null,
+      reply: null,
+      text: "done",
+    },
+    {
+      n: 3,
+      from: { kind: "human" },
+      reply_to: null,
+      reply: null,
+      text: "follow up turn",
+    },
+  ];
+  const history: HistoryMessage[] = [
+    {
+      role: "assistant",
+      parts: [
+        { kind: "tool_use", id: "w1", name: "window.observe", input: {} },
+        {
+          kind: "tool_use",
+          id: "w2",
+          name: "window.click_button",
+          input: { ref: "wref_old_share_1_0" },
+        },
+        {
+          kind: "tool_use",
+          id: "g1",
+          name: "demo.echo",
+          input: { text: "regular_tool_ok" },
+        },
+      ],
+    },
+    {
+      role: "user",
+      parts: [
+        {
+          kind: "tool_result",
+          id: "w1",
+          text: '{"window_title":"Private Window","buttons":[{"ref":"wref_1","name":"SecretBtn"}]}',
+        },
+        {
+          kind: "tool_result_image",
+          id: "w1",
+          media_type: "image/png",
+          data_base64: "RAW_SHARED_WINDOW_PNG",
+        },
+        {
+          kind: "tool_result",
+          id: "w2",
+          text: '{"invocation":{"dispatched":true},"button":"SecretBtn"}',
+        },
+        {
+          kind: "tool_result",
+          id: "g1",
+          text: "regular_tool_result",
+        },
+      ],
+    },
+    { role: "assistant", parts: [{ kind: "text", text: "done" }] },
+  ];
+  const read = await readSessionConversation(
+    stub(rows, 3, { 1: { input: 1, messages: history } }),
+    { session: SELF, request: id("msg", 3) },
+  );
+  assert.ok(read.ok);
+  const serialized = JSON.stringify(read.value.messages, (_key, value) =>
+    typeof value === "bigint" ? value.toString() : value,
+  );
+  assert.ok(!serialized.includes("RAW_SHARED_WINDOW_PNG"));
+  assert.ok(!serialized.includes("Private Window"));
+  assert.ok(!serialized.includes("SecretBtn"));
+  assert.ok(!serialized.includes("wref_old_share_1_0"));
+  assert.ok(serialized.includes("regular_tool_ok"));
+  assert.ok(serialized.includes("regular_tool_result"));
+  assert.ok(serialized.includes(EPHEMERAL_WINDOW_RESULT));
 });

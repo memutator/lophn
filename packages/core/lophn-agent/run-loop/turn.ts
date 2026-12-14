@@ -1,9 +1,9 @@
+import { canonicalize, type Result } from "../../../base/mod.ts";
 import {
   failureOfLophn,
   failureOfModelOutcome,
   type TurnFailure,
 } from "../../../protocol/lophn-agent/turn-failure.ts";
-import { canonicalize, type Result } from "../../../base/mod.ts";
 import {
   assembleTurnPrompt,
   dateNotice,
@@ -18,10 +18,14 @@ import {
   type WireSize,
 } from "../prompt-assembly/mod.ts";
 import {
+  type WindowSources,
   historyResultParts,
+  inspectEphemeralWindowProvenance,
+  isEphemeralWindowTool,
   KEEP_IMAGE_BYTES,
   omitOldImages,
   omitOldToolResults,
+  sanitizeEphemeralWindowHistory,
 } from "./history.ts";
 import {
   type ConfirmedFacts,
@@ -79,6 +83,7 @@ export type LoopState = {
   // model call마다 중단 신호가 따로 있어 provider 회수가 진행 중인 call만 취소할 수 있다.
   modelCalls: Set<AbortController>;
   history: HistoryMessage[];
+  windowSources?: WindowSources;
   // 이 turn이 날짜 notice를 정했다. turn 첫 조립에서 한 번만 정한다.
   dated: boolean;
   // 끝내려는 turn의 마지막 답 글. 정상 종료 확정 전에 이력과 함께 남긴다(그 답은 state.history에 없다).
@@ -192,9 +197,12 @@ function imageBudget(state: LoopState): number {
 }
 
 // 다음 turn이 이어 붙일 이 turn의 이력이다. 끝내려는 답은 이력에 아직 없어 끝에 붙인다.
-// 보낸 것과 같게 오래된 이미지는 뺀 채 남긴다.
+// 보낸 것과 같게 오래된 이미지는 빼고, 단일 turn 공유 창 관찰/실행 데이터는 영속 이력에 남기지 않는다.
 function keptHistory(state: LoopState): HistoryMessage[] {
-  const sent = omitOldImages(state.history, imageBudget(state));
+  const sent = sanitizeEphemeralWindowHistory(
+    omitOldImages(state.history, imageBudget(state)),
+    state.windowSources,
+  );
   if (state.closing === null || state.closing.trim() === "") return sent;
   return [
     ...sent,
@@ -313,7 +321,10 @@ async function relieve(
     state.midTurnCompactions < MID_TURN_COMPACT_MAX
   ) {
     state.midTurnCompactions += 1;
-    const outcome = await compact(state.history, state.control.signal);
+    const outcome = await compact(
+      sanitizeEphemeralWindowHistory(state.history, state.windowSources),
+      state.control.signal,
+    );
     const reason = await stopped(state);
     if (reason !== null) return stoppedEnd(reason);
     if (outcome === "compacted") {
@@ -419,6 +430,50 @@ function historyOf(
   return omitOldImages(messages, imageBudget(state));
 }
 
+async function queryActiveWindowGrant(
+  state: LoopState,
+): Promise<string | null> {
+  const check = state.deps.ports.windowShareGrant;
+  if (check === undefined) return null;
+  try {
+    const value = await check();
+    return typeof value === "string" && value.trim() !== "" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+// 이력의 모든 미정화 공유 창 블록이 빠짐없이 정확히 하나의 신뢰할 수 있는 share_id 출처를 갖고,
+// 그 ID가 지금 활성 공유 ID와 정확히 일치할 때만 원본을 유지한다.
+// 출처 누락·손상·고아 이미지·혼재는 현재 활성 공유나 과거 pin으로 절대 보충하지 않고 즉시 비원본 정화한다.
+async function enforceWindowShareGrant(
+  state: LoopState,
+): Promise<string | null> {
+  const provenance = inspectEphemeralWindowProvenance(
+    state.history,
+    state.windowSources,
+  );
+  if (provenance.kind === "none") return null;
+  if (provenance.kind === "invalid") {
+    state.history = sanitizeEphemeralWindowHistory(
+      state.history,
+      state.windowSources,
+    );
+    state.anchor = null;
+    return null;
+  }
+  const activeGrant = await queryActiveWindowGrant(state);
+  if (activeGrant === null || activeGrant !== provenance.grantId) {
+    state.history = sanitizeEphemeralWindowHistory(
+      state.history,
+      state.windowSources,
+    );
+    state.anchor = null;
+    return null;
+  }
+  return provenance.grantId;
+}
+
 async function prepare(
   state: LoopState,
   first: PendingInputs,
@@ -456,6 +511,7 @@ async function prepare(
         if (text.trim() !== "") deps.ports.title?.(text);
       }
     }
+    await enforceWindowShareGrant(state);
     const assembled = await assembleTurnPrompt(
       {
         ...context.prompt,
@@ -541,16 +597,51 @@ async function callModel(
   prepared: Prepared,
 ): Promise<ModelStep> {
   const { deps, limiter } = state;
-  const body = deps.ports.model.pack(prepared.prompt.request).body as Record<
-    string,
-    unknown
-  >;
+  const promptProvenance = inspectEphemeralWindowProvenance(
+    prepared.prompt.request.messages,
+    state.windowSources,
+  );
+  const packed = (request: typeof prepared.prompt.request) =>
+    deps.ports.model.pack(request).body as Record<string, unknown>;
+  const sanitizedBody =
+    promptProvenance.kind === "none"
+      ? undefined
+      : packed({
+          ...prepared.prompt.request,
+          messages: sanitizeEphemeralWindowHistory(
+            prepared.prompt.request.messages,
+            state.windowSources,
+          ),
+        });
+  let grant =
+    promptProvenance.kind === "single_grant"
+      ? promptProvenance.grantId
+      : undefined;
+  const revoke = () => {
+    grant = undefined;
+    state.history = sanitizeEphemeralWindowHistory(
+      state.history,
+      state.windowSources,
+    );
+    state.anchor = null;
+  };
+  if (promptProvenance.kind === "invalid") revoke();
+  const body =
+    grant === undefined && sanitizedBody !== undefined
+      ? sanitizedBody
+      : packed(prepared.prompt.request);
   let previous: string | null = null;
   let retries = 0;
   for (;;) {
+    if (grant !== undefined && (await queryActiveWindowGrant(state)) !== grant)
+      revoke();
     const request: ModelCallRequest = {
       prompt: prepared.prompt,
-      body,
+      body: grant === undefined ? (sanitizedBody ?? body) : body,
+      ...(sanitizedBody === undefined ? {} : { persistedBody: sanitizedBody }),
+      ...(grant === undefined
+        ? {}
+        : { windowShareGrantId: grant, onWindowShareRevoked: revoke }),
       applied:
         previous === null ? prepared.inputs.steering.map((s) => s.id) : [],
       kind: previous === null ? "initial" : "retry",
@@ -931,9 +1022,23 @@ async function afterModel(
   state.history.push({ role: "assistant", parts });
   const answers: HistoryPart[] = [];
   for (const result of batch.results) {
-    answers.push(...historyResultParts(result));
+    answers.push(
+      ...historyResultParts(result, (state.windowSources ??= new WeakMap())),
+    );
   }
   state.history.push({ role: "user", parts: answers });
+  // 공유가 해제·거부된 뒤에는 같은 turn 안에서도 이전에 담았던 공유 창 원본 이미지·버튼 정보를 제거한다.
+  if (
+    batch.results.some(
+      (result) =>
+        isEphemeralWindowTool(result.name) && result.code === "forbidden",
+    )
+  ) {
+    state.history = sanitizeEphemeralWindowHistory(
+      state.history,
+      state.windowSources,
+    );
+  }
   record(state, batch.results);
   noteRepeats(state, batch.results);
   // 확정한 tool 결과는 진행이다.

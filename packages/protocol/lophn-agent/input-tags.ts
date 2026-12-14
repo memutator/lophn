@@ -71,6 +71,8 @@ export const UNTRUSTED_SOURCES = [
   "terminal.wait",
   "tab.list",
   "monitor",
+  "window.observe",
+  "window.click_button",
 ] as const;
 export type UntrustedSource = (typeof UNTRUSTED_SOURCES)[number];
 

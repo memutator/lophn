@@ -17,6 +17,7 @@ export const PERMISSION_CATEGORIES = [
   "project_command_definition",
   "workflow_run",
   "worktree_remove",
+  "native_window_action",
   "web",
   "other",
 ] as const;

@@ -84,18 +84,25 @@ export const editQueuedMessage = defineCommand({
   errors: commandErrors,
 });
 
-// 아직 turn이 가져가지 않은 사람 메시지를 큐에서 위아래로 옮긴다. 표의 순서(created_seq)를
-// 이웃과 맞바꿔 켤 때 queue에 다시 넣는 순서까지 같은 순서가 된다.
+// 사람 메시지의 대기 순서를 옮기거나, 지정한 running turn의 steer로 승격한다.
 export const moveQueuedMessage = defineCommand({
   resource: "messages",
   method: "move_queued",
   name: "MoveQueuedMessage",
   changes: [],
-  input: z.strictObject({
-    session: idSchema("ses"),
-    message: idSchema("msg"),
-    direction: z.enum(["up", "down"]),
-  }),
+  input: z.discriminatedUnion("direction", [
+    z.strictObject({
+      session: idSchema("ses"),
+      message: idSchema("msg"),
+      direction: z.enum(["up", "down"]),
+    }),
+    z.strictObject({
+      session: idSchema("ses"),
+      message: idSchema("msg"),
+      direction: z.literal("steer"),
+      turn: idSchema("trn"),
+    }),
+  ]),
   output: z.strictObject({ message: idSchema("msg") }),
   compare: z.strictObject({}),
   actors: ["machine"],

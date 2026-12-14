@@ -191,7 +191,7 @@ spawn된 session(`spawned_by` 있음)의 `ask` tool(질문)과 일반 `ask`(승�
 ## 경계와 계약
 
 route와 command
-- `tool_gate/check`(memory, 그 turn의 agent 자격만): 실행 전 판정. `run`, `denied { denial: PermissionDenial }`, `rejected { reason, by }`, `cancelled { cause }`를 돌려준다. 묻는 호출(승인 카드와 ACP 승인 subject)은 `shell`, `file_read`, `file_write`, `app_tool`, `mcp_tool`, `local_tool`, `setting {key, lines}`, `project_command`, `project_command_definition`, `worktree_remove`이다.
+- `tool_gate/check`(memory, 그 turn의 agent 자격만): 실행 전 판정. `run`, `denied { denial: PermissionDenial }`, `rejected { reason, by }`, `cancelled { cause }`를 돌려준다. 묻는 호출(승인 카드와 ACP 승인 subject)은 `shell`, `file_read`, `file_write`, `app_tool`, `mcp_tool`, `local_tool`, `setting {key, lines}`, `project_command`, `project_command_definition`, `worktree_remove`, `native_window_action`이다. `native_window_action`은 로컬 Windows x64 공유 창의 접근성 버튼 호출이며 모든 허용 단계(`full` 포함)에서 로컬 desktop 사용자의 일회성 승인(`once | reject`, `outside_rewind: true`, `personOnly: true`)만 허용하고 `read_only`·`unattended`·`team_child`·원격 기기는 거부한다.
 - `turn_requests/decide`(memory, 사람 자격만): `once | session | always | reject`(+ 이유 한 줄). `allowed_choices` 밖 선택지는 `invalid_input`, 없거나 다른 session·팀 자식의 request는 `not_found`, 이미 닫혔으면 `conflict`, `always`를 저장하지 못하면 `internal`이고 request는 다시 열린다.
 - `permissions/read`(memory, 사람 자격, `REMOTE_ALLOWED_ROUTES`): session의 `/permissions` 5칸 상태(현재 단계, workspace·열린 바깥 폴더, floor 수·전역·project 규칙·session grant, MCP 서버 신뢰·로컬 tool 신뢰, 최근 거부)를 돌려준다.
 - `permissions/revoke-grant`(memory, 사람 자격, `REMOTE_ALLOWED_ROUTES`): session의 `SessionGrantStore` 항목 하나를 즉시 해제한다.

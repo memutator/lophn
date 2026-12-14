@@ -6,6 +6,12 @@
 // 갱신을 `reduceAcp`로 접으므로 source는 event를 듣지도 polling하지도 않는다. 결과를 모르는 호출(통로가 끊김)은
 // unavailable이다.
 import { acpDraft, acpSend, acpSnapshot } from "../../../protocol/acp/mod.ts";
+import {
+  nativeWindowList,
+  nativeWindowShare,
+  nativeWindowStatus,
+  nativeWindowUnshare,
+} from "../../../protocol/lophn-agent/native-windows.ts";
 import { providerRead } from "../../../protocol/lophn-agent/providers.ts";
 import type { CoreSource } from "../desktop/connection/connection.ts";
 import {
@@ -167,7 +173,15 @@ function createSource(
       archiveSessionOf(env, session, options),
     ...(deps.device === true
       ? {}
-      : { deleteSession: (session) => deleteSessionOf(env, session) }),
+      : {
+          deleteSession: (session) => deleteSessionOf(env, session),
+          nativeWindows: {
+            list: () => env.read(nativeWindowList, {}),
+            share: (input) => env.read(nativeWindowShare, input),
+            unshare: (session) => env.read(nativeWindowUnshare, { session }),
+            status: (session) => env.read(nativeWindowStatus, { session }),
+          },
+        }),
 
     rewindPoints: (session) => readRewindPoints(env, session),
     rewindPreview: (session, message) => previewRewind(env, session, message),

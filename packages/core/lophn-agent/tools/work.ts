@@ -72,9 +72,12 @@ export function carriesReason(name: string, code: string): boolean {
   return (
     ((name.startsWith("browser.") ||
       name.startsWith("terminal.") ||
-      name.startsWith("tab.")) &&
+      name.startsWith("tab.") ||
+      name.startsWith("window.")) &&
       (code === "unavailable" || code === "conflict")) ||
-    ((name.startsWith("browser.") || name.startsWith("terminal.")) &&
+    ((name.startsWith("browser.") ||
+      name.startsWith("terminal.") ||
+      name.startsWith("window.")) &&
       code === "not_found") ||
     (name === "tab.give" &&
       (code === "not_found" || code === "invalid_input")) ||

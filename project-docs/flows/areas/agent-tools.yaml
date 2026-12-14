@@ -831,3 +831,167 @@ flows:
     docs: [architecture/workspace-session.md]
     unclear:
       - "harnessRoutes와 agentConditions(agent-workspaces/credentials.ts)는 harness credential 쪽이라 여기 넣지 않았다. 소유 area를 정해야 한다"
+
+  - id: native-window-share-control
+    title: "로컬 Windows x64 데스크톱 사용자가 단일 네이티브 창을 다음 한 turn에만 공유·조회·해제한다"
+    actor: person
+    entries:
+      - route:native_windows/list
+      - route:native_windows/share
+      - route:native_windows/unshare
+      - route:native_windows/status
+    boundary: [agent-tools, core]
+    code:
+      - packages/protocol/lophn-agent/native-windows.ts
+      - packages/core/main/daemon/wiring/native-windows.ts
+      - packages/core/lophn-agent/native-windows/manager.ts
+      - packages/core/lophn-agent/native-windows/windows-backend.ts
+      - packages/core/lophn-agent/native-windows/win32-helper-source.ts
+      - packages/shell/renderer/conversation/composer/window-share.tsx
+      - packages/shell/renderer/conversation/composer/window-share-controller.ts
+    steps:
+      - "list·share·unshare는 localUserOnly가 로컬 user 자격만 통과시키고 원격 device:* 및 agent/machine 자격을 forbidden으로 막는다. status는 로컬 user뿐 아니라 실행 중 turn의 agent 자격(ownTurn)이 모델 호출 직전 활성 공유 여부를 확인할 때도 허용한다"
+      - "list는 Windows x64 로컬 활성 콘솔 데스크톱에서 브라우저·터미널·Lophn·고무결성/관리자·캡처 제한·소유 창·비표시 창을 제외한 공유 가능 창 목록을 반환한다"
+      - "share는 세션 자격(open, 비-harness, 비-팀자식, 비-앱소유, ledger상 runs_on null), 미사용 새 message ID, OS 창 신원 재확인 뒤 다음 전송 메시지 1개에 단일 창 공유를 예약한다. 실제 활성화는 로컬 writer가 확인한 신규(비재전송) next_turn 전송과 불변 본문 hash에 묶인 경우에만 허용한다"
+      - "unshare는 활성·예약·진행 중인 공유와 대기 승인을 즉시 폐기하며, 서버 해제 실패 시 UI는 성공처럼 숨기지 않고 오류·상태 재확인으로 재시도를 허용한다. 대기 메시지 편집·삭제 또는 활성 turn의 새 steer가 들어오면 즉시 공유와 대기 승인을 무효화한다"
+    outcomes:
+      - id: listed
+        observe: ["response"]
+        when: "list가 공유 가능 창 목록 또는 미지원/잠금 상태(available: false)를 반환했다"
+      - id: shared
+        observe: ["response"]
+        when: "share가 대상 창 신원을 재확인하고 다음 한 turn용 pending_turn 공유를 등록했다"
+      - id: unshared
+        observe: ["response"]
+        when: "unshare가 활성·예약·진행 중 공유와 대기 승인을 즉시 폐기했다"
+      - id: status
+        observe: ["response"]
+        when: "status가 해당 session의 현재 공유 상태 또는 null을 반환했다"
+      - id: unauthorized
+        code: unauthorized
+        observe: ["response"]
+        when: "인증 토큰이 없거나 무효다"
+      - id: invalid-input
+        code: invalid_input
+        observe: ["response"]
+        when: "요청 body schema가 맞지 않는다"
+      - id: forbidden
+        code: forbidden
+        observe: ["response"]
+        when: "원격 device:*, 비-user 자격, 원격/harness/팀자식/앱소유/닫힌 session, 또는 비동기 share 도중 취소됐다"
+      - id: not-found
+        code: not_found
+        observe: ["response"]
+        when: "선택한 창이나 session이 닫혔거나 목록에서 사라졌다"
+      - id: conflict
+        code: conflict
+        observe: ["response"]
+        when: "공유 확정 직전 대상 창 신원이 바뀌었다"
+      - id: unavailable
+        code: unavailable
+        observe: ["response"]
+        when: "비-Windows x64, 원격 데스크톱 세션, 잠금 화면·화면 보호기, ledger locality 확인 불가, 또는 보조기 실행 불가다"
+    crosses_process: true
+    risk: [permission]
+    refs: [P4]
+    docs: [architecture/approval.md]
+
+  - id: tool-window-observe
+    title: "현재 turn에 명시적으로 공유된 Windows 네이티브 창 하나의 스크린샷과 호출 가능한 버튼 목록을 관찰한다"
+    actor: agent
+    entries:
+      - tool:window.observe
+      - route:native_windows/observe
+    boundary: [agent-tools, core]
+    code:
+      - packages/core/lophn-agent/tools/bundles/window.ts
+      - packages/core/main/daemon/wiring/native-windows.ts
+      - packages/core/lophn-agent/native-windows/manager.ts
+      - packages/core/lophn-agent/native-windows/windows-backend.ts
+      - packages/core/lophn-agent/native-windows/win32-helper-source.ts
+    steps:
+      - "ownTurn, session 자격, attended running turn, 로컬 writer 확인 완료 next_turn 메시지 무결성(본문 hash·추가 steer 없음)을 확인한다"
+      - "보조기가 지정된 단일 HWND만 PrintWindow로 캡처하고 동일 창·동일 PID 내부의 이름이 있는 활성 InvokePattern 버튼만 수집한다"
+      - "공유 ID와 관찰 세대가 묶인 새 ref를 발급하고 결과는 untrusted 태그로 활성 공유 turn의 모델 호출에만 전달하며, 매 모델 호출·재시도 직전 활성 공유를 재검증하고 영속 이력·model_call_input/output·tool_call_input·tool_call_output blob에는 원본 이미지·버튼·ref를 남기지 않는다"
+    outcomes:
+      - id: observed
+        observe: ["response"]
+        when: "공유 창 PNG 스크린샷과 최신 세대 버튼 ref 목록을 반환했다"
+      - id: unauthorized
+        code: unauthorized
+        observe: ["response"]
+        when: "인증 토큰이 없거나 무효다"
+      - id: invalid-input
+        code: invalid_input
+        observe: ["response"]
+        when: "입력 schema가 맞지 않는다"
+      - id: forbidden
+        code: forbidden
+        observe: ["response"]
+        when: "다른 session·turn 자격, 미공유 turn, unattended turn, 메시지 변조, 또는 관찰 도중 공유 해제/turn 종료됐다"
+      - id: not-found
+        code: not_found
+        observe: ["response"]
+        when: "공유 창이 닫혔거나 보이지 않는다"
+      - id: conflict
+        code: conflict
+        observe: ["response"]
+        when: "공유 창 신원이 바뀌었거나 소유 창으로 바뀌었다"
+      - id: unavailable
+        code: unavailable
+        observe: ["response"]
+        when: "잠금 화면·원격 세션·캡처 제한·최소화·미지원 환경·redactor 미준비다"
+    crosses_process: true
+    risk: [permission]
+    refs: [P4]
+    docs: [architecture/approval.md]
+
+  - id: tool-window-click-button
+    title: "로컬 사용자 일회성 승인을 받아 공유된 Windows 네이티브 창의 버튼 하나를 최대 1회 실행하고 재관찰 증거를 반환한다"
+    actor: agent
+    entries:
+      - tool:window.click_button
+      - route:native_windows/invoke
+    boundary: [agent-tools, approvals, core]
+    code:
+      - packages/core/lophn-agent/tools/bundles/window.ts
+      - packages/core/main/daemon/wiring/native-windows.ts
+      - packages/core/lophn-agent/native-windows/manager.ts
+      - packages/core/lophn-agent/native-windows/windows-backend.ts
+      - packages/core/lophn-agent/native-windows/win32-helper-source.ts
+    steps:
+      - "활성 공유·running attended turn·원본 요청 무결성(추가 steer 없음)·turn당 1회 한도·최신 공유/관찰 ref와 사전 UIA 검증(이름 없음 차단·동일 표시 이름 후보 모호성 차단)을 통과한 뒤 기존 승인 카드로 로컬 once|reject 승인을 받는다. 라이브 승인 카드에만 대상 앱·창 제목·버튼 이름을 표시하고 영속/복원 acp_items에는 남기지 않는다"
+      - "2단계 COMMIT 직전과 helper 내부 실행 직전에 데스크톱·창·컨트롤·이름/중복 후보·공유·turn·원본 요청·최신 ref를 끝까지 재확인해 취소·변경 시 ABORT로 미전달 처리한다"
+      - "pattern.Invoke() 진입 이후 예외가 발생하거나 전달 여부를 배제할 수 없는 경우(stage != pre_invoke 포함)는 모두 전달 가능성 있음으로 처리해 turn 한도를 소진하고 재관찰 증거와 호출 결과를 분리해 verified: false / status: uncertain으로 반환하며 자동 재시도하지 않는다"
+    outcomes:
+      - id: invoked-with-evidence
+        observe: ["response"]
+        when: "로컬 once 승인 후 1회 Invoke 및 재관찰 증거(또는 재관찰 불가·전달 불확실)를 verified: false / status: uncertain으로 반환했다"
+      - id: unauthorized
+        code: unauthorized
+        observe: ["response"]
+        when: "인증 토큰이 없거나 무효다"
+      - id: invalid-input
+        code: invalid_input
+        observe: ["response"]
+        when: "ref가 비어 있거나 입력 schema가 맞지 않는다"
+      - id: forbidden
+        code: forbidden
+        observe: ["response"]
+        when: "미공유, 타 session·turn, read_only/unattended/team_child, 로컬 승인 거절, 대기 중 unshare·turn 종료, 또는 COMMIT 전 취소됐다"
+      - id: not-found
+        code: not_found
+        observe: ["response"]
+        when: "승인 전 또는 COMMIT 직전 창이나 대상 버튼이 사라졌다"
+      - id: conflict
+        code: conflict
+        observe: ["response"]
+        when: "오래된 ref, 타 공유/turn ref, 관찰 전 실행, turn당 2회차 실행, 모호한 버튼, 또는 창·버튼 교체/신원 변경이다"
+      - id: unavailable
+        code: unavailable
+        observe: ["response"]
+        when: "잠금 화면·원격 세션·캡처 제한·미지원 환경·비활성/InvokePattern 없는 버튼·redactor 미준비다"
+    crosses_process: true
+    risk: [permission]
+    refs: [P4]
+    docs: [architecture/approval.md]

@@ -28,6 +28,7 @@ import type {
   AcpSessionMeta,
   AcpToggle,
 } from "../../../../protocol/acp/mod.ts";
+import type { NativeWindowSummary } from "../../../../protocol/lophn-agent/native-windows.ts";
 import {
   ATTACHMENT_DRAG_TYPE,
   type AttachmentDragItem,
@@ -43,7 +44,11 @@ import {
 } from "../../icons/mod.ts";
 import { PATH_DRAG_TYPE } from "../../path-drag.ts";
 import { usePlaceItems } from "../../plugins/value-place.tsx";
-import type { AgentTabSource, Delivery } from "../agent-tab-source.ts";
+import type {
+  AgentTabSource,
+  Delivery,
+  NativeWindowSource,
+} from "../agent-tab-source.ts";
 import { runningSendDelivery } from "../agent-view-model.ts";
 import {
   type Attachment,
@@ -91,6 +96,7 @@ import {
 import { useMentionMenu } from "./mention-menu.tsx";
 import { ModeMenu, ToggleChips } from "./session-controls.tsx";
 import { runComposerCommand } from "./slash-actions.ts";
+import { StagedWindowBanner, WindowSharePicker } from "./window-share.tsx";
 
 const IMAGE_PATH = /\.(png|jpe?g|gif|webp)$/i;
 const COMPOSER_ATTRS = {
@@ -208,6 +214,13 @@ interface AgentComposerProps {
   usage?: ReactNode;
   /** 올라갈 때마다 입력칸에 focus를 옮기고 커서를 글 끝에 둔다(대화의 `!` 코드 블록 단추). */
   focusSignal?: number;
+  /** 로컬 Windows 네이티브 창 단일 turn 공유. 로컬 desktop Lophn 대화에만 준다. */
+  windowShare?: {
+    readonly source: NativeWindowSource;
+    readonly staged: NativeWindowSummary | null;
+    readonly onStage: (window: NativeWindowSummary) => void;
+    readonly onClear: () => void;
+  };
   /** agent command가 composer를 부르는 통로. 입력칸이 있는 동안만 값이 있다. */
   keys: { current: ComposerKeys | null };
 }
@@ -825,10 +838,19 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
     : sendLabel;
   const parts = {
     attachments: (
-      <AttachmentChips
-        attachments={draft.attachments}
-        {...(locked ? {} : { onRemove: remove })}
-      />
+      <>
+        {props.windowShare?.staged != null ? (
+          <StagedWindowBanner
+            window={props.windowShare.staged}
+            disabled={locked}
+            onClear={props.windowShare.onClear}
+          />
+        ) : null}
+        <AttachmentChips
+          attachments={draft.attachments}
+          {...(locked ? {} : { onRemove: remove })}
+        />
+      </>
     ),
     input: (
       <div
@@ -908,17 +930,27 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
       </>
     ),
     attach: (
-      <AttachMenu
-        disabled={locked || shellMode}
-        canImages={capabilities.images}
-        sources={mentionSources}
-        ctx={mentionCtx}
-        onPickFiles={attachFiles}
-        onPickMention={(picked) => {
-          browse.current = null;
-          currentInput()?.insertMention(picked);
-        }}
-      />
+      <>
+        <AttachMenu
+          disabled={locked || shellMode}
+          canImages={capabilities.images}
+          sources={mentionSources}
+          ctx={mentionCtx}
+          onPickFiles={attachFiles}
+          onPickMention={(picked) => {
+            browse.current = null;
+            currentInput()?.insertMention(picked);
+          }}
+        />
+        {props.windowShare === undefined ? null : (
+          <WindowSharePicker
+            source={props.windowShare.source}
+            disabled={locked || shellMode || offline}
+            staged={props.windowShare.staged}
+            onConfirm={props.windowShare.onStage}
+          />
+        )}
+      </>
     ),
     options: pills,
     stop: working ? (

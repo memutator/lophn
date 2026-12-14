@@ -333,3 +333,384 @@ test("a tool call a plugin hook denies does not run and one it changes reaches t
   assert.equal(changed.gated.length, 1);
   assert.match(JSON.stringify(changed.gated[0]), /\\"path\\":\\"b\\"/);
 });
+
+test("window 공유 모델 입력·출력·도구 입력 영속 blob에서 이미지·UI·ref를 분리하고 일반 도구는 유지한다", async () => {
+  const preparedBlobs: Array<{ purpose: string; text: string }> = [];
+  const invokedBodies: unknown[] = [];
+  const windowClickTool = defineTool({
+    name: "window.click_button",
+    effect: "read",
+    description: "click button",
+    input: z.strictObject({ ref: z.string() }),
+    routes: [],
+    handler: async () =>
+      ok({
+        status: "success" as const,
+        summary: "clicked",
+        content: { invocation: { dispatched: true } },
+        complete: true,
+        source: null,
+        continuation: null,
+        pending: [],
+      }),
+  });
+  const regularTool = defineTool({
+    name: "demo.echo",
+    effect: "read",
+    description: "echo",
+    input: z.strictObject({ text: z.string() }),
+    routes: [],
+    handler: async (input) =>
+      ok({
+        status: "success" as const,
+        summary: input.text,
+        content: { text: input.text },
+        complete: true,
+        source: null,
+        continuation: null,
+        pending: [],
+      }),
+  });
+  const turnRecord = {
+    turn: {
+      id: "trn_00000000000000000000000000",
+      session: "ses_00000000000000000000000000",
+      input_message: "msg_00000000000000000000000000",
+      state: "running",
+      basis: "a".repeat(64),
+      started_at: "2026-11-06T00:00:00.000Z",
+      limits: { stall_ms: 300_000 },
+      mode: "attended",
+      elapsed: { active_ms: 0, stall_ms: 0, checkpoint_at: null },
+      finished_at: null,
+      outcome: null,
+      result: null,
+      failure: null,
+      state_seq: "1",
+    },
+    as_of_seq: "1",
+    next_cursor: null,
+  };
+  let seq = 0;
+  let startedCall: unknown = null;
+  let activeShareId: string | null = "nws_1";
+  let onPrepareBlob: (() => Promise<void>) | null = null;
+  const invokedGuards: Array<
+    { allowLiveBody: () => Promise<boolean> } | undefined
+  > = [];
+  const ports = createCorePorts({
+    seat: {
+      turn: "trn_00000000000000000000000000",
+      session: "ses_00000000000000000000000000",
+    },
+    agentHash: "a".repeat(64),
+    clock: { now: () => "2026-11-06T00:00:00.000Z", nowMs: () => 100 },
+    ids: {
+      newId: (prefix: string) =>
+        `${prefix}_${String((seq += 1)).padStart(26, "0")}`,
+    },
+    machine: (path: string, body: unknown) => {
+      if (path === routePath(turnRead)) return Promise.resolve(ok(turnRecord));
+      const input = (body as { input?: Record<string, unknown> })?.input ?? {};
+      if (typeof input["call"] === "object" && input["call"] !== null) {
+        startedCall = input["call"];
+        return Promise.resolve(ok({ call: startedCall }));
+      }
+      if (typeof input["call"] === "string" && startedCall !== null) {
+        return Promise.resolve(ok({ call: startedCall }));
+      }
+      return Promise.resolve(
+        ok({
+          tool_call: input["tool_call"] ?? input["id"],
+          idempotency_key: input["tool_call"],
+          decision: "allow",
+        }),
+      );
+    },
+    blobs: {
+      prepare: async (purpose: string, bytes: Uint8Array) => {
+        if (onPrepareBlob !== null) await onPrepareBlob();
+        preparedBlobs.push({
+          purpose,
+          text: new TextDecoder().decode(bytes),
+        });
+        return ok({ hash: "a".repeat(64), size_bytes: bytes.length });
+      },
+    },
+    redact: (text: string) => text,
+    model: {
+      call: {
+        provider: "pvd_00000000000000000000000001",
+        name: "fake-1",
+        protocol: "openai-responses",
+        credential_revision: 1,
+        option_values: { requested: {}, applied: {} },
+        limits: {
+          context_limit: 100_000,
+          input_limit: 50_000,
+          output_limit: 4_000,
+          supports_tools: true,
+        },
+        catalog_basis: {},
+        price_basis: null,
+        billing_route: "api",
+      },
+      endpoint: "http://fake",
+      usageRevision: "1",
+      invoke: (req: unknown) => {
+        invokedBodies.push(req);
+        invokedGuards.push(
+          (
+            req as {
+              ephemeralBodyGuard?: { allowLiveBody: () => Promise<boolean> };
+            }
+          ).ephemeralBodyGuard,
+        );
+        return Promise.resolve(
+          ok({
+            outcome: {
+              kind: "complete",
+              code: null,
+              retry_at: null,
+              finish_reason: "tool_calls",
+              http_status: 200,
+              provider_code: null,
+            },
+            text: "checking window",
+            toolCalls: [
+              {
+                key: "tc_win",
+                name: "window_click_button",
+                args: '{"ref":"wref_secret_live_1"}',
+              },
+              {
+                key: "tc_reg",
+                name: "demo_echo",
+                args: '{"text":"keep_regular_arg"}',
+              },
+            ],
+            usage: {
+              definition_revision: "1",
+              input: 10,
+              output: 5,
+              cache_read: null,
+              cache_write: null,
+              reasoning: null,
+              cache_in_input: null,
+              reasoning_in_output: null,
+            },
+            durationMs: 10,
+            firstOutputMs: 5,
+          }),
+        );
+      },
+    },
+    turnInputs: {
+      settled: () => Promise.resolve(ok(undefined)),
+    },
+    tools: {
+      listed: [windowClickTool, regularTool],
+      context: () =>
+        ({
+          listed: [windowClickTool, regularTool],
+          core: () =>
+            Promise.resolve(
+              ok({
+                share:
+                  activeShareId !== null
+                    ? {
+                        share_id: activeShareId,
+                        session: "ses_00000000000000000000000000",
+                        message: "msg_00000000000000000000000000",
+                        turn: "trn_00000000000000000000000000",
+                        state: "active",
+                        app_name: "Demo",
+                        process_name: "Demo",
+                        title: "Demo",
+                        invoked: false,
+                      }
+                    : null,
+              }),
+            ),
+          gate: { check: () => Promise.resolve(ok({ kind: "run" })) },
+          questions: { ask: () => Promise.resolve(ok([])) },
+        }) as never,
+    },
+    events: { publish() {}, output() {} },
+  } as never);
+
+  const callRes = await ports.model.call(
+    {
+      prompt: {
+        basis: {},
+        diff: null,
+        cache_boundaries: [],
+        input_budget: 100,
+        measured_tokens: null,
+      },
+      body: {
+        messages: [
+          { role: "user", content: "LIVE_SHARED_WINDOW_PNG_AND_TITLE" },
+        ],
+      },
+      persistedBody: {
+        messages: [{ role: "user", content: "[machine] sanitized_body_only" }],
+      },
+      windowShareGrantId: "nws_1",
+      applied: [],
+      kind: "initial",
+      retry_of: null,
+    } as never,
+    new AbortController().signal,
+  );
+  assert.equal(
+    callRes.ok,
+    true,
+    callRes.ok ? "" : `${callRes.error.code}: ${callRes.error.message}`,
+  );
+  // 실제 모델 호출은 활성 공유 원본과 grant에 묶인 ephemeralBodyGuard를 받고, model_call_input 영속 blob에는 persistedBody만 저장된다.
+  assert.ok(
+    JSON.stringify(invokedBodies[0]).includes(
+      "LIVE_SHARED_WINDOW_PNG_AND_TITLE",
+    ),
+  );
+  const firstGuard = invokedGuards[0];
+  assert.ok(firstGuard !== undefined);
+  assert.equal(await firstGuard.allowLiveBody(), true);
+  // 다른 grant(nws_2)로 교체되면 원래 nws_1 grant용 guard는 즉시 false를 반환한다.
+  activeShareId = "nws_2";
+  assert.equal(await firstGuard.allowLiveBody(), false);
+  activeShareId = "nws_1";
+  const inputBlob = preparedBlobs.find(
+    (b) => b.purpose === TURN_BLOB_PURPOSES.model_call_input,
+  );
+  assert.ok(inputBlob);
+  assert.ok(!inputBlob.text.includes("LIVE_SHARED_WINDOW_PNG_AND_TITLE"));
+  assert.ok(inputBlob.text.includes("sanitized_body_only"));
+
+  // model_call_output 영속 blob에서는 window 도구 ref만 제거되고 일반 도구 인자는 보존된다.
+  const outputBlob = preparedBlobs.find(
+    (b) => b.purpose === TURN_BLOB_PURPOSES.model_call_output,
+  );
+  assert.ok(outputBlob);
+  assert.ok(!outputBlob.text.includes("wref_secret_live_1"));
+  assert.ok(outputBlob.text.includes("keep_regular_arg"));
+  // 라이브 반환 toolCalls는 현재 turn 실행을 위해 원래 args를 유지한다.
+  if (callRes.ok) {
+    assert.equal(
+      callRes.value.toolCalls[0]?.args,
+      '{"ref":"wref_secret_live_1"}',
+    );
+  }
+
+  // tool_call_input 영속 blob에서도 window.click_button의 ref는 저장되지 않고 일반 도구는 저장된다.
+  const pause = { begin() {}, end() {} };
+  await ports.tools.attempt(
+    {
+      model_call: "mcl_00000000000000000000000001",
+      key: "tc_win",
+      order: 0,
+      name: "window_click_button",
+      input: { ref: "wref_secret_live_1" },
+      retry_of: null,
+      attempt: 0,
+    },
+    new AbortController().signal,
+    pause,
+  );
+  await ports.tools.attempt(
+    {
+      model_call: "mcl_00000000000000000000000001",
+      key: "tc_reg",
+      order: 1,
+      name: "demo_echo",
+      input: { text: "keep_regular_input" },
+      retry_of: null,
+      attempt: 0,
+    },
+    new AbortController().signal,
+    pause,
+  );
+  const toolInputBlobs = preparedBlobs.filter(
+    (b) => b.purpose === TURN_BLOB_PURPOSES.tool_call_input,
+  );
+  assert.equal(toolInputBlobs.length, 2);
+  assert.ok(!toolInputBlobs[0]?.text.includes("wref_secret_live_1"));
+  assert.ok(toolInputBlobs[1]?.text.includes("keep_regular_input"));
+
+  // 비동기 입력 준비(blobs.prepare) 대기 중 공유가 해제되면 provider 전송 직전 재검증으로 비원본 본문만 전송된다.
+  let releasePrep!: () => void;
+  const prepGate = new Promise<void>((resolve) => {
+    releasePrep = resolve;
+  });
+  onPrepareBlob = async () => {
+    await prepGate;
+  };
+  const revokedCallP = ports.model.call(
+    {
+      prompt: {
+        basis: {},
+        diff: null,
+        cache_boundaries: [],
+        input_budget: 100,
+        measured_tokens: null,
+      },
+      body: {
+        messages: [
+          { role: "user", content: "LIVE_SHARED_WINDOW_PNG_AND_TITLE" },
+        ],
+      },
+      persistedBody: {
+        messages: [{ role: "user", content: "[machine] sanitized_body_only" }],
+      },
+      windowShareGrantId: "nws_1",
+      applied: [],
+      kind: "retry",
+      retry_of: "mcl_00000000000000000000000001",
+    } as never,
+    new AbortController().signal,
+  );
+  // 대기 도중 공유가 해제된 뒤 준비를 풀어준다.
+  activeShareId = null;
+  releasePrep();
+  onPrepareBlob = null;
+  const revokedRes = await revokedCallP;
+  assert.equal(revokedRes.ok, true);
+  assert.equal(invokedBodies.length, 2);
+  const secondInvokedJson = JSON.stringify(invokedBodies[1]);
+  assert.ok(!secondInvokedJson.includes("LIVE_SHARED_WINDOW_PNG_AND_TITLE"));
+  assert.ok(secondInvokedJson.includes("sanitized_body_only"));
+
+  // 공유가 활성이더라도 준비 도중 signal이 취소됐으면 원본 본문을 전송하지 않는다.
+  activeShareId = "nws_1";
+  const abortedController = new AbortController();
+  abortedController.abort();
+  await ports.model.call(
+    {
+      prompt: {
+        basis: {},
+        diff: null,
+        cache_boundaries: [],
+        input_budget: 100,
+        measured_tokens: null,
+      },
+      body: {
+        messages: [
+          { role: "user", content: "LIVE_SHARED_WINDOW_PNG_AND_TITLE" },
+        ],
+      },
+      persistedBody: {
+        messages: [{ role: "user", content: "[machine] sanitized_body_only" }],
+      },
+      windowShareGrantId: "nws_1",
+      applied: [],
+      kind: "retry",
+      retry_of: "mcl_00000000000000000000000001",
+    } as never,
+    abortedController.signal,
+  );
+  assert.equal(invokedBodies.length, 3);
+  const thirdInvokedJson = JSON.stringify(invokedBodies[2]);
+  assert.ok(!thirdInvokedJson.includes("LIVE_SHARED_WINDOW_PNG_AND_TITLE"));
+  assert.ok(thirdInvokedJson.includes("sanitized_body_only"));
+});

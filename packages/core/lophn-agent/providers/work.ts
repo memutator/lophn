@@ -17,6 +17,15 @@ import type { ToolCall } from "./adapters/messages.ts";
 // 없이 암호화만 온 reasoning도 시간을 재게 한다.
 export type ModelOutputDelta = { kind: "text" | "reasoning"; text: string };
 
+// 단일 turn 공유 창 원본이 실린 모델 호출을 최종 송신 경계에서 공유 수명(grant)에 묶는다.
+export type EphemeralBodyGuard = {
+  // 원본 창 데이터를 제거한 대체 본문. adapter가 같은 shape으로 직렬화해 기본 전송 본문으로 사용한다.
+  readonly fallbackBody: Record<string, unknown>;
+  // 인증 준비·401 토큰 갱신 등 비동기 대기 직후 최종 송신 바로 앞에서 호출된다.
+  // 원래 공유 grant가 여전히 유효하면 true, 철회·교체·조회 실패·취소면 false(fail closed).
+  readonly allowLiveBody: () => Promise<boolean>;
+};
+
 // 호출 입력. resolve가 준 판과 turn 근거다.
 export type ModelCallInput = {
   // 시도 id. 호출 시작 기록과 같은 id다.
@@ -33,6 +42,8 @@ export type ModelCallInput = {
   contextBasisHash: string;
   // 전송할 본문(adapter가 번역한 wire bytes).
   body: Record<string, unknown>;
+  // 단일 turn 공유 창 원본이 실린 경우에만 붙는다. 무공유 호출은 undefined다.
+  ephemeralBodyGuard?: EphemeralBodyGuard;
   // prompt-assemble이 준 cache 경계는 buildRequest에서 이미 표시됐다.
   // token 사용량 정의 판. 보고 사용량에 붙는다.
   usageRevision: string;

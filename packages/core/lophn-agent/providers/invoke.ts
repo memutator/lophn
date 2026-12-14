@@ -9,7 +9,11 @@ import type {
   ModelOutcome,
   TokenUsage,
 } from "../../../protocol/lophn-agent/mod.ts";
-import type { AuthTransport } from "./adapters/auth-transport.ts";
+import type {
+  AuthTransport,
+  TransportRequest,
+  TransportSendDecision,
+} from "./adapters/auth-transport.ts";
 import {
   applyCloudCodeFrames,
   createCloudCodeStreamResult,
@@ -369,14 +373,88 @@ async function invoke(
   if ((deps.shape !== undefined || path === undefined) && shaped === null) {
     return err({ code: "internal", message: "요청 본문을 만들지 못했다" });
   }
+  const liveUrl = shaped?.url ?? joinEndpoint(input.endpoint, path!);
+  const liveHeaders = shaped?.headers ?? headers;
+  const liveBody =
+    shaped?.body ?? JSON.stringify({ ...input.body, stream: true });
+
+  const guard = input.ephemeralBodyGuard;
+  let transportRequest: TransportRequest;
+  if (guard === undefined) {
+    transportRequest = {
+      url: liveUrl,
+      method: "POST",
+      headers: liveHeaders,
+      body: liveBody,
+      signal: combined,
+    };
+  } else {
+    const fallbackShaped =
+      deps.shape?.({
+        endpoint: input.endpoint,
+        session: input.session,
+        body: guard.fallbackBody,
+      }) ?? null;
+    if (
+      (deps.shape !== undefined || path === undefined) &&
+      fallbackShaped === null
+    ) {
+      return err({ code: "internal", message: "요청 본문을 만들지 못했다" });
+    }
+    const fallbackUrl =
+      fallbackShaped?.url ?? joinEndpoint(input.endpoint, path!);
+    const fallbackHeaders = fallbackShaped?.headers ?? headers;
+    const fallbackBody =
+      fallbackShaped?.body ??
+      JSON.stringify({ ...guard.fallbackBody, stream: true });
+
+    // 기본 요청 본문은 원본 창 데이터가 없는 fallbackBody로 고정한다(fail-closed).
+    // prepareSend를 지원하지 않는 transport라도 원본 창 데이터가 실리지 않으며,
+    // 인증 준비·401 토큰 갱신 뒤 최종 송신 경계에서 grant 유효성이 확인된 경우에만 liveBody로 승격한다.
+    let liveRevoked = false;
+    const prepareSend = async (): Promise<TransportSendDecision> => {
+      if (combined.aborted) {
+        return {
+          kind: "abort",
+          reason: "model call aborted before transmission",
+        };
+      }
+      if (!liveRevoked) {
+        let allowed = false;
+        try {
+          allowed = await guard.allowLiveBody();
+        } catch {
+          allowed = false;
+        }
+        if (allowed && !combined.aborted) {
+          return {
+            kind: "send",
+            url: liveUrl,
+            headers: liveHeaders,
+            body: liveBody,
+          };
+        }
+        liveRevoked = true;
+      }
+      if (combined.aborted) {
+        return {
+          kind: "abort",
+          reason: "model call aborted before transmission",
+        };
+      }
+      return { kind: "send" };
+    };
+    transportRequest = {
+      url: fallbackUrl,
+      method: "POST",
+      headers: fallbackHeaders,
+      body: fallbackBody,
+      signal: combined,
+      prepareSend,
+    };
+  }
   idle.touch();
-  const sent = await deps.transport.send({
-    url: shaped?.url ?? joinEndpoint(input.endpoint, path!),
-    method: "POST",
-    headers: shaped?.headers ?? headers,
-    body: shaped?.body ?? JSON.stringify({ ...input.body, stream: true }),
-    signal: combined,
-  });
+  const sent = await deps.transport.send(transportRequest);
   const usageRevision = input.usageRevision;
   const done = (
     outcome: ModelOutcome,

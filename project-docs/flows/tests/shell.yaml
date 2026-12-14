@@ -544,3 +544,10 @@ files:
       - plugin-ui-load:bundle-refused
       - appearance-set:wallpaper-refused
     note: "plugin 주소는 꼴이 맞을 때만 core가 준 글을 내주고 틀린 주소나 core의 거절은 404이며 dist의 file도 내주지 않는다. 창 바탕 그림 주소는 themes 폴더 바로 아래의 그림 file만 내주고 폴더 밖·symlink·큰 file·그림 아닌 file은 404다"
+
+  - path: packages/shell/renderer/conversation/composer/window-share-controller_test.ts
+    covers:
+      - native-window-share-control:shared
+      - native-window-share-control:unshared
+      - native-window-share-control:status
+    note: "UI 창 공유 controller의 비동기 경합(준비 중 해제, share() 응답 대기 중 unshare 시 늦은 share 즉시 정리 및 전송 차단, 오래된 status() 응답 무시)"

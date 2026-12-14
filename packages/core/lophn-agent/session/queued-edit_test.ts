@@ -15,6 +15,8 @@ import type {
   PermanentBlobReference,
 } from "../../../protocol/storage/mod.ts";
 import type { RequestContext, Sql, Tx } from "../../../protocol/server/mod.ts";
+import { CARRY_STEERING_STEP, turnSchemaSteps } from "../run-loop/schema.ts";
+import { revertSchemaSteps } from "./rewind/mod.ts";
 import { editQueuedCommand } from "./queued-edit.ts";
 import { moveQueuedCommand } from "./queued-move.ts";
 import { removeQueuedCommand } from "./queued-remove.ts";
@@ -27,7 +29,13 @@ const machine = {
 
 function store() {
   const db = new DatabaseSync(":memory:");
-  for (const step of conversationTestSteps) db.exec(step.sql);
+  for (const step of [
+    ...conversationTestSteps,
+    ...turnSchemaSteps,
+    ...revertSchemaSteps,
+    CARRY_STEERING_STEP,
+  ])
+    db.exec(step.sql);
   db.exec(`
     create table events (seq integer primary key);
     create table erase_windows (table_name text primary key);

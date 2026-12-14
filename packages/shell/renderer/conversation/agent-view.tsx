@@ -89,6 +89,11 @@ import {
 } from "./composer/agent-composer.tsx";
 import { blocksOfDraft } from "./composer/mention-draft.ts";
 import { useDraftFill } from "./composer/use-draft-fill.ts";
+import { ActiveWindowShareBanner } from "./composer/window-share.tsx";
+import {
+  createWindowShareController,
+  type WindowShareSnapshot,
+} from "./composer/window-share-controller.ts";
 import {
   afterCheck,
   afterReply,
@@ -258,10 +263,12 @@ type Problem =
   | "stop-failed"
   | "action-failed"
   | "attach-failed"
-  | "changed-elsewhere";
+  | "changed-elsewhere"
+  | "share-window-failed";
 
 const NO_ENTRIES: readonly ThreadEntry[] = [];
 const NO_SURFACES: SurfaceRows["surfaces"] = new Map();
+const WINDOW_SHARE_CHANGES = ["sessions"] as const;
 
 const PROBLEM_TEXT = {
   "open-failed": "conversation.error.open-failed",
@@ -270,6 +277,7 @@ const PROBLEM_TEXT = {
   "stop-failed": "conversation.error.stop-failed",
   "action-failed": "conversation.error.action-failed",
   "changed-elsewhere": "conversation.error.changed-elsewhere",
+  "share-window-failed": "conversation.error.share-window-failed",
 } as const;
 
 /** 화면이 읽은 것. 새 session은 읽을 대화가 없다. */
@@ -772,6 +780,49 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
   const [collapsedQuestionGroup, setCollapsedQuestionGroup] = useState<
     string | null
   >(null);
+  // 로컬 Windows 네이티브 창 단일 turn 공유 상태: 보내기 전 staged와 core의 active/pending 상태.
+  const [windowShareState, setWindowShareState] = useState<WindowShareSnapshot>(
+    {
+      staged: null,
+      active: null,
+      unsharing: false,
+      sending: false,
+    },
+  );
+  const windowShareCtlRef = useRef<ReturnType<
+    typeof createWindowShareController
+  > | null>(null);
+  if (windowShareCtlRef.current === null) {
+    windowShareCtlRef.current =
+      createWindowShareController(setWindowShareState);
+  }
+  const windowShareCtl = windowShareCtlRef.current;
+  const stagedWindow = windowShareState.staged;
+  const activeWindowShare = windowShareState.active;
+  const unsharingWindow = windowShareState.unsharing;
+
+  useEffect(() => {
+    windowShareCtl.setSession(session);
+  }, [windowShareCtl, session]);
+  useEffect(() => () => windowShareCtl.dispose(), [windowShareCtl]);
+  const refreshWindowShare = useCallback(() => {
+    void windowShareCtl.refresh(
+      harness === null ? source.nativeWindows : undefined,
+      session,
+    );
+  }, [windowShareCtl, source.nativeWindows, session, harness]);
+  useEffect(() => {
+    refreshWindowShare();
+  }, [refreshWindowShare, thread?.turn?.phase]);
+  useStateChanged(WINDOW_SHARE_CHANGES, refreshWindowShare);
+  const unshareWindow = async () => {
+    if (session === null || source.nativeWindows === undefined) return;
+    const okUnshare = await windowShareCtl.unshare(
+      source.nativeWindows,
+      session,
+    );
+    if (!okUnshare) fail();
+  };
   // Context 값이라 commit마다 새로 만들면 대화의 모든 markdown(`useFillShell`)이 다시 그려진다.
   const fillShell = useMemo(
     () =>
@@ -1097,7 +1148,11 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     return id;
   };
 
-  const deliver = async (target: string, outgoing: Outgoing) => {
+  const deliver = async (
+    target: string,
+    outgoing: Outgoing,
+    hasWindowShare = false,
+  ) => {
     const reply = await source.send({
       session: target,
       id: outgoing.id,
@@ -1125,11 +1180,19 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
       drafts.accepted(target, next);
       setProblem((was) => (was === "changed-elsewhere" ? null : was));
     } else if (next.phase === "changed_elsewhere") {
+      if (hasWindowShare && source.nativeWindows !== undefined) {
+        void windowShareCtl.unshare(source.nativeWindows, target);
+      }
       // 쓴 글은 입력칸에 그대로 있다. 보낸 말 줄만 치우고 대화를 다시 읽는다.
       drafts.save(target, { outgoing: null });
       setProblem("changed-elsewhere");
       void data.reload();
-    } else drafts.save(target, { outgoing: next });
+    } else {
+      if (hasWindowShare && source.nativeWindows !== undefined) {
+        void windowShareCtl.unshare(source.nativeWindows, target);
+      }
+      drafts.save(target, { outgoing: next });
+    }
   };
 
   const dispatch = async (
@@ -1137,8 +1200,10 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     target: string,
     delivery: Delivery,
     uiAction?: Outgoing["ui_action"],
+    explicitId?: string,
+    hasWindowShare = false,
   ) => {
-    const id = newId("msg", now());
+    const id = explicitId ?? newId("msg", now());
     // 일하는 중에 보낸 말은 설정(`shell.chat.running_send`)과 단축키에 따라 `next_turn` 또는 `steer`로 간다.
     const outgoing = startSend({
       id,
@@ -1149,7 +1214,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
       queued: delivery === "next_turn" && active !== null,
     });
     drafts.save(target, { outgoing });
-    await deliver(target, outgoing);
+    await deliver(target, outgoing, hasWindowShare);
   };
 
   // 저절로 보낼 첫 말. 글을 입력칸에 넣고, 다음 그리기에서 그 글이 draft에 있으면 보낸다(send가 draft를 읽는다).
@@ -1178,32 +1243,60 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
   // 글 block(언급 범위 포함) 뒤에 올린 그림 block, 그 뒤에 내용 첨부(resource) block을 싣는다.
   // 그림 하나라도 못 올리면 보내지 않고 글과 첨부는 그대로 남는다.
   const send = async (delivery: Delivery = "next_turn") => {
-    if (readOnly || locked) return;
+    if (readOnly || locked || windowShareCtl.snapshot().sending) return;
     const { attachments } = draft;
     if (draft.text.trim() === "" && attachments.length === 0) return;
     const initialBlocks = blocksOfDraft(draft.text, draft.mentions);
     if (!fitsMessage(initialBlocks)) return;
+
+    const prepareContent = async (
+      target: string,
+    ): Promise<ContentBlock[] | null> => {
+      const saved = drafts.draft(target);
+      const base = blocksOfDraft(saved.text, saved.mentions);
+      const imageBlocks: ContentBlock[] = [];
+      for (const item of attachments) {
+        const uploaded = await source.uploadImage(item.image);
+        if (!uploaded.ok) {
+          setProblem("attach-failed");
+          return null;
+        }
+        imageBlocks.push(uploaded.value.block);
+      }
+      const textPart = base.filter((block) => block.type === "text");
+      const resourceParts = base.filter((block) => block.type !== "text");
+      const content: ContentBlock[] = [
+        ...textPart,
+        ...imageBlocks,
+        ...resourceParts,
+      ];
+      return fitsMessage(content) ? content : null;
+    };
+
+    if (
+      windowShareCtl.snapshot().staged !== null &&
+      source.nativeWindows !== undefined
+    ) {
+      const outcome = await windowShareCtl.sendWithStagedWindow({
+        api: source.nativeWindows,
+        ensureSession,
+        prepareContent,
+        createMessageId: () => newId("msg", now()),
+        dispatch: async (content, target, msgId) => {
+          setProblem((was) => (was === "share-window-failed" ? null : was));
+          await dispatch(content, target, "next_turn", undefined, msgId, true);
+        },
+      });
+      if (outcome.kind === "share_failed") {
+        setProblem("share-window-failed");
+      }
+      return;
+    }
+
     const target = await ensureSession();
     if (target === null) return;
-    const saved = drafts.draft(target);
-    const base = blocksOfDraft(saved.text, saved.mentions);
-    const imageBlocks: ContentBlock[] = [];
-    for (const item of attachments) {
-      const uploaded = await source.uploadImage(item.image);
-      if (!uploaded.ok) {
-        setProblem("attach-failed");
-        return;
-      }
-      imageBlocks.push(uploaded.value.block);
-    }
-    const textPart = base.filter((block) => block.type === "text");
-    const resourceParts = base.filter((block) => block.type !== "text");
-    const content: ContentBlock[] = [
-      ...textPart,
-      ...imageBlocks,
-      ...resourceParts,
-    ];
-    if (!fitsMessage(content)) return;
+    const content = await prepareContent(target);
+    if (content === null) return;
     await dispatch(content, target, delivery);
   };
 
@@ -2352,6 +2445,13 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
                 }),
             }}
           />
+          {activeWindowShare !== null && session !== null ? (
+            <ActiveWindowShareBanner
+              share={activeWindowShare}
+              busy={unsharingWindow}
+              onUnshare={() => void unshareWindow()}
+            />
+          ) : null}
           <div className={styles.composerAnchor} hidden={questionExpanded}>
             {layer?.kind === "status" &&
             (status !== null || (session !== null && caps.usage)) ? (
@@ -2476,6 +2576,23 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
                   : undefined
               }
               onProblem={fail}
+              windowShare={
+                source.nativeWindows === undefined ||
+                harness !== null ||
+                readOnly
+                  ? undefined
+                  : {
+                      source: source.nativeWindows,
+                      staged: stagedWindow,
+                      onStage: (win) => {
+                        windowShareCtl.stage(win);
+                        setProblem((was) =>
+                          was === "share-window-failed" ? null : was,
+                        );
+                      },
+                      onClear: () => windowShareCtl.stage(null),
+                    }
+              }
               account={
                 source.accounts === undefined
                   ? undefined

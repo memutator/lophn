@@ -425,3 +425,28 @@ files:
   - path: packages/core/lophn-agent/tool-judgment/tool-gate_test.ts
     covers: [tool-gate-check:denied-shell-rule, tool-gate-check:denied-mode, tool-gate-check:run-after-allow]
     note: "tool-gate가 deny 시 전체 PermissionDenial을 보존하고 onDenied/publishDenial을 호출하며, ask 시 allowed_choices·reason·outside_rewind를 openTurnRequest에 넘긴다"
+
+  - path: packages/core/lophn-agent/native-windows/manager_test.ts
+    covers:
+      - native-window-share-control:listed
+      - native-window-share-control:shared
+      - native-window-share-control:unshared
+      - native-window-share-control:status
+      - native-window-share-control:forbidden
+      - tool-window-observe:observed
+      - tool-window-observe:forbidden
+      - tool-window-observe:unavailable
+      - tool-window-click-button:invoked-with-evidence
+      - tool-window-click-button:invalid-input
+      - tool-window-click-button:forbidden
+      - tool-window-click-button:not-found
+      - tool-window-click-button:conflict
+      - tool-window-click-button:unavailable
+    note: "단일 turn 공유·관찰·로컬 일회성 승인·1회 실행 및 재관찰 증거 분리(verified: false), 공유/관찰 단위 ref 격리, 거절·대기 중 unshare/turn 중지·COMMIT 직전 취소 미전달, 전달 불확실(dispatched: true) 한도 소진, 비동기 share/unshare 경합 및 메시지 변조 무효화, 미지원 OS/arch 거절"
+
+  - path: packages/core/lophn-agent/native-windows/windows-backend_test.ts
+    covers:
+      - tool-window-click-button:forbidden
+      - tool-window-click-button:conflict
+      - tool-window-click-button:unavailable
+    note: "Windows helper 2단계 COMMIT 프로토콜(가짜 child, 실제 subprocess 없음): COMMIT 전 취소 시 ABORT 전송과 미전달(dispatched: false), COMMIT 후 timeout·깨진 응답은 dispatched: true 불확실, COMMIT 후 helper 최종 재검증 실패(dispatched: false) 구분"

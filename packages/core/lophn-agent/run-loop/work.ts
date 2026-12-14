@@ -3,6 +3,7 @@ import type { Tx } from "../../../protocol/server/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
 import { textBlocks } from "../../../protocol/lophn-agent/content-block.ts";
 import type { InputTransport, RoutedInput } from "../../router/ports.ts";
+import { STEER_ACCEPTED_TOPIC } from "../session/message-commands.ts";
 import type { Queue } from "./queue.ts";
 import type { SteeringInput, TurnSource } from "./ports.ts";
 import type { AgentEvent } from "../../../protocol/events/mod.ts";
@@ -13,6 +14,7 @@ import {
 import {
   AGENT_EVENT_TOPIC,
   QUEUE_CLEAR_TOPIC,
+  QUEUE_CARRY_TOPIC,
   QUEUE_PUT_TOPIC,
   QUEUE_WITHDRAW_TOPIC,
 } from "./topics.ts";
@@ -25,8 +27,7 @@ export type TurnStart = { session: Id<"ses">; input: RoutedInput };
 type TurnStarter = {
   // 지금 시작할 turn 하나. 없으면 null이다. 입력은 꺼내지 않는다.
   next(): TurnStart | null;
-  // turn이 시작됐다(StartTurn 확정 뒤). StartTurn이 기록한 입력을 꺼내고 session을 도는 중으로 둔다. 그 입력이
-  // 없으면 아무것도 하지 않는다.
+  // 인증 뒤 StartTurn이 맡아 둔 입력을 인계받는다. 이미 끝난 turn이면 가져갈 입력이 없다.
   began(session: Id<"ses">, message: Id<"msg">): RoutedInput | undefined;
   // 입력은 그대로 두고 session을 도는 중으로 잡는다. 이미 도는 중이면 false다.
   hold(session: Id<"ses">): boolean;
@@ -171,9 +172,21 @@ export function createQueueApplier(deps: {
     for (const action of actions) {
       if (action.topic === QUEUE_PUT_TOPIC) {
         const { session, input, at } = action.data as QueuePut;
-        // steer인지는 넣기 전에 정한다. 도는 turn이 없으면 다음 turn 입력이다.
-        const steer = input.delivery === "steer" && queue.isRunning(session);
-        queue.put(session, input);
+        // 인증과 driver 시작은 늦을 수 있다. writer가 확정한 steer를 다른 turn으로 넘기지 않는다.
+        if (input.delivery === "steer") {
+          const target = actions.find((action) => {
+            if (action.topic !== STEER_ACCEPTED_TOPIC) return false;
+            const accepted = action.data as {
+              session: string;
+              message: string;
+            };
+            return (
+              accepted.session === session && accepted.message === input.message
+            );
+          })?.data as { turn: string } | undefined;
+          if (target && queue.currentTurn(session) !== target.turn) continue;
+        }
+        const steer = queue.put(session, input);
         deps.publish({
           session,
           type: "MessageReceived",
@@ -207,8 +220,25 @@ export function createQueueApplier(deps: {
           call: string;
         };
         queue.withdrawCall(session, call);
+      } else if (action.topic === QUEUE_CARRY_TOPIC) {
+        const { session, turn, messages } = action.data as {
+          session: Id<"ses">;
+          turn: string;
+          messages: string[];
+        };
+        queue.carrySteering(session, turn, messages);
       } else if (action.topic === AGENT_EVENT_TOPIC) {
-        deps.publish(action.data as AgentEvent);
+        const event = action.data as AgentEvent;
+        if (event.type === "TurnStarted") {
+          queue.started(
+            event.session as Id<"ses">,
+            event.payload.turn,
+            event.payload.input_message as Id<"msg">,
+          );
+        } else if (event.type === "MessageSteered") {
+          queue.steerNow(event.session as Id<"ses">, event.payload.message);
+        }
+        deps.publish(event);
       }
     }
   };

@@ -93,6 +93,14 @@ export function createTurnCredentials(
         held.delete(input.turn);
         return issued;
       }
+      // 발급 응답보다 session 종료나 감독 연결 해제가 먼저 오면 늦은 credential도 회수한다.
+      if (!held.has(input.turn)) {
+        options.issuer.endBy("turn", input.turn);
+        return err({
+          code: "unavailable",
+          message: "turn ended during credential issuance",
+        });
+      }
       return ok({
         turn: input.turn,
         session: input.session,

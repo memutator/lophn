@@ -1825,6 +1825,8 @@ test("다시 짠 agent_calls와 messages에 옛 행이 칸 그대로 옮겨진�
       ...row,
       workflow_instance: step_instance,
       workflow_task: step_name,
+      queue_seq: row["turn"] === null ? row["created_seq"] : null,
+      steer_turn: null,
     })),
   );
   assert.deepStrictEqual(
@@ -1842,8 +1844,17 @@ test("다시 짠 agent_calls와 messages에 옛 행이 칸 그대로 옮겨진�
     })),
   );
   assert.deepStrictEqual(
-    objects(next, "messages").map((row) => row["name"]),
-    shape.messages,
+    objects(next, "messages")
+      .map((row) => row["name"])
+      .sort(),
+    [
+      ...shape.messages,
+      "messages_carried_checkpoint",
+      "messages_delivery_fixed",
+      "messages_queue_append",
+      "messages_queue_seq",
+      "messages_queue_taken",
+    ].sort(),
   );
   assert.deepStrictEqual(
     objects(next, "agent_calls").map((row) => row["name"]),

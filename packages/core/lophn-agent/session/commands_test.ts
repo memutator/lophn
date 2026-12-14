@@ -27,7 +27,7 @@ import {
 import { LEDGER_SCHEMA_STEPS } from "../../storage/ledger/schema.ts";
 import { MEMORY_DECLARATIONS } from "../memory/objects.ts";
 import { MEMORY_SCHEMA_STEP } from "../memory/schema.ts";
-import { turnSchemaSteps } from "../run-loop/schema.ts";
+import { CARRY_STEERING_STEP, turnSchemaSteps } from "../run-loop/schema.ts";
 import { toolsSchemaSteps } from "../tools/model.ts";
 import { usageSchemaSteps } from "../usage/model.ts";
 import { startSession } from "../workspaces/lifecycle.ts";
@@ -540,6 +540,7 @@ const GRAPH_STEPS = [
   ...remoteSenderCallsSchemaSteps,
   ...workflowCallSchemaSteps,
   AGENT_CALLS_WAIT_STEP,
+  CARRY_STEERING_STEP,
 ];
 
 function seedSession(sql: Sql, id: string) {

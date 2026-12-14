@@ -24,7 +24,7 @@ import { Avatar, type AvatarLook } from "../../../parts/avatar/avatar.tsx";
 import { useHarnesses } from "../../../parts/harnesses/use-harnesses.tsx";
 import { useSkillCatalog } from "../../../parts/skills/catalog.ts";
 import { useOpenHandoffSession } from "../../../shell/cascade-delete-confirm.tsx";
-import { codingFaceOf } from "../coding-face.ts";
+import { codingFaceOf } from "../coding-vendor.ts";
 import type { MemoryPort } from "../memory-entries.tsx";
 import type { AgentDraft, AgentsSource, CodingChoices } from "../source.ts";
 import type { Face } from "../tab-state.ts";

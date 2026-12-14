@@ -51,8 +51,8 @@ import {
 import { codingFace } from "../parts/agent-session/coding.ts";
 import { lophnSessionDot } from "../parts/agent-session/lophn.ts";
 import { sessionOf } from "../workspace/agent/tab-fields.ts";
+import { codingFaceOf } from "../workspace/agents/coding-vendor.ts";
 import {
-  codingFaceOf,
   customAvatarOf,
   sessionAvatar,
 } from "../workspace/agents/coding-face.ts";

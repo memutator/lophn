@@ -11,10 +11,8 @@ import type { SlotSession } from "../../../protocol/plugins/mod.ts";
 import type { CoreSource } from "../desktop/connection/connection.ts";
 import { readRoute } from "../desktop/connection/core-read.ts";
 import type { SidebarAgent } from "../workspace/sidebar/sidebar-agent.ts";
-import {
-  codingFaceOf,
-  sessionAvatar,
-} from "../workspace/agents/coding-face.ts";
+import { codingFaceOf } from "../workspace/agents/coding-vendor.ts";
+import { sessionAvatar } from "../workspace/agents/coding-face.ts";
 import { createGate } from "./agent-tab-core-source-env.ts";
 import type { AgentFace } from "./agent-tab-source.ts";
 

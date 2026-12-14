@@ -20,7 +20,7 @@ import {
   sessionPlace,
 } from "../../../shell/renderer/parts/agent-session/activity.ts";
 import { lophnActivity } from "../../../shell/renderer/parts/agent-session/lophn.ts";
-import { codingFaceOf } from "../../../shell/renderer/workspace/agents/coding-face.ts";
+import { codingFaceOf } from "../../../shell/renderer/workspace/agents/coding-vendor.ts";
 import type { SavedLists } from "./saved.ts";
 
 /** The desktop's state dot (`activityDot`), idle where it has none. */

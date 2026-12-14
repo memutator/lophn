@@ -31,7 +31,7 @@ import type {
   JobRunView,
   JobView,
 } from "../../../shell/renderer/desktop/jobs/source.ts";
-import { codingFaceOf } from "../../../shell/renderer/workspace/agents/coding-face.ts";
+import { codingFaceOf } from "../../../shell/renderer/workspace/agents/coding-vendor.ts";
 import {
   useCurrentComputer,
   useInbox,

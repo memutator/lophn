@@ -35,7 +35,7 @@ import type {
 } from "../../../protocol/lophn-agent/workspaces.ts";
 import { projectApi } from "../../../protocol/projects/project-api.ts";
 import { newId } from "../prefixed-id.ts";
-import { codingFaceOf } from "../workspace/agents/coding-face.ts";
+import { codingFaceOf } from "../workspace/agents/coding-vendor.ts";
 import {
   dropValue,
   type Env,

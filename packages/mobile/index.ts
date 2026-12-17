@@ -1,4 +1,5 @@
 import "./src/app/intl.ts";
+import "./src/app/locale.ts";
 import { registerRootComponent } from "expo";
 import { AppRegistry } from "react-native";
 import App from "./App.tsx";

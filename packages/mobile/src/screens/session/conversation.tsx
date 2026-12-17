@@ -3,7 +3,7 @@
 // thread follows the newest text, what waits on the person docks above the composer, and the composer's words follow the
 // state (Reply…, Queue a message…, Reply instead…). A coding session on the computer runs the same chat over
 // the coding source, or stands in its terminal (screens/coding); a headless coding agent's session is only read here.
-import { LOPHN_LOCALE, t } from "@lophn/i18n";
+import { getLocale, t } from "@lophn/i18n";
 import {
   Button,
   Chip,
@@ -720,7 +720,7 @@ function ChatScreen({
           ? null
           : { surface: pressingSurface, revision: pressingRevision },
       imageUrl,
-      locale: LOPHN_LOCALE,
+      locale: getLocale(),
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     }),
     [surfaceStates, readOnly, unreachable, messageSending, sendAction, pressingSurface, pressingRevision, imageUrl],

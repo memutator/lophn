@@ -1,0 +1,10 @@
+id: codex-new-renderer-loop
+version: 0.23.327
+title: Codex GUI의 새 대화가 열린 탭에서 이어진다
+modules: [packages/shell/renderer]
+change: |
+  Codex GUI에서 제목이 있는 대화에 `/new`를 실행해도 같은 탭에서 새 대화가 열린다.
+  열린 coding session의 제목과 session 바인딩을 같은 목록 행에서 읽어 layout에 저장한다.
+why: |
+  터미널 runtime이 새 CLI session id를 먼저 알려 주면 탭이 직전 대화의 제목과 새 id를 묶어 저장했다.
+  다음 render에서도 제목의 session id가 다르다고 판단해 같은 layout을 반복 저장했고, React가 화면을 비웠다.

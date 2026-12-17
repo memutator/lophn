@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { CodingSession } from "../../../protocol/coding-agent/relay.ts";
 import {
   cliSessionOf,
   computeTerminalSync,
@@ -819,6 +820,74 @@ test("placing a tab on another desk moves it there without switching the shown d
   // 처음 보는 탭은 그 desk에 새로 열린다.
   layout = placeTabInDesk(layout, tab("c"), "review");
   assertValid(layout.desks.review!, ["b", "c"]);
+});
+
+test("terminal layout keeps the coding session binding until its new conversation arrives", () => {
+  const previous = "ses_01hzzzzzzzzzzzzzzzzzzzzzza";
+  const next = "ses_01hzzzzzzzzzzzzzzzzzzzzzzb";
+  let coding: CodingSession = {
+    session: previous,
+    terminal: "trm_live1",
+    harness: "codex",
+    label: "Codex",
+    project: "home",
+    cwd: "/repo",
+    title: "Previous conversation",
+    state: "idle",
+    view: "gui",
+    handoff: "shared",
+    harness_session: "cli-old",
+    last_active_at: null,
+    switch: null,
+  };
+  const store = {
+    agentOf: () => ({
+      harness: "codex",
+      hooked: false,
+      source: "gui" as const,
+      state: "idle" as const,
+      session: "cli-new",
+      record: next,
+      unseen: null,
+    }),
+    codingOf: () => coding,
+    runtimeOf: () => undefined,
+    refOf: () => coding.terminal,
+  };
+  const sync = (item: TabItem) =>
+    computeTerminalSync(item, { store, labelOfHarness: () => "Codex" });
+  const original: TabItem = {
+    key: "term:1",
+    kind: "terminal",
+    title: "Previous conversation",
+    fields: {
+      harness: "codex",
+      terminal: "trm_live1",
+      cwd: "/repo",
+      codingView: "gui",
+      codingRecord: previous,
+      cliSessionId: "cli-old",
+      agentTitle: "Previous conversation",
+    },
+  };
+
+  assert.equal(sync(original).patch, null);
+
+  coding = {
+    ...coding,
+    session: next,
+    harness_session: "cli-new",
+    title: null,
+  };
+  const { patch } = sync(original);
+  assert.ok(patch);
+  const updated = { ...original, ...patch(original) };
+  assert.equal(updated.title, "Codex");
+  assert.equal(updated.fields?.agentTitle, undefined);
+  const saved = terminalToStored(updated);
+  assert.equal(saved?.cli_session_id, "cli-new");
+  assert.equal(saved?.session_id, next);
+  assert.equal(sync(updated).patch, null);
 });
 
 test("cold sleeping restore spawns zero processes on boot, tracks latest cliSessionId across resume, preserves draft, and keeps binding on failure", async () => {

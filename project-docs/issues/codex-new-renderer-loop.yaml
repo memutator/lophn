@@ -1,0 +1,15 @@
+id: codex-new-renderer-loop
+title: 제목이 있는 Codex GUI 대화에서 /new를 실행하면 화면이 비어 버린다
+kind: bug
+status: fixed
+topic: harness-gui
+modules: [packages/shell/renderer]
+now: |
+  Windows에서 Codex GUI 대화에 이름을 붙이고 composer의 `/new`를 실행하면 새 thread는 생기지만,
+  renderer가 `Maximum update depth exceeded`를 던지고 화면이 비었다.
+impact: |
+  Codex GUI 탭에서 새 대화를 시작할 때 열린 lophn 창을 계속 쓸 수 없었다.
+closed: |
+  탭이 열린 coding session의 제목과 CLI session id, ledger session id를 한 목록 행에서 읽는다.
+  제목과 CLI session id가 같은 layout을 다시 저장할 필요가 있는지 독립적으로 비교한다.
+guard: packages/shell/renderer/shell/desk-model_test.ts

@@ -32,6 +32,7 @@ export interface SessionEntry {
   /** 팀(spawn tree)의 부모 session. 팀 밖이거나 모르면 null. */
   readonly spawnedBy: string | null;
   readonly workflow?: string;
+  readonly workflowRun?: string;
   readonly harness?: string;
   /** 사람이 보지 않는 사이 turn이 끝났다(Agent 탭의 finished 점). core가 정한다(`unseen`). */
   readonly unseen: boolean;
@@ -90,6 +91,7 @@ interface Record_ {
   workspace: Workspace | null;
   spawnedBy: string | null;
   workflow?: string;
+  workflowRun?: string;
   harness?: string;
   worktree: string | null;
 }
@@ -127,6 +129,9 @@ export function createSessionsStore(
         spawnedBy: record.spawnedBy,
         ...(record.harness === undefined ? {} : { harness: record.harness }),
         ...(record.workflow === undefined ? {} : { workflow: record.workflow }),
+        ...(record.workflowRun === undefined
+          ? {}
+          : { workflowRun: record.workflowRun }),
         unseen: unseen?.get().marks.has(session) ?? false,
         failed:
           record.failed || unseen?.get().marks.get(session)?.kind === "failed",
@@ -175,6 +180,7 @@ export function createSessionsStore(
       workspace: snapshot.workspace,
       spawnedBy: snapshot.spawned_by,
       workflow: snapshot.workflow_id,
+      workflowRun: snapshot.workflow_run,
       harness: snapshot.harness,
       worktree: snapshot.worktree_id ?? null,
     };
@@ -189,9 +195,16 @@ export function createSessionsStore(
     );
     for (const id of ids) {
       // run 소속은 바뀌지 않는다. TurnStarted가 먼저 와도 이 값은 잃지 않는다.
-      const workflow = found.get(id)?.workflow_id;
+      const foundSnapshot = found.get(id);
       const record = records.get(id);
-      if (workflow && record) record.workflow = workflow;
+      if (record) {
+        if (foundSnapshot?.workflow_id) {
+          record.workflow = foundSnapshot.workflow_id;
+        }
+        if (foundSnapshot?.workflow_run) {
+          record.workflowRun = foundSnapshot.workflow_run;
+        }
+      }
       if (pendingReads.get(id) !== request) continue;
       pendingReads.delete(id);
       if (snapshots === null) continue;
@@ -262,6 +275,7 @@ export function createSessionsStore(
           spawnedBy: spawned_by,
           harness: event.payload.harness,
           workflow: event.payload.workflow_id,
+          workflowRun: event.payload.workflow_run,
           worktree: records.get(event.session)?.worktree ?? null,
         });
         break;

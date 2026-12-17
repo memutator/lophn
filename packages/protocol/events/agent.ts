@@ -61,6 +61,7 @@ const sessionStarted = defineAgentEvent(
     spawned_by: idSchema("ses").nullable(),
     harness: harnessRuntimeSchema.optional(),
     workflow_id: idSchema("wfl").optional(),
+    workflow_run: idSchema("ses").optional(),
     revived: z.boolean(),
   }),
 );

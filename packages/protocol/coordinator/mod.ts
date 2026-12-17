@@ -36,6 +36,26 @@ export const coordinatorRunSchema = z.object({
 });
 export type CoordinatorRun = z.infer<typeof coordinatorRunSchema>;
 
+// run마다 별도 workflow desk를 둔다. key 안에 정의 id와 run root session id를 같이 담아,
+// desk 문자열만 받는 경로(host queue, harness GUI)에서도 정의 id(`desk.workflow`)와 run 격리를 함께 푼다.
+export function workflowRunDeskKey(
+  workflowId: string,
+  runSession: string,
+): string {
+  return `${workflowId}:${runSession}`;
+}
+
+export function parseWorkflowRunDesk(
+  deskKey: string,
+): { readonly workflow: string; readonly run: string } | null {
+  const sep = deskKey.indexOf(":");
+  if (sep <= 0 || deskKey.indexOf(":", sep + 1) !== -1) return null;
+  const workflow = deskKey.slice(0, sep);
+  const run = deskKey.slice(sep + 1);
+  if (!workflow.startsWith("wfl_") || !run.startsWith("ses_")) return null;
+  return { workflow, run };
+}
+
 const activitySchema = z.object({
   session: idSchema("ses"),
   agent: z.string(),

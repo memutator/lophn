@@ -31,6 +31,7 @@ import {
   type CheckoutPickerModel,
   checkoutMenuItems,
   checkoutOfItem,
+  checkoutRemoveOfItem,
 } from "./worktrees/checkout-picker.tsx";
 
 interface NewTabMenuProps {
@@ -236,6 +237,11 @@ export function NewTabMenu(props: NewTabMenuProps) {
       }
       items={root}
       onSelect={(id) => {
+        const removed = checkoutRemoveOfItem(id);
+        if (removed !== undefined) {
+          checkouts?.onRemove?.(removed);
+          return;
+        }
         const picked = checkoutOfItem(id);
         if (picked !== undefined) {
           keepOpen.current = true;

@@ -2,10 +2,15 @@
 import { useCallback, useMemo, useRef } from "react";
 
 import { harnessOfRuntime } from "../../../../protocol/coding-agent/harness-adapter.ts";
+import { workflowRunDeskKey } from "../../../../protocol/coordinator/mod.ts";
 import { useFollowedRead } from "../../desktop/connection/core-read.ts";
 import { runToastAction } from "../../desktop/connection/toasts/toast-actions.ts";
 import { commonIcons } from "../../icons/mod.ts";
-import type { FaceOf, OpenWorkflowSession } from "../../workflow/model.ts";
+import type {
+  FaceOf,
+  OpenWorkflowRunDesk,
+  OpenWorkflowSession,
+} from "../../workflow/model.ts";
 import { WorkflowPage } from "../../workflow/workflow-page.tsx";
 import { profileAvatar } from "../agents/coding-face.ts";
 import type { TabItem } from "../model.ts";
@@ -39,11 +44,6 @@ export const workflowKind: TabKindDef = {
   kind: "workflow",
   labelKey: "workflow.label.kind",
   icon: commonIcons.workflow,
-  // workflow 탭은 자기 workflow의 desk에 산다(desk의 key가 정의 id다).
-  homeDesk(tab) {
-    const workflow = tab.fields?.workflow;
-    return typeof workflow === "string" ? workflow : undefined;
-  },
   fromStored(stored, { key }) {
     const { workflow } = stored;
     if (typeof workflow !== "string") return null;
@@ -129,10 +129,21 @@ function WorkflowTabBody({
     (path: string) => openFile(hostRef.current, path, { from: tabKey }),
     [tabKey],
   );
+  const openWorkflowRunDesk = useCallback<OpenWorkflowRunDesk>((run) => {
+    const deskKey = workflowRunDeskKey(run.workflowId, run.session);
+    hostRef.current.openWorkflowRunDesk?.(deskKey, run.workflowId, run.label);
+  }, []);
   const openWorkflowSession = useCallback<OpenWorkflowSession>(
-    (session, codingTab) => {
+    (session, codingTab, run) => {
       const current = hostRef.current;
-      const options = { desk: workflow, moveExisting: true, after: tabKey };
+      const deskKey =
+        run !== undefined
+          ? workflowRunDeskKey(workflow, run.session)
+          : workflow;
+      if (run !== undefined) {
+        current.openWorkflowRunDesk?.(deskKey, workflow, run.label);
+      }
+      const options = { desk: deskKey, moveExisting: true };
       if (codingTab !== undefined) {
         const terminal = current.props.terminal;
         if (terminal === undefined) return;
@@ -185,7 +196,7 @@ function WorkflowTabBody({
       if (
         current.agentView?.openSession(session, {
           includeOtherWorkspaces: true,
-          options: { ...options, beside: true },
+          options,
         })
       ) {
         return;
@@ -197,7 +208,7 @@ function WorkflowTabBody({
         ...(current.machine === null ? {} : { machine: current.machine }),
       });
     },
-    [project, tabKey, workflow],
+    [project, workflow],
   );
   return (
     <WorkflowPage
@@ -207,6 +218,7 @@ function WorkflowTabBody({
       faceOf={faceOf}
       onOpenFile={openWorkflowFile}
       onOpenSession={openWorkflowSession}
+      onStartRun={openWorkflowRunDesk}
     />
   );
 }

@@ -2,9 +2,10 @@
 // 그 뒤의 일(누구에게 무엇을 맡길지, 실패하면 어떻게 할지)은 그 session의 agent가 정한다. 여기에는 step도 재시도도 없다.
 import { err, type IdSource, ok, type Result } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
-import type {
-  CoordinatorRun,
-  coordinatorStart,
+import {
+  type CoordinatorRun,
+  type coordinatorStart,
+  workflowRunDeskKey,
 } from "../../protocol/coordinator/mod.ts";
 import type { AgentAtWorkspace } from "../../protocol/lophn-agent/mod.ts";
 import type { WorkflowDeclaration } from "../../protocol/workflows/declaration.ts";
@@ -47,8 +48,8 @@ export type CoordinatorPorts = {
   ): Promise<Result<AgentAtWorkspace & { multipleRuntimes?: boolean }>>;
   open(agent: AgentAtWorkspace, session: Id<"ses">): Promise<Result<void>>;
   // 사람이 볼 탭을 요청한다. 늦거나 잃어도 run에는 영향이 없다.
-  // workflow는 정의 id다: 창이 그 workflow의 desk에 탭을 놓는다.
-  showTab(agent: AgentAtWorkspace, session: Id<"ses">, workflow: string): void;
+  // desk는 run별 workflow desk key(`<정의 id>:<run session id>`)다.
+  showTab(agent: AgentAtWorkspace, session: Id<"ses">, desk: string): void;
   // 사람 메시지로 넣는다(attended: 사람이 그 대화에서 coordinator와 말한다).
   send(
     session: Id<"ses">,
@@ -224,7 +225,7 @@ export function createCoordinatorService(
         }),
       );
       if (!sent.ok) return sent;
-      ports.showTab(agent.value, session, file.id);
+      ports.showTab(agent.value, session, workflowRunDeskKey(file.id, session));
       return ok(recorded.value);
     },
   };

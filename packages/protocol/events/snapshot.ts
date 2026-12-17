@@ -35,6 +35,7 @@ const sessionSnapshotSchema = z.object({
   spawned_by: idSchema("ses").nullable(),
   harness: harnessRuntimeSchema.optional(),
   workflow_id: idSchema("wfl").optional(),
+  workflow_run: idSchema("ses").optional(),
   // worktree에 묶인 project session이면 그 worktree id.
   worktree_id: idSchema("wkt").nullable().optional(),
   // 다른 컴퓨터에서 도는 팀원의 자리(`spawn --on`)면 그 컴퓨터(명단의 이름), 그 컴퓨터의 agent handle, 자리의 상태다: 아직 닿지

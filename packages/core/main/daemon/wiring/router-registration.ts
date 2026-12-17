@@ -50,16 +50,20 @@ const environment: RouterEnvironment = {
         // 새 session의 SessionStarted는 commit 뒤에 Bus로 낸다.
         publish: (event) => {
           // GUI coordinator는 session 목록에 없어 창에서 부모를 따라가면 첫 화면에 background 줄이 샌다.
-          const workflow =
+          const origin =
             event.type === "SessionStarted" && event.payload.spawned_by
-              ? runOrigin(view.sql, event.session)?.workflow
+              ? runOrigin(view.sql, event.session)
               : undefined;
           const message =
-            workflow === undefined
+            origin === undefined
               ? event
               : {
                   ...event,
-                  payload: { ...event.payload, workflow_id: workflow },
+                  payload: {
+                    ...event.payload,
+                    workflow_id: origin.workflow,
+                    workflow_run: origin.run,
+                  },
                 };
           view.port(afterCommit).push(AGENT_EVENT_TOPIC, message);
         },

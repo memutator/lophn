@@ -47,6 +47,7 @@ import listStyles from "./coordinator-runs.module.css";
 import { InputsForm } from "./inputs-form.tsx";
 import {
   type FaceOf,
+  type OpenWorkflowRunDesk,
   type OpenWorkflowSession,
   type RunShown,
   whenOf,
@@ -120,6 +121,21 @@ function runValue(value: unknown): string {
   return typeof value === "string" && value !== ""
     ? value
     : JSON.stringify(value);
+}
+
+function runDeskLabel(
+  run: ListedCoordinatorRun,
+  workflowName: string,
+): string | undefined {
+  const raw =
+    Object.values(run.inputs).map(runValue).join(" · ") ||
+    run.start_options?.text ||
+    "";
+  const singleLine = raw.replace(/\s+/g, " ").trim();
+  if (singleLine === "") return undefined;
+  const brief =
+    singleLine.length > 28 ? `${singleLine.slice(0, 27)}…` : singleLine;
+  return `${workflowName} · ${brief}`;
 }
 
 function RunDetail({ run, byId, codingById, faceOf, onOpenSession }: RunProps) {
@@ -214,6 +230,10 @@ function RunDetail({ run, byId, codingById, faceOf, onOpenSession }: RunProps) {
                       item.in_tab && item.open && item.harness
                         ? { harness: item.harness, terminal: coding?.terminal }
                         : undefined,
+                      {
+                        session: run.session,
+                        label: runDeskLabel(run, run.workflow),
+                      },
                     ),
                   ).then((message) => {
                     if (typeof message === "string" && message !== "") {
@@ -342,6 +362,7 @@ export function CoordinatorRuns({
   onRefresh,
   faceOf,
   onOpenSession,
+  onStartRun,
 }: {
   project: string;
   entry: WorkflowEntryView;
@@ -350,6 +371,7 @@ export function CoordinatorRuns({
   onRefresh: () => void;
   faceOf: FaceOf | undefined;
   onOpenSession: OpenWorkflowSession | null;
+  onStartRun?: OpenWorkflowRunDesk | null;
 }): ReactElement {
   const client = useEventClient();
   const harnesses = useHarnesses();
@@ -564,9 +586,15 @@ export function CoordinatorRuns({
         return;
       }
       setText("");
-      setExpanded((reply.value as { run: ListedCoordinatorRun }).run.session);
+      const started = (reply.value as { run: ListedCoordinatorRun }).run;
+      setExpanded(started.session);
       setNewRun(false);
       runs.reload();
+      onStartRun?.({
+        session: started.session,
+        workflowId: started.workflow_id,
+        label: runDeskLabel(started, entry.name),
+      });
     } catch {
       setFailure(startFailure());
     } finally {

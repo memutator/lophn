@@ -17,6 +17,69 @@
   min-width: var(--space-0);
 }
 
+.entry {
+  display: flex;
+  align-items: center;
+  height: var(--menu-row);
+  border-radius: var(--radius-sm);
+}
+
+.entry:hover,
+.entry:has(:focus-visible) {
+  background: var(--state-hover-layer);
+}
+
+.pick {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: var(--space-0);
+  height: 100%;
+  padding: var(--space-0) var(--space-4);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  outline: none;
+  cursor: pointer;
+}
+
+.actions {
+  display: none;
+  flex: none;
+  padding-inline-end: var(--space-2);
+}
+
+.entry:hover .actions,
+.entry:has(:focus-visible) .actions {
+  display: inline-flex;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-sm-height);
+  height: var(--control-sm-height);
+  padding: var(--space-0);
+  color: var(--color-text-muted);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.action:hover,
+.action:focus-visible {
+  color: var(--color-text-primary);
+  background: var(--state-hover-layer);
+  outline: none;
+}
+
 .mark {
   display: inline-flex;
   flex: none;

@@ -1,7 +1,8 @@
-import type {
-  CoordinatorActivity,
-  CoordinatorRun,
-  ListedCoordinatorRun,
+import {
+  type CoordinatorActivity,
+  type CoordinatorRun,
+  type ListedCoordinatorRun,
+  workflowRunDeskKey,
 } from "../../protocol/coordinator/mod.ts";
 import type { Sql } from "../../protocol/server/mod.ts";
 
@@ -54,16 +55,21 @@ const ANCESTORS = `WITH RECURSIVE ancestors(id) AS (
 export function runOrigin(sql: Pick<Sql, "get">, session: string) {
   const row = sql.get(
     `${ANCESTORS}
-     SELECT r.workflow_id, r.project = s.project AS same_project FROM ancestors
+     SELECT r.session AS run_session, r.workflow_id, r.project = s.project AS same_project FROM ancestors
        JOIN coordinator_runs r ON r.session = ancestors.id
        JOIN sessions s ON s.id = ? LIMIT 1`,
     [session, session],
   );
   if (!row) return undefined;
+  const run = row["run_session"] as CoordinatorRun["session"];
   const workflow = row["workflow_id"] as CoordinatorRun["workflow_id"];
   return {
+    run,
     workflow,
-    desk: Number(row["same_project"]) === 1 ? workflow : undefined,
+    desk:
+      Number(row["same_project"]) === 1
+        ? workflowRunDeskKey(workflow, run)
+        : undefined,
   };
 }
 

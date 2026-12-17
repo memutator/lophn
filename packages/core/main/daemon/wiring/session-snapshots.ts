@@ -142,12 +142,14 @@ export const sessionSnapshotsWiring: WiringFactory = () => {
           }
           const turn_requests = requests(row.id);
           const questions = ctx.questionWaits.list(row.id);
+          const origin = runOrigin(sql, row.id);
           snapshots.push({
             session: row.id,
             agent: row.agent,
             workspace: workspaceOf(row),
             spawned_by: row.spawned_by as SessionSnapshot["spawned_by"],
-            workflow_id: runOrigin(sql, row.id)?.workflow,
+            workflow_id: origin?.workflow,
+            workflow_run: origin?.run,
             ...(row.harness === null ? {} : { harness: row.harness }),
             worktree_id: row.worktree_id as SessionSnapshot["worktree_id"],
             runs_on: null,

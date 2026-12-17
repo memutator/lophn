@@ -31,6 +31,7 @@
 import { t } from "@lophn/i18n";
 
 import type { CodingSession } from "../../../protocol/coding-agent/relay.ts";
+import { workflowRunDeskKey } from "../../../protocol/coordinator/mod.ts";
 import {
   codingBuiltinOf,
   lophnIdOf,
@@ -266,8 +267,15 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
       },
     ]);
   }
-  const workflowOf = new Map(
-    input.entries.map((entry) => [entry.session, entry.workflow]),
+  const workflowDeskOf = new Map(
+    input.entries.map((entry) => [
+      entry.session,
+      entry.workflow === undefined
+        ? undefined
+        : entry.workflowRun === undefined
+          ? entry.workflow
+          : workflowRunDeskKey(entry.workflow, entry.workflowRun),
+    ]),
   );
   const spawnedBy = new Map(
     input.entries.map((entry) => [entry.session, entry.spawnedBy]),
@@ -556,10 +564,10 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
     const desks = input.desks.get(key);
     const deskKeys = new Set(desks?.list.map((desk) => desk.key));
     const deskOf = (item: SidebarSession) => {
-      const workflow = workflowOf.get(item.ref);
+      const workflowDesk = workflowDeskOf.get(item.ref);
       return (
         desks?.at.get(item.ref) ??
-        (workflow && deskKeys.has(workflow) ? workflow : MAIN_DESK)
+        (workflowDesk && deskKeys.has(workflowDesk) ? workflowDesk : MAIN_DESK)
       );
     };
     // layout을 아직 못 읽은 workspace는 desk 이름 없는 묶음 하나다(묶음이 하나면 이름 줄을 그리지 않는다).

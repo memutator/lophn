@@ -394,7 +394,10 @@ test("describe routes a coordinator-spawned GUI member to its workflow desk, and
     `);
     db.close();
 
-    assert.equal(kit.members.describe(worker)?.desk, workflow);
+    assert.equal(
+      kit.members.describe(worker)?.desk,
+      `${workflow}:${coordinator}`,
+    );
 
     const prepared: string[] = [];
     const preparer = createCallBodyPreparer({

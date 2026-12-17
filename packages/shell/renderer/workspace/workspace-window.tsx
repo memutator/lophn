@@ -15,6 +15,10 @@ import {
 import { createPortal } from "react-dom";
 import { HOME_TERMINAL_PROJECT } from "../../../protocol/coding-agent/terminals.ts";
 import {
+  parseWorkflowRunDesk,
+  workflowRunDeskKey,
+} from "../../../protocol/coordinator/mod.ts";
+import {
   type AgentRuntime,
   isHarnessRuntime,
   LOPHN_AGENT_NAME,
@@ -1143,7 +1147,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     });
   }, [data.events, projectId, props.detached]);
 
-  // workflow desk와 workflow 탭의 이름은 목록의 지금 이름이다: key는 정의 id라 이름을 바꿔도 그대로이고 이름 칸만 맞춘다.
+  // workflow 탭 제목은 목록의 지금 이름을 따르고, 아직 정의 목록을 읽기 전에 id로 임시 생성된 workflow desk 이름만 채운다.
   useEffect(() => {
     if (workflowList?.ok !== true) return;
     const nameOf = new Map(
@@ -1155,8 +1159,18 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     for (const desk of Object.values(next.desks)) {
       const name =
         desk.workflow === undefined ? undefined : nameOf.get(desk.workflow);
-      if (name !== undefined && desk.label !== name) {
-        next = updateDesk(next, desk.key, (d) => ({ ...d, label: name }));
+      if (
+        name !== undefined &&
+        (desk.label === desk.key || desk.label === desk.workflow)
+      ) {
+        const used = new Set(
+          Object.values(next.desks)
+            .filter((item) => item.key !== desk.key)
+            .map((item) => item.label),
+        );
+        let label = name;
+        for (let n = 2; used.has(label); n += 1) label = `${name} #${n}`;
+        next = updateDesk(next, desk.key, (d) => ({ ...d, label }));
       }
     }
     const retitle = (tab: TabItem): TabItem => {
@@ -1265,34 +1279,80 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     [data.events],
   );
 
+  const nextWorkflowRunLabel = (
+    desks: WorkspaceLayout["desks"],
+    workflowId: string,
+    preferred?: string,
+  ): string => {
+    const base =
+      preferred?.trim() ||
+      (workflowList?.ok
+        ? workflowList.value.find((item) => item.id === workflowId)?.name
+        : undefined) ||
+      workflowId;
+    const used = new Set(Object.values(desks).map((item) => item.label));
+    if (!used.has(base)) return base;
+    for (let n = 2; ; n += 1) {
+      const candidate = `${base} #${n}`;
+      if (!used.has(candidate)) return candidate;
+    }
+  };
+
+  const openWorkflowRunDesk = (
+    deskKey: string,
+    workflowId: string,
+    label?: string,
+  ) => {
+    let next = latestLayout.current;
+    if (!Object.hasOwn(next.desks, deskKey)) {
+      next = addDesk(
+        next,
+        deskKey,
+        nextWorkflowRunLabel(next.desks, workflowId, label),
+        workflowId,
+      );
+    }
+    commit(setActiveDesk(next, deskKey));
+  };
+
   // 탭을 desk 끝에 붙이고 고른다. 같은 key가 어느 desk에 있으면 새로 붙이지 않고 그 desk로 건너가 고른다
   // (탭 key는 작업대 안에서 유일하다). preview 탭은 그 desk의 preview 자리를 바꿔 쓴다.
   // `select: false`면 붙이기만 하고 보던 탭을 그대로 둔다.
   const openTab: TabHost["openTab"] = (tab, options) => {
     const session = tab.kind === "agent" ? sessionOf(tab) : null;
-    const workflow =
+    const sessionMeta =
       session === null
         ? undefined
         : sessionStates.find(
             (item) =>
               item.session === session && item.workspace?.id === projectId,
-          )?.workflow;
-    const destination = workflow ?? options?.desk;
+          );
+    const sessionDesk =
+      sessionMeta?.workflow === undefined
+        ? undefined
+        : sessionMeta.workflowRun === undefined
+          ? sessionMeta.workflow
+          : workflowRunDeskKey(sessionMeta.workflow, sessionMeta.workflowRun);
+    const destination = sessionDesk ?? options?.desk;
     let all = latestLayout.current;
-    if (
-      destination?.startsWith("wfl_") &&
-      !Object.hasOwn(all.desks, destination)
-    ) {
-      const definition = workflowList?.ok
-        ? workflowList.value.find((item) => item.id === destination)
-        : undefined;
-      if (definition || !workflowList?.ok)
-        all = addDesk(
-          all,
-          destination,
-          definition?.name ?? destination,
-          destination,
-        );
+    if (destination !== undefined && !Object.hasOwn(all.desks, destination)) {
+      const runDesk = parseWorkflowRunDesk(destination);
+      const workflowId =
+        runDesk?.workflow ??
+        (destination.startsWith("wfl_") ? destination : undefined);
+      if (workflowId !== undefined) {
+        const definition = workflowList?.ok
+          ? workflowList.value.find((item) => item.id === workflowId)
+          : undefined;
+        if (definition || !workflowList?.ok) {
+          all = addDesk(
+            all,
+            destination,
+            nextWorkflowRunLabel(all.desks, workflowId, definition?.name),
+            workflowId,
+          );
+        }
+      }
     }
     const found = findTab(all, tab.key);
     const select = options?.select !== false;
@@ -2011,6 +2071,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       const at = found === null ? undefined : layout.desks[found.desk];
       return at !== undefined && canSplitRight(at, key);
     },
+    openWorkflowRunDesk,
     openFloat: openFloatInStage,
     patchTab,
     removeTab,
@@ -2144,6 +2205,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
               id: entry.record.id,
               label: branchLabelOf(entry),
               changed: changedCountOf(entry.status),
+              adopted: entry.record.provenance === "adopted",
             })),
           ],
           selected: readyTarget,
@@ -2159,6 +2221,10 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                       openNew({}, { worktree: record.id });
                     },
                   });
+                },
+                onRemove: (id) => {
+                  if (openTarget === id) setOpenTarget(null);
+                  worktreeDialogs.openRemove(id);
                 },
               }),
         };
@@ -3031,8 +3097,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   const finishDesk = async (key: string) => {
     const target = latestLayout.current.desks[key];
     if (target === undefined || key === MAIN_DESK) return;
-    // workflow desk는 사람이 끝내는 것이 아니다. workflow가 없어지면 Main에 합쳐진다.
-    if (target.workflow !== undefined) return;
     for (const tab of deskTabs(target)) {
       const confirm = tabKindOf(tab.kind)?.beforeClose?.(tab, host, {
         confirmed: true,
@@ -3499,11 +3563,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       }
       case "desk.rename": {
         const own = latestLayout.current.desks[latestLayout.current.active];
-        if (
-          own !== undefined &&
-          own.key !== MAIN_DESK &&
-          own.workflow === undefined
-        ) {
+        if (own !== undefined && own.key !== MAIN_DESK) {
           setDeskRenameAsk((count) => count + 1);
         }
         return;
@@ -4219,7 +4279,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     );
   };
 
-  // divider 위(Desks): Main·사용자 desk. divider 아래(Workflows): project의 모든 workflow 정의.
+  // divider 위(Desks): Main·사용자 desk. divider 아래(Workflows): 열려 있는 workflow run desk.
   const ownDeskOptions: DeskOption[] = Object.values(layout.desks)
     .filter((item) => item.workflow === undefined)
     .map((item) => ({
@@ -4230,57 +4290,27 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       renameable: item.key !== MAIN_DESK,
       deletable: item.key !== MAIN_DESK,
     }));
-  const definitionNames = new Set<string>();
-  const workflowClassOptions: DeskOption[] = [];
-  if (workflowList?.ok === true) {
-    for (const entry of workflowList.value) {
-      definitionNames.add(entry.id ?? entry.name);
-      workflowClassOptions.push({
-        key: entry.id ?? entry.name,
-        label: entry.name,
-        section: "workflows",
-        workflow: true,
-        renameable: false,
-        deletable: false,
-      });
-    }
-  }
-  for (const item of Object.values(layout.desks)) {
-    if (item.workflow !== undefined && !definitionNames.has(item.key)) {
-      definitionNames.add(item.key);
-      workflowClassOptions.push({
-        key: item.key,
-        label: item.label,
-        section: "workflows",
-        workflow: true,
-        renameable: false,
-        deletable: false,
-      });
-    }
-  }
-  // DeskSwitcher의 순서와 같다: Desks(Main·사용자 desk), 그다음 Workflows(정의).
-  const deskOptions: DeskOption[] = [
-    ...ownDeskOptions,
-    ...workflowClassOptions,
-  ];
+  const workflowDeskOptions: DeskOption[] = Object.values(layout.desks)
+    .filter((item) => item.workflow !== undefined)
+    .map((item) => ({
+      key: item.key,
+      label: item.label,
+      section: "workflows",
+      workflow: true,
+      renameable: true,
+      deletable: true,
+    }));
+  // DeskSwitcher의 순서와 같다: Desks(Main·사용자 desk), 그다음 Workflows(열린 run desk).
+  const deskOptions: DeskOption[] = [...ownDeskOptions, ...workflowDeskOptions];
   const deskOrder = deskOptions;
   const requestCloseDesk = (key: string) => {
     const gone = latestLayout.current.desks[key];
     if (gone === undefined || key === MAIN_DESK) return;
-    // workflow desk는 사람이 닫지 않는다(finishDesk).
-    if (gone.workflow !== undefined) return;
     if (deskTabs(gone).length === 0) void finishDesk(key);
     else setClosingDesk(key);
   };
   const selectDesk = (key: string) => {
     if (Object.hasOwn(latestLayout.current.desks, key)) switchDesk(key);
-    else {
-      const entry =
-        workflowList?.ok === true
-          ? workflowList.value.find((item) => (item.id ?? item.name) === key)
-          : undefined;
-      openWorkflow(host, key, entry?.name);
-    }
   };
   const newDesk = () => {
     const all = latestLayout.current;
@@ -4322,7 +4352,16 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
             onOpenArtifact: (name) => openArtifact(host, name),
             onOpenWorkflow: (workflow, name) =>
               openWorkflow(host, workflow, name),
-            activeWorkflow: desk.workflow,
+            activeWorkflow: (() => {
+              if (desk.workflow !== undefined) return desk.workflow;
+              const current = desk.tabs.find(
+                (tab) => tab.key === desk.selected,
+              );
+              return current?.kind === "workflow" &&
+                typeof current.fields?.workflow === "string"
+                ? current.fields.workflow
+                : undefined;
+            })(),
             onNewWorkflow: () => void openLophn(),
             sourceControl: {
               store: scStore,

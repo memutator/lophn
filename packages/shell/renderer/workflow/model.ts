@@ -31,4 +31,14 @@ export type FaceOf = (
 export type OpenWorkflowSession = (
   session: string,
   codingTab?: { harness: HarnessRuntime; terminal?: string },
+  run?: {
+    readonly session: string;
+    readonly label?: string;
+  },
 ) => void | Promise<string | undefined>;
+
+export type OpenWorkflowRunDesk = (run: {
+  readonly session: string;
+  readonly workflowId: string;
+  readonly label?: string;
+}) => void;

@@ -14,13 +14,13 @@ import styles from "./desk-switcher.module.css";
 export interface DeskOption {
   readonly key: string;
   readonly label: string;
-  /** 목록 구역. Desks(divider 위, Main·사용자 desk)와 Workflows(divider 아래, workflow 정의). */
+  /** 목록 구역. Desks(divider 위, Main·사용자 desk)와 Workflows(divider 아래, 열려 있는 workflow run desk). */
   readonly section?: "desks" | "workflows";
   /** workflow 아이콘과 강조 스타일을 쓴다. */
   readonly workflow?: boolean;
-  /** 줄 오른쪽에 이름 바꾸기 단추를 둔다(사람이 만든 desk). */
+  /** 줄 오른쪽에 이름 바꾸기 단추를 둔다(Main 밖의 desk). */
   readonly renameable?: boolean;
-  /** 줄 오른쪽에 지우기 단추를 둔다(사람이 만든 desk). */
+  /** 줄 오른쪽에 지우기 단추를 둔다(Main 밖의 desk). */
   readonly deletable?: boolean;
   /** 줄 오른쪽에 이름 바꾸기·지우기 단추를 둘 다 둔다(renameable·deletable의 축약). */
   readonly manageable?: boolean;

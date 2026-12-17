@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { err, ok } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
+import { workflowRunDeskKey } from "../../protocol/coordinator/mod.ts";
 import type { AgentAtWorkspace } from "../../protocol/lophn-agent/mod.ts";
 import { createSql } from "../storage/ledger/sqlite.ts";
 import { parseDeclaration } from "../workflows/declaration.ts";
@@ -86,12 +87,12 @@ test("a coordinator run opens one session with the playbook and inputs, and noth
     text: "",
   });
   assert.ok(started.ok, JSON.stringify(started));
-  // 탭은 그 workflow의 desk(정의 id)로 요청한다.
+  // 탭은 그 run의 workflow desk(`<정의 id>:<run session id>`)로 요청한다.
   assert.deepStrictEqual(good.done, [
     "open",
     "record",
     "send",
-    "tab:wfl_01hzzzzzzzzzzzzzzzzzzzzzz1",
+    `tab:${workflowRunDeskKey("wfl_01hzzzzzzzzzzzzzzzzzzzzzz1", started.value.session)}`,
   ]);
   assert.deepStrictEqual(started.value.inputs, { locale: "ko" });
   assert.match(good.sent(), /Translate every catalog\./);
@@ -176,8 +177,12 @@ inputs:
       [result.value.session, PROJECT, result.value.session, PROJECT, PROJECT],
     );
     assert.deepEqual(loadRun(sql, result.value.session), result.value);
-    assert.equal(runOrigin(sql, "grandchild")?.desk, result.value.workflow_id);
+    assert.equal(
+      runOrigin(sql, "grandchild")?.desk,
+      workflowRunDeskKey(result.value.workflow_id, result.value.session),
+    );
     assert.deepEqual(runOrigin(sql, "other"), {
+      run: result.value.session,
       workflow: result.value.workflow_id,
       desk: undefined,
     });

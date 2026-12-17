@@ -42,16 +42,13 @@ flows:
       - "고른 key가 layout에 있으면 setActiveDesk로 active를 바꾸고 commit으로 저장한다"
       - "보이는 desk가 바뀌면 syncDetached가 가는 desk의 detached 창만 보이게 하고 나머지는 숨긴다(닫지 않는다)"
       - "가는 desk 창이 없으면 detached open으로 되살린다"
-      - "고른 key가 layout에 없으면 workflow 이름일 때만 openWorkflow로 workflow 탭을 열어 그 desk를 만든다. 그 밖(desk.nth 번호에 desk가 없다)은 아무 일도 없다"
+      - "고른 key가 layout에 없으면(desk.nth 번호에 desk가 없다) 아무 일도 없다"
     uses: [ipc:shell:detached-show, ipc:shell:detached-open, ipc:shell:workspace-layout-save]
     outcomes:
       - id: switched
         observe: ["disk:<data>/shell/workspaces/<workspace>.json", "process:detached-window"]
-      - id: workflow-desk-opened
-        when: "고른 key가 layout에 없는 workflow 이름이고 desk가 200개 미만이다"
-        observe: ["disk:<data>/shell/workspaces/<workspace>.json"]
       - id: unchanged
-        when: "이미 보이는 desk이거나 desk.nth 번호에 desk가 없거나, layout에 없는 workflow인데 desk가 200개 상한이라 만들지 못했다"
+        when: "이미 보이는 desk이거나 desk.nth 번호에 desk가 없다"
         observe: ["disk:<data>/shell/workspaces/<workspace>.json (변화 없음)"]
       - id: forbidden
         code: forbidden
@@ -63,21 +60,19 @@ flows:
         observe: ["disk:<data>/shell/workspaces/<workspace>.json (변화 없음)"]
     crosses_process: true
     docs: [architecture/workspace-layout.md]
-    unclear:
-      - "workflow-desk-opened의 탭 열기 자체는 workflow-tab-open flow가 맡는다"
 
   - id: desk-rename
-    title: "사람이 만든 desk의 이름을 바꾼다"
+    title: "desk의 이름을 바꾼다"
     actor: person
     entries: [ui:desk-rename]
     pre: [desk-new:created]
-    when: "DeskSwitcher 줄의 연필이나 desk.rename 키. Main과 workflow desk는 막힌다"
+    when: "DeskSwitcher 줄의 연필이나 desk.rename 키. Main은 막힌다"
     boundary: [shell]
     code:
       - packages/shell/renderer/shell/desk-switcher.tsx
       - packages/shell/renderer/shell/desk-model.ts
     steps:
-      - "desk.rename 키나 연필이 이름 입력을 연다. Main이나 workflow desk면 입력을 열지 않는다"
+      - "desk.rename 키나 연필이 이름 입력을 연다. Main이면 입력을 열지 않는다"
       - "확정하면 앞뒤 공백을 자르고, 빈 입력은 원래 이름으로 되돌린다. Esc는 취소다"
       - "renameDesk가 label만 바꾸고 key는 그대로 둔다(같은 이름이면 바뀌는 것이 없다). commit이 layout을 저장한다"
     uses: [ipc:shell:workspace-layout-save]
@@ -91,7 +86,7 @@ flows:
         when: "Esc로 입력을 닫았다"
         observe: ["disk:<data>/shell/workspaces/<workspace>.json (변화 없음)"]
       - id: blocked
-        when: "Main이거나 workflow desk라 입력을 열지 않는다"
+        when: "Main이라 입력을 열지 않는다"
         observe: ["disk:<data>/shell/workspaces/<workspace>.json (변화 없음)"]
       - id: save-refused
         code: invalid_input
@@ -101,18 +96,18 @@ flows:
     docs: [architecture/workspace-layout.md]
 
   - id: desk-close
-    title: "사람이 만든 desk를 끝내고 지운다"
+    title: "desk를 끝내고 지운다"
     actor: person
     entries: [ui:desk-close]
     pre: [desk-new:created]
-    when: "DeskSwitcher 줄의 x나 desk.close 키. Main과 workflow desk에서는 아무 일도 없다"
+    when: "DeskSwitcher 줄의 x나 desk.close 키(사용자 desk와 workflow run desk 모두). Main에서는 아무 일도 없다"
     boundary: [shell]
     code:
       - packages/shell/renderer/shell/desk-close-dialog.tsx
       - packages/shell/renderer/workspace/workspace-window.tsx
       - packages/shell/renderer/shell/desk-model.ts
     steps:
-      - "requestCloseDesk가 Main과 workflow desk를 거른 뒤 DeskCloseDialog를 띄운다. 탭, 터미널, float, 창 수와 저장 안 된 파일(이름과 경로)을 보인다"
+      - "requestCloseDesk가 Main을 거른 뒤 탭이 없으면 바로 finishDesk를, 탭이 있으면 DeskCloseDialog를 띄운다. 탭, 터미널, float, 창 수와 저장 안 된 파일(이름과 경로)을 보인다"
       - "확인하면 finishDesk가 탭을 kind의 beforeClose(confirmed)로 하나씩 닫고 float과 detached 창을 닫는다"
       - "모두 닫히면 removeDesk로 desk만 지운다(보던 desk였으면 Main으로 간다)"
       - "거절되면 거기서 멈추고 desk는 남는다"
@@ -129,7 +124,7 @@ flows:
         when: "dialog에서 Cancel"
         observe: ["disk:<data>/shell/workspaces/<workspace>.json (변화 없음)"]
       - id: blocked
-        when: "Main이거나 workflow desk이거나 그 key의 desk가 없다(finishDesk가 바로 돌아간다)"
+        when: "Main이거나 그 key의 desk가 없다(finishDesk가 바로 돌아간다)"
         observe: ["disk:<data>/shell/workspaces/<workspace>.json (변화 없음)"]
       - id: save-refused
         code: invalid_input
@@ -2127,10 +2122,10 @@ flows:
     docs: [architecture/workspace-layout.md]
 
   - id: workflow-tab-open
-    title: "workflow 탭을 자기 workflow의 desk에 연다"
+    title: "workflow 정의 탭을 열고 run마다 별도 workflow desk를 연다"
     actor: person
     entries: [ui:workflow-tab-open]
-    when: "왼쪽 sidebar의 workflow 줄"
+    when: "오른쪽 sidebar의 workflow 줄"
     boundary: [shell]
     code:
       - packages/shell/renderer/workspace/kinds/workflow.tsx
@@ -2142,12 +2137,11 @@ flows:
       - packages/shell/renderer/workflow/coordinator-runs.tsx
       - packages/shell/renderer/workflow/model.ts
     steps:
-      - "openWorkflow가 workflow 탭을 연다. homeDesk 규칙으로 이미 열린 desk가 있으면 그리로 간다"
-      - "desk가 없으면 addDesk로 workflow 이름의 desk를 만들고 그 안에 붙인다. desk가 200개 상한이면 desk를 못 만들고 아무 일도 없다"
-      - "그 desk가 보이면 sidebar Workflows 줄이 강조된다"
+      - "openWorkflow가 workflow 정의 탭을 현재 desk에 연다(이미 어느 desk에 열려 있으면 그 탭으로 건너간다)"
+      - "workflow 탭이나 그 workflow의 run desk가 보이면 sidebar Workflows 줄이 강조된다"
       - "탭 본문(WorkflowPage)은 workflows/list로 그 정의를 읽어 이름, 시작하지 못하는 이유(problem), 입력 폼과 run 목록, 지침(workflow.md)을 보인다. [Open playbook]과 workflow.yaml 단추는 그 file을 편집기로 열고 [Refresh]는 목록을 다시 읽는다. workflow.yaml을 읽지 못해 id가 없는 폴더는 폼과 run 목록이 없다"
-      - "입력 폼(InputsForm)의 [Start]는 coordinator_runs/start를 부른다(coordinator-run-start). run 목록은 coordinator_runs/list의 줄마다 session store에서 읽은 coordinator session의 상태를 보이고, 줄을 펴면 [Open conversation]과 그 아래 열린 자식 session(spawned_by)이 서서 그 대화를 탭으로 연다(coordinator-run-list)"
-      - "run 목록에서 대화를 열면 workflow desk에 두고, 같은 창의 다른 desk에 붙어 있던 탭도 workflow desk로 옮겨 고른다. 다른 workspace에서 도는 자식도 같은 기계에 있으면 workflow desk에서 연다"
+      - "입력 폼(InputsForm)의 [Start]는 coordinator_runs/start를 부르고(coordinator-run-start), 새 run 전용 workflow desk(`<정의 id>:<run session id>`)를 만들어 전환한다. run 목록은 coordinator_runs/list의 줄마다 session store에서 읽은 coordinator session의 상태를 보이고, 줄을 펴면 [Open conversation]과 그 아래 열린 자식 session(spawned_by)이 서서 그 대화를 탭으로 연다(coordinator-run-list)"
+      - "run 목록에서 대화를 열면 그 run의 workflow desk에 두고(닫혀 있던 desk는 다시 만든다), 같은 창의 다른 desk에 붙어 있던 탭도 그 run desk로 옮겨 고른다. 다른 workspace에서 도는 자식도 같은 기계에 있으면 그 run desk에서 연다"
       - "시작 폼의 Coordinator에서 project가 부를 수 있는 agent를 고르면 workflow.yaml에 저장하고 다음 run부터 그 agent가 시작된다"
     uses: [ipc:shell:workspace-layout-save, route:workflows/list, route:workflows/set_coordinator, route:coordinator_runs/start, route:coordinator_runs/list]
     outcomes:
@@ -2593,7 +2587,7 @@ flows:
       - packages/shell/renderer/shell/tab-strip.tsx
     uses: [route:terminals/open, route:sessions/open, route:coding_sessions/open]
     steps:
-      - "ready worktree가 0개면 지금과 같다. 1개 이상이면 Main(<branch>)·worktree들·+ New worktree… 고르기가 서고 고른 체크아웃의 worktree_id로 agent·터미널을 연다. 단축키는 늘 Main이다"
+      - "ready worktree가 0개면 지금과 같다. 1개 이상이면 Main(<branch>)·worktree들·+ New worktree… 고르기가 서고 고른 체크아웃의 worktree_id로 agent·터미널을 연다. 각 worktree 줄에서 Remove/Untrack 삭제 창도 바로 열 수 있다(쓰기 허락이 있을 때). 단축키는 늘 Main이다"
       - "worktree에 묶인 탭·세션 줄만 브랜치 꼬리표를 단다. 원래 폴더의 것은 달지 않는다"
     outcomes:
       - id: opened

@@ -243,7 +243,10 @@ export function terminalToStored(
 export function computeTerminalSync(
   tab: TabItem,
   input: {
-    readonly store: TerminalStore;
+    readonly store: Pick<
+      TerminalStore,
+      "agentOf" | "codingOf" | "runtimeOf" | "refOf"
+    >;
     readonly labelOfHarness: (harness: string) => string;
     readonly person?: string | null;
   },
@@ -273,7 +276,8 @@ export function computeTerminalSync(
     };
   }
 
-  const liveHarness = agent?.harness ?? coding?.harness ?? null;
+  const beforeRemembered = rememberedOf(tab);
+  const liveHarness = coding?.harness ?? agent?.harness ?? null;
   const named = terminalName({
     person,
     coding,
@@ -281,24 +285,24 @@ export function computeTerminalSync(
       liveHarness === null
         ? null
         : {
-            session: agent?.session ?? coding?.harness_session ?? null,
+            session: agent?.session ?? null,
             name: agent?.name ?? null,
             title: agent?.title ?? coding?.title ?? null,
             screenTitle:
               agent?.foreground === true ? (agent.screen_title ?? null) : null,
             label: coding?.agent_name ?? labelOfHarness(liveHarness),
           },
-    remembered: rememberedOf(tab),
+    remembered: beforeRemembered,
     auto: autoOf(tab),
   });
 
-  // Orca 교훈: 초기 seed가 아니라 runtime.agent / coding의 가장 최근 CLI session id로 덮어쓴다.
+  // runtime과 coding 목록은 따로 도착한다. 열린 대화의 제목과 session 바인딩은 같은 목록 행에서 읽는다.
   const nextHarness =
-    (isLiveAgent(agent) ? agent.harness : undefined) ??
     coding?.harness ??
+    (isLiveAgent(agent) ? agent.harness : undefined) ??
     harnessOf(tab);
   const nextCliSession =
-    agent?.session ?? coding?.harness_session ?? cliSessionOf(tab);
+    coding?.harness_session ?? agent?.session ?? cliSessionOf(tab);
   const nextView: "gui" | "tui" | null =
     coding?.view ??
     (isLiveAgent(agent)
@@ -308,19 +312,18 @@ export function computeTerminalSync(
       : tab.fields?.codingView === "gui" || tab.fields?.codingView === "tui"
         ? tab.fields.codingView
         : null);
-  const nextRecord = agent?.record ?? coding?.session ?? codingRecordOf(tab);
+  const nextRecord =
+    coding === undefined
+      ? (agent?.record ?? codingRecordOf(tab))
+      : coding.session;
   const nextCwd = runtime?.cwd_at_start ?? coding?.cwd ?? cwdOf(tab);
   const nextFolder = runtime?.folder_ref ?? tab.folder;
   const nextWorktree = runtime?.worktree_id ?? worktreeOf(tab);
   const nextRef = store.refOf(tab.key) ?? terminalRefOf(tab);
 
-  const beforeRemembered = rememberedOf(tab);
-  const sameMemory =
-    named.remembered?.title === beforeRemembered?.title &&
-    named.remembered?.session === beforeRemembered?.session;
   const sameFields =
     named.title === tab.title &&
-    sameMemory &&
+    named.remembered?.title === beforeRemembered?.title &&
     nextFolder === tab.folder &&
     nextHarness === harnessOf(tab) &&
     nextCliSession === cliSessionOf(tab) &&
@@ -350,7 +353,6 @@ export function computeTerminalSync(
         terminal: _terminal,
         ...rest
       } = current.fields ?? {};
-      const resolvedCli = nextCliSession ?? named.remembered?.session ?? null;
       return {
         title: named.title,
         ...(nextFolder === undefined ? {} : { folder: nextFolder }),
@@ -359,9 +361,9 @@ export function computeTerminalSync(
           ...(named.remembered === null
             ? {}
             : { agentTitle: named.remembered.title }),
-          ...(resolvedCli === null
+          ...(nextCliSession === null
             ? {}
-            : { agentSession: resolvedCli, cliSessionId: resolvedCli }),
+            : { agentSession: nextCliSession, cliSessionId: nextCliSession }),
           ...(nextHarness === null ? {} : { harness: nextHarness }),
           ...(nextView === null ? {} : { codingView: nextView }),
           ...(nextRecord === null ? {} : { codingRecord: nextRecord }),

@@ -1,5 +1,5 @@
 id: codex-new-renderer-loop
-version: 0.23.327
+version: 0.23.328
 title: Codex GUI의 새 대화가 열린 탭에서 이어진다
 modules: [packages/shell/renderer]
 change: |

@@ -1,5 +1,5 @@
 id: mobile-system-language
-version: 0.23.327
+version: 0.23.328
 title: 모바일 UI에 OS 선호 언어 적용
 modules: [packages/mobile]
 change: |

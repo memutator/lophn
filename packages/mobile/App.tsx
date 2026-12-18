@@ -4,6 +4,7 @@ import { useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { systemClock } from "../base/mod.ts";
 import { AppearanceProvider } from "./src/app/appearance.tsx";
+import { usePhoneLocale } from "./src/app/locale.ts";
 import { Root } from "./src/app/root.tsx";
 import { createPhoneComputers, DataProvider } from "./src/data/mod.ts";
 import { createRemoteLog } from "./src/data/remote-log.ts";
@@ -16,6 +17,7 @@ import { useWidgetRefresh } from "./src/widgets/store.ts";
 const GALLERY = __DEV__ && process.env.EXPO_PUBLIC_LOPHN_GALLERY === "1";
 
 export default function App() {
+  usePhoneLocale();
   const [remoteLog] = useState(() => createRemoteLog({
     clock: systemClock,
     now: () => performance.now(),

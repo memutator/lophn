@@ -1,6 +1,6 @@
 // What a user app's screen shows under lophn's top line, for the live app (index.tsx) and its preview (preview.tsx): the
 // guest, or why it cannot show (NeedsComputer and the other states drawn like it).
-import { LOPHN_LOCALE, t } from "@lophn/i18n";
+import { getLocale, t } from "@lophn/i18n";
 import { Button, Divider, Icon, Row, Text, useTheme } from "@lophn/ui-native";
 import { RefreshCw, WifiOff } from "lucide-react-native";
 import type { ReactNode } from "react";
@@ -66,7 +66,7 @@ export function Body({
             screenFile={state.file}
             place={{ place: "phone", params: {}, workspace: null }}
             scheme={theme.scheme}
-            locale={LOPHN_LOCALE}
+            locale={getLocale()}
             call={state.call}
             phone={state.phone}
             files={state.files}

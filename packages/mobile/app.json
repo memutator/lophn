@@ -35,6 +35,12 @@
       ],
       "expo-secure-store",
       [
+        "expo-localization",
+        {
+          "supportedLocales": ["en", "ko", "ja", "zh-Hans", "zh-Hant", "es", "fr", "de", "pt-BR"]
+        }
+      ],
+      [
         "expo-notifications",
         {
           "icon": "./assets/android-icon-monochrome.png",

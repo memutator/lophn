@@ -2,10 +2,16 @@
   "expo": {
     "name": "lophn",
     "slug": "lophn",
+    "owner": "lophn-mobiles-team",
     "scheme": "lophn",
     "version": "0.0.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
+    "extra": {
+      "eas": {
+        "projectId": "0b594ca5-58fe-47a0-81f8-de9f4206bda4"
+      }
+    },
     "android": {
       "package": "dev.lophn.mobile",
       "adaptiveIcon": {

@@ -30,7 +30,7 @@ protocol 코드는 복사하지 않는다. Metro가 `packages/protocol/remote`�
 
 ## Android에서 띄우기
 
-필요한 것: JDK 17, Android SDK(platform 36, build-tools, platform-tools, emulator), AVD 하나.
+필요한 것: JDK 17, Android SDK(platform 37.0, build-tools 37.0.0, platform-tools, emulator), AVD 하나. Windows는 guest bundle을 만들 때 쓸 Git for Windows의 `sh`도 `PATH`에 둔다.
 
 ```sh
 export JAVA_HOME=$HOME/.local/opt/jdk-17.0.21+9 ANDROID_HOME=$HOME/Android/Sdk
@@ -51,6 +51,7 @@ adb -s emulator-5554 emu kill                                     # 끝낼 때
 - `CI=1`로 띄운 Metro는 file을 지켜보지 않는다. JS를 바꾸면 Metro를 다시 띄운다.
 - emulator에서 이 machine은 `10.0.2.2`다.
 - 첫 gradle build는 NDK·CMake를 `~/Android/Sdk`에 받아 몇 분 걸린다.
+- Windows에서 Ninja가 긴 경로의 폴더를 만들지 못하면 SDK Manager로 CMake 3.31.6을 설치하고 Gradle에 `-Pandroid.cmakeVersion=3.31.6`을 준다.
 - prebuild가 만드는 `gradle.properties`의 Metaspace 512m로는 Kotlin 컴파일이 `OutOfMemoryError: Metaspace`로 멈출 수 있다. 여럿이 같이 지을 때 안전한 flag: `./gradlew assembleDebug -PreactNativeArchitectures=x86_64 --no-daemon -Pkotlin.compiler.execution.strategy=in-process "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1536m" --max-workers=3`.
 
 ## emulator 규칙
@@ -114,10 +115,12 @@ QR에 relay 주소(`relay`)가 있으면 컴퓨터 기록에 저장하고, 주�
 - 설정(스위치 일곱)과 token은 pairing한 모든 컴퓨터에 `devices/set_push`로 보낸다(붙을 때마다, 바뀔 때마다). 앱이 앞에 있는지와 열린 session은 `presence/report`로 보낸다(앞뒤가 바뀔 때, session 화면이 열고 닫힐 때, 앞에 있는 동안 30초마다).
 - 알림을 누르면 `data.host`의 컴퓨터를 고르고 session·앱·Inbox를 연다(앱이 떠 있을 때는 listener, 꺼져 있었으면 `getLastNotificationResponse()`). `data`는 `src/open/`의 `parseOpenTarget`이 읽고(위젯과 아이콘의 누름, URL과 같은 해석 하나. 아래 "열기") 모양이 틀리거나 이 폰에 pairing하지 않은 컴퓨터면 아무것도 열지 않는다. 터미널 coding agent의 알림(탭 `trm_…`)은 폰이 열 수 없어 core가 Inbox로 보내고, 목록에 없는 session은 8초 기다린 뒤 Inbox를 연다.
 
-계정이 필요한 부분: Expo push token은 EAS project id(`app.json`의 `expo.extra.eas.projectId`)가 있어야 받고, FCM 배달은 Firebase project의 `google-services.json`(`expo.android.googleServicesFile`)이 있어야 한다. 둘 다 아직 없다. 그래서:
+Android push는 Expo project `@lophn-mobiles-team/lophn`과 Firebase project `lophn-fb2d7`을 쓴다. 실제 push를 받을 build는 Firebase Console에서 `dev.lophn.mobile` 앱의 `google-services.json`을 받아 이 폴더에 둔다. git에서 무시하는 file이다. Expo의 `app.config.js`가 file이 있을 때 `android.googleServicesFile`을 설정한다. 배달에는 Expo에 등록된 FCM v1 service account credentials도 필요하다.
 
-- dev build(`__DEV__`)는 앱이 처음 쓸 때 만들어 저장한 가짜 token `ExponentPushToken[lophn-dev-<무작위>]`를 `devices/set_push`로 보낸다. 개발 core의 fake push server(`tests/support/fake-push`)가 이 token으로 온 글을 받는다. 폰에 알림을 그리지는 못한다(그리는 것은 Expo의 일이다).
-- 그 밖의 build는 token을 받을 수 없어 알림이 "이 build에서는 쓸 수 없다"로 서고 아무것도 등록하지 않는다.
+`google-services.json`을 추가하거나 뺀 뒤에는 `npx expo prebuild --platform android --clean --no-install`로 `android/`를 다시 만들고 Gradle로 다시 build한다. Windows PowerShell에서는 위의 `./gradlew` 대신 `android/`에서 `.\gradlew.bat`를 실행한다. Firebase file 없이도 Android build를 만들 수 있다.
+
+- Firebase file이 없는 dev build(`__DEV__`)는 처음 쓸 때 만들어 저장한 가짜 token `ExponentPushToken[lophn-dev-<무작위>]`를 `devices/set_push`로 보낸다. 개발 core의 fake push server(`tests/support/fake-push`)가 이 token으로 온 글을 받는다. 폰에 알림을 그리지는 못한다(그리는 것은 Expo의 일이다).
+- Firebase file이 없는 release build는 알림이 "이 build에서는 쓸 수 없다"로 서고 아무것도 등록하지 않는다.
 - Settings › Notifications 맨 아래(dev build에서만)의 `Send a test notification`은 5초 뒤 같은 `data`의 local 알림을 띄운다. 앱을 뒤로 보내 보고, 누르면 그 session(없으면 Inbox)으로 가는지 본다. 앱이 앞에 있으면 배너를 그리지 않는다.
 - 개발 core 쪽 길: `npm run dev`와 `npm run dev:core`는 fake push server(port 7498, 바꾸려면 `LOPHN_DEV_PUSH_PORT`)를 띄우고 그 주소를 개발 data root의 설정 `remote.push`에 적는다. fake가 받은 글은 core를 띄운 터미널에 `push: <제목> | <본문> | <data>` 한 줄로 찍힌다. 글이 나가려면 `npm run dev:remote`로 remote가 켜져 있고, 폰이 앱 안에서 알림을 켜 `devices/set_push`로 token을 두었고, 폰이 앞에 없어야 한다(앱을 뒤로 보낸다). 그 상태에서 core에 사람을 기다리는 일(승인, 앱의 `notify()`)이 생기면 한 줄이 찍힌다.
 - 허락 거절은 `adb -s emulator-<port> shell pm revoke dev.lophn.mobile android.permission.POST_NOTIFICATIONS`로 본다.

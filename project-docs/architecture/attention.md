@@ -89,7 +89,7 @@ Bus event ─────────┐                    │
 ## 열린 것
 
 - 실제 FCM 배달과 Expo token은 확인하지 못했다. 사람의 Expo·Firebase 계정이 있어야 하고, 지금까지는 fake push server가 받은 글로만 확인했다.
-- EAS project id가 없는 폰 build는 push token을 받지 못해 알림을 쓸 수 없다. 개발 build만 가짜 token으로 개발 core의 fake push server와 이어진다.
+- 실제 push token을 받으려면 EAS project id와 Android의 Firebase client config가 필요하다. 설정이 빠진 release build에서는 알림을 쓸 수 없고, dev build는 가짜 token으로 개발 core의 fake push server와 이어진다.
 - GUI 탭에서 기다리는 승인은 push 계기가 아니다. 터미널의 TUI는 tracker가 알리지만 GUI의 승인 card는 core의 turn request가 아니다(이슈 `push-misses-gui-tab-approvals`).
 
 - 영수증을 기다리는 ticket은 메모리뿐이라 core를 다시 켜면 잃는다. 그 token은 다음 send의 ticket 오류로 알게 된다.

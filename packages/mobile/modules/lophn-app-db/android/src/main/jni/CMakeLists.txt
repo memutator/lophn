@@ -13,7 +13,6 @@ target_compile_definitions(lophnsqlite PUBLIC
   SQLITE_THREADSAFE=1
   SQLITE_DEFAULT_WAL_SYNCHRONOUS=1
   SQLITE_DQS=0)
-target_include_directories(lophnsqlite PUBLIC sqlite)
 
 add_library(lophnappdb SHARED AppDb.cpp)
 target_compile_options(lophnappdb PRIVATE -fvisibility=hidden -fexceptions -frtti -O2)

@@ -17,7 +17,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import { presenceReport } from "../../../protocol/attention/mod.ts";
 import type { PushPrefs } from "../../../protocol/attention/mod.ts";
 import { devicesSetPush } from "../../../protocol/remote/routes.ts";
@@ -40,7 +40,7 @@ export const DEFAULT_PREFS: PushPrefs = {
 
 /**
  * - loading: the saved choice or the permission is not read yet
- * - unavailable: no push token can be had (a release build before the Expo project exists, or the token call failed)
+ * - unavailable: the build lacks push configuration or the token call failed
  * - off: the person has not turned notifications on (Not now, or not asked yet)
  * - denied: turned on, but the system does not let lophn show notifications
  * - on: this phone has a token and shows notifications
@@ -52,17 +52,17 @@ interface Saved {
   // Paired asked once; pairing another computer does not ask again.
   readonly asked?: boolean;
   readonly prefs: PushPrefs;
-  // Dev builds: the token made on first use, because no Expo project is there to give a real one.
+  // Dev builds without push configuration make a token for the fake push server.
   readonly devToken?: string;
 }
 
 const KEY = "push";
 const FALLBACK: Saved = { enabled: false, prefs: DEFAULT_PREFS };
 const PRESENCE_MS = 30_000;
-const projectId = (
-  Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined
-)?.eas?.projectId;
-// Without an Expo project a real token cannot be asked for; only dev builds make do with a made-up one.
+const expoConfig = Constants.expoConfig;
+const easProjectId = (expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas?.projectId;
+const projectId =
+  Platform.OS === "android" && !expoConfig?.android?.googleServicesFile ? undefined : easProjectId;
 const CAN_HAVE_TOKEN = projectId !== undefined || __DEV__;
 
 // A banner would only repeat what is on screen: core does not push to a phone that is in front, and a local test
@@ -161,9 +161,14 @@ export function PushProvider({
     const check = () =>
       void Notifications.getPermissionsAsync().then((p) => setGranted(p.granted));
     check();
-    // The person may switch it in the system settings and come back.
+    // The person may switch it in the system settings and come back, or regain connectivity after an earlier token failure.
     const app = AppState.addEventListener("change", (next) => {
-      if (next === "active") check();
+      if (next === "active") {
+        check();
+        if (CAN_HAVE_TOKEN) {
+          setToken((before) => (before === null ? undefined : before));
+        }
+      }
     });
     // A new device token means a new Expo token.
     const rotated = Notifications.addPushTokenListener(() =>
@@ -328,12 +333,15 @@ export function PushProvider({
         update({ prefs: { ...(saved?.prefs ?? DEFAULT_PREFS), [key]: on } }),
       async turnOn() {
         setGranted(await askPermission());
+        if (CAN_HAVE_TOKEN) {
+          setToken((before) => (before === null ? undefined : before));
+        }
         update({ enabled: true, asked: true });
       },
       skip: () => update({ enabled: false, asked: true }),
       look,
     }),
-    [status, saved?.prefs, update, look],
+    [status, saved?.prefs, saved?.asked, update, look],
   );
   return <PushContext value={value}>{children}</PushContext>;
 }

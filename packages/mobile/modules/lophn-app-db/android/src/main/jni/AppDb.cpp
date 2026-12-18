@@ -5,7 +5,6 @@
 #include <android/log.h>
 #include <jni.h>
 #include <jsi/jsi.h>
-#include <sqlite3.h>
 #include <stdlib.h>
 #include <strings.h>
 
@@ -17,6 +16,9 @@
 #include <set>
 #include <string>
 #include <vector>
+
+// Adding sqlite/ to the include path lets its VERSION file shadow <version> on Windows.
+#include "sqlite/sqlite3.h"
 
 namespace jsi = facebook::jsi;
 
